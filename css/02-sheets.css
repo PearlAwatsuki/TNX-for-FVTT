@@ -403,58 +403,76 @@
 .tokyo-nova.sheet.actor .sidebar-combat .tnx-section-title {
     margin: 0;
 }
-.tokyo-nova.sheet.actor .combat-readout {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 0 4px;
-}
-.tokyo-nova.sheet.actor .combat-readout__row {
-    display: flex;
+/* 閲覧: 略号｜値の台｜右の欄(CS=副の台・AR=目盛り)。2行で1つの格子にして列を揃える */
+.tokyo-nova.sheet.actor .combat-stats {
+    display: grid;
+    grid-template-columns: 2.4em 68px 36px;
+    justify-content: start;
     align-items: center;
-    gap: 8px;
-    min-height: 34px;
+    gap: 8px 18px;
+    padding: 4px 6px 6px;
 }
-/* 補足(ゴースト登場時の無視できる CS)は値の右の固定幅の欄。AR の行も同じ幅を空けて値の右端を揃える */
-.tokyo-nova.sheet.actor .combat-readout__sub {
-    flex: 0 0 3.2em;
-}
-.tokyo-nova.sheet.actor .combat-readout__value {
-    margin-left: auto;
+.tokyo-nova.sheet.actor .combat-stats__abbr {
     font-family: var(--tnx2-font-mono);
-    font-size: 1.9em;
+    font-size: 1.05em;
     font-weight: 700;
-    line-height: 1;
+    letter-spacing: 0.1em;
+    color: var(--tnx2-text-accent);
+}
+/* 能力値の値の台と同じ斜めの台(暗い縁)。斜めの張り出しが隣の列に掛からないよう列の間を広く取る */
+.tokyo-nova.sheet.actor .combat-stats__plate {
+    display: block;
+    background: var(--tnx2-bg-3);
+    border: 1px solid var(--tnx2-border-active);
+    transform: skewX(-25deg);
+    transition: border-color var(--tnx2-transition-mid);
+}
+.tokyo-nova.sheet.actor .combat-stats__plate > span {
+    display: block;
+    transform: skewX(25deg);
+    padding: 2px 0;
+    text-align: center;
+    font-family: var(--tnx2-font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
     color: var(--tnx2-text-primary);
 }
-.tokyo-nova.sheet.actor .combat-readout__row.is-cut .combat-readout__value {
-    color: var(--tnx2-text-accent);
-    text-shadow: 0 0 10px var(--tnx2-accent-glow-sm);
+.tokyo-nova.sheet.actor .combat-stats__plate--sub {
+    width: 36px;
+    background: var(--tnx2-bg-2);
+    border-color: var(--tnx2-border-subtle);
 }
-.tokyo-nova.sheet.actor .combat-readout__value--none {
+.tokyo-nova.sheet.actor .combat-stats__plate--sub > span {
+    padding: 5px 0;
+    font-size: 0.9em;
+    font-weight: 400;
     color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .combat-readout .combat-readout__sub {
-    font-family: var(--tnx2-font-mono);
-    font-size: 0.85em;
+.tokyo-nova.sheet.actor .combat-stats__plate.is-cut {
+    border-color: var(--tnx2-accent);
+}
+.tokyo-nova.sheet.actor .combat-stats__plate.is-none > span {
     color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .combat-readout__pips {
+.tokyo-nova.sheet.actor .combat-stats__slot {
+    display: flex;
+    align-items: center;
+}
+.tokyo-nova.sheet.actor .combat-stats__pips {
     display: inline-flex;
     align-items: center;
     gap: 4px;
 }
-.tokyo-nova.sheet.actor .combat-readout__pip {
+.tokyo-nova.sheet.actor .combat-stats__pip {
     width: 9px;
     height: 16px;
     border: 1px solid var(--tnx2-accent-dim);
     transform: skewX(-14deg);
     opacity: 0.6;
 }
-.tokyo-nova.sheet.actor .combat-readout__pip.on {
+.tokyo-nova.sheet.actor .combat-stats__pip.on {
     background: var(--tnx2-accent);
     border-color: var(--tnx2-accent);
-    box-shadow: 0 0 4px var(--tnx2-accent-glow);
     opacity: 1;
 }
 /* 編集: 項目名と 基準＋修正＝値、続いて 修正→CSを決定→CS→カレント(AR は 修正→現在AR) */

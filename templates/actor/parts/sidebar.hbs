@@ -174,9 +174,10 @@
         </div>
         {{/if}}
         {{!-- 戦闘の値: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。報酬点(資源)とは意味が違うので見出しで分け、
-             部品も変える。項目名はヘッダーの ID・WORKS と同じ端末風の等幅、数字は等幅。カット進行中は発光
-             (＝いま進行中)。AR は「残りの行動の数」なので、容量のうちいくつかを表す斜めの目盛りで出す。
-             カット進行外の AR は値を持たない(付与型)＝目盛りは消灯・数字は「—」。
+             部品も変える。値はヘッダーの能力値と同じ斜めの台に載せ、CS の副の値(ゴースト登場時の無視できる CS)は
+             能力値の制御値と同じく右の小さな副の台。AR は残りの行動の数なので、カット進行中だけ台の縁を明るくし、
+             右に斜めの目盛り(スロット表示と同じ意味の部品)を並べる。カット進行外の AR は値を持たない(付与型)＝
+             暗い「—」だけ。CS の見た目は状態で変えない(カット進行外でも有効な値)。
              編集は 修正 → CSを決定 → CS → カレント(AR は 修正 → 現在AR) --}}
         {{#if features.abilities}}
         <div class="sidebar-combat">
@@ -227,22 +228,13 @@
                 </div>
             </div>
             {{else}}
-            <div class="combat-readout">
-                <div class="combat-readout__row{{#if system.combatSpeed.inCombat}} is-cut{{/if}}">
-                    <span class="tnx-term">CS</span>
-                    <span class="combat-readout__value">{{system.combatSpeed.displayTotal}}</span>
-                    <span class="combat-readout__sub">{{#if system.combatSpeed.ghostIgnorable}}（{{system.combatSpeed.ghostIgnorable}}）{{/if}}</span>
-                </div>
-                <div class="combat-readout__row{{#if system.actionRank.inCombat}} is-cut{{/if}}">
-                    <span class="tnx-term">AR</span>
-                    <span class="combat-readout__pips">{{#each arPips}}<i class="combat-readout__pip{{#if this.on}} on{{/if}}"></i>{{/each}}</span>
-                    {{#if system.actionRank.inCombat}}
-                    <span class="combat-readout__value">{{system.actionRank.value}}</span>
-                    {{else}}
-                    <span class="combat-readout__value combat-readout__value--none">—</span>
-                    {{/if}}
-                    <span class="combat-readout__sub"></span>
-                </div>
+            <div class="combat-stats">
+                <span class="combat-stats__abbr">CS</span>
+                <span class="combat-stats__plate"><span>{{system.combatSpeed.displayTotal}}</span></span>
+                <span class="combat-stats__slot">{{#if system.combatSpeed.ghostIgnorable}}<span class="combat-stats__plate combat-stats__plate--sub"><span>{{system.combatSpeed.ghostIgnorable}}</span></span>{{/if}}</span>
+                <span class="combat-stats__abbr">AR</span>
+                <span class="combat-stats__plate{{#if system.actionRank.inCombat}} is-cut{{else}} is-none{{/if}}"><span>{{#if system.actionRank.inCombat}}{{system.actionRank.value}}{{else}}—{{/if}}</span></span>
+                <span class="combat-stats__slot">{{#if system.actionRank.inCombat}}<span class="combat-stats__pips">{{#each arPips}}<i class="combat-stats__pip{{#if this.on}} on{{/if}}"></i>{{/each}}</span>{{/if}}</span>
             </div>
             {{/if}}
         </div>

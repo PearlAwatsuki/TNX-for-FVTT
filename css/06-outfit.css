@@ -788,35 +788,52 @@
 }
 
 /* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。
-   装備の事実なので、ヘッダーの ID・WORKS と同じ「項目名: 値」を一行に流す(枠や表で囲まない)。
-   項目名と値は近づけ、項目どうしは広めに空けてまとまりを分ける。収まらなければ折り返す */
+   見出しで下の一覧と分け、項目名の列を揃えた3行。名前と値は隣接させ、項目名と単位は控えめ・値は強調色。
+   長い名前は名前の中で折り返し、「単位 値」は折り返さない塊にする */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout {
+    margin-bottom: 6px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__grid {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
+    gap: 6px 14px;
+    padding: 6px 4px 8px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__term {
+    font-family: var(--tnx2-font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--tnx2-text-secondary);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__val {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px 32px;
-    padding: 6px 4px 14px;
-}
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__item {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 8px;
+    gap: 4px 12px;
     min-width: 0;
 }
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__name {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-size: 1.1em;
     font-weight: bold;
     color: var(--tnx2-text-primary);
 }
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__select {
     width: auto;
-    max-width: 240px;
+    max-width: 260px;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__value {
-    font-family: var(--tnx2-font-mono);
-    font-size: 1.1em;
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__num {
     white-space: nowrap;
+    font-family: var(--tnx2-font-mono);
     color: var(--tnx2-text-accent);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__unit {
+    margin-right: 6px;
+    font-size: 0.85em;
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__none {
+    color: var(--tnx2-text-muted);
 }
