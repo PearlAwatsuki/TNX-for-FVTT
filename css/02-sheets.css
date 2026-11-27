@@ -376,48 +376,47 @@
     gap: 24px;
 }
 
-/* 斜めのラベル(能力値・技能ラベルの平行四辺形の小型版・2026-11-28 タブ再編)。
-   サイドバーの CS・AR、アウトフィットタブ先頭の攻撃・パリー・防御力で使う */
-.tokyo-nova.sheet.actor .tnx-skew-tag {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    min-width: 3.4em;
-    padding: 1px 10px;
-    background: var(--tnx2-bg-3);
-    border: 1px solid var(--tnx2-accent-dim);
-    transform: skewX(-25deg);
-    transition: border-color var(--tnx2-transition-mid), box-shadow var(--tnx2-transition-mid);
-}
-.tokyo-nova.sheet.actor .tnx-skew-tag > span {
-    transform: skewX(25deg);
-    font-size: 0.85em;
-    font-weight: bold;
-    letter-spacing: 0.08em;
-    white-space: nowrap;
-    color: var(--tnx2-text-accent);
-}
-
-/* サイドバー: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。カット進行中は発光 */
+/* サイドバー: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。報酬点の枠(左の線＋大きな数字)と同じ意匠に、
+   旧 CS ボックスの「CS コンバットスピード」の見出しを載せる。カット進行中は線と数字が発光する */
 .tokyo-nova.sheet.actor .sidebar-combat {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px 6px;
+    gap: 10px;
+    padding: 8px 8px 6px;
     border-top: 1px solid var(--tnx2-border-subtle);
 }
-/* ラベル｜値｜補足 の3列。補足(ゴースト登場時の無視できる CS)が無い行でも値の右端を揃える */
 .tokyo-nova.sheet.actor .sidebar-stat {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) 3.6em;
-    align-items: center;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 8px;
+    border-left: 2px solid var(--tnx2-accent-dim);
+    transition: border-color var(--tnx2-transition-mid), box-shadow var(--tnx2-transition-mid);
+}
+.tokyo-nova.sheet.actor .sidebar-stat__title {
+    display: flex;
+    align-items: baseline;
     gap: 8px;
-    padding: 2px 2px 2px 6px;
+}
+.tokyo-nova.sheet.actor .sidebar-stat__abbr {
+    font-family: var(--tnx2-font-mono);
+    font-size: 1.1em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--tnx2-text-accent);
+}
+.tokyo-nova.sheet.actor .sidebar-stat__name {
+    font-size: 0.72em;
+    letter-spacing: 0.14em;
+    color: var(--tnx2-text-secondary);
+}
+.tokyo-nova.sheet.actor .sidebar-stat__value-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 6px;
 }
 .tokyo-nova.sheet.actor .sidebar-stat__value {
-    grid-column: 2;
-    text-align: right;
     font-family: var(--tnx2-font-mono);
     font-size: 2em;
     line-height: 1;
@@ -428,47 +427,54 @@
     color: var(--tnx2-text-muted);
 }
 .tokyo-nova.sheet.actor .sidebar-stat__sub {
-    grid-column: 3;
     font-family: var(--tnx2-font-mono);
     font-size: 0.9em;
     color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .sidebar-stat.is-cut .tnx-skew-tag {
-    border-color: var(--tnx2-accent);
-    box-shadow: 0 0 8px var(--tnx2-accent-glow);
+.tokyo-nova.sheet.actor .sidebar-stat.is-cut {
+    border-left-color: var(--tnx2-accent);
+    box-shadow: inset 8px 0 10px -8px var(--tnx2-accent-glow);
 }
 .tokyo-nova.sheet.actor .sidebar-stat.is-cut .sidebar-stat__value {
     color: var(--tnx2-text-accent);
     text-shadow: 0 0 10px var(--tnx2-accent-glow-sm);
 }
-.tokyo-nova.sheet.actor .sidebar-combat__head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding-left: 6px;
-    margin-top: 4px;
-}
-.tokyo-nova.sheet.actor .sidebar-combat__sum {
+/* 編集: 見出しの下に 基準＋修正＝値、続いて 修正→CSを決定→CS→カレント(AR は 修正→現在AR) */
+.tokyo-nova.sheet.actor .sidebar-stat__sum {
     font-size: 0.82em;
     white-space: nowrap;
     color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .sidebar-combat__grid {
+.tokyo-nova.sheet.actor .sidebar-stat__grid {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;
     gap: 4px 6px;
+    margin-top: 4px;
 }
-.tokyo-nova.sheet.actor .sidebar-combat__grid > label {
+.tokyo-nova.sheet.actor .sidebar-stat__grid > label {
     font-size: 0.82em;
     text-align: right;
     color: var(--tnx2-text-secondary);
 }
-.tokyo-nova.sheet.actor .sidebar-combat__grid .number-input-spinner input {
-    width: 100%;
+/* サイドバーの幅に合わせてスピナーを列幅いっぱいに縮める(既定は 35+60+35px 固定でラベルを押し潰す) */
+.tokyo-nova.sheet.actor .sidebar-stat__grid .number-input-spinner {
     min-width: 0;
 }
-.tokyo-nova.sheet.actor .sidebar-combat__decide {
+.tokyo-nova.sheet.actor .sidebar-stat__grid .number-input-spinner input[type="number"] {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+.tokyo-nova.sheet.actor .sidebar-stat__grid .number-input-spinner .tnx-btn {
+    flex: 0 0 28px;
+    width: 28px;
+}
+.tokyo-nova.sheet.actor .sidebar-stat--edit {
+    padding-left: 6px;
+    padding-right: 2px;
+}
+.tokyo-nova.sheet.actor .sidebar-stat__decide {
     grid-column: 1 / -1;
 }
 .tokyo-nova.sheet.actor .sidebar-boarding {
@@ -1658,27 +1664,32 @@
     color: var(--tnx2-text-muted);
 }
 
-/* ヘッダーの能力値(2026-11-28 タブ再編で技能タブの先頭から移設)。どのタブでも見えるため、
-   同じ平行四辺形の意匠のまま高さを詰める */
+/* ヘッダーの能力値(2026-11-28 タブ再編で技能タブの先頭から移設・神業の下)。どのタブでも見えるため、
+   技能タブにあったときと同じ平行四辺形の意匠のまま全体を縮める。見出しの枠と数値の枠は同じ比率で縮め、
+   見出しだけが細い帯にならないようにする */
 .tokyo-nova.sheet.actor .header-abilities {
-    padding-top: 6px;
+    margin-top: 2px;
+    padding: 8px 0 4px;
     border-top: 1px solid var(--tnx2-border-subtle);
 }
 .tokyo-nova.sheet.actor .header-abilities .abilities-grid.view-mode-layout {
     gap: 18px;
-    padding: 2px 4px;
+    padding: 0 4px;
 }
 .tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-label-content {
-    padding: 3px 0;
+    padding: 5px 0;
 }
 .tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-label-content h3 {
-    font-size: 1em;
+    font-size: 1.05em;
 }
 .tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-value-content {
-    padding: 2px;
+    padding: 3px;
 }
 .tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-value-content input {
-    font-size: 1.45em;
+    font-size: 1.4em;
+}
+.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .control-value-content {
+    padding: 3px;
 }
 .tokyo-nova.sheet.actor .header-abilities .view-mode-layout .control-value-content input {
     font-size: 1em;

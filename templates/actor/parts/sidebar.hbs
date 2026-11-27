@@ -187,64 +187,68 @@
             </div>
             {{/if}}
             {{#if isEditMode}}
-            <div class="sidebar-combat__head">
-                <span class="tnx-skew-tag"><span>CS</span></span>
-                <span class="sidebar-combat__sum">{{system.combatSpeed.base}} ＋ 修正 ＝ {{system.combatSpeed.baseTotal}}</span>
+            <div class="sidebar-stat sidebar-stat--edit">
+                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">CS</span><span class="sidebar-stat__name">コンバットスピード</span></div>
+                <div class="sidebar-stat__sum">{{system.combatSpeed.base}} ＋ 修正 ＝ {{system.combatSpeed.baseTotal}}</div>
+                <div class="sidebar-stat__grid">
+                    <label>修正</label>
+                    <div class="number-input-spinner">
+                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.freeMod">-</button>
+                        <input type="number" name="system.combatSpeed.freeMod" value="{{system.combatSpeed.freeMod}}">
+                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.freeMod">+</button>
+                    </div>
+                    <button type="button" class="bounty-recalc-btn sidebar-stat__decide" data-action="initCombatSpeed"><i class="fas fa-angles-down"></i> CSを決定</button>
+                    <label>CS</label>
+                    <div class="number-input-spinner">
+                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.value">-</button>
+                        <input type="number" name="system.combatSpeed.value" value="{{system.combatSpeed.value}}">
+                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.value">+</button>
+                    </div>
+                    <label>カレント</label>
+                    <div class="number-input-spinner">
+                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.current">-</button>
+                        <input type="number" name="system.combatSpeed.current" value="{{system.combatSpeed.current}}">
+                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.current">+</button>
+                    </div>
+                </div>
             </div>
-            <div class="sidebar-combat__grid">
-                <label>修正</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.freeMod">-</button>
-                    <input type="number" name="system.combatSpeed.freeMod" value="{{system.combatSpeed.freeMod}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.freeMod">+</button>
-                </div>
-                <button type="button" class="bounty-recalc-btn sidebar-combat__decide" data-action="initCombatSpeed"><i class="fas fa-angles-down"></i> CSを決定</button>
-                <label>CS</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.value">-</button>
-                    <input type="number" name="system.combatSpeed.value" value="{{system.combatSpeed.value}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.value">+</button>
-                </div>
-                <label>カレント</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.current">-</button>
-                    <input type="number" name="system.combatSpeed.current" value="{{system.combatSpeed.current}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.current">+</button>
-                </div>
-            </div>
-            <div class="sidebar-combat__head">
-                <span class="tnx-skew-tag"><span>AR</span></span>
-                <span class="sidebar-combat__sum">{{system.actionRank.grantBase}} ＋ 修正 ＝ {{system.actionRank.maxTotal}}</span>
-            </div>
-            <div class="sidebar-combat__grid">
-                <label>修正</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.freeMod">-</button>
-                    <input type="number" name="system.actionRank.freeMod" value="{{system.actionRank.freeMod}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.freeMod">+</button>
-                </div>
-                <label>現在AR</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.value">-</button>
-                    <input type="number" name="system.actionRank.value" value="{{system.actionRank.value}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.value">+</button>
+            <div class="sidebar-stat sidebar-stat--edit">
+                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">AR</span><span class="sidebar-stat__name">アクションランク</span></div>
+                <div class="sidebar-stat__sum">{{system.actionRank.grantBase}} ＋ 修正 ＝ {{system.actionRank.maxTotal}}</div>
+                <div class="sidebar-stat__grid">
+                    <label>修正</label>
+                    <div class="number-input-spinner">
+                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.freeMod">-</button>
+                        <input type="number" name="system.actionRank.freeMod" value="{{system.actionRank.freeMod}}">
+                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.freeMod">+</button>
+                    </div>
+                    <label>現在AR</label>
+                    <div class="number-input-spinner">
+                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.value">-</button>
+                        <input type="number" name="system.actionRank.value" value="{{system.actionRank.value}}">
+                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.value">+</button>
+                    </div>
                 </div>
             </div>
             {{else}}
             <div class="sidebar-stat{{#if system.combatSpeed.inCombat}} is-cut{{/if}}">
-                <span class="tnx-skew-tag"><span>CS</span></span>
-                <span class="sidebar-stat__value">{{system.combatSpeed.displayTotal}}</span>
-                {{#if system.combatSpeed.ghostIgnorable}}
-                <span class="sidebar-stat__sub">（{{system.combatSpeed.ghostIgnorable}}）</span>
-                {{/if}}
+                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">CS</span><span class="sidebar-stat__name">コンバットスピード</span></div>
+                <div class="sidebar-stat__value-row">
+                    <span class="sidebar-stat__value">{{system.combatSpeed.displayTotal}}</span>
+                    {{#if system.combatSpeed.ghostIgnorable}}
+                    <span class="sidebar-stat__sub">（{{system.combatSpeed.ghostIgnorable}}）</span>
+                    {{/if}}
+                </div>
             </div>
             <div class="sidebar-stat{{#if system.actionRank.inCombat}} is-cut{{/if}}">
-                <span class="tnx-skew-tag"><span>AR</span></span>
-                {{#if system.actionRank.inCombat}}
-                <span class="sidebar-stat__value">{{system.actionRank.value}}</span>
-                {{else}}
-                <span class="sidebar-stat__value sidebar-stat__value--none">—</span>
-                {{/if}}
+                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">AR</span><span class="sidebar-stat__name">アクションランク</span></div>
+                <div class="sidebar-stat__value-row">
+                    {{#if system.actionRank.inCombat}}
+                    <span class="sidebar-stat__value">{{system.actionRank.value}}</span>
+                    {{else}}
+                    <span class="sidebar-stat__value sidebar-stat__value--none">—</span>
+                    {{/if}}
+                </div>
             </div>
             {{/if}}
         </div>
