@@ -1643,7 +1643,7 @@ export async function drawDamageValueFromDeck(n, journal = null) {
     return { total: cards.reduce((sum, c) => sum + c.resolved, 0), drawn: cards.map(c => `${c.name}=${c.resolved}`) };
 }
 
-/** 派生ダメージが未解決のときの追記文。公開済みのカードは残すが、引き直しも続きのドローもしない。 */
+/** 派生ダメージが未解決のときの追記文(親の適用IDが無く、ドローの記録を残せない場合だけ使う)。 */
 function unresolvedDerivedText(cards) {
     const names = (cards ?? []).map(c => c.name).join("、");
     return `（派生ダメージは未解決${names ? `・公開済み ${names}` : ""}）`;
@@ -1653,9 +1653,11 @@ function unresolvedDerivedText(cards) {
  * 派生ダメージを適用する(軽減不可・直接ダメージ扱い)。山札から cards 枚めくって合算し、
  * 指定系統のチャートを同じ対象へ適用する(軽減ダイアログを挟まない)。
  *
- * 親の適用ID(parentApplication)があれば、対象 Actor にドローの記録を残す(KI-075)。同じ親の
- * 再適用は、適用済みなら記録した合計を返し、未解決なら引き直さずに未解決のまま返す
- * (公開済みカードを持ち越すか引き直すかは裁定待ち)。途中で止まっても親の負傷は残る。
+ * 親の適用ID(parentApplication)があれば、対象 Actor にドローの記録を残す(KI-075)。止まったとき
+ * (山札・捨て札が無くめくれない、ジョーカーの数字の宣言を閉じた)は例外を投げ、対象行の適用を
+ * 未完了のままにする。もう一度適用すると続きから処理する: 公開済みのカードは引き直さず、数字が
+ * 決まっていなければ聞き直し、めくれていなければめくる。適用済みなら記録した合計を返す。
+ * 親の負傷は適用IDで一度だけ作られるため、再適用で重ならない。
  * @param {Actor} target
  * @param {{category:"physical"|"mental"|"social", cards:number}} derived
  * @param {string|null} parentApplication 親の damageApplication(`メッセージID:対象行`)
@@ -1667,11 +1669,13 @@ async function applyDerivedDamage(target, derived, parentApplication) {
         ? await openDamageDraw(target, `draw_${parentApplication.replaceAll(":", "_")}`, derived) : null;
     const state = journal?.state;
     if (state?.status === "done") return `／派生: ${label}ダメージ ${state.cards.reduce((sum, c) => sum + c.resolved, 0)}`;
-    // 前回が途中で止まった(必要枚数に届かない・数字が未確定)なら、続きは引かない
-    const complete = state && state.cards.length === derived.cards && state.cards.every(c => Number.isFinite(c.resolved));
-    if (state && (state.status === "unresolved" || (state.cards.length && !complete))) return unresolvedDerivedText(state.cards);
+    // 前回が途中で止まっていれば、記録したカードから続ける(drawDamageValueFromDeck が公開済みを引き直さない)
     const result = await drawDamageValueFromDeck(derived.cards, journal);
-    if (!result) return unresolvedDerivedText(journal?.state.cards);
+    if (!result) {
+        if (!journal) return unresolvedDerivedText([]);
+        const names = journal.state.cards.map(c => c.name).join("、");
+        throw new Error(`派生の${label}ダメージが未確定です${names ? `（公開済み：${names}）` : ""}`);
+    }
     const { total, drawn } = result;
     const stage = Math.min(total, 21);
     // 軽減を挟まず直接チャート適用(applyDamageToTarget を再帰・型分岐/更なる派生も自然に連鎖)。

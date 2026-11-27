@@ -266,8 +266,7 @@ describe("ダメージの対象行(KI-073)", () => {
 });
 
 describe("派生ドロー(KI-075)", () => {
-    it("必要枚数に届かず止まった記録は、同じ親の再適用で引き直さず未解決のまま返す。親の負傷は一件", async () => {
-        const { applyDamageToTarget } = await import("../../scripts/flow/damage-flow.mjs");
+    const woundTarget = () => {
         const target = actorDoc("a");
         target.createEmbeddedDocuments = vi.fn(async (_type, [data]) => {
             const effect = { id: `e${target.effects.length}`, ...data };
@@ -275,14 +274,39 @@ describe("派生ドロー(KI-075)", () => {
             return [effect];
         });
         table({ actors: [target] });
-        const flip = vi.spyOn(TnxActionHandler, "flipFromDeck").mockResolvedValue(null);
-        const first = await applyDamageToTarget(target, "social", 9, 9, { extraFlags: { damageApplication: "chat:0" } });
-        expect(first).toContain("派生ダメージは未解決");
-        const again = await applyDamageToTarget(target, "social", 9, 9, { extraFlags: { damageApplication: "chat:0" } });
-        expect(again).toContain("派生ダメージは未解決");
-        expect(flip).toHaveBeenCalledTimes(1);
-        expect(target.effects).toHaveLength(1);
+        return target;
+    };
+    const parent = { extraFlags: { damageApplication: "chat:0" } };
+
+    it("めくれずに止まったら適用を未完了にし、もう一度適用すると続きをめくる。親の負傷は一件", async () => {
+        const { applyDamageToTarget } = await import("../../scripts/flow/damage-flow.mjs");
+        const target = woundTarget();
+        const flip = vi.spyOn(TnxActionHandler, "flipFromDeck").mockResolvedValueOnce(null);
+        await expect(applyDamageToTarget(target, "social", 9, 9, parent)).rejects.toThrow("未確定");
         expect(receipts(target).draw_chat_0).toMatchObject({ kind: "draw", status: "unresolved", cards: [] });
+        flip.mockResolvedValueOnce({ uuid: "Card.c5", name: "♠5", suit: "spade", value: 5 });
+        // 派生ダメージのカードの投稿(テスト用モックに無いもの)
+        vi.stubGlobal("ChatMessage", { create: vi.fn(async () => ({})), getSpeaker: () => ({}) });
+        foundry.applications.handlebars ??= { renderTemplate: async () => "" };
+        const again = await applyDamageToTarget(target, "social", 9, 9, parent);
+        expect(again).toContain("派生: 精神ダメージ 5");
+        expect(flip).toHaveBeenCalledTimes(2);
+        expect(receipts(target).draw_chat_0).toMatchObject({ status: "done", cards: [expect.objectContaining({ name: "♠5", resolved: 5 })] });
+        // 親の負傷(強迫)は再適用で重ならない
+        expect(target.effects.filter(e => e.flags?.[SYSTEM_ID]?.damageApplication === "chat:0")).toHaveLength(1);
+    });
+
+    it("ジョーカーの数字の宣言を閉じて止まったら、もう一度適用すると同じカードのまま数字を聞き直す", async () => {
+        const { applyDamageToTarget } = await import("../../scripts/flow/damage-flow.mjs");
+        const target = woundTarget();
+        const flip = vi.spyOn(TnxActionHandler, "flipFromDeck")
+            .mockResolvedValueOnce({ uuid: "Card.j", name: "ジョーカー", suit: "joker", value: 99 });
+        const wait = vi.spyOn(foundry.applications.api.DialogV2, "wait").mockResolvedValueOnce(null);
+        await expect(applyDamageToTarget(target, "social", 9, 9, parent)).rejects.toThrow("公開済み：ジョーカー");
+        wait.mockResolvedValueOnce(7);
+        await applyDamageToTarget(target, "social", 9, 9, parent).catch(() => null);
+        expect(flip).toHaveBeenCalledTimes(1);
+        expect(receipts(target).draw_chat_0.cards).toEqual([expect.objectContaining({ name: "ジョーカー", resolved: 7 })]);
     });
 
     it("公開済みカードの差し替えと、確定済みの数字の書き換えを拒否する", async () => {
