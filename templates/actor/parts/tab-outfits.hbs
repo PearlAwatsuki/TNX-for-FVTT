@@ -1,4 +1,37 @@
                 <div class="tab outfits" data-group="primary" data-tab="outfits">
+                    {{!-- 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。どれも装備の
+                         状態から決まる値で、選ぶ候補はこの一覧の準備済みの武器・全身義体(公式シートでも武器・防具の
+                         表にある)。未選択＝生身。防御力は準備済みの防具・義体と搭乗中ヴィークルの合計 --}}
+                    {{#if combatAttackRef}}
+                    <div class="outfit-gear">
+                        <div class="outfit-gear__cell">
+                            <span class="tnx-skew-tag"><span>攻撃</span></span>
+                            {{#if isEditMode}}
+                            <select class="outfit-gear__select" name="system.weaponRefs.attackItemId">{{selectOptions combatAttackWeaponChoices selected=system.weaponRefs.attackItemId}}</select>
+                            {{else if combatAttackRef._id}}
+                            <a class="outfit-gear__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatAttackRef._id}}">{{combatAttackRef.name}}</a>
+                            {{else}}
+                            <span class="outfit-gear__name">{{combatAttackRef.name}}</span>
+                            {{/if}}
+                            <span class="outfit-gear__value">攻 {{combatAttackRef.attack}}</span>
+                        </div>
+                        <div class="outfit-gear__cell">
+                            <span class="tnx-skew-tag"><span>パリー</span></span>
+                            {{#if isEditMode}}
+                            <select class="outfit-gear__select" name="system.weaponRefs.parryItemId">{{selectOptions combatParryWeaponChoices selected=system.weaponRefs.parryItemId}}</select>
+                            {{else if combatParryRef._id}}
+                            <a class="outfit-gear__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatParryRef._id}}">{{combatParryRef.name}}</a>
+                            {{else}}
+                            <span class="outfit-gear__name">{{combatParryRef.name}}</span>
+                            {{/if}}
+                            <span class="outfit-gear__value">受 {{combatParryRef.guard}}</span>
+                        </div>
+                        <div class="outfit-gear__cell outfit-gear__cell--defence">
+                            <span class="tnx-skew-tag"><span>防御力</span></span>
+                            <span class="outfit-gear__value">{{combatDefenceTotal.S}}／{{combatDefenceTotal.P}}／{{combatDefenceTotal.I}}</span>
+                        </div>
+                    </div>
+                    {{/if}}
                     <div class="tnx-section-header">
                         <h3>所有アウトフィット</h3>
                         {{#if isEditMode}}

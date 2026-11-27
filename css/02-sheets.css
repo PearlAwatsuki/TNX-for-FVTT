@@ -376,6 +376,117 @@
     gap: 24px;
 }
 
+/* 斜めのラベル(能力値・技能ラベルの平行四辺形の小型版・2026-11-28 タブ再編)。
+   サイドバーの CS・AR、アウトフィットタブ先頭の攻撃・パリー・防御力で使う */
+.tokyo-nova.sheet.actor .tnx-skew-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: 3.4em;
+    padding: 1px 10px;
+    background: var(--tnx2-bg-3);
+    border: 1px solid var(--tnx2-accent-dim);
+    transform: skewX(-25deg);
+    transition: border-color var(--tnx2-transition-mid), box-shadow var(--tnx2-transition-mid);
+}
+.tokyo-nova.sheet.actor .tnx-skew-tag > span {
+    transform: skewX(25deg);
+    font-size: 0.85em;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    color: var(--tnx2-text-accent);
+}
+
+/* サイドバー: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。カット進行中は発光 */
+.tokyo-nova.sheet.actor .sidebar-combat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px 6px;
+    border-top: 1px solid var(--tnx2-border-subtle);
+}
+/* ラベル｜値｜補足 の3列。補足(ゴースト登場時の無視できる CS)が無い行でも値の右端を揃える */
+.tokyo-nova.sheet.actor .sidebar-stat {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 3.6em;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px 2px 6px;
+}
+.tokyo-nova.sheet.actor .sidebar-stat__value {
+    grid-column: 2;
+    text-align: right;
+    font-family: var(--tnx2-font-mono);
+    font-size: 2em;
+    line-height: 1;
+    letter-spacing: 0.05em;
+    color: var(--tnx2-text-primary);
+}
+.tokyo-nova.sheet.actor .sidebar-stat__value--none {
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .sidebar-stat__sub {
+    grid-column: 3;
+    font-family: var(--tnx2-font-mono);
+    font-size: 0.9em;
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .sidebar-stat.is-cut .tnx-skew-tag {
+    border-color: var(--tnx2-accent);
+    box-shadow: 0 0 8px var(--tnx2-accent-glow);
+}
+.tokyo-nova.sheet.actor .sidebar-stat.is-cut .sidebar-stat__value {
+    color: var(--tnx2-text-accent);
+    text-shadow: 0 0 10px var(--tnx2-accent-glow-sm);
+}
+.tokyo-nova.sheet.actor .sidebar-combat__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 6px;
+    margin-top: 4px;
+}
+.tokyo-nova.sheet.actor .sidebar-combat__sum {
+    font-size: 0.82em;
+    white-space: nowrap;
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .sidebar-combat__grid {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 6px;
+}
+.tokyo-nova.sheet.actor .sidebar-combat__grid > label {
+    font-size: 0.82em;
+    text-align: right;
+    color: var(--tnx2-text-secondary);
+}
+.tokyo-nova.sheet.actor .sidebar-combat__grid .number-input-spinner input {
+    width: 100%;
+    min-width: 0;
+}
+.tokyo-nova.sheet.actor .sidebar-combat__decide {
+    grid-column: 1 / -1;
+}
+.tokyo-nova.sheet.actor .sidebar-boarding {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+.tokyo-nova.sheet.actor .sidebar-boarding__role {
+    font-size: 0.82em;
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .sidebar-boarding__name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 /* 編集モード: 報酬点ラベル + 初期値 + 修正値 */
 .tokyo-nova.sheet.actor .bounty-edit-row {
     display: flex;
@@ -1547,6 +1658,45 @@
     color: var(--tnx2-text-muted);
 }
 
+/* ヘッダーの能力値(2026-11-28 タブ再編で技能タブの先頭から移設)。どのタブでも見えるため、
+   同じ平行四辺形の意匠のまま高さを詰める */
+.tokyo-nova.sheet.actor .header-abilities {
+    padding-top: 6px;
+    border-top: 1px solid var(--tnx2-border-subtle);
+}
+.tokyo-nova.sheet.actor .header-abilities .abilities-grid.view-mode-layout {
+    gap: 18px;
+    padding: 2px 4px;
+}
+.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-label-content {
+    padding: 3px 0;
+}
+.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-label-content h3 {
+    font-size: 1em;
+}
+.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-value-content {
+    padding: 2px;
+}
+.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-value-content input {
+    font-size: 1.45em;
+}
+.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .control-value-content input {
+    font-size: 1em;
+}
+
+/* 閲覧モードのヘッダー: 消費経験点を ID・WORKS／スタイルの右に寄せ、独立した行を使わない(2026-11-28) */
+.tokyo-nova.sheet.actor:not(.edit-mode) .profile-header .middle-header-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 4px;
+}
+.tokyo-nova.sheet.actor:not(.edit-mode) .profile-header .middle-header-section > .exp-display-section {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: end;
+}
+
 /* ================================================================
    20b. キャストシート: 能力値編集モード グリッド
    ================================================================ */
@@ -1693,6 +1843,11 @@
    ================================================================ */
 
 .skills-section { margin-top: 30px; }
+/* 技能タブの先頭(能力値はヘッダーへ移設・2026-11-28)。タブの上端に空きを作らない */
+.tokyo-nova.sheet.actor .tab.abilities > .skills-section:first-child,
+.tokyo-nova.sheet.actor .tab.abilities > .skills-section:first-child > .skills-section:first-child { margin-top: 0; }
+/* 技能タブ末尾のタイミングごとの一覧(戦闘タブから移設)。スタイル技能の表との間を他のセクションと揃える */
+.tokyo-nova.sheet.actor .tab.abilities > .skills-section + .tnx-section-header { margin-top: 30px; }
 
 .skill-group-block { margin-bottom: 15px; }
 

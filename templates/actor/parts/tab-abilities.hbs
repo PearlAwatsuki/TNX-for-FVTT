@@ -1,85 +1,4 @@
                 <div class="tab abilities" data-group="primary" data-tab="abilities">
-                    {{!-- 能力値グリッドは attributes を持つシートのみ(features.abilities。extra は技能等のみ) --}}
-                    {{#if @root.features.abilities}}
-                    {{#if isEditMode}}
-                        <h2 class="tnx-section-title">能力値管理</h2>
-                        <div class="abilities-grid edit-mode-layout">
-                            {{#each system.abilities as |ability key|}}
-                                <div class="ability-block">
-                                    <h3>{{ability.label}}</h3>
-                                    <div class="value-control-wrapper">
-                                        <input type="number" value="{{ability.totalValue}}" class="ability-value" disabled title="能力値">
-                                        <span class="separator">/</span>
-                                        <input type="number" value="{{ability.totalControl}}" class="control-value" disabled title="制御値">
-                                    </div>
-                                    <div class="ability-details-toggle" data-action="toggleAbilityDetails">
-                                        <span>内訳</span>
-                                        <i class="fas fa-chevron-down"></i>
-                                    </div>
-                                    <div class="ability-details-panel" style="display: none;">
-                                        <div class="ability-breakdown breakdown-row">
-                                            {{#each ability.styleContributions as |style|}}
-                                                {{#if style.name}}
-                                                    <label class="breakdown-label breakdown-label--style">{{style.name}} (SL{{style.level}})</label>
-                                                    <div class="breakdown-item">
-                                                        <input class="" type="number" value="{{style.value}}" disabled>
-                                                        <span class="separator">/</span>
-                                                        <input type="number" value="{{style.control}}" disabled>
-                                                    </div>
-                                                {{/if}}
-                                            {{/each}}
-                                            <label class="breakdown-label">アウトフィット</label>
-                                            <div class="breakdown-item">
-                                                <input type="number" value="{{ability.outfitMod}}" disabled>
-                                                <span class="separator">/</span>
-                                                <input type="number" value="{{ability.outfitControlMod}}" disabled>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="ability-main-inputs">
-                                        {{!-- 成長はキャスト/ゲストのみ(features.growth。トループは
-                                             スタイル基本値+トループレベルで決定=成長しない・Troops.md) --}}
-                                        {{#if @root.features.growth}}
-                                        <label>成長</label>
-                                        <div class="input-row">
-                                            <input type="number" name="system.{{key}}.growth" value="{{ability.growth}}">
-                                            <span class="separator">/</span>
-                                            <input type="number" name="system.{{key}}.controlGrowth" value="{{ability.controlGrowth}}">
-                                        </div>
-                                        {{/if}}
-                                        <label>修正</label>
-                                        <div class="input-row">
-                                            <input type="number" name="system.{{key}}.mod" value="{{ability.mod}}">
-                                            <span class="separator">/</span>
-                                            <input type="number" name="system.{{key}}.controlMod" value="{{ability.controlMod}}">
-                                        </div>
-                                    </div>
-                                </div>
-                            {{/each}}
-                        </div>
-                    {{else}}
-                        <h2 class="tnx-section-title">能力値</h2>
-                        <div class="abilities-grid view-mode-layout">
-                            {{#each system.abilities as |ability key|}}
-                                <div class="ability-display">
-                                    <div class="ability-label-shape"><div class="ability-label-content"><h3>{{ability.label}}</h3></div></div>
-                                    <div class="ability-values-area">
-                                        <div class="ability-value-shape check-trigger" data-action="startAbilityCheck" data-ability-key="{{key}}" title="能力値判定を起動">
-                                            <div class="ability-value-content">
-                                                <input type="number" value="{{ability.totalValue}}" readonly>
-                                            </div>
-                                        </div>
-                                        <div class="control-value-shape check-trigger" data-action="startControlCheck" data-ability-key="{{key}}" title="制御判定を起動">
-                                            <div class="control-value-content">
-                                                <input type="number" value="{{ability.totalControl}}" readonly>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            {{/each}}
-                        </div>
-                    {{/if}}
-                    {{/if}}
                     <div class="skills-section">
                         {{#if isEditMode}}
                             {{!-- 編集モード：一般技能（閲覧モード踏襲の二列レイアウト） --}}
@@ -326,5 +245,22 @@
                                 </div>
                             </div>
                         {{/if}}
+                    </div>
+                    <div class="tnx-section-header"><h3>タイミングごとの使用技能・アウトフィット</h3></div>
+                    <div class="combat-timings">
+                        {{#each combatTimings as |b|}}
+                        <div class="combat-timing-group{{#unless b.entries.length}} combat-timing-group--empty{{/unless}}">
+                            <div class="combat-timing-group__label">{{b.label}}</div>
+                            {{#if b.entries.length}}
+                            <div class="combat-timing-group__entries">
+                                {{!-- 用途駆動(2026-07-17): 各行はその用途を直接起動するボタン。
+                                     表示名=用途名(空なら親アイテム名) --}}
+                                {{#each b.entries as |e|}}
+                                <a class="combat-timing-chip check-trigger" data-action="startUsageUse" data-item-id="{{e._id}}" data-usage-id="{{e.usageId}}">{{e.name}}</a>
+                                {{/each}}
+                            </div>
+                            {{/if}}
+                        </div>
+                        {{/each}}
                     </div>
                 </div>

@@ -25,7 +25,7 @@ import { ALL_SUITS } from '../rules/tnx-check-engine.mjs';
 import { loadSkillChoices, SKILL_PACKS } from '../dictionary/skill-dictionary.mjs';
 import { groupStyleSkillsByStyle } from '../core/style-skill-acquisition.mjs';
 import { CONDITION_KINDS, readConditions, getConditionKinds, getEffectiveConditions, getCheckBlock, gatherSkillUseWarnings, woundChartValue } from '../rules/conditions.mjs';
-import { planActionRecoveryRows, PAYMENT_LABELS, MAJOR_PAYMENTS } from '../rules/time-boundary.mjs';
+import { actionRecoveryPrompt, MAJOR_PAYMENTS } from '../rules/time-boundary.mjs';
 import { applyTriggerDisable } from '../ui/ui-trigger-disable.mjs';
 import { applyItemCardTooltips, applyContentLinkCardTooltips } from '../chat/item-card-tooltips.mjs';
 import { calcSkillInsertSort } from '../core/identification.mjs';
@@ -280,6 +280,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
                             img:     statusConfig.img,
                             details: ig?.ignored ? (ig.manual ? "手動で無視中" : (ig.by ? `「${ig.by}」により無視` : "効果を無視中")) : (bsFlags?.details || ""),
                             ignored: ig?.ignored === true,
+                            // 行動を支払って回復できる BS は、閲覧モードの左クリックで回復する(2026-11-28)
+                            recoverable: !!CONDITION_KINDS[statusId]?.payment,
                         });
                         hasStatusCondition = true;
                     }
@@ -301,11 +303,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         });
         context.badStatuses = bsList;
 
-        // 行動を支払って回復する BS(15-4)。1 BS 種別につき1行で、押すと支払いと回復が同時に済む。
-        // 押せるのはカット進行中だけ——カット進行外は AR という原資自体が存在しない(付与型)。
-        context.actionRecoveries = planActionRecoveryRows(this.actor.effects.contents)
-            .map(row => ({ ...row, paymentLabel: PAYMENT_LABELS[row.payment] ?? "", countText: row.count > 1 ? ` ×${row.count}` : "" }));
-        context.inCutProgression = this.actor.system?.actionRank?.inCombat === true;
 
         this._getCitizenRankData(context);
         if (this.sheetFeatures.abilities) {
@@ -465,12 +462,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             const b = getCheckBlock(blockConds, { upward: true, ability: t.dataset.abilityKey });
             return b.blocked ? { reason: `「${b.by}」により、この能力値を使う判定はできません` } : null;
         });
-        // 行動での回復(15-4): カット進行外は AR という原資が存在しない(付与型)ので支払えない。
-        // 行動回数の制限ではなく原資の有無による区別。
-        applyTriggerDisable(el, '[data-action="recoverByAction"]', () => (
-            this.actor.system?.actionRank?.inCombat === true
-                ? null : { reason: "カット進行中のみ" }
-        ));
 
         // スキルプロパティ変更(EXP 連動あり、data-action 外で処理)
         for (const input of el.querySelectorAll(".skill-property-change")) {
@@ -1420,25 +1411,35 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     /**
      * 行動を支払って BS を回復する(15-4・正本 Bad_Status「行動を支払って回復する BS」)。
+     * 2026-11-28 タブ再編で戦闘タブの回復ボタンから、状態タブの BS カードの左クリックへ移した
+     * (右クリックは従来のメニュー)。確認ダイアログで支払いを示し、確定で支払いと回復が同時に済む。
      *
-     * 押した時点で支払いと回復の両方が済む(別の回復ボタンは出さない)。回復は**その種別を全て**
-     * ——重圧・捕縛は「全回復」であり、捕縛を武器ごとに複数受けていても 1 回のメジャー放棄で戻る。
-     * メジャーの放棄は**行動の放棄というアクションを行ったもの**とみなすため、通常のメジャー行使と
-     * 同じ記帳に積む(プロセス終了時に AR−1＋CS カレント 0 が一般則で適用される)。
+     * 回復は**その種別を全て**——重圧・捕縛は「全回復」であり、捕縛を武器ごとに複数受けていても
+     * 1 回のメジャー放棄で戻る。メジャーの放棄は**行動の放棄というアクションを行ったもの**とみなすため、
+     * 通常のメジャー行使と同じ記帳に積む(プロセス終了時に AR−1＋CS カレント 0 が一般則で適用される)。
+     * カット進行外は AR という原資自体が無い(付与型)ため支払えない。行えない場合はダイアログで止める。
      */
     static async _onRecoverByAction(_event, target) {
-        const kind = target.closest("[data-condition-kind]")?.dataset.conditionKind;
-        if (!kind) return;
-        const payment = CONDITION_KINDS[kind]?.payment;
+        const kind = target.closest("[data-status-id]")?.dataset.statusId;
+        const prompt = kind ? actionRecoveryPrompt(kind, target.querySelector(".tnx-bs-text")?.textContent?.trim() ?? "") : null;
+        if (!prompt) return;
+        const { noticeDialog, confirmDialog } = await import("../ui/tnx-dialog.mjs");
+        if (this.actor.system?.actionRank?.inCombat !== true) {
+            await noticeDialog({ title: "回復できません",
+                content: "<p>カット進行中でないため、アクションを支払って回復することはできません。</p>" });
+            return;
+        }
+        const esc = foundry.utils.escapeHTML;
+        if (!await confirmDialog({ title: "BS の回復", content: `<p>${esc(prompt.pay)}<br>${esc(prompt.recover)}</p>`,
+            yes: "回復する", no: "やめる", width: 460 })) return;
         const ids = this.actor.effects.contents
             .filter(e => getConditionKinds(e).includes(kind))
             .map(e => e.id);
         if (!ids.length) return;
-        if (MAJOR_PAYMENTS.has(payment)) {
+        if (MAJOR_PAYMENTS.has(CONDITION_KINDS[kind]?.payment)) {
             const { TnxCombat } = await import("../combat/tnx-combat.mjs");
             // メジャーアクションの放棄も AR の消費。AR を0未満にはできない(2026-11-27 ユーザー確定)
             if (!TnxCombat.canPerformMajorAction(this.actor)) {
-                const { noticeDialog } = await import("../ui/tnx-dialog.mjs");
                 await noticeDialog({ title: "回復できません",
                     content: `<p>AR が足りないため、メジャーアクションを放棄できません（現在の AR ${Number(this.actor.system?.actionRank?.value) || 0}）。</p>` });
                 return;

@@ -154,7 +154,8 @@ export function activateContextMenus(sheet, el) {
     ];
     new CM(el, '.lifepath-item-btn[data-context-menu="lifepath-item"]', wrapMenu(lifepathItemMenu), { jQuery: false, fixed: true });
 
-    // バッドステータス/負傷 閲覧モード: 左クリックで「治療」(ダメージ=負傷・戦闘不能のみ)。
+    // バッドステータス/負傷 閲覧モード: 右クリックでメニュー「治療」(ダメージ=負傷・戦闘不能のみ)等。
+    // 左クリックは行動を支払って回復できる BS の回復(2026-11-28 タブ再編・_onRecoverByAction)。
     // 削除は編集モードの X ボタン(removeBadStatus)のみ(2026-07-09 ユーザー指示)。
     // 社会の負傷もメニュー対象(2026-07-18 一本化: 治療可否は用途の範囲設定が決める。
     // 社会を範囲に持つ専用スタイル技能があれば治療でき、無ければ照合で「技能が無い」になる)
@@ -213,7 +214,7 @@ export function activateContextMenus(sheet, el) {
             }
         }
     ];
-    new CM(el, ".tnx-bs-btn--view", wrapMenu(badStatusViewMenu), { jQuery: false, fixed: true, eventName: "click" });
+    new CM(el, ".tnx-bs-btn--view", wrapMenu(badStatusViewMenu), { jQuery: false, fixed: true });
 
     // アウトフィット行のコンテキストメニュー
     const outfitMenu = [

@@ -320,41 +320,37 @@ export function planConditionRecovery(effects, boundary, { isMainActor = false }
 }
 
 
-/** 支払い方の表示。ボタンの文言はここが正本(操作アフォーダンス＝押すと何を支払うか)。 */
-export const PAYMENT_LABELS = Object.freeze({
-    minorUse:           "マイナーを使用",
-    majorAbandon:       "メジャーを放棄",
-    minorMajorAbandon:  "マイナー・メジャーを放棄",
+/** 支払い方(確認ダイアログの文の前半)。 */
+const PAYMENT_PHRASES = Object.freeze({
+    minorUse:           "マイナーアクションを使用して",
+    majorAbandon:       "メジャーアクションを放棄して",
+    minorMajorAbandon:  "マイナーアクションとメジャーアクションを放棄して",
 });
 
 /** メジャーアクションの消費を伴う支払い(＝AR を消費する。放棄も行動を行ったものとみなす)。 */
 export const MAJOR_PAYMENTS = new Set(["majorAbandon", "minorMajorAbandon"]);
 
+/** 受けている分を全て回復する BS(2026-08-29 ユーザー裁定「全回復」＝重圧・捕縛)。 */
+const RECOVER_ALL_KINDS = new Set(["pressure", "capture"]);
+
 /**
- * 行動を支払って回復する BS の行(15-4)。**1 BS 種別につき 1 行**——重圧・捕縛は「全て回復」
- * (2026-08-29 ユーザー裁定)で、捕縛を武器ごとに複数受けていても 1 回のメジャー放棄で全て戻る。
- *
- * `payment` を持つ種別(重圧・狼狽＝マイナーの使用／捕縛＝メジャーの放棄／邪毒＝両方の放棄)を出す。
- * @param {Array<object>|null|undefined} effects そのアクターに乗っている効果
- * @returns {Array<{kind: string, label: string, count: number, payment: string}>}
+ * 行動を支払って BS を回復するときの確認文(2026-11-28 タブ再編で BS カードの左クリックへ移設)。
+ * 正本 Bad_Status「行動を支払って回復する BS」の表: 重圧・狼狽＝マイナーの使用／捕縛＝メジャーの放棄／
+ * 邪毒＝マイナー・メジャー両方の放棄(一度の宣言)。重圧・捕縛は受けている分を全て回復する。
+ * 文は「支払い」と「回復」の2つに分けて返す(ダイアログでは読点の後で改行する=語の途中で折り返さない)。
+ * @param {string} kind BS の種別
+ * @param {string} name 押したカードの表示(「邪毒3」など)。全て回復する種別では種別名を使う
+ * @returns {{pay: string, recover: string}|null} 行動を支払って回復しない種別は null
  */
-export function planActionRecoveryRows(effects) {
-    const counts = new Map();
-    for (const effect of (effects ?? [])) {
-        for (const kind of getConditionKinds(effect)) {
-            if (!CONDITION_KINDS[kind]?.payment) continue;
-            counts.set(kind, (counts.get(kind) ?? 0) + 1);
-        }
-    }
-    // 並びはレジストリの順(BS の統合順)に揃える——受けた順で行が入れ替わらないように
-    return Object.keys(CONDITION_KINDS)
-        .filter(kind => counts.has(kind))
-        .map(kind => ({
-            kind,
-            label:   conditionDisplayName(kind),
-            count:   counts.get(kind),
-            payment: CONDITION_KINDS[kind].payment,
-        }));
+export function actionRecoveryPrompt(kind, name) {
+    const phrase = PAYMENT_PHRASES[CONDITION_KINDS[kind]?.payment];
+    if (!phrase) return null;
+    return {
+        pay: `${phrase}、`,
+        recover: RECOVER_ALL_KINDS.has(kind)
+            ? `受けている［BS：${conditionDisplayName(kind)}］をすべて回復します。`
+            : `［BS：${name}］を回復します。`,
+    };
 }
 
 

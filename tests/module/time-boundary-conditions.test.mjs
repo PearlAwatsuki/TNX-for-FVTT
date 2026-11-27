@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TNX_BOUNDARIES, planConditionRecovery, planActionRecoveryRows, planActEndDamageCleanup,
+import { TNX_BOUNDARIES, planConditionRecovery, actionRecoveryPrompt, planActEndDamageCleanup,
          buildIncapableEffectData, planSceneDeadlineExpiry, appearanceBlockOf,
          collectLostCharacters, planPoisonTicks, planSceneDeferredFiring } from "../../scripts/rules/time-boundary.mjs";
 
@@ -128,39 +128,21 @@ describe("planConditionRecovery()（BS の回復タイミング・15-4）", () =
     });
 });
 
-describe("planActionRecoveryRows()（行動を支払って回復する BS の行・15-4）", () => {
-    const rows = (effects) => planActionRecoveryRows(effects);
-
-    it("重圧を受けていれば「マイナーを使用」で回復する行が出る", () => {
-        expect(rows([bs("a", "pressure")]))
-            .toEqual([{ kind: "pressure", label: "重圧", count: 1, payment: "minorUse" }]);
+describe("actionRecoveryPrompt()（行動を支払って回復する BS の確認文・BS カードの左クリック）", () => {
+    it("重圧・狼狽はマイナーアクションの使用。重圧は受けている分を全て回復する", () => {
+        expect(actionRecoveryPrompt("pressure", "重圧(生命)")).toEqual({ pay: "マイナーアクションを使用して、", recover: "受けている［BS：重圧］をすべて回復します。" });
+        expect(actionRecoveryPrompt("confusion", "狼狽")).toEqual({ pay: "マイナーアクションを使用して、", recover: "［BS：狼狽］を回復します。" });
     });
-
-    it("捕縛は武器ごとに複数受けても行は1つ（1回のメジャー放棄で全て回復する）", () => {
-        const out = rows([bs("a", "capture"), bs("b", "capture")]);
-        expect(out).toEqual([{ kind: "capture", label: "捕縛", count: 2, payment: "majorAbandon" }]);
+    it("捕縛はメジャーアクションの放棄で、受けている分を全て回復する", () => {
+        expect(actionRecoveryPrompt("capture", "捕縛")).toEqual({ pay: "メジャーアクションを放棄して、", recover: "受けている［BS：捕縛］をすべて回復します。" });
     });
-
-    it("邪毒はマイナー・メジャー両方の放棄を一度に宣言する", () => {
-        expect(rows([bs("a", "poison")]))
-            .toEqual([{ kind: "poison", label: "邪毒", count: 1, payment: "minorMajorAbandon" }]);
+    it("邪毒はマイナー・メジャー両方の放棄を一度に宣言する（強度は押したカードの表示のまま）", () => {
+        expect(actionRecoveryPrompt("poison", "邪毒3")).toEqual({ pay: "マイナーアクションとメジャーアクションを放棄して、", recover: "［BS：邪毒3］を回復します。" });
     });
-
-    it("受けていない BS の行は出ない", () => {
-        expect(rows([bs("a", "pressure")]).map(r => r.kind)).toEqual(["pressure"]);
-    });
-
-    it("境界で回復する BS（恐慌・酩酊）の行は出ない", () => {
-        expect(rows([bs("a", "panic"), bs("b", "doped-minor")])).toEqual([]);
-    });
-
-    it("狼狽は重圧と同じくマイナーの使用で回復する", () => {
-        expect(rows([bs("a", "confusion")]))
-            .toEqual([{ kind: "confusion", label: "狼狽", count: 1, payment: "minorUse" }]);
-    });
-
-    it("効果が無くても落ちない", () => {
-        expect(planActionRecoveryRows(null)).toEqual([]);
+    it("境界で回復する BS（恐慌・酩酊）と負傷は対象外", () => {
+        expect(actionRecoveryPrompt("panic", "恐慌")).toBeNull();
+        expect(actionRecoveryPrompt("doped-minor", "酩酊(小)")).toBeNull();
+        expect(actionRecoveryPrompt("unknown", "x")).toBeNull();
     });
 });
 

@@ -73,7 +73,7 @@ export async function preloadHandlebarsTemplates() {
         "systems/tokyo-nova-axleration/templates/actor/parts/sidebar.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/header.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/tab-abilities.hbs",
-        "systems/tokyo-nova-axleration/templates/actor/parts/tab-combat.hbs",
+        "systems/tokyo-nova-axleration/templates/actor/parts/header-abilities.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/tab-outfits.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/tab-status.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/tab-history.hbs",

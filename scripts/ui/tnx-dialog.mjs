@@ -330,9 +330,16 @@ export async function noticeDialog({ title, content }) {
     await DialogV2.prompt({ window: { title }, content, ok: { label: "閉じる" }, rejectClose: false });
 }
 
-/** 単純な確認。×・キャンセルを必ずfalseに揃える。 */
-export async function confirmDialog({ title, content }) {
-    return await DialogV2.confirm({ window: { title }, content, rejectClose: false }) === true;
+/**
+ * 単純な確認。×・キャンセルを必ずfalseに揃える。yes / no でボタンの文言、width で幅を指定できる(省略時は既定)。
+ */
+export async function confirmDialog({ title, content, yes = null, no = null, width = null }) {
+    return await DialogV2.confirm({
+        window: { title }, content, rejectClose: false,
+        ...(width ? { position: { width } } : {}),
+        ...(yes ? { yes: { label: yes } } : {}),
+        ...(no ? { no: { label: no } } : {}),
+    }) === true;
 }
 
 /** Review each saved value; no provenance is inferred from source keys or formulas. */
