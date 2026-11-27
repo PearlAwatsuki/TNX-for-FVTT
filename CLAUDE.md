@@ -26,7 +26,7 @@ TNX は、TRPG「トーキョーN◎VA THE AXLERATION」(5th edition、FEAR 系)
 
 ゲームルール上の設計前提(カード判定・シーン制・神業・プレイヤー付与 EXP 等)は、wiki の Game_Mechanics を正本とする(§5)。
 
-ロードマップ・現在のフェーズ・前フェーズの完了内容は wiki の Roadmap / Phases に置く。**現在のフェーズと次の作業対象は、作業着手時に必ず wiki の現フェーズページで確認すること。**
+現在地と今後の予定は wiki の Roadmap 冒頭の「現在の作業」「次に控える作業」に置く（過去のフェーズ記録は Roadmap の履歴と Phases）。**作業着手時に必ず「現在の作業」を確認し、作業の着手・完了時に Code がこの2節を更新すること。**
 
 ---
 
@@ -76,7 +76,7 @@ TNX は、TRPG「トーキョーN◎VA THE AXLERATION」(5th edition、FEAR 系)
 
 Code は経過時間を自力では知りえないため、長期離脱後の再開時は**ユーザーが冒頭でその旨を宣言する**(例: 「1 ヶ月ぶりの再開」)。宣言を受けた Code は次を行う。
 
-- **2 週間以上**の離脱: 本ファイルと、wiki の現フェーズページを見直してから着手する。
+- **2 週間以上**の離脱: 本ファイルと、wiki の Roadmap「現在の作業」を見直してから着手する。
 - **3 ヶ月以上**の離脱: wiki から現状を再構築して着手する。
 
 ---
@@ -129,13 +129,13 @@ llm-wiki は別リポジトリのため、Code の起動時自動読み込みに
 - 既知不具合・KI 一覧 → Issues(Active / Resolved)
 - 設計判断の経緯・メカニクス監査 → System の Audit_and_Review
 - ゲーム機構(EXP・カード操作・判定など) → Game_Mechanics
-- フェーズ記録・現在地・ロードマップ → Phases / Roadmap
+- 現在地・今後の予定 → Roadmap「現在の作業」「次に控える作業」（過去のフェーズ記録は Phases）
 - アーキテクチャ詳細・DataModel・ドキュメント型 → Architecture / Documents
 - リリース手順 → System の Release_Process
 
 **wiki の参照を必須とする条件**(いずれかに該当したら、着手前に該当ページを読む):
 
-- 新しいフェーズ・サブフェーズの作業を開始するとき(現フェーズページ)
+- 新しい作業を開始するとき(Roadmap「現在の作業」)
 - DataModel のフィールドを追加・変更・改名するとき(Architecture / Documents)
 - 判定・神業・EXP・カード操作・ActiveEffect に触れるとき(Game_Mechanics)
 - 不具合を修正するとき(Issues — 既知 KI との重複・関連の確認)
