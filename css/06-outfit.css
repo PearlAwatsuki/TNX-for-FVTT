@@ -788,34 +788,35 @@
 }
 
 /* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。
-   下の一覧と同じ表の部品(outfit-group・見出し行・行)で、区分｜名前(縮小表示)｜値 の3列。
-   中身は短い3行なので、幅は中身に合わせて詰める(全幅に広げると名前と値が離れて読みにくい) */
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear {
-    max-width: 400px;
-    margin: 4px 0 14px;
+   装備の事実なので、ヘッダーの ID・WORKS と同じ「項目名: 値」を一行に流す(枠や表で囲まない)。
+   項目名と値は近づけ、項目どうしは広めに空けてまとまりを分ける。収まらなければ折り返す */
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 32px;
+    padding: 6px 4px 14px;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear .outfit-row-main {
-    min-height: 34px;
-    gap: 12px;
-    padding: 3px 10px;
-}
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear__kind {
-    flex: 0 0 4.5em;
-    font-size: 0.9em;
-    color: var(--tnx2-text-secondary);
-}
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear__note {
-    color: var(--tnx2-text-muted);
-}
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear__select {
-    width: 100%;
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear__value {
-    flex: 0 0 auto;
-    min-width: 4em;
-    text-align: right;
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 1.1em;
+    font-weight: bold;
+    color: var(--tnx2-text-primary);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__select {
+    width: auto;
+    max-width: 240px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__value {
     font-family: var(--tnx2-font-mono);
-    color: var(--tnx2-text-accent);
+    font-size: 1.1em;
     white-space: nowrap;
+    color: var(--tnx2-text-accent);
 }

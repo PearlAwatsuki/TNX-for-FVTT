@@ -80,6 +80,11 @@ export function prepareCombatData(actor, context) {
         }
     }
     context.combatAttackWeaponChoices = attackChoices;
+    // AR の目盛り(サイドバー): 付与値の数だけ並べ、カット進行中は現在の AR の数だけ点ける。
+    // 「容量のうちいくつか」を表す斜めの目盛り(アウトフィットのスロット表示)と同じ意味の部品
+    const ar = sys.actionRank ?? {};
+    const arMax = Math.min(Math.max(Number(ar.maxTotal) || 0, 0), 10);
+    context.arPips = Array.from({ length: arMax }, (_, i) => ({ on: ar.inCombat === true && i < (Number(ar.value) || 0) }));
     context.combatParryWeaponChoices = parryChoices;
 
     // 防御力: 種別ごとの合計(準備済みの armor/cyborg/vehicle。防具・義体は合算適用・搭乗中

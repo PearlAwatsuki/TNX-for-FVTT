@@ -53,84 +53,6 @@
             </div>
         </div>
         {{/if}}
-        {{!-- CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。カット進行中にプロセスごとに変わる状態のため、
-             どのタブでも見えるサイドバーに置く。カット進行中(CSカレント・現在AR を参照中)は発光で示す。
-             AR はカット進行外では値を持たない(付与型・2026-07-03 裁定)＝「—」。
-             編集モードは 修正 → CSを決定 → CS → カレント の決定の連鎖(AR は 修正 → 現在AR) --}}
-        {{#if features.abilities}}
-        <div class="sidebar-combat">
-            {{#if boarding}}
-            <div class="sidebar-boarding">
-                <span class="sidebar-boarding__role">{{boarding.role}}</span>
-                <a class="sidebar-boarding__name" data-action="openBoardedVehicle" data-uuid="{{boarding.uuid}}">{{boarding.name}}</a>
-                <a class="tnx-icon-ctrl" data-action="leaveVehicle" title="降車・遠隔操縦終了" aria-label="降車・遠隔操縦終了"><i class="fas fa-right-from-bracket"></i></a>
-            </div>
-            {{/if}}
-            {{#if isEditMode}}
-            <div class="sidebar-stat sidebar-stat--edit">
-                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">CS</span><span class="sidebar-stat__name">コンバットスピード</span></div>
-                <div class="sidebar-stat__sum">{{system.combatSpeed.base}} ＋ 修正 ＝ {{system.combatSpeed.baseTotal}}</div>
-                <div class="sidebar-stat__grid">
-                    <label>修正</label>
-                    <div class="number-input-spinner">
-                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.freeMod">-</button>
-                        <input type="number" name="system.combatSpeed.freeMod" value="{{system.combatSpeed.freeMod}}">
-                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.freeMod">+</button>
-                    </div>
-                    <button type="button" class="bounty-recalc-btn sidebar-stat__decide" data-action="initCombatSpeed"><i class="fas fa-angles-down"></i> CSを決定</button>
-                    <label>CS</label>
-                    <div class="number-input-spinner">
-                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.value">-</button>
-                        <input type="number" name="system.combatSpeed.value" value="{{system.combatSpeed.value}}">
-                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.value">+</button>
-                    </div>
-                    <label>カレント</label>
-                    <div class="number-input-spinner">
-                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.current">-</button>
-                        <input type="number" name="system.combatSpeed.current" value="{{system.combatSpeed.current}}">
-                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.current">+</button>
-                    </div>
-                </div>
-            </div>
-            <div class="sidebar-stat sidebar-stat--edit">
-                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">AR</span><span class="sidebar-stat__name">アクションランク</span></div>
-                <div class="sidebar-stat__sum">{{system.actionRank.grantBase}} ＋ 修正 ＝ {{system.actionRank.maxTotal}}</div>
-                <div class="sidebar-stat__grid">
-                    <label>修正</label>
-                    <div class="number-input-spinner">
-                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.freeMod">-</button>
-                        <input type="number" name="system.actionRank.freeMod" value="{{system.actionRank.freeMod}}">
-                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.freeMod">+</button>
-                    </div>
-                    <label>現在AR</label>
-                    <div class="number-input-spinner">
-                        <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.value">-</button>
-                        <input type="number" name="system.actionRank.value" value="{{system.actionRank.value}}">
-                        <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.value">+</button>
-                    </div>
-                </div>
-            </div>
-            {{else}}
-            <div class="sidebar-stat{{#if system.combatSpeed.inCombat}} is-cut{{/if}}">
-                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">CS</span><span class="sidebar-stat__name">コンバットスピード</span></div>
-                <div class="sidebar-stat__value-row">
-                    {{#if system.combatSpeed.ghostIgnorable}}<span class="sidebar-stat__sub">（{{system.combatSpeed.ghostIgnorable}}）</span>{{/if}}
-                    <span class="sidebar-stat__value">{{system.combatSpeed.displayTotal}}</span>
-                </div>
-            </div>
-            <div class="sidebar-stat{{#if system.actionRank.inCombat}} is-cut{{/if}}">
-                <div class="sidebar-stat__title"><span class="sidebar-stat__abbr">AR</span><span class="sidebar-stat__name">アクションランク</span></div>
-                <div class="sidebar-stat__value-row">
-                    {{#if system.actionRank.inCombat}}
-                    <span class="sidebar-stat__value">{{system.actionRank.value}}</span>
-                    {{else}}
-                    <span class="sidebar-stat__value sidebar-stat__value--none">—</span>
-                    {{/if}}
-                </div>
-            </div>
-            {{/if}}
-        </div>
-        {{/if}}
         {{!-- 報酬点はキャスト・ゲストのみ(features.bounty。トループは持たない＝Troops.md 構成) --}}
         {{#if features.bounty}}
         <div class="sidebar-bounty-group">
@@ -248,6 +170,80 @@
                 {{#if showOwnerExp}}
                 <div class="troop-owner-view">所有者経験点: {{ownerExpValue}}</div>
                 {{/if}}
+            {{/if}}
+        </div>
+        {{/if}}
+        {{!-- 戦闘の値: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。報酬点(資源)とは意味が違うので見出しで分け、
+             部品も変える。項目名はヘッダーの ID・WORKS と同じ端末風の等幅、数字は等幅。カット進行中は発光
+             (＝いま進行中)。AR は「残りの行動の数」なので、容量のうちいくつかを表す斜めの目盛りで出す。
+             カット進行外の AR は値を持たない(付与型)＝目盛りは消灯・数字は「—」。
+             編集は 修正 → CSを決定 → CS → カレント(AR は 修正 → 現在AR) --}}
+        {{#if features.abilities}}
+        <div class="sidebar-combat">
+            <h3 class="tnx-section-title tnx-section-title--sm">戦闘</h3>
+            {{#if boarding}}
+            <div class="sidebar-boarding">
+                <span class="sidebar-boarding__role">{{boarding.role}}</span>
+                <a class="sidebar-boarding__name" data-action="openBoardedVehicle" data-uuid="{{boarding.uuid}}">{{boarding.name}}</a>
+                <a class="tnx-icon-ctrl" data-action="leaveVehicle" title="降車・遠隔操縦終了" aria-label="降車・遠隔操縦終了"><i class="fas fa-right-from-bracket"></i></a>
+            </div>
+            {{/if}}
+            {{#if isEditMode}}
+            <div class="combat-readout__head"><span class="tnx-term">CS</span><span class="combat-readout__sum">{{system.combatSpeed.base}} ＋ 修正 ＝ {{system.combatSpeed.baseTotal}}</span></div>
+            <div class="combat-readout__grid">
+                <label>修正</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.freeMod">-</button>
+                    <input type="number" name="system.combatSpeed.freeMod" value="{{system.combatSpeed.freeMod}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.freeMod">+</button>
+                </div>
+                <button type="button" class="bounty-recalc-btn combat-readout__decide" data-action="initCombatSpeed"><i class="fas fa-angles-down"></i> CSを決定</button>
+                <label>CS</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.value">-</button>
+                    <input type="number" name="system.combatSpeed.value" value="{{system.combatSpeed.value}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.value">+</button>
+                </div>
+                <label>カレント</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.current">-</button>
+                    <input type="number" name="system.combatSpeed.current" value="{{system.combatSpeed.current}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.current">+</button>
+                </div>
+            </div>
+            <div class="combat-readout__head"><span class="tnx-term">AR</span><span class="combat-readout__sum">{{system.actionRank.grantBase}} ＋ 修正 ＝ {{system.actionRank.maxTotal}}</span></div>
+            <div class="combat-readout__grid">
+                <label>修正</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.freeMod">-</button>
+                    <input type="number" name="system.actionRank.freeMod" value="{{system.actionRank.freeMod}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.freeMod">+</button>
+                </div>
+                <label>現在AR</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.value">-</button>
+                    <input type="number" name="system.actionRank.value" value="{{system.actionRank.value}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.value">+</button>
+                </div>
+            </div>
+            {{else}}
+            <div class="combat-readout">
+                <div class="combat-readout__row{{#if system.combatSpeed.inCombat}} is-cut{{/if}}">
+                    <span class="tnx-term">CS</span>
+                    <span class="combat-readout__value">{{system.combatSpeed.displayTotal}}</span>
+                    <span class="combat-readout__sub">{{#if system.combatSpeed.ghostIgnorable}}（{{system.combatSpeed.ghostIgnorable}}）{{/if}}</span>
+                </div>
+                <div class="combat-readout__row{{#if system.actionRank.inCombat}} is-cut{{/if}}">
+                    <span class="tnx-term">AR</span>
+                    <span class="combat-readout__pips">{{#each arPips}}<i class="combat-readout__pip{{#if this.on}} on{{/if}}"></i>{{/each}}</span>
+                    {{#if system.actionRank.inCombat}}
+                    <span class="combat-readout__value">{{system.actionRank.value}}</span>
+                    {{else}}
+                    <span class="combat-readout__value combat-readout__value--none">—</span>
+                    {{/if}}
+                    <span class="combat-readout__sub"></span>
+                </div>
+            </div>
             {{/if}}
         </div>
         {{/if}}

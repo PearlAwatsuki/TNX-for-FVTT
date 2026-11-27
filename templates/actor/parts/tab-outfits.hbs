@@ -1,49 +1,35 @@
                 <div class="tab outfits" data-group="primary" data-tab="outfits">
                     {{!-- 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。どれも装備の
-                         状態から決まる値で、選ぶ候補はこの一覧の準備済みの武器・全身義体(公式シートでも武器・防具の
-                         表にある)。未選択＝生身。防御力は準備済みの防具・義体と搭乗中ヴィークルの合計 --}}
+                         状態から決まる値で、選ぶ候補はこの一覧の準備済みの武器・全身義体。未選択＝生身。防御力は準備済みの
+                         防具・義体と搭乗中ヴィークルの合計。装備の事実なので、ヘッダーの ID・WORKS と同じ項目名の一行で書く --}}
                     {{#if combatAttackRef}}
-                    <div class="outfit-group outfit-gear">
-                        <div class="outfit-row outfit-row--header">
-                            <span class="outfit-gear__title">使用武器・防御力</span>
-                        </div>
-                        <div class="outfit-row outfit-gear__row">
-                            <div class="outfit-row-main">
-                                <span class="outfit-gear__kind">攻撃</span>
-                                <span class="outfit-col--name">
-                                    {{#if @root.isEditMode}}
-                                    <select class="outfit-gear__select" name="system.weaponRefs.attackItemId">{{selectOptions combatAttackWeaponChoices selected=system.weaponRefs.attackItemId}}</select>
-                                    {{else if combatAttackRef._id}}
-                                    <a class="squeeze-text check-trigger" data-action="startSkillCheck" data-item-id="{{combatAttackRef._id}}">{{combatAttackRef.name}}</a>
-                                    {{else}}
-                                    <span class="squeeze-text">{{combatAttackRef.name}}</span>
-                                    {{/if}}
-                                </span>
-                                <span class="outfit-gear__value">攻 {{combatAttackRef.attack}}</span>
-                            </div>
-                        </div>
-                        <div class="outfit-row outfit-gear__row">
-                            <div class="outfit-row-main">
-                                <span class="outfit-gear__kind">パリー</span>
-                                <span class="outfit-col--name">
-                                    {{#if @root.isEditMode}}
-                                    <select class="outfit-gear__select" name="system.weaponRefs.parryItemId">{{selectOptions combatParryWeaponChoices selected=system.weaponRefs.parryItemId}}</select>
-                                    {{else if combatParryRef._id}}
-                                    <a class="squeeze-text check-trigger" data-action="startSkillCheck" data-item-id="{{combatParryRef._id}}">{{combatParryRef.name}}</a>
-                                    {{else}}
-                                    <span class="squeeze-text">{{combatParryRef.name}}</span>
-                                    {{/if}}
-                                </span>
-                                <span class="outfit-gear__value">受 {{combatParryRef.guard}}</span>
-                            </div>
-                        </div>
-                        <div class="outfit-row outfit-gear__row">
-                            <div class="outfit-row-main">
-                                <span class="outfit-gear__kind">防御力</span>
-                                <span class="outfit-col--name outfit-gear__note">S／P／I</span>
-                                <span class="outfit-gear__value">{{combatDefenceTotal.S}}／{{combatDefenceTotal.P}}／{{combatDefenceTotal.I}}</span>
-                            </div>
-                        </div>
+                    <div class="outfit-loadout">
+                        <span class="outfit-loadout__item">
+                            <span class="tnx-term">攻撃</span>
+                            {{#if @root.isEditMode}}
+                            <select class="outfit-loadout__select" name="system.weaponRefs.attackItemId">{{selectOptions combatAttackWeaponChoices selected=system.weaponRefs.attackItemId}}</select>
+                            {{else if combatAttackRef._id}}
+                            <a class="outfit-loadout__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatAttackRef._id}}">{{combatAttackRef.name}}</a>
+                            {{else}}
+                            <span class="outfit-loadout__name">{{combatAttackRef.name}}</span>
+                            {{/if}}
+                            <span class="outfit-loadout__value">攻 {{combatAttackRef.attack}}</span>
+                        </span>
+                        <span class="outfit-loadout__item">
+                            <span class="tnx-term">パリー</span>
+                            {{#if @root.isEditMode}}
+                            <select class="outfit-loadout__select" name="system.weaponRefs.parryItemId">{{selectOptions combatParryWeaponChoices selected=system.weaponRefs.parryItemId}}</select>
+                            {{else if combatParryRef._id}}
+                            <a class="outfit-loadout__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatParryRef._id}}">{{combatParryRef.name}}</a>
+                            {{else}}
+                            <span class="outfit-loadout__name">{{combatParryRef.name}}</span>
+                            {{/if}}
+                            <span class="outfit-loadout__value">受 {{combatParryRef.guard}}</span>
+                        </span>
+                        <span class="outfit-loadout__item">
+                            <span class="tnx-term">防御力</span>
+                            <span class="outfit-loadout__value">{{combatDefenceTotal.S}}／{{combatDefenceTotal.P}}／{{combatDefenceTotal.I}}</span>
+                        </span>
                     </div>
                     {{/if}}
                     <div class="tnx-section-header">

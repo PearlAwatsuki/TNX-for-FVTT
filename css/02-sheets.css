@@ -376,113 +376,125 @@
     gap: 24px;
 }
 
-/* サイドバー: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。報酬点と一続きの並び(区切り線を挟まず、
-   報酬点の枠と同じ線・余白・数字)。見出しは報酬点と同じ書体の略号に正式名を小さく添える。
-   カット進行中は左の線を明るくし発光させる */
+/* 端末風の項目名(ヘッダーの ID・WORKS・STYLE と同じ書式)。「項目名: 値」の項目名に使う */
+.tokyo-nova.sheet.actor .tnx-term {
+    flex: 0 0 auto;
+    font-family: var(--tnx2-font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    color: var(--tnx2-text-secondary);
+}
+.tokyo-nova.sheet.actor .tnx-term::after {
+    content: ":";
+    font-weight: 400;
+}
+
+/* サイドバー: 戦闘の値 CS・AR(2026-11-28)。報酬点(資源・左の線の枠)とは別の部品: 項目名と等幅の数字、
+   AR は斜めの目盛り。カット進行中は数字と目盛りが発光する(＝いま進行中) */
 .tokyo-nova.sheet.actor .sidebar-combat {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 6px 8px 0;
+    gap: 6px;
+    padding: 6px 8px 4px;
     border-top: 1px solid var(--tnx2-border-subtle);
 }
-/* CS・AR の直後の報酬点(人数)は同じ並びの続き: 区切り線を引かず、間隔を CS・AR の間と揃える
-   (サイドバー全体の間隔 15px から 7px 詰めて 8px に) */
-.tokyo-nova.sheet.actor .sidebar-combat + .sidebar-bounty-group,
-.tokyo-nova.sheet.actor .sidebar-combat + .sidebar-heads-group {
-    border-top: none;
-    padding-top: 0;
-    margin-top: -7px;
+.tokyo-nova.sheet.actor .sidebar-combat .tnx-section-title {
+    margin: 0;
 }
-.tokyo-nova.sheet.actor .sidebar-stat {
+.tokyo-nova.sheet.actor .combat-readout {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 4px 8px;
-    border-left: 2px solid var(--tnx2-accent-dim);
-    transition: border-color var(--tnx2-transition-mid), box-shadow var(--tnx2-transition-mid);
+    gap: 4px;
+    padding: 0 4px;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__title {
+.tokyo-nova.sheet.actor .combat-readout__row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
+    min-height: 34px;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__abbr {
-    font-family: var(--tnx2-font-mono);
-    font-size: 1em;
-    letter-spacing: 0.1em;
-    color: var(--tnx2-text-secondary);
+/* 補足(ゴースト登場時の無視できる CS)は値の右の固定幅の欄。AR の行も同じ幅を空けて値の右端を揃える */
+.tokyo-nova.sheet.actor .combat-readout__sub {
+    flex: 0 0 3.2em;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__name {
-    white-space: nowrap;
-    font-size: 0.72em;
-    letter-spacing: 0.1em;
-    color: var(--tnx2-text-muted);
-}
-.tokyo-nova.sheet.actor .sidebar-stat__value-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: flex-end;
-    gap: 6px;
-}
-.tokyo-nova.sheet.actor .sidebar-stat__value {
+.tokyo-nova.sheet.actor .combat-readout__value {
     margin-left: auto;
     font-family: var(--tnx2-font-mono);
-    font-size: 2em;
+    font-size: 1.9em;
+    font-weight: 700;
     line-height: 1;
-    letter-spacing: 0.05em;
+    color: var(--tnx2-text-primary);
+}
+.tokyo-nova.sheet.actor .combat-readout__row.is-cut .combat-readout__value {
     color: var(--tnx2-text-accent);
     text-shadow: 0 0 10px var(--tnx2-accent-glow-sm);
 }
-.tokyo-nova.sheet.actor .sidebar-stat__value--none {
+.tokyo-nova.sheet.actor .combat-readout__value--none {
     color: var(--tnx2-text-muted);
-    text-shadow: none;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__sub {
+.tokyo-nova.sheet.actor .combat-readout .combat-readout__sub {
     font-family: var(--tnx2-font-mono);
-    font-size: 0.9em;
+    font-size: 0.85em;
     color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .sidebar-stat.is-cut {
-    border-left-color: var(--tnx2-accent);
-    box-shadow: inset 8px 0 10px -8px var(--tnx2-accent-glow);
+.tokyo-nova.sheet.actor .combat-readout__pips {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 }
-/* 編集: 見出しの下に 基準＋修正＝値、続いて 修正→CSを決定→CS→カレント(AR は 修正→現在AR) */
-.tokyo-nova.sheet.actor .sidebar-stat__sum {
-    font-size: 0.82em;
+.tokyo-nova.sheet.actor .combat-readout__pip {
+    width: 9px;
+    height: 16px;
+    border: 1px solid var(--tnx2-accent-dim);
+    transform: skewX(-14deg);
+    opacity: 0.6;
+}
+.tokyo-nova.sheet.actor .combat-readout__pip.on {
+    background: var(--tnx2-accent);
+    border-color: var(--tnx2-accent);
+    box-shadow: 0 0 4px var(--tnx2-accent-glow);
+    opacity: 1;
+}
+/* 編集: 項目名と 基準＋修正＝値、続いて 修正→CSを決定→CS→カレント(AR は 修正→現在AR) */
+.tokyo-nova.sheet.actor .combat-readout__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 0 4px;
+}
+.tokyo-nova.sheet.actor .combat-readout__sum {
+    font-size: 0.8em;
     white-space: nowrap;
     color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .sidebar-stat__grid {
+.tokyo-nova.sheet.actor .combat-readout__grid {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;
     gap: 4px 6px;
-    margin-top: 4px;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__grid > label {
+.tokyo-nova.sheet.actor .combat-readout__grid > label {
     font-size: 0.82em;
     text-align: right;
     color: var(--tnx2-text-secondary);
 }
 /* サイドバーの幅に合わせてスピナーを列幅いっぱいに縮める(既定は 35+60+35px 固定でラベルを押し潰す) */
-.tokyo-nova.sheet.actor .sidebar-stat__grid .number-input-spinner {
+.tokyo-nova.sheet.actor .combat-readout__grid .number-input-spinner {
     min-width: 0;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__grid .number-input-spinner input[type="number"] {
+.tokyo-nova.sheet.actor .combat-readout__grid .number-input-spinner input[type="number"] {
     flex: 1 1 0;
     width: auto;
     min-width: 0;
 }
-.tokyo-nova.sheet.actor .sidebar-stat__grid .number-input-spinner .tnx-btn {
+.tokyo-nova.sheet.actor .combat-readout__grid .number-input-spinner .tnx-btn {
     flex: 0 0 28px;
     width: 28px;
 }
-.tokyo-nova.sheet.actor .sidebar-stat--edit {
-    padding-left: 6px;
-    padding-right: 2px;
-}
-.tokyo-nova.sheet.actor .sidebar-stat__decide {
+.tokyo-nova.sheet.actor .combat-readout__decide {
     grid-column: 1 / -1;
 }
 .tokyo-nova.sheet.actor .sidebar-boarding {
