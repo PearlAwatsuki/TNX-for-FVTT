@@ -109,7 +109,7 @@ export function prepareCombatData(actor, context) {
         { kind: "action",  key: "move",       label: "ムーブ" },
         { kind: "action",  key: "minor",      label: "マイナー" },
         { kind: "action",  key: "major",      label: "メジャー" },
-        { kind: "action",  key: "reaction",   label: "リアクション", onlyWhenFilled: true },
+        { kind: "action",  key: "reaction",   label: "リアクション" },
         { kind: "action",  key: "auto",       label: "オート" },
         { kind: "process", key: "clean-up",   label: "クリンナップ" },
     ].map(b => ({ ...b, entries: [] }));
@@ -175,8 +175,9 @@ export function prepareCombatData(actor, context) {
         .filter(g => g.entries.length)
         .sort((a, b) => a.rank - b.rank);
     const allGroups = [
-        // onlyWhenFilled(リアクション)は空なら出さない。位置は並びのまま
-        ...fixedBuckets.filter(b => !b.onlyWhenFilled || b.entries.length),
+        // 空のタイミングは群ごと出さない(2026-11-28 ユーザー指示「空欄のものは完全に非表示」)。
+        // 並びはルール上の行動順のまま
+        ...fixedBuckets.filter(b => b.entries.length),
         ...insertedGroups,
         ...(misc.entries.length ? [misc] : []),
     ];

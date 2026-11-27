@@ -1,4 +1,23 @@
                 <div class="tab abilities" data-group="primary" data-tab="abilities">
+                    {{!-- タイミングごとの一覧(2026-11-28 技能タブの先頭へ)。技能の組み合わせ(アクターを親とする用途)に
+                         置き換える予定の表示で、見た目を先に作る。空のタイミングは出さない --}}
+                    {{#if combatTimings.length}}
+                    <div class="tnx-section-header"><h3>タイミングごとの使用技能・アウトフィット</h3></div>
+                    <div class="combat-timings">
+                        {{#each combatTimings as |b|}}
+                        <div class="combat-timing-group">
+                            <div class="combat-timing-group__label">{{b.label}}</div>
+                            <div class="combat-timing-group__entries">
+                                {{!-- 用途駆動(2026-07-17): 各行はその用途を直接起動するボタン。
+                                     表示名=用途名(空なら親アイテム名) --}}
+                                {{#each b.entries as |e|}}
+                                <a class="combat-timing-chip check-trigger" data-action="startUsageUse" data-item-id="{{e._id}}" data-usage-id="{{e.usageId}}">{{e.name}}</a>
+                                {{/each}}
+                            </div>
+                        </div>
+                        {{/each}}
+                    </div>
+                    {{/if}}
                     <div class="skills-section">
                         {{#if isEditMode}}
                             {{!-- 編集モード：一般技能（閲覧モード踏襲の二列レイアウト） --}}
@@ -245,22 +264,5 @@
                                 </div>
                             </div>
                         {{/if}}
-                    </div>
-                    <div class="tnx-section-header"><h3>タイミングごとの使用技能・アウトフィット</h3></div>
-                    <div class="combat-timings">
-                        {{#each combatTimings as |b|}}
-                        <div class="combat-timing-group{{#unless b.entries.length}} combat-timing-group--empty{{/unless}}">
-                            <div class="combat-timing-group__label">{{b.label}}</div>
-                            {{#if b.entries.length}}
-                            <div class="combat-timing-group__entries">
-                                {{!-- 用途駆動(2026-07-17): 各行はその用途を直接起動するボタン。
-                                     表示名=用途名(空なら親アイテム名) --}}
-                                {{#each b.entries as |e|}}
-                                <a class="combat-timing-chip check-trigger" data-action="startUsageUse" data-item-id="{{e._id}}" data-usage-id="{{e.usageId}}">{{e.name}}</a>
-                                {{/each}}
-                            </div>
-                            {{/if}}
-                        </div>
-                        {{/each}}
                     </div>
                 </div>

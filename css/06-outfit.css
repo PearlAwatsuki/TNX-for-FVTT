@@ -576,9 +576,6 @@
     border-bottom: 1px dashed var(--tnx2-border-active);
     padding-bottom: 2px;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-group--empty {
-    opacity: 0.45;
-}
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-group__entries {
     display: flex;
     flex-wrap: wrap;
@@ -791,8 +788,10 @@
 }
 
 /* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。
-   下の一覧と同じ表の部品(outfit-group・見出し行・行)で、区分｜名前(縮小表示)｜値 の3列 */
+   下の一覧と同じ表の部品(outfit-group・見出し行・行)で、区分｜名前(縮小表示)｜値 の3列。
+   中身は短い3行なので、幅は中身に合わせて詰める(全幅に広げると名前と値が離れて読みにくい) */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear {
+    max-width: 400px;
     margin: 4px 0 14px;
 }
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear .outfit-row-main {
@@ -813,7 +812,8 @@
     min-width: 0;
 }
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-gear__value {
-    flex: 0 0 7em;
+    flex: 0 0 auto;
+    min-width: 4em;
     text-align: right;
     font-family: var(--tnx2-font-mono);
     color: var(--tnx2-text-accent);
