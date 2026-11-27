@@ -157,8 +157,11 @@ export function resolveBunshinOwner(actor) {
  * @returns {Array<object>} resolveConsumeRows と同形の行(共有行は shared/targetActorId 付き)
  */
 export function resolveConsumeRowsForActor(actor, parentItem, targets) {
-    // AR は実行アクター自身の戦闘リソース(分身でも本体へ差し替えない)
-    const actionRank = actor?.system?.actionRank ?? null;
+    // AR は実行アクター自身の戦闘リソース(分身でも本体へ差し替えない)。このプロセスで AR の消費が
+    // すでに決まっているか(メジャー・メインプロセスの行動者・先に払った AR)も渡す(2026-11-27)
+    const ar = actor?.system?.actionRank ?? null;
+    const actionRank = ar ? { inCombat: ar.inCombat, value: ar.value, maxTotal: ar.maxTotal,
+        committed: game.combat?.isActorArCommitted?.(actor) === true } : null;
     const bountyData = targets?.some(t => t.type === "bounty") && actor
         ? { available: availableBounty(actor) } : null;
     const owner = resolveBunshinOwner(actor);
@@ -216,16 +219,22 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
         // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復・使用回数の回復も可)を許容。
         // 未設定(NaN)のみ 1。0 は実行時 no-op(適用で何も起きない)
         const amount = Number.isFinite(rawAmount) ? rawAmount : 1;
-        // AR の消費(2026-07-12): 対象アイテムを持たない=実行アクターの actionRank.value を減らす。
+        // AR の消費(2026-07-12・2026-11-27 改訂): 対象アイテムを持たない=実行アクターの AR(行動時に減る)。
         // カット進行外(inCombat でない)は AR を消費できない=残量 0 扱いで原則ブロック。
+        // **1プロセスに消費できる AR は1まで**: このプロセスで消費がすでに決まっていれば払えない
+        // (committed)。払える量は最大1(remaining)。
         // itemId はチェックボックス識別用のセンチネル(実アイテム ID と衝突しない)
         if (type === "actionRank") {
             const inCombat = actionRank?.inCombat === true;
+            const committed = inCombat && actionRank?.committed === true;
+            const current = Math.max(0, Number(actionRank?.value) || 0);
             return {
                 type, kind: "ar", amount, key: "@ar", itemId: "@ar", label: "AR",
-                remaining: inCombat ? Math.max(0, actionRank.value ?? 0) : 0,
+                remaining: inCombat && !committed ? Math.min(1, current) : 0,
+                current,
                 maxDisplay: actionRank?.maxTotal ?? 0,
                 outOfCombat: !inCombat,
+                committed,
             };
         }
         // 報酬点の消費(2026-09-23): アクターの報酬点(bountyBase + bounty)を消費する。
@@ -325,6 +334,16 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
     const consumable = (rows ?? []).filter(r => !r.inert && !r.problem && r.kind);
     const problems   = (rows ?? []).filter(r => r.problem);
     if (!consumable.length && !problems.length) return [];
+    // 1プロセスに消費できる AR は1まで(2026-11-27 ユーザー確定)。このプロセスで AR の消費がすでに
+    // 決まっている者(メインプロセスの行動者を含む)と、2以上の AR を要する用途は、使用自体を止める。
+    // 消費チェックを外して実行する卓裁定の経路(他の資源)とは別に、ここは外しても実行できない。
+    const arBlock = consumable.find(r => r.kind === "ar" && r.amount > 0 && !r.outOfCombat && (r.committed || r.amount > 1));
+    if (arBlock) {
+        ui.notifications.warn(arBlock.committed
+            ? "このプロセスでは AR の消費がすでに決まっているため、AR を消費する能力は使用できません（1プロセスに消費できる AR は1まで）。"
+            : "1プロセスに消費できる AR は1までのため、この能力は使用できません。");
+        return null;
+    }
 
     const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
     const PROBLEM_LABEL = {
@@ -350,7 +369,9 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
             // カット進行外は消費不可(残量 0 扱い=原則ブロック)である旨を残量欄に示す
             trailing: r.kind === "ar" && r.outOfCombat
                 ? "カット進行外（消費不可）"
-                : `残り ${r.remaining}/${r.maxDisplay}`,
+                : r.kind === "ar"
+                    ? `残り ${r.current}/${r.maxDisplay}`
+                    : `残り ${r.remaining}/${r.maxDisplay}`,
             trailingWarn: r.remaining < r.amount,
         };
     });
@@ -377,7 +398,7 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
         ui.notifications.warn(s.kind === "ar"
             ? (s.outOfCombat
                 ? "カット進行外のため AR を消費できません（AR を消費する能力はカット進行中にのみ使用できます）。消費チェックを外すと実行できます。"
-                : `AR が足りません（残り ${s.remaining}・消費 ${s.amount}）。消費チェックを外すと実行できます。`)
+                : `AR が足りません（残り ${s.current ?? s.remaining}・消費 ${s.amount}）。消費チェックを外すと実行できます。`)
             : s.kind === "bounty"
                 ? `報酬点が足りません（残り ${s.remaining}・消費 ${s.amount}）。消費チェックを外すと実行できます。`
                 : `「${s.label}」の${s.resourceLabel ?? "使用回数"}が足りません（残り ${s.remaining}・消費 ${s.amount}）。消費チェックを外すと実行できます。`);
@@ -411,13 +432,21 @@ export function settleUsageCost({ uuid, id, rows }, user) {
             }
             const actorUpdate = {};
             const items = new Map();
+            let recordAr = false;
             for (const [key, amount] of totals) {
                 const [kind, itemId] = JSON.parse(key);
                 if (kind === "ar") {
                     if (previous || amount <= 0) continue;
+                    // 用途のコストとしての AR は行動時にその場で減らす(ユーザー確定)。1プロセスに消費できる AR は
+                    // 1まで: このプロセスですでに消費が決まっている者(メインプロセスの行動者・メジャー・先に
+                    // 払った者)は払えない(2026-11-27)。確定時点で改めて確かめる
                     const ar = actor.system.actionRank;
-                    if (!ar?.inCombat || ar.value < amount) throw new Error("カット進行またはAR残量が変わりました。");
+                    if (!ar?.inCombat) throw new Error("カット進行が終わったため AR を消費できません。");
+                    if (amount > 1) throw new Error("1プロセスに消費できる AR は1までです。");
+                    if ((Number(ar.value) || 0) < 1) throw new Error("AR が足りません。");
+                    if (game.combat?.isActorArCommitted?.(actor)) throw new Error("このプロセスでは AR の消費がすでに決まっています。");
                     actorUpdate["system.actionRank.value"] = ar.value - amount;
+                    recordAr = true;
                 } else if (kind === "bounty") {
                     if (previous) continue;
                     if (availableBounty(actor) < amount) throw new Error("同意した報酬点を全額支払えません。");
@@ -438,6 +467,9 @@ export function settleUsageCost({ uuid, id, rows }, user) {
                     signature, rows, complete: items.size === 0 } });
                 if (recorded()?.signature !== signature) throw new Error("アクターの用途コスト記帳を確認できません。");
             }
+            // このプロセスで AR を払ったことを記録する(combat フラグ。非 GM は RL へ委譲)。領収記録と同じ更新で
+            // AR を減らした後なので、再試行では重ならない
+            if (recordAr) await game.combat?.constructor?.recordActionRankCost?.(actor);
             if (items.size) {
                 await actor.updateEmbeddedDocuments("Item", [...items.values()]);
                 // preUpdate の拒否などで例外なく一部だけ更新される場合も、全件の領収記録を確認する。

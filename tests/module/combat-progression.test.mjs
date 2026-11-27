@@ -57,7 +57,7 @@ describe("planAdvance()（nextTurn 1本で進む前進計画・サブターン�
     expect(plan).toEqual({ to: "cleanup", penalizedIds: [] });
   });
 
-  it("メイン→イニシアチブへ戻る（メジャー記帳は majorActed 側・plan は遷移先のみ）", () => {
+  it("メイン→イニシアチブへ戻る（AR の消費は終了時に combat 側で適用・plan は遷移先のみ）", () => {
     expect(planAdvance("main", [P()])).toEqual({ to: "initiative" });
   });
 
@@ -113,39 +113,39 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
   // 消費するか」= 素の(無所有)プロセスや通常メインを走っているときは null。
   const CUR = (over = {}) => ({
     phase: "initiative", mainCombatantId: null, spotCombatantId: "s1",
-    majorActed: [], interruptConsumesAr: null, ...over,
+    arCommitted: [], interruptConsumesAr: null, ...over,
   });
 
   describe("pushInterruptFrame()（現在の進行を退避し、挿入メインへ入る）", () => {
     it("サブターン（イニシアチブ）中の自己割り込み: 現在位置を退避し、挿入メインは consumesAr=真", () => {
       const { frame, next } = pushInterruptFrame(
-        CUR({ spotCombatantId: "s1", majorActed: ["m0"] }), "x", true);
+        CUR({ spotCombatantId: "s1", arCommitted: ["m0"] }), "x", true);
       // 退避フレーム＝そのまま復帰できる完全な状態(親の consumesAr=null=素のプロセス)
       expect(frame).toEqual({
         phase: "initiative", mainCombatantId: null, spotCombatantId: "s1",
-        majorActed: ["m0"], consumesAr: null,
+        arCommitted: ["m0"], arSpent: [], consumesAr: null,
       });
-      // 挿入メイン＝メインプロセス・majorActed は新規・consumesAr は付与された値
+      // 挿入メイン＝メインプロセス・AR の消費の記録(arCommitted)は新規・consumesAr は付与された値
       expect(next).toEqual({
         phase: "main", mainCombatantId: "x", spotCombatantId: null,
-        majorActed: [], interruptConsumesAr: true,
+        arCommitted: [], arSpent: [], interruptConsumesAr: true,
       });
     });
 
     it("通常メイン中に割り込み: 元のメインは終了せず退避される（あとで戻る）", () => {
       const { frame, next } = pushInterruptFrame(
-        CUR({ phase: "main", mainCombatantId: "a", spotCombatantId: null, majorActed: ["a"] }), "x", true);
+        CUR({ phase: "main", mainCombatantId: "a", spotCombatantId: null, arCommitted: ["a"] }), "x", true);
       expect(frame).toEqual({
         phase: "main", mainCombatantId: "a", spotCombatantId: null,
-        majorActed: ["a"], consumesAr: null,
+        arCommitted: ["a"], arSpent: [], consumesAr: null,
       });
       expect(next.mainCombatantId).toBe("x");
-      expect(next.majorActed).toEqual([]);
+      expect(next.arCommitted).toEqual([]);
     });
 
     it("挿入メイン中の入れ子: 親挿入メインの consumesAr を退避フレームに引き継ぐ", () => {
       const { frame, next } = pushInterruptFrame(
-        CUR({ phase: "main", mainCombatantId: "b", spotCombatantId: null, majorActed: ["b"], interruptConsumesAr: true }),
+        CUR({ phase: "main", mainCombatantId: "b", spotCombatantId: null, arCommitted: ["b"], interruptConsumesAr: true }),
         "c", false);
       expect(frame.consumesAr).toBe(true);           // 親挿入メイン(b)の consumesAr を保存
       expect(next.mainCombatantId).toBe("c");
@@ -161,33 +161,38 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
 
   describe("popInterruptFrame()（挿入メイン終了→退避した進行位置を復元）", () => {
     it("退避フレームをそのまま復元する（spot 再算出はしない＝正確な位置を保存済み）", () => {
-      const stack = [{ phase: "initiative", mainCombatantId: null, spotCombatantId: "s1", majorActed: ["m0"], consumesAr: null }];
+      const stack = [{ phase: "initiative", mainCombatantId: null, spotCombatantId: "s1", arCommitted: ["m0"], consumesAr: null }];
       const { restore, remaining } = popInterruptFrame(stack);
       expect(restore).toEqual({
         phase: "initiative", mainCombatantId: null, spotCombatantId: "s1",
-        majorActed: ["m0"], interruptConsumesAr: null,
+        arCommitted: ["m0"], arSpent: [], interruptConsumesAr: null,
       });
       expect(remaining).toEqual([]);
     });
 
     it("入れ子は先頭（最後に積んだフレーム）から戻り、残りを保つ", () => {
-      const frameA = { phase: "main", mainCombatantId: "a", spotCombatantId: null, majorActed: ["a"], consumesAr: null };
-      const frameB = { phase: "main", mainCombatantId: "b", spotCombatantId: null, majorActed: ["b"], consumesAr: true };
+      const frameA = { phase: "main", mainCombatantId: "a", spotCombatantId: null, arCommitted: ["a"], consumesAr: null };
+      const frameB = { phase: "main", mainCombatantId: "b", spotCombatantId: null, arCommitted: ["b"], consumesAr: true };
       const { restore, remaining } = popInterruptFrame([frameA, frameB]);
       expect(restore.mainCombatantId).toBe("b");           // 直近の親(b)へ戻る
       expect(restore.interruptConsumesAr).toBe(true);      // b の consumesAr を復元
       expect(remaining).toEqual([frameA]);                 // a はまだ退避されたまま
     });
 
-    it("空スタック（頑健性）＝全 null・空 majorActed", () => {
+    it("空スタック（頑健性）＝全 null・空 arCommitted", () => {
       expect(popInterruptFrame([])).toEqual({
-        restore: { phase: null, mainCombatantId: null, spotCombatantId: null, majorActed: [], interruptConsumesAr: null },
+        restore: { phase: null, mainCombatantId: null, spotCombatantId: null, arCommitted: [], arSpent: [], interruptConsumesAr: null },
         remaining: [],
       });
     });
 
+    it("旧形式の退避フレーム（majorActed）も AR の消費の記録として復元する", () => {
+      const { restore } = popInterruptFrame([{ phase: "main", mainCombatantId: "a", spotCombatantId: null, majorActed: ["a"], consumesAr: null }]);
+      expect(restore.arCommitted).toEqual(["a"]);
+    });
+
     it("入力配列を破壊しない（pop は複製に対して行う）", () => {
-      const stack = [{ phase: "main", mainCombatantId: "a", majorActed: [], consumesAr: null }];
+      const stack = [{ phase: "main", mainCombatantId: "a", arCommitted: [], consumesAr: null }];
       popInterruptFrame(stack);
       expect(stack).toHaveLength(1);
     });

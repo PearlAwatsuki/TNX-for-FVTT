@@ -255,13 +255,15 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
   });
 
   describe("actionRank（AR の消費・2026-07-12＝パリー専用自動化の置換）", () => {
-    it("カット進行中: kind ar・残量 = actionRank.value・itemId はセンチネル @ar", () => {
+    it("カット進行中: kind ar・払える量は1プロセスに1まで（現在値は current）・itemId はセンチネル @ar", () => {
       const [row] = resolveConsumeRows(
         [{ type: "actionRank", amount: 1 }],
         { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 2, maxTotal: 3, inCombat: true } },
       );
       expect(row.kind).toBe("ar");
-      expect(row.remaining).toBe(2);
+      expect(row.remaining).toBe(1);
+      expect(row.current).toBe(2);
+      expect(row.committed).toBe(false);
       expect(row.maxDisplay).toBe(3);
       expect(row.itemId).toBe("@ar");
       expect(row.label).toBe("AR");
@@ -300,11 +302,29 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
 
     it("プラン化: kind ar・実行アクターに帰属（分身でも本体へ差し替えない）", () => {
       const [row] = resolveConsumeRows(
-        [{ type: "actionRank", amount: 2 }],
+        [{ type: "actionRank", amount: 1 }],
         { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true } },
       );
       const { plan } = buildConsumptionPlan([row], new Set(["@ar"]), "actor1");
-      expect(plan).toEqual([{ actorId: "actor1", itemId: "@ar", kind: "ar", amount: 2 }]);
+      expect(plan).toEqual([{ actorId: "actor1", itemId: "@ar", kind: "ar", amount: 1 }]);
+    });
+
+    it("1プロセスに消費できる AR は1まで: 2以上は AR が残っていても払えない（2026-11-27 ユーザー確定）", () => {
+      const [row] = resolveConsumeRows(
+        [{ type: "actionRank", amount: 2 }],
+        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true } },
+      );
+      expect(buildConsumptionPlan([row], new Set(["@ar"]), "actor1").shortage).toBeDefined();
+    });
+
+    it("このプロセスで AR の消費がすでに決まっている（メインプロセスの行動者等）なら払えない", () => {
+      const [row] = resolveConsumeRows(
+        [{ type: "actionRank", amount: 1 }],
+        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true, committed: true } },
+      );
+      expect(row.committed).toBe(true);
+      expect(row.remaining).toBe(0);
+      expect(buildConsumptionPlan([row], new Set(["@ar"]), "actor1").shortage).toBeDefined();
     });
   });
 

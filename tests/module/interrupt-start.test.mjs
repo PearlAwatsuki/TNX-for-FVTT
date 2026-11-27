@@ -10,7 +10,7 @@ function fixture(isGM = true, isOwner = true) {
   globalThis.game = { user: { isGM } };
   globalThis.Hooks = { callAll: vi.fn() };
   return { id: "combat", started: true, combatants: new Map([["b", { actor: { isOwner } }]]),
-    cutPhase: "main", mainCombatantId: "a", majorActed: ["a"], interruptStack: [], interruptConsumesAr: null,
+    cutPhase: "main", mainCombatantId: "a", arCommitted: ["a"], interruptStack: [], interruptConsumesAr: null,
     getFlag: () => null, _turnIndexOf: () => 1, update: vi.fn() };
 }
 describe("interrupt start", () => {

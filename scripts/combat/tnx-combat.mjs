@@ -24,6 +24,10 @@ import {
   buildSetupConfirmUpdate,
   pushInterruptFrame,
   popInterruptFrame,
+  arConsumersAtProcessEnd,
+  arConsumersAtInterruptEnd,
+  splitArConsumers,
+  buildCsZeroUpdate,
 } from "../rules/combat-progression.mjs";
 import { compareTurnOrder, nextActiveMain, firstSpotId, nextSpotId, PHASE_TIMING_KEY } from "../rules/combat-turn-order.mjs";
 import { resolveConsumeRowsForActor, isConsumptionDepleted } from "../flow/usage-consumption.mjs";
@@ -80,7 +84,7 @@ export class TnxCombat extends Combat {
 
   /**
    * 現在走っている挿入メインが AR を消費するか(consumesAr・2026-07-26)。割り込み中でないときは null。
-   * 真=終了時に majorActed へ AR−1＋CS0(一般則)・偽=無償(追加行動の肩代わり)。
+   * 真=行動者は手番に入った時点で AR の消費が決まり、終了時に AR−1＋CS0・偽=無償(追加行動の肩代わり)。
    */
   get interruptConsumesAr() { return this.getFlag(SYSTEM_ID, "interruptConsumesAr") ?? null; }
 
@@ -88,10 +92,48 @@ export class TnxCombat extends Combat {
   get interruptMainId() { return this.inInterrupt ? this.mainCombatantId : null; }
 
   /**
-   * 現プロセスでメジャーアクションを行った combatant id の配列(2026-07-26 一般則)。
-   * プロセス終了時、この各人に AR−1＋CSカレント0 を適用してクリアする(空メジャー廃止)。
+   * 現プロセスでメジャーアクションを行った combatant id の配列(2026-11-27 ユーザー確定)。プロセス終了時に、
+   * この各人とメインプロセスの行動者へ AR−1＋CSカレント0 を一度だけ適用してクリアする。
+   * **1プロセスに消費できる AR は1人1まで**。旧フラグ名 majorActed も読む。
    */
-  get majorActed() { return this.getFlag(SYSTEM_ID, "majorActed") ?? []; }
+  get arCommitted() { return this.getFlag(SYSTEM_ID, "arCommitted") ?? this.getFlag(SYSTEM_ID, "majorActed") ?? []; }
+
+  /**
+   * 現プロセスで用途のコストとして AR を払った combatant id の配列(2026-11-27)。用途のコストの AR は
+   * **行動時にその場で減る**(ユーザー確定)。払った者はそのプロセスでそれ以上 AR を払えず、プロセス終了時の
+   * AR−1 も重ねない(splitArConsumers)。
+   */
+  get arSpent() { return this.getFlag(SYSTEM_ID, "arSpent") ?? []; }
+
+  /**
+   * その combatant の AR の消費が、現プロセスですでに決まっているか。メインプロセスの行動者は手番に
+   * 入った時点で決まっている(AR を消費しない挿入メイン＝追加行動・《不可知》の行動者は除く)。
+   * @param {string} combatantId
+   * @returns {boolean}
+   */
+  isArCommitted(combatantId) {
+    if (!combatantId) return false;
+    if (this.arCommitted.includes(combatantId) || this.arSpent.includes(combatantId)) return true;
+    return this.isArCommittedAsMain(combatantId);
+  }
+
+  /** メインプロセス(AR を消費する挿入メインを含む)の行動者か＝手番に入った時点で AR の消費が決まっている。 */
+  isArCommittedAsMain(combatantId) {
+    return !!combatantId && this.cutPhase === "main" && this.mainCombatantId === combatantId
+      && (!this.inInterrupt || this.interruptConsumesAr === true);
+  }
+
+  /** アクターの combatant(このカット進行の参加者)。 */
+  combatantOfActor(actor) {
+    if (!actor) return null;
+    return this.combatants.find(c => c.actor === actor) ?? this.combatants.find(c => c.actorId === actor.id) ?? null;
+  }
+
+  /** アクターの AR の消費が、現プロセスですでに決まっているか(カット進行外・非参加者は偽)。 */
+  isActorArCommitted(actor) {
+    if (!this.started) return false;
+    return this.isArCommitted(this.combatantOfActor(actor)?.id);
+  }
 
   /** トラッカー前進前の履歴。戻る操作は末尾のスナップショットを復元する。 */
   get progressionHistory() { return this.getFlag(SYSTEM_ID, "progressionHistory") ?? []; }
@@ -104,7 +146,8 @@ export class TnxCombat extends Combat {
       phase: this.cutPhase,
       mainCombatantId: this.mainCombatantId,
       spotCombatantId: this.getFlag(SYSTEM_ID, "spotCombatantId") ?? null,
-      majorActed: [...this.majorActed],
+      arCommitted: [...this.arCommitted],
+      arSpent: [...this.arSpent],
       interruptStack: foundry.utils.deepClone(this.interruptStack),
       interruptConsumesAr: this.interruptConsumesAr,
       actors: this.combatants.map(combatant => ({
@@ -143,7 +186,8 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.phase`]: snapshot.phase,
       [`flags.${SYSTEM_ID}.mainCombatantId`]: snapshot.mainCombatantId,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: snapshot.spotCombatantId,
-      [`flags.${SYSTEM_ID}.majorActed`]: snapshot.majorActed ?? [],
+      [`flags.${SYSTEM_ID}.arCommitted`]: snapshot.arCommitted ?? snapshot.majorActed ?? [],
+      [`flags.${SYSTEM_ID}.arSpent`]: snapshot.arSpent ?? [],
       [`flags.${SYSTEM_ID}.interruptStack`]: snapshot.interruptStack ?? [],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: snapshot.interruptConsumesAr,
       [`flags.${SYSTEM_ID}.progressionHistory`]: history,
@@ -256,7 +300,8 @@ export class TnxCombat extends Combat {
       // 割り込み状態・メジャー追跡は開始時にクリア(前回のカット進行の残骸を持ち越さない)
       [`flags.${SYSTEM_ID}.interruptStack`]: [],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: null,
-      [`flags.${SYSTEM_ID}.majorActed`]: [],
+      [`flags.${SYSTEM_ID}.arCommitted`]: [],
+      [`flags.${SYSTEM_ID}.arSpent`]: [],
       [`flags.${SYSTEM_ID}.progressionHistory`]: [],
     };
     Hooks.callAll("combatStart", this, updateData);
@@ -304,8 +349,9 @@ export class TnxCombat extends Combat {
    * - setup→initiative: セットアップ末確定(current ← valueTotal+currentBuff を全員へ焼き込み)
    * - initiative→main: 候補(CSカレント最大かつAR≥1)を確認してメインターンへ(turn も同期)
    * - initiative→cleanup: 行動可能者なし
-   * - どのプロセス終了時も、そのプロセスでメジャーを行った者(majorActed)へ AR−1＋CSカレント0
-   *   (2026-07-26 一般則。空メジャー廃止＝メジャーを実際に行った者だけ消費)
+   * - どのプロセス終了時も、そのプロセスでメジャーアクションを行った者(arCommitted)と、メインプロセスの
+   *   行動者(メジャーの有無を問わない)へ、重複なく一度だけ AR−1＋CSカレント0(2026-11-27 ユーザー確定)。
+   *   そのプロセスで用途のコストとして AR をすでに払った者(arSpent)には AR を重ねない(1プロセスに1まで)
    * - cleanup→setup: 次カット(round+1・再シード=AR全回復を含む)
    */
   async advancePhase(recordHistory = true) {
@@ -324,12 +370,10 @@ export class TnxCombat extends Combat {
         if (c.actor) await applyActorUpdate(c.actor, buildSetupConfirmUpdate(c.actor.system));
       }
     }
-    //   メインプロセス終了: メジャーアクションの実行有無に関係なく、その手番の行動者へ
-    //   AR−1＋CSカレント0を適用する。開始時ではなく終了時に確定する。
-    if (fromPhase === "main" && fromMainId) {
-      const actor = this.actorOf(fromMainId);
-      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system));
-    }
+    //   プロセス終了: AR の消費が決まった者(メジャー・用途のコスト)と、メインプロセスの行動者(メジャーの
+    //   有無を問わない)へ、一度だけ AR−1＋CSカレント0。**confirmMain より先**に適用し、行動済みの者が
+    //   次のメイン候補に来ないようにする(2026-11-27 ユーザー確定)。
+    await this._applyArConsumption(arConsumersAtProcessEnd({ arCommitted: this.arCommitted, phase: fromPhase, mainCombatantId: fromMainId }));
 
     // 2. 遷移計画(記帳後の状態で confirmMain を算出する)
     const plan = planAdvance(fromPhase, this.cutParticipants);
@@ -347,7 +391,7 @@ export class TnxCombat extends Combat {
       await TnxCombat.seedStartValues(this.combatants.map(c => c.actor).filter(Boolean));
     }
 
-    // 5. フェーズ遷移(combat 側)。core の turn は常に「今の番」へ同期。majorActed はクリア(新プロセスは空)。
+    // 5. フェーズ遷移(combat 側)。core の turn は常に「今の番」へ同期。arCommitted はクリア(新プロセスは空)。
     const spotId = WALK_PHASES.has(plan.to)
       ? firstSpotId(this.cutParticipants, this._eligibleSpotIds(plan.to)) : null;
     const update = {
@@ -355,7 +399,8 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.phase`]: plan.to,
       [`flags.${SYSTEM_ID}.mainCombatantId`]: plan.mainId ?? null,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: spotId,
-      [`flags.${SYSTEM_ID}.majorActed`]: [],
+      [`flags.${SYSTEM_ID}.arCommitted`]: [],
+      [`flags.${SYSTEM_ID}.arSpent`]: [],
     };
     if (plan.nextCut) update.round = this.round + 1;
     await this.update(update);
@@ -477,7 +522,8 @@ export class TnxCombat extends Combat {
       phase: this.cutPhase,
       mainCombatantId: this.mainCombatantId,
       spotCombatantId: this.getFlag(SYSTEM_ID, "spotCombatantId") ?? null,
-      majorActed: this.majorActed,
+      arCommitted: this.arCommitted,
+      arSpent: this.arSpent,
       interruptConsumesAr: this.interruptConsumesAr,
     }, combatantId, consumesAr);
     await this.update({
@@ -485,7 +531,8 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.phase`]: next.phase,
       [`flags.${SYSTEM_ID}.mainCombatantId`]: next.mainCombatantId,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: next.spotCombatantId,
-      [`flags.${SYSTEM_ID}.majorActed`]: next.majorActed,
+      [`flags.${SYSTEM_ID}.arCommitted`]: next.arCommitted,
+      [`flags.${SYSTEM_ID}.arSpent`]: next.arSpent,
       [`flags.${SYSTEM_ID}.interruptStack`]: [...this.interruptStack, frame],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: next.interruptConsumesAr,
     });
@@ -498,8 +545,9 @@ export class TnxCombat extends Combat {
 
   /**
    * 挿入メインを終了し、退避した進行位置を厳密に復元する(サスペンド／レジューム)。この挿入メインが
-   * AR を消費する(consumesAr=真)なら、挿入メインでメジャーを行った者(majorActed)へ AR−1＋CSカレント0
-   * (一般則)。consumesAr=偽(追加行動)は無償(記帳なし=付与者が自分のメジャーとして肩代わり)。
+   * AR を消費する(consumesAr=真)なら行動者へ(メジャーの有無を問わず)、またこの挿入メイン中にメジャーを
+   * 行った者へ、重複なく一度だけ AR−1＋CSカレント0(コストで AR を払い済みの者には AR を重ねない)。
+   * consumesAr=偽(追加行動)の行動者は無償(付与者が自分のメジャーとして肩代わり)。
    */
   async endInterrupt() {
     if (!game.user.isGM) {
@@ -508,11 +556,7 @@ export class TnxCombat extends Combat {
     }
     if (!this.inInterrupt) return this;
     const endedId = this.mainCombatantId;
-    // ARを消費する挿入メインは、メジャーアクションの有無に関係なく終了時に行動者へAR−1＋CS0。
-    if (this.interruptConsumesAr) {
-      const actor = this.actorOf(endedId);
-      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system));
-    }
+    await this._applyArConsumption(arConsumersAtInterruptEnd({ arCommitted: this.arCommitted, consumesAr: this.interruptConsumesAr, mainCombatantId: endedId }));
     const { restore, remaining } = popInterruptFrame(this.interruptStack);
     // 復元先の turn: メイン復帰ならメイン行動者・サブターン復帰ならスポットへ(位置は退避時に保存済み)
     const restoreTurnId = restore.phase === "main" ? restore.mainCombatantId : restore.spotCombatantId;
@@ -521,7 +565,8 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.phase`]: restore.phase,
       [`flags.${SYSTEM_ID}.mainCombatantId`]: restore.mainCombatantId,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: restore.spotCombatantId,
-      [`flags.${SYSTEM_ID}.majorActed`]: restore.majorActed,
+      [`flags.${SYSTEM_ID}.arCommitted`]: restore.arCommitted,
+      [`flags.${SYSTEM_ID}.arSpent`]: restore.arSpent,
       [`flags.${SYSTEM_ID}.interruptStack`]: remaining,
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: restore.interruptConsumesAr,
     });
@@ -531,32 +576,67 @@ export class TnxCombat extends Combat {
     return this;
   }
 
-  // ─── メジャーアクション記帳(2026-07-26 一般則) ───
+  // ─── AR の消費の決定(2026-11-27 ユーザー確定) ───
 
   /**
-   * メジャーアクションを行った本人を、現プロセスの majorActed に積む。プロセス終了時(advancePhase・
-   * 割り込みによるメイン終了)に majorActed の各行動者へ AR−1＋CSカレント0 を記帳する(2026-07-26
-   * 全面改訂の一般則「メジャーを行ったプロセス所有者がプロセス終了時に AR−1」)。メインでもサブターン
-   * (イニシアチブの支援判定など)でも、メジャーを行った本人が対象。combat フラグ更新は GM 権限が要る
-   * ため、非 GM は activeGM へソケット委譲する。メジャータイミングの用途実行フックから呼ぶ。
+   * メジャーアクションを行った本人の AR の消費を決める(用途の実行・支援判定・BS 回復のための放棄から呼ぶ)。
+   * メインでもサブターン(イニシアチブの支援判定など)でも対象。すでに決まっていれば何もしない(1プロセスに
+   * AR は1まで)。AR を消費しない挿入メイン(追加行動等)の行動者のメジャーは無償なので記録しない。
    * @param {Actor} actor メジャーアクションを行ったアクター
    */
   static async markMajorAction(actor) {
     const combat = game.combat;
     if (!combat?.started || !actor) return;
-    const combatant = combat.combatants.find(c => c.actor === actor)
-      ?? combat.combatants.find(c => c.actorId === actor.id);
+    const combatant = combat.combatantOfActor(actor);
     if (!combatant) return;
-    if (game.user.isGM) await combat._addMajorActed(combatant.id);
-    else TnxSocketHandler.emitMarkMajor({ combatId: combat.id, combatantId: combatant.id });
+    if (combat.inInterrupt && combat.interruptConsumesAr === false && combat.mainCombatantId === combatant.id) return;
+    await combat.commitActionRank(combatant.id);
   }
 
-  /** majorActed に combatant を追加する(GM のみ・重複は無視)。 */
-  async _addMajorActed(combatantId) {
-    if (!game.user.isGM) return;
-    const cur = this.majorActed;
-    if (cur.includes(combatantId)) return;
-    await this.setFlag(SYSTEM_ID, "majorActed", [...cur, combatantId]);
+  /**
+   * 用途のコストとして AR を払った本人を記録する(AR そのものは支払い側が行動時に減らす)。払った者はこの
+   * プロセスでそれ以上 AR を払えず、プロセス終了時の AR−1 も重ねない。呼び出し側は `isActorArCommitted` で
+   * 払えることを確かめてから支払い、その後に呼ぶ。
+   * @param {Actor} actor
+   */
+  static async recordActionRankCost(actor) {
+    const combat = game.combat;
+    if (!combat?.started || !actor) return;
+    const combatant = combat.combatantOfActor(actor);
+    if (combatant) await combat.commitActionRank(combatant.id, { spent: true });
+  }
+
+  /**
+   * AR の消費を記録する。spent=偽はメジャーアクション(arCommitted・終了時に消費)、真は用途のコストとして
+   * 払い済み(arSpent)。combat フラグは GM 権限が要るため、非 GM は activeGM へ委譲する。
+   * - コスト(spent): すでに消費が決まっている者(メジャー・行動者・払い済み)は加えない(呼び出し側で払えない)。
+   * - メジャー: メジャーの重複と、メインプロセスの行動者(手番に入った時点で決まっている)は加えない。コストで
+   *   払い済みの者のメジャーは記録する(終了時に AR は重ねず CSカレント0 だけ＝splitArConsumers)。
+   * @param {string} combatantId
+   * @param {{spent?: boolean}} [options]
+   */
+  async commitActionRank(combatantId, { spent = false } = {}) {
+    if (!game.user.isGM) {
+      TnxSocketHandler.emitCommitActionRank({ combatId: this.id, combatantId, spent });
+      return;
+    }
+    if (spent ? this.isArCommitted(combatantId)
+      : (this.arCommitted.includes(combatantId) || this.isArCommittedAsMain(combatantId))) return;
+    const key = spent ? "arSpent" : "arCommitted";
+    await this.setFlag(SYSTEM_ID, key, [...(spent ? this.arSpent : this.arCommitted), combatantId]);
+  }
+
+  /** プロセス(挿入メイン)終了時の AR の消費を適用する。コストで払い済みの者には AR を重ねない。 */
+  async _applyArConsumption(consumers) {
+    const { decrement, csOnly } = splitArConsumers(consumers, this.arSpent);
+    for (const id of decrement) {
+      const actor = this.actorOf(id);
+      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system));
+    }
+    for (const id of csOnly) {
+      const actor = this.actorOf(id);
+      if (actor) await applyActorUpdate(actor, buildCsZeroUpdate(actor.system));
+    }
   }
 
   // ─── カット開始シード(フェーズ10-5/11 から移設) ───

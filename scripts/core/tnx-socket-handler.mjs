@@ -13,8 +13,8 @@
  *   cutAdvance     - PL → GM: カット進行の「手番終了」を委譲する（フェーズ13-4。
  *                    メインターンの手番プレイヤーは Combat ドキュメントのフラグを更新
  *                    できないため、GM クライアントが advanceCut を代行する）
- *   markMajor      - PL → GM: メジャーアクション記帳(majorActed 追加)を委譲する（2026-07-26
- *                    一般則。プロセス終了時に本人へ AR−1＋CSカレント0）
+ *   commitActionRank - PL → GM: AR の消費の記録(メジャー＝arCommitted・用途のコスト＝arSpent)を委譲する
+ *                    （2026-11-27。1プロセスに AR は1まで）
  *   sessionSceneCard - PL → GM: 切り札のシーン消費化に伴う「現在のシーンカード」の記録を
  *                    委譲する（フェーズ14-2。実行状態=ワールド設定は GM しか書けない）
  *   sessionTeam    - PL → GM: チーム宣言（結成・参加・離脱）を委譲する
@@ -100,8 +100,8 @@ export class TnxSocketHandler {
             case "interruptEnd":
                 TnxSocketHandler._onInterruptEnd(data);
                 break;
-            case "markMajor":
-                TnxSocketHandler._onMarkMajor(data);
+            case "commitActionRank":
+                TnxSocketHandler._onCommitActionRank(data);
                 break;
             case "sessionSceneCard":
                 TnxSocketHandler._onSessionSceneCard(data);
@@ -396,25 +396,25 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── markMajor（メジャーアクション記帳の委譲・2026-07-26 一般則） ────────────────
-    // majorActed は combat フラグのため GM 権限が要る。メジャータイミングの用途を実行した非 GM は
-    // activeGM へ委譲し、GM が本人の combatant を現プロセスの majorActed に積む(プロセス終了時に
-    // AR−1＋CSカレント0)。
+    // ─── commitActionRank（AR の消費の決定の委譲・2026-11-27） ────────────────
+    // arCommitted は combat フラグのため GM 権限が要る。メジャーアクションを行った・用途のコストとして
+    // AR を払った非 GM は activeGM へ委譲し、GM が本人の combatant を現プロセスの arCommitted に積む
+    // (プロセス終了時に AR−1＋CSカレント0・1プロセスにつき一度)。
 
-    /** メジャーアクション記帳を GM が代行する。要求者が本人の所有者であることを検証。 */
-    static async _onMarkMajor(data) {
+    /** AR の消費の決定を GM が代行する。要求者が本人の所有者であることを検証。 */
+    static async _onCommitActionRank(data) {
         if (game.users.activeGM?.id !== game.user.id) return;
         const combat = game.combats.get(data?.combatId);
         const combatant = combat?.combatants.get(data?.combatantId);
         const requester = game.users.get(data?.userId);
         if (!requester || !combatant?.actor?.testUserPermission(requester, "OWNER")) return;
-        await combat._addMajorActed(data.combatantId);
+        await combat.commitActionRank(data.combatantId, { spent: data.spent === true });
     }
 
-    /** メジャーアクション記帳を GM へ委譲する（本人の操作者クライアントから呼ぶ）。 */
-    static emitMarkMajor(payload) {
+    /** AR の消費の決定を GM へ委譲する（本人の操作者クライアントから呼ぶ）。 */
+    static emitCommitActionRank(payload) {
         game.socket.emit(SOCKET_CHANNEL, {
-            type: "markMajor",
+            type: "commitActionRank",
             userId: game.user.id,
             ...payload,
         });

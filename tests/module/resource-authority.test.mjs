@@ -112,16 +112,33 @@ describe("社会ダメージの報酬点軽減(KI-072)", () => {
 });
 
 describe("用途コスト(KI-074)", () => {
-    it("RL 不在でも支払え、確定時に足りなければ何も書かずに止める", async () => {
+    it("用途のコストの AR は行動時にその場で減らし、このプロセスで払ったことを記録する(2026-11-27)", async () => {
         const actor = actorDoc("a");
         table({ actors: [actor] });
+        const commit = vi.fn();
+        game.combat = new (class { static recordActionRankCost = commit; isActorArCommitted() { return false; } })();
         await applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 1, paymentId: "c1" }]);
         expect(actor.system.actionRank.value).toBe(1);
-        actor.update.mockClear();
-        await expect(applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 2, paymentId: "c2" }])).rejects.toThrow("AR");
+        expect(commit).toHaveBeenCalledTimes(1);
+        await applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 1, paymentId: "c1" }]);
+        expect(commit).toHaveBeenCalledTimes(1);
+        expect(actor.system.actionRank.value).toBe(1);
+    });
+
+    it("1プロセスに AR は1まで: 2以上・消費が決まっている者・カット進行外は、何も書かずに止める", async () => {
+        const actor = actorDoc("a");
+        table({ actors: [actor] });
+        let committed = false;
+        const commit = vi.fn();
+        game.combat = new (class { static recordActionRankCost = commit; isActorArCommitted() { return committed; } })();
+        await expect(applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 2, paymentId: "c2" }])).rejects.toThrow("1プロセス");
+        committed = true;
+        await expect(applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 1, paymentId: "c3" }])).rejects.toThrow("すでに決まって");
+        committed = false;
         actor.system.actionRank.inCombat = false;
-        await expect(applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 1, paymentId: "c3" }])).rejects.toThrow("カット進行");
+        await expect(applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: 1, paymentId: "c4" }])).rejects.toThrow("カット進行");
         expect(actor.update).not.toHaveBeenCalled();
+        expect(commit).not.toHaveBeenCalled();
     });
 
     it("アイテムの書込みが拒否されたら一部支払いとして止め、同じ計画の再試行で二重に徴収しない", async () => {
