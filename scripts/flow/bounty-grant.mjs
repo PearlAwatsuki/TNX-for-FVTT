@@ -5,9 +5,14 @@
  * 判定要求と同じアクター登録方式で、カードの対象行のボタンを**そのアクターの所有者**(または RL)が
  * クリックして受け取る。所有者が自分のアクターを更新するため**権限委譲を必要としない**。
  * カードのフラグ更新だけは非作者なら GM へ委譲する(applyMessagePatch)。
+ *
+ * 二重受け取りの防止(KI-076・2026-11-27): 受け取りの印を**対象アクターの同じ更新**に入れる
+ * (`resourceReceipts.bountyGrant_<メッセージID>`)。カードへの記帳が失敗・欠落してボタンが残っても、
+ * 再押下はアクターの印を見て加算せず、記帳だけをやり直す。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
+import { receiptPath, withOwnedActor } from "../core/authority-request.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { nextBountyValue, markBountyReceived, isBountyReceived } from "../rules/bounty-grant.mjs";
 
@@ -56,7 +61,7 @@ export function renderBountyGrantCard(message, html) {
 
 /**
  * 報酬点を受け取る(=`system.bounty` に加算。`bountyBase` は変えない)。
- * 二重受け取りはフラグで防ぐ。
+ * 二重受け取りはアクターの受け取り印で防ぐ(カードの印は表示用)。
  * @param {ChatMessage} message
  * @param {string} uuid 対象アクターの uuid
  */
@@ -68,13 +73,20 @@ export async function receiveBounty(message, uuid) {
     if (!actor) return void ui.notifications.warn("対象のキャストが見つかりません。");
     if (!(game.user.isGM || actor.isOwner)) return void ui.notifications.warn("このキャストを操作する権限がありません。");
 
-    const next = nextBountyValue({
-        bountyBase: actor.system?.bountyBase ?? 0,
-        bounty:     actor.system?.bounty ?? 0,
-        amount:     f.amount,
+    const key = `bountyGrant_${message.id}`;
+    await withOwnedActor(actor.uuid, game.user, async owned => {
+        if (owned.getFlag(SYSTEM_ID, "resourceReceipts")?.[key]) return; // 受け取り済み(カードの記帳だけ残っている)
+        const next = nextBountyValue({
+            bountyBase: owned.system?.bountyBase ?? 0,
+            bounty:     owned.system?.bounty ?? 0,
+            amount:     f.amount,
+        });
+        await owned.update({ "system.bounty": next, [receiptPath(key)]: { kind: "bountyGrant", amount: f.amount } });
     });
-    await actor.update({ "system.bounty": next });
 
-    const patched = markBountyReceived(f, uuid);
+    // 他の対象の受け取りと重なっても消し合わないよう、記帳の直前の印に足す
+    const latest = message.getFlag(SYSTEM_ID, "bountyGrant") ?? f;
+    if (isBountyReceived(latest, uuid)) return;
+    const patched = markBountyReceived(latest, uuid);
     await TnxSocketHandler.applyMessagePatch(message, { received: patched.received }, "bountyGrant");
 }

@@ -53,10 +53,16 @@ export function markBountyReceived(f, uuid) {
 }
 
 /**
- * その対象が受け取り済みか(二重受け取りの防止)。
+ * その対象が受け取り済みか(カードの表示用。二重受け取りの防止はアクター側の受け取り印が担う)。
+ *
+ * uuid(`Actor.xxx`・`Scene.x.Token.y`)をキーに保存すると、Foundry は更新時にキーの「.」を入れ子に
+ * 展開する(`{ Actor: { xxx: true } }`。v14.369 実機で確認・2026-11-27)。保存後の入れ子と、展開前の
+ * 平らなキーの両方を読む。
  * @param {object} f 配布カードのフラグ
  * @param {string} uuid 対象アクターの uuid
  */
 export function isBountyReceived(f, uuid) {
-    return (f?.received ?? {})[uuid] === true;
+    const received = f?.received ?? {};
+    if (received[uuid] === true) return true;
+    return String(uuid ?? "").split(".").reduce((node, key) => node?.[key], received) === true;
 }

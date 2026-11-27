@@ -74,4 +74,11 @@ describe("markBountyReceived() / isBountyReceived()（二重受け取りの防�
     markBountyReceived(f, "Actor.aaa");
     expect(isBountyReceived(f, "Actor.aaa")).toBe(false);
   });
+
+  it("保存時に uuid の「.」が入れ子に展開された形も受け取り済みと読む（v14.369 実機の保存形）", () => {
+    const stored = { received: { Actor: { aaa: true }, Scene: { s: { Token: { t: true } } } } };
+    expect(isBountyReceived(stored, "Actor.aaa")).toBe(true);
+    expect(isBountyReceived(stored, "Scene.s.Token.t")).toBe(true);
+    expect(isBountyReceived(stored, "Actor.bbb")).toBe(false);
+  });
 });
