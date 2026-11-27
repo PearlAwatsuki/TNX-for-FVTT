@@ -27,6 +27,8 @@ import {
   arConsumersAtProcessEnd,
   arConsumersAtInterruptEnd,
   arFloorAllows,
+  csZeroOnlyAtProcessEnd,
+  buildCsZeroUpdate,
 } from "../rules/combat-progression.mjs";
 import { compareTurnOrder, nextActiveMain, firstSpotId, nextSpotId, PHASE_TIMING_KEY } from "../rules/combat-turn-order.mjs";
 import { resolveConsumeRowsForActor, isConsumptionDepleted } from "../flow/usage-consumption.mjs";
@@ -40,9 +42,15 @@ const WALK_PHASES = new Set(["setup", "initiative", "cleanup"]);
 
 /** 本システムのドキュメントフラグのスコープ(＝system id)。 */
 
+/**
+ * カット進行の記帳としての Actor 更新に付ける印。プロセス終了時の消費・行動不能・巻き戻し・カット開始の
+ * 再シードは、そのプロセス中の「AR が減った」記録(arReduced)に数えない。
+ */
+const BOOKKEEPING = { tnxCombatBookkeeping: true };
+
 /** アクターに空でない update を適用する(呼び出し側で権限を保証)。 */
-async function applyActorUpdate(actor, update) {
-  if (actor && !foundry.utils.isEmpty(update)) await actor.update(update);
+async function applyActorUpdate(actor, update, options = {}) {
+  if (actor && !foundry.utils.isEmpty(update)) await actor.update(update, options);
 }
 
 /** combatant を手番順ロジックの素データへ写像する(csCurrent=表示中の CS 実効値)。
@@ -98,6 +106,13 @@ export class TnxCombat extends Combat {
   get arCommitted() { return this.getFlag(SYSTEM_ID, "arCommitted") ?? this.getFlag(SYSTEM_ID, "majorActed") ?? []; }
 
   /**
+   * 現プロセス中に、何らかの理由で AR が減った combatant id の配列(2026-11-27 ユーザー確定)。用途のコスト・
+   * 負傷による減少・手動の変更などを Actor の更新から捉える(registerArReductionTracking)。プロセス終了時に、
+   * AR−1＋CSカレント0 を受けない者にも CSカレント0 を適用してクリアする。
+   */
+  get arReduced() { return this.getFlag(SYSTEM_ID, "arReduced") ?? []; }
+
+  /**
    * メインプロセス(AR を消費する挿入メインを含む)の行動者か＝手番に入った時点でその手番の AR の消費が
    * 決まっている(AR を消費しない挿入メイン＝追加行動・《不可知》の行動者は除く)。
    * @param {string} combatantId
@@ -140,6 +155,7 @@ export class TnxCombat extends Combat {
       mainCombatantId: this.mainCombatantId,
       spotCombatantId: this.getFlag(SYSTEM_ID, "spotCombatantId") ?? null,
       arCommitted: [...this.arCommitted],
+      arReduced: [...this.arReduced],
       interruptStack: foundry.utils.deepClone(this.interruptStack),
       interruptConsumesAr: this.interruptConsumesAr,
       actors: this.combatants.map(combatant => ({
@@ -169,7 +185,7 @@ export class TnxCombat extends Combat {
       await applyActorUpdate(actor, {
         "system.actionRank.value": state.ar,
         "system.combatSpeed.current": state.csCurrent,
-      });
+      }, BOOKKEEPING);
     }
 
     await this.update({
@@ -179,6 +195,7 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.mainCombatantId`]: snapshot.mainCombatantId,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: snapshot.spotCombatantId,
       [`flags.${SYSTEM_ID}.arCommitted`]: snapshot.arCommitted ?? snapshot.majorActed ?? [],
+      [`flags.${SYSTEM_ID}.arReduced`]: snapshot.arReduced ?? [],
       [`flags.${SYSTEM_ID}.interruptStack`]: snapshot.interruptStack ?? [],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: snapshot.interruptConsumesAr,
       [`flags.${SYSTEM_ID}.progressionHistory`]: history,
@@ -292,6 +309,7 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.interruptStack`]: [],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: null,
       [`flags.${SYSTEM_ID}.arCommitted`]: [],
+      [`flags.${SYSTEM_ID}.arReduced`]: [],
       [`flags.${SYSTEM_ID}.progressionHistory`]: [],
     };
     Hooks.callAll("combatStart", this, updateData);
@@ -362,6 +380,7 @@ export class TnxCombat extends Combat {
     //   プロセス終了: AR の消費が決まった者(メジャー・用途のコスト)と、メインプロセスの行動者(メジャーの
     //   有無を問わない)へ、一度だけ AR−1＋CSカレント0。**confirmMain より先**に適用し、行動済みの者が
     //   次のメイン候補に来ないようにする(2026-11-27 ユーザー確定)。
+    //   そのプロセス中に何らかの理由で AR が減った者(arReduced)は CSカレント0(setup 末は確定の後に 0)。
     await this._applyArConsumption(arConsumersAtProcessEnd({ arCommitted: this.arCommitted, phase: fromPhase, mainCombatantId: fromMainId }));
 
     // 2. 遷移計画(記帳後の状態で confirmMain を算出する)
@@ -371,7 +390,7 @@ export class TnxCombat extends Combat {
     // 3. 行動不能(イニシアチブで CS 最上位なのに行動できない者)の AR−1＋CS0(Combat_Flow §4)
     for (const id of (plan.penalizedIds ?? [])) {
       const actor = this.actorOf(id);
-      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system));
+      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system), BOOKKEEPING);
     }
 
     // 4. 次カットのセットアップ開始＝再シード(CSカレント←CS・AR←付与値=クリンナップの AR 全回復を
@@ -389,6 +408,7 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.mainCombatantId`]: plan.mainId ?? null,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: spotId,
       [`flags.${SYSTEM_ID}.arCommitted`]: [],
+      [`flags.${SYSTEM_ID}.arReduced`]: [],
     };
     if (plan.nextCut) update.round = this.round + 1;
     await this.update(update);
@@ -511,6 +531,7 @@ export class TnxCombat extends Combat {
       mainCombatantId: this.mainCombatantId,
       spotCombatantId: this.getFlag(SYSTEM_ID, "spotCombatantId") ?? null,
       arCommitted: this.arCommitted,
+      arReduced: this.arReduced,
       interruptConsumesAr: this.interruptConsumesAr,
     }, combatantId, consumesAr);
     await this.update({
@@ -519,6 +540,7 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.mainCombatantId`]: next.mainCombatantId,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: next.spotCombatantId,
       [`flags.${SYSTEM_ID}.arCommitted`]: next.arCommitted,
+      [`flags.${SYSTEM_ID}.arReduced`]: next.arReduced,
       [`flags.${SYSTEM_ID}.interruptStack`]: [...this.interruptStack, frame],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: next.interruptConsumesAr,
     });
@@ -552,6 +574,7 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.mainCombatantId`]: restore.mainCombatantId,
       [`flags.${SYSTEM_ID}.spotCombatantId`]: restore.spotCombatantId,
       [`flags.${SYSTEM_ID}.arCommitted`]: restore.arCommitted,
+      [`flags.${SYSTEM_ID}.arReduced`]: restore.arReduced,
       [`flags.${SYSTEM_ID}.interruptStack`]: remaining,
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: restore.interruptConsumesAr,
     });
@@ -611,12 +634,47 @@ export class TnxCombat extends Combat {
     await this.setFlag(SYSTEM_ID, "arCommitted", [...this.arCommitted, combatantId]);
   }
 
-  /** プロセス(挿入メイン)終了時の AR の消費を適用する。 */
+  /**
+   * プロセス(挿入メイン)終了時の AR の消費を適用する。消費する者は AR−1＋CSカレント0、そのプロセス中に
+   * 何らかの理由で AR が減った者は CSカレント0(2026-11-27 ユーザー確定)。
+   */
   async _applyArConsumption(consumers) {
     for (const id of consumers) {
       const actor = this.actorOf(id);
-      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system));
+      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system), BOOKKEEPING);
     }
+    for (const id of csZeroOnlyAtProcessEnd(consumers, this.arReduced)) {
+      const actor = this.actorOf(id);
+      if (actor) await applyActorUpdate(actor, buildCsZeroUpdate(actor.system), BOOKKEEPING);
+    }
+  }
+
+  /** 現プロセスの arReduced に combatant を加える(GM のみ・重複は無視)。 */
+  async _addArReduced(combatantId) {
+    if (!game.user.isGM || !combatantId || this.arReduced.includes(combatantId)) return;
+    await this.setFlag(SYSTEM_ID, "arReduced", [...this.arReduced, combatantId]);
+  }
+
+  /**
+   * 何らかの理由で AR が減った Actor の更新を捉え、現プロセスの arReduced に記録する(2026-11-27 ユーザー確定)。
+   * preUpdateActor(更新した本人のクライアント)で減少を判定して更新オプションに印を付け、updateActor で
+   * activeGM が記録する。カット進行の記帳(BOOKKEEPING)は数えない。init で一度だけ登録する。
+   */
+  static registerArReductionTracking() {
+    Hooks.on("preUpdateActor", (actor, changes, options) => {
+      if (options.tnxCombatBookkeeping) return;
+      const next = foundry.utils.getProperty(changes, "system.actionRank.value");
+      if (next === undefined) return;
+      if ((Number(next) || 0) < (Number(actor.system?.actionRank?.value) || 0)) options.tnxArReduced = true;
+    });
+    Hooks.on("updateActor", (actor, _changes, options) => {
+      if (!options.tnxArReduced || options.tnxCombatBookkeeping) return;
+      if (game.user.id !== game.users.activeGM?.id) return;
+      const combat = game.combat;
+      if (!combat?.started || !combat.cutPhase) return;
+      const combatant = combat.combatantOfActor(actor);
+      if (combatant) void combat._addArReduced(combatant.id);
+    });
   }
 
   // ─── カット開始シード(フェーズ10-5/11 から移設) ───
@@ -632,7 +690,7 @@ export class TnxCombat extends Combat {
       if (!actor) continue;
       const update = buildCombatSeedUpdate(actor.system);
       if (foundry.utils.isEmpty(update)) continue;
-      await actor.update(update);
+      await actor.update(update, BOOKKEEPING);
     }
   }
 

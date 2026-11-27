@@ -5,9 +5,13 @@
  *   AR−1・CSカレント0。メインプロセス中にメジャーを行っても一度)。
  * - メインプロセスの行動者は、その手番中は AR をコストにする用途を使えない。
  * - 用途のコストとしての AR は行動時に減る。
+ * - 何らかの理由で AR が減ったら、そのプロセスの終了時には必ず CSカレント0。
  */
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
-import { arConsumersAtProcessEnd, arConsumersAtInterruptEnd, arFloorAllows } from "../../scripts/rules/combat-progression.mjs";
+import {
+    arConsumersAtProcessEnd, arConsumersAtInterruptEnd, arFloorAllows, csZeroOnlyAtProcessEnd, buildCsZeroUpdate,
+    pushInterruptFrame, popInterruptFrame,
+} from "../../scripts/rules/combat-progression.mjs";
 import { TnxSocketHandler } from "../../scripts/core/tnx-socket-handler.mjs";
 
 let TnxCombat;
@@ -133,5 +137,84 @@ describe("メジャーアクションの AR の消費の記録", () => {
         const { combat, store } = combatWith({ phase: "main", mainCombatantId: "a", interruptStack: [{}], interruptConsumesAr: false, arCommitted: [] });
         await TnxCombat.markMajorAction(combat.combatants.get("a").actor);
         expect(store.arCommitted).toEqual([]);
+    });
+});
+
+describe("何らかの理由で AR が減ったら、そのプロセスの終了時に CSカレント0", () => {
+    // テスト用モックの foundry.utils に無いものだけを足す
+    beforeAll(() => {
+        foundry.utils.getProperty ??= (obj, key) => key.split(".").reduce((o, k) => o?.[k], obj);
+        foundry.utils.isEmpty ??= (obj) => !obj || Object.keys(obj).length === 0;
+    });
+    it("終了時に AR−1＋CSカレント0 を受ける者を除いた者だけが CSカレント0 だけを受ける", () => {
+        expect(csZeroOnlyAtProcessEnd(["a"], ["a", "d", "d"])).toEqual(["d"]);
+        expect(csZeroOnlyAtProcessEnd([], [])).toEqual([]);
+        expect(buildCsZeroUpdate({ combatSpeed: { current: 7 } })).toEqual({ "system.combatSpeed.current": 0 });
+        expect(buildCsZeroUpdate({})).toEqual({});
+    });
+
+    it("割り込みに入るとき退避し、抜けるとき戻す", () => {
+        const { frame, next } = pushInterruptFrame(
+            { phase: "main", mainCombatantId: "a", spotCombatantId: null, arCommitted: [], arReduced: ["d"] },
+            "x", true);
+        expect(next.arReduced).toEqual([]);
+        expect(popInterruptFrame([frame]).restore.arReduced).toEqual(["d"]);
+    });
+
+    /** Hooks を捕まえ、登録された preUpdateActor / updateActor を返す。 */
+    const captureHooks = () => {
+        const hooks = {};
+        vi.stubGlobal("Hooks", { on: (name, fn) => { hooks[name] = fn; } });
+        TnxCombat.registerArReductionTracking();
+        return hooks;
+    };
+
+    it("AR が減る更新だけに印を付ける。カット進行の記帳は数えない", () => {
+        const hooks = captureHooks();
+        const actor = { system: { actionRank: { value: 2 } } };
+        const opt = (changes, extra = {}) => { const o = { ...extra }; hooks.preUpdateActor(actor, changes, o); return o; };
+        expect(opt({ system: { actionRank: { value: 1 } } }).tnxArReduced).toBe(true);
+        expect(opt({ system: { actionRank: { value: 3 } } }).tnxArReduced).toBeUndefined();
+        expect(opt({ system: { combatSpeed: { current: 0 } } }).tnxArReduced).toBeUndefined();
+        expect(opt({ system: { actionRank: { value: 1 } } }, { tnxCombatBookkeeping: true }).tnxArReduced).toBeUndefined();
+    });
+
+    it("印の付いた更新は、RL が現プロセスの記録に加える(重ねない)", async () => {
+        const hooks = captureHooks();
+        const { combat, store, actors } = combatWith({ phase: "initiative", arReduced: [] });
+        game.user.id = "gm";
+        game.users = { activeGM: { id: "gm" } };
+        hooks.updateActor(actors.D, {}, { tnxArReduced: true });
+        await Promise.resolve();
+        hooks.updateActor(actors.D, {}, { tnxArReduced: true });
+        await Promise.resolve();
+        expect(store.arReduced).toEqual(["d"]);
+        hooks.updateActor(actors.A, {}, {});
+        await Promise.resolve();
+        expect(store.arReduced).toEqual(["d"]);
+        expect(combat.setFlag).toHaveBeenCalledTimes(1);
+    });
+
+    it("アクティブな RL 以外のクライアントは記録しない", () => {
+        const hooks = captureHooks();
+        const { combat, actors } = combatWith({ phase: "initiative", arReduced: [] });
+        game.user.id = "gm2";
+        game.users = { activeGM: { id: "gm" } };
+        hooks.updateActor(actors.D, {}, { tnxArReduced: true });
+        expect(combat.setFlag).not.toHaveBeenCalled();
+    });
+
+    it("プロセス終了時、消費する者は AR−1＋CS0、AR が減っただけの者は CSカレント0 だけ(どちらも記帳の印付き)", async () => {
+        const { combat, actors } = combatWith({ phase: "initiative", arReduced: ["d", "a"] });
+        actors.A.system.combatSpeed = { current: 5 };
+        actors.D.system.combatSpeed = { current: 9 };
+        actors.A.update = vi.fn(async () => {});
+        actors.D.update = vi.fn(async () => {});
+        combat.actorOf = id => combat.combatants.get(id)?.actor;
+        await combat._applyArConsumption(["a"]);
+        expect(actors.A.update).toHaveBeenCalledTimes(1);
+        expect(actors.A.update.mock.calls[0][0]["system.actionRank.value"]).toBe(0);
+        expect(actors.D.update).toHaveBeenCalledWith({ "system.combatSpeed.current": 0 }, { tnxCombatBookkeeping: true });
+        expect(actors.A.update.mock.calls[0][1]).toEqual({ tnxCombatBookkeeping: true });
     });
 });

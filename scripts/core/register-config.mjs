@@ -49,6 +49,8 @@ import { registerVehicleCanvasDrop } from "../session/vehicle-target-hud.mjs";
 export async function registerSystemConfig() {
     registerVehicleCanvasDrop();
     registerAreaCombat();
+    // 何らかの理由で AR が減ったら、そのプロセスの終了時に CSカレント0(2026-11-27)
+    TnxCombat.registerArReductionTracking();
     // 効果の下書き置き場はアイテムディレクトリに出さない(組み立て中だけ存在する器)。
     // サイドバーの初回描画は ready より前なので、隠すフックの登録は init で行う
     registerEffectScratchHiding();

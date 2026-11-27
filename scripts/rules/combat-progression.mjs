@@ -128,6 +128,25 @@ export function arFloorAllows({ current = 0, pending = 0, extra = 0 } = {}) {
 }
 
 /**
+ * プロセス終了時に CSカレント0 だけを適用する combatant(2026-11-27 ユーザー確定「ARがなんらかの理由で
+ * -1されたら、そのプロセスの終了時には必ずCSカレントが0になるようにしてください」)。そのプロセス中に
+ * 何らかの理由で AR が減った者(arReduced＝用途のコスト・負傷・手動の変更など)のうち、終了時に AR−1＋
+ * CSカレント0 を受ける者(consumers)を除いた者。
+ * @param {string[]} consumers arConsumersAtProcessEnd / arConsumersAtInterruptEnd の結果
+ * @param {string[]} arReduced そのプロセス中に AR が減った者
+ * @returns {string[]}
+ */
+export function csZeroOnlyAtProcessEnd(consumers, arReduced = []) {
+  const done = new Set(consumers);
+  return [...new Set(arReduced)].filter(id => !done.has(id));
+}
+
+/** CSカレント0 だけの記帳(そのプロセス中に AR が減った者)。 */
+export function buildCsZeroUpdate(system) {
+  return system?.combatSpeed ? { "system.combatSpeed.current": 0 } : {};
+}
+
+/**
  * 待機の記帳(§4)＝CSカレント1。宣言者はそのキャストの操作者(ゲストは RL)。
  * @returns {Record<string, number>}
  */
@@ -164,7 +183,7 @@ export function buildSetupConfirmUpdate(system) {
 /**
  * 割り込み(挿入メイン)開始: 現在の進行状態を退避フレームにし、挿入メインの新状態を返す。元のプロセス
  * (メイン/サブターンいずれも)は終了せず、そのまま frame に退避され、後で厳密に復元される。
- * @param {{phase, mainCombatantId, spotCombatantId, arCommitted, interruptConsumesAr}} current 現在の進行状態
+ * @param {{phase, mainCombatantId, spotCombatantId, arCommitted, arReduced, interruptConsumesAr}} current 現在の進行状態
  * @param {string} insertId 挿入メインに据える combatant id
  * @param {boolean} consumesAr この挿入メインが AR を消費するか(用途宣言・自己割り込み=真/追加行動=偽)
  * @returns {{frame: object, next: object}} frame=退避フレーム(スタックへ push)・next=挿入メインの新状態
@@ -175,6 +194,7 @@ export function pushInterruptFrame(current, insertId, consumesAr) {
     mainCombatantId: current?.mainCombatantId ?? null,
     spotCombatantId: current?.spotCombatantId ?? null,
     arCommitted:     current?.arCommitted ?? [],
+    arReduced:       current?.arReduced ?? [],
     // 親が挿入メインならその consumesAr を保存(復帰時に interruptConsumesAr を戻す)。素のプロセスは null
     consumesAr:      current?.interruptConsumesAr ?? null,
   };
@@ -183,6 +203,7 @@ export function pushInterruptFrame(current, insertId, consumesAr) {
     mainCombatantId:    insertId,
     spotCombatantId:    null,
     arCommitted:        [],                 // 挿入メインでの AR の消費は新規に集計する
+    arReduced:          [],
     interruptConsumesAr: consumesAr === true, // 既定(真)の解決は combat 側。ここは厳密ブール化のみ
   };
   return { frame, next };
@@ -203,6 +224,7 @@ export function popInterruptFrame(stack) {
     mainCombatantId:     frame?.mainCombatantId ?? null,
     spotCombatantId:     frame?.spotCombatantId ?? null,
     arCommitted:         frame?.arCommitted ?? frame?.majorActed ?? [], // 旧フレーム(majorActed)も読む
+    arReduced:           frame?.arReduced ?? [],
     interruptConsumesAr: frame?.consumesAr ?? null,
   };
   return { restore, remaining: s };
