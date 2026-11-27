@@ -73,9 +73,8 @@ export function arDecrement(value) {
  * AR を1消費した記帳＝**AR−1 かつ CSカレント0**(2026-07-26 全面改訂の一般則。Combat_Flow
  * 「AR・メジャーアクション・プロセス所有の一般則」)。AR 減少 ⟺ CS→0(カット終了まで・復帰は
  * 次カットのセットアップ再シード)。用途は共通:
- *   ・プロセス終了時: メジャーアクションを行った者(arCommitted)とメインプロセスの行動者(1プロセスにつき
- *     一人一度・2026-11-27 ユーザー確定)。そのプロセスで用途のコストとして AR をすでに払った者(arSpent)は
- *     AR を重ねて減らさない(splitArConsumers)。
+ *   ・プロセス終了時: メジャーアクションを行った者(arCommitted)とメインプロセスの行動者(重複なく一度・
+ *     2026-11-27 ユーザー確定)。AR を0未満にする消費はできない(基本原則・行う前に止める)。
  *   ・イニシアチブで行動不能(RL 判断)のときのペナルティ。
  * CSカレント0 は凍結モデルにより AE で持ち上がらない。AR を持たないアクター(消費対象でない)は
  * 記帳しない(AR 減少が無いので CS0 もない)。
@@ -93,7 +92,7 @@ export function buildArDecrementUpdate(system) {
 /**
  * プロセス終了時に AR を消費する combatant(2026-11-27 ユーザー確定)。
  * メジャーアクションを行った者(arCommitted)と、メインプロセスの行動者(メジャーの有無を問わない)。
- * **1プロセスにつき一人一度**(重複を除く)。用途のコストで払った分との調整は splitArConsumers。
+ * 重複を除く(メインプロセス中にメジャーアクションを行っても一度)。
  * @param {{arCommitted?: string[], phase?: string|null, mainCombatantId?: string|null}} process 終了するプロセス
  * @returns {string[]}
  */
@@ -117,22 +116,15 @@ export function arConsumersAtInterruptEnd({ arCommitted = [], consumesAr = null,
 }
 
 /**
- * 終了時に AR を消費する者を、AR−1＋CSカレント0 を適用する者と、CSカレント0 だけを適用する者に分ける
- * (2026-11-27)。**用途のコストとしての AR は行動時に払う**(ユーザー確定)ため、そのプロセスですでに払った
- * 者(arSpent)には AR を重ねない(1プロセスに AR は1まで)。そうした者がメジャーアクションも行っていれば、
- * CSカレント0 だけを適用する(Code の仮決め・ユーザー確認待ち)。
- * @param {string[]} consumers arConsumersAtProcessEnd / arConsumersAtInterruptEnd の結果
- * @param {string[]} arSpent そのプロセスで用途のコストとして AR を払った者
- * @returns {{decrement: string[], csOnly: string[]}}
+ * AR の消費が0未満にならないか(基本原則・2026-11-27 ユーザー確定)。AR の消費は0未満にできない。
+ * - current: 今の AR(用途のコストとして払った分は行動時に減っている)
+ * - pending: このプロセスで終了時に消費が決まっている分(メジャーアクション・メインプロセスの行動者=1)
+ * - extra: これから増える消費(用途のコスト＋これから行うメジャーアクションの分)
+ * @param {{current?: number, pending?: number, extra?: number}} amounts
+ * @returns {boolean}
  */
-export function splitArConsumers(consumers, arSpent = []) {
-  const spent = new Set(arSpent);
-  return { decrement: consumers.filter(id => !spent.has(id)), csOnly: consumers.filter(id => spent.has(id)) };
-}
-
-/** CSカレント0 だけの記帳(AR を払い済みの者がメジャーアクションも行った場合)。 */
-export function buildCsZeroUpdate(system) {
-  return system?.combatSpeed ? { "system.combatSpeed.current": 0 } : {};
+export function arFloorAllows({ current = 0, pending = 0, extra = 0 } = {}) {
+  return (Number(current) || 0) - (Number(pending) || 0) - (Number(extra) || 0) >= 0;
 }
 
 /**
@@ -172,7 +164,7 @@ export function buildSetupConfirmUpdate(system) {
 /**
  * 割り込み(挿入メイン)開始: 現在の進行状態を退避フレームにし、挿入メインの新状態を返す。元のプロセス
  * (メイン/サブターンいずれも)は終了せず、そのまま frame に退避され、後で厳密に復元される。
- * @param {{phase, mainCombatantId, spotCombatantId, arCommitted, arSpent, interruptConsumesAr}} current 現在の進行状態
+ * @param {{phase, mainCombatantId, spotCombatantId, arCommitted, interruptConsumesAr}} current 現在の進行状態
  * @param {string} insertId 挿入メインに据える combatant id
  * @param {boolean} consumesAr この挿入メインが AR を消費するか(用途宣言・自己割り込み=真/追加行動=偽)
  * @returns {{frame: object, next: object}} frame=退避フレーム(スタックへ push)・next=挿入メインの新状態
@@ -183,7 +175,6 @@ export function pushInterruptFrame(current, insertId, consumesAr) {
     mainCombatantId: current?.mainCombatantId ?? null,
     spotCombatantId: current?.spotCombatantId ?? null,
     arCommitted:     current?.arCommitted ?? [],
-    arSpent:         current?.arSpent ?? [],
     // 親が挿入メインならその consumesAr を保存(復帰時に interruptConsumesAr を戻す)。素のプロセスは null
     consumesAr:      current?.interruptConsumesAr ?? null,
   };
@@ -192,7 +183,6 @@ export function pushInterruptFrame(current, insertId, consumesAr) {
     mainCombatantId:    insertId,
     spotCombatantId:    null,
     arCommitted:        [],                 // 挿入メインでの AR の消費は新規に集計する
-    arSpent:            [],
     interruptConsumesAr: consumesAr === true, // 既定(真)の解決は combat 側。ここは厳密ブール化のみ
   };
   return { frame, next };
@@ -213,7 +203,6 @@ export function popInterruptFrame(stack) {
     mainCombatantId:     frame?.mainCombatantId ?? null,
     spotCombatantId:     frame?.spotCombatantId ?? null,
     arCommitted:         frame?.arCommitted ?? frame?.majorActed ?? [], // 旧フレーム(majorActed)も読む
-    arSpent:             frame?.arSpent ?? [],
     interruptConsumesAr: frame?.consumesAr ?? null,
   };
   return { restore, remaining: s };

@@ -17,6 +17,7 @@ import { resolveUsageTargetValue } from "../rules/usage-target-value.mjs";
 import { executionFormOf, effectiveBaseSkillId, usageDisplayName, isReactionType, isAttackType } from "../rules/usage-types.mjs";
 import { formatSkillName } from "../core/identification.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
+import { isMajorActionTiming } from "../rules/combat-turn-order.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 
 /**
@@ -202,7 +203,8 @@ export async function buildUsageCheckContext(actor, item, usage, {
     // 使用回数の消費を確認(用途の消費先設定＝consumeTargets 由来・11-6。残量不足でチェック時は
     // ブロック)。分身は本体側カウンターへ差し替えて共有(Troops.md)。確定した平プランは判定実行時に適用
     const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
-    const usesPlan = await promptConsumption(actor, consumeRows, { title: `使用回数の消費: ${item.name}` });
+    const usesPlan = await promptConsumption(actor, consumeRows, { title: `使用回数の消費: ${item.name}`,
+        majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
     if (usesPlan === null) return null;
 
     // 用途の適用効果: 付与ペイロードを用意して結果カードに載せる(2026-07-10)。適用は

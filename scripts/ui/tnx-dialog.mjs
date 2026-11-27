@@ -325,6 +325,11 @@ export class ListSelectionDialog {
 }
 
 
+/** 行えないことを知らせる(閉じるだけ)。操作を止める場面で使う(2026-11-27 ユーザー指示: 止め方はダイアログ)。 */
+export async function noticeDialog({ title, content }) {
+    await DialogV2.prompt({ window: { title }, content, ok: { label: "閉じる" }, rejectClose: false });
+}
+
 /** 単純な確認。×・キャンセルを必ずfalseに揃える。 */
 export async function confirmDialog({ title, content }) {
     return await DialogV2.confirm({ window: { title }, content, rejectClose: false }) === true;

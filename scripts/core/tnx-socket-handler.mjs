@@ -13,8 +13,8 @@
  *   cutAdvance     - PL → GM: カット進行の「手番終了」を委譲する（フェーズ13-4。
  *                    メインターンの手番プレイヤーは Combat ドキュメントのフラグを更新
  *                    できないため、GM クライアントが advanceCut を代行する）
- *   commitActionRank - PL → GM: AR の消費の記録(メジャー＝arCommitted・用途のコスト＝arSpent)を委譲する
- *                    （2026-11-27。1プロセスに AR は1まで）
+ *   commitActionRank - PL → GM: メジャーアクションの AR の消費の記録(arCommitted)を委譲する（2026-11-27。
+ *                    プロセス終了時に本人へ AR−1＋CSカレント0）
  *   sessionSceneCard - PL → GM: 切り札のシーン消費化に伴う「現在のシーンカード」の記録を
  *                    委譲する（フェーズ14-2。実行状態=ワールド設定は GM しか書けない）
  *   sessionTeam    - PL → GM: チーム宣言（結成・参加・離脱）を委譲する
@@ -397,9 +397,8 @@ export class TnxSocketHandler {
     }
 
     // ─── commitActionRank（AR の消費の決定の委譲・2026-11-27） ────────────────
-    // arCommitted は combat フラグのため GM 権限が要る。メジャーアクションを行った・用途のコストとして
-    // AR を払った非 GM は activeGM へ委譲し、GM が本人の combatant を現プロセスの arCommitted に積む
-    // (プロセス終了時に AR−1＋CSカレント0・1プロセスにつき一度)。
+    // arCommitted は combat フラグのため GM 権限が要る。メジャーアクションを行った非 GM は activeGM へ
+    // 委譲し、GM が本人の combatant を現プロセスの arCommitted に積む(プロセス終了時に AR−1＋CSカレント0)。
 
     /** AR の消費の決定を GM が代行する。要求者が本人の所有者であることを検証。 */
     static async _onCommitActionRank(data) {
@@ -408,7 +407,7 @@ export class TnxSocketHandler {
         const combatant = combat?.combatants.get(data?.combatantId);
         const requester = game.users.get(data?.userId);
         if (!requester || !combatant?.actor?.testUserPermission(requester, "OWNER")) return;
-        await combat.commitActionRank(data.combatantId, { spent: data.spent === true });
+        await combat.commitActionRank(data.combatantId);
     }
 
     /** AR の消費の決定を GM へ委譲する（本人の操作者クライアントから呼ぶ）。 */

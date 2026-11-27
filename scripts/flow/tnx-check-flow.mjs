@@ -46,7 +46,7 @@ import { resolveOpenReactions } from "../rules/reaction.mjs";
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
-import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
+import { AmountInputDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { CONTINUATIONS } from "./check-continuations.mjs";
 import { captureNextCheckEffects, matchNextCheckEffects, checkCriteria } from "../rules/next-check-expiry.mjs";
 import { expireNextCheckEffects, expireResolvedAttackEffects } from "../core/next-check-expiry.mjs";
@@ -993,6 +993,22 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
         if (ctx.attack?.stunDeclared && ctx.attack.targets?.length > 1) {
             ctx.attack.targets = ctx.attack.targets.slice(0, 1);
+        }
+        // メジャーアクションは、その分の AR と同時に払う用途のコストの AR を合わせて0未満にならないこと
+        // (2026-11-27 ユーザー確定)。起動時にも確かめているが、カードを出すまでに AR が変わることがある
+        if (!ctx.isRecheck && !ctx.majorChecked && isMajorActionTiming(ctx.usageTiming)) {
+            const arCost = (ctx.consumeUses ?? []).filter(r => r.kind === "ar" && r.actorId === actor.id)
+                .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+            if (!TnxCombat.canPerformMajorAction(actor, { arCost })) {
+                if (fromDeck) {
+                    try { await card.recall(); }
+                    catch { ui.notifications.warn("カードの返却をRLが確認してください。"); }
+                }
+                await noticeDialog({ title: "メジャーアクションを行えません",
+                    content: `<p>AR が足りないため、メジャーアクションを行えません（現在の AR ${Number(actor.system?.actionRank?.value) || 0}）。</p>` });
+                return false;
+            }
+            ctx.majorChecked = true;
         }
         // 支払いの再試行中は同じカードと計画を保持する。手札・メジャー行動の確定は支払い後。
         if (ctx.consumeUses?.length) {

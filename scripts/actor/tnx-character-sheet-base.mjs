@@ -1436,6 +1436,13 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         if (!ids.length) return;
         if (MAJOR_PAYMENTS.has(payment)) {
             const { TnxCombat } = await import("../combat/tnx-combat.mjs");
+            // メジャーアクションの放棄も AR の消費。AR を0未満にはできない(2026-11-27 ユーザー確定)
+            if (!TnxCombat.canPerformMajorAction(this.actor)) {
+                const { noticeDialog } = await import("../ui/tnx-dialog.mjs");
+                await noticeDialog({ title: "回復できません",
+                    content: `<p>AR が足りないため、メジャーアクションを放棄できません（現在の AR ${Number(this.actor.system?.actionRank?.value) || 0}）。</p>` });
+                return;
+            }
             await TnxCombat.markMajorAction(this.actor);
         }
         await this.actor.deleteEmbeddedDocuments("ActiveEffect", ids);

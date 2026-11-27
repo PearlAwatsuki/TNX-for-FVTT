@@ -255,15 +255,15 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
   });
 
   describe("actionRank（AR の消費・2026-07-12＝パリー専用自動化の置換）", () => {
-    it("カット進行中: kind ar・払える量は1プロセスに1まで（現在値は current）・itemId はセンチネル @ar", () => {
+    it("カット進行中: kind ar・払える量は今の AR から終了時に決まっている分を引いた残り・itemId はセンチネル @ar", () => {
       const [row] = resolveConsumeRows(
         [{ type: "actionRank", amount: 1 }],
-        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 2, maxTotal: 3, inCombat: true } },
+        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 2, maxTotal: 3, inCombat: true, pending: 1 } },
       );
       expect(row.kind).toBe("ar");
       expect(row.remaining).toBe(1);
       expect(row.current).toBe(2);
-      expect(row.committed).toBe(false);
+      expect(row.asMain).toBe(false);
       expect(row.maxDisplay).toBe(3);
       expect(row.itemId).toBe("@ar");
       expect(row.label).toBe("AR");
@@ -309,22 +309,22 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
       expect(plan).toEqual([{ actorId: "actor1", itemId: "@ar", kind: "ar", amount: 1 }]);
     });
 
-    it("1プロセスに消費できる AR は1まで: 2以上は AR が残っていても払えない（2026-11-27 ユーザー確定）", () => {
-      const [row] = resolveConsumeRows(
+    it("AR を0未満にはできない: 2の消費は AR が2あれば払える・終了時に決まっている分があれば足りない（2026-11-27）", () => {
+      const resolve = pending => resolveConsumeRows(
         [{ type: "actionRank", amount: 2 }],
-        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true } },
-      );
-      expect(buildConsumptionPlan([row], new Set(["@ar"]), "actor1").shortage).toBeDefined();
+        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 2, maxTotal: 3, inCombat: true, pending } },
+      )[0];
+      expect(buildConsumptionPlan([resolve(0)], new Set(["@ar"]), "actor1").shortage).toBeUndefined();
+      expect(buildConsumptionPlan([resolve(1)], new Set(["@ar"]), "actor1").shortage).toBeDefined();
     });
 
-    it("このプロセスで AR の消費がすでに決まっている（メインプロセスの行動者等）なら払えない", () => {
+    it("メインプロセスの行動者は、その手番中は払えない", () => {
       const [row] = resolveConsumeRows(
         [{ type: "actionRank", amount: 1 }],
-        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true, committed: true } },
+        { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true, asMain: true, pending: 1 } },
       );
-      expect(row.committed).toBe(true);
+      expect(row.asMain).toBe(true);
       expect(row.remaining).toBe(0);
-      expect(buildConsumptionPlan([row], new Set(["@ar"]), "actor1").shortage).toBeDefined();
     });
   });
 

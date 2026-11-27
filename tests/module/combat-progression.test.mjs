@@ -123,12 +123,12 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
       // 退避フレーム＝そのまま復帰できる完全な状態(親の consumesAr=null=素のプロセス)
       expect(frame).toEqual({
         phase: "initiative", mainCombatantId: null, spotCombatantId: "s1",
-        arCommitted: ["m0"], arSpent: [], consumesAr: null,
+        arCommitted: ["m0"], consumesAr: null,
       });
       // 挿入メイン＝メインプロセス・AR の消費の記録(arCommitted)は新規・consumesAr は付与された値
       expect(next).toEqual({
         phase: "main", mainCombatantId: "x", spotCombatantId: null,
-        arCommitted: [], arSpent: [], interruptConsumesAr: true,
+        arCommitted: [], interruptConsumesAr: true,
       });
     });
 
@@ -137,7 +137,7 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
         CUR({ phase: "main", mainCombatantId: "a", spotCombatantId: null, arCommitted: ["a"] }), "x", true);
       expect(frame).toEqual({
         phase: "main", mainCombatantId: "a", spotCombatantId: null,
-        arCommitted: ["a"], arSpent: [], consumesAr: null,
+        arCommitted: ["a"], consumesAr: null,
       });
       expect(next.mainCombatantId).toBe("x");
       expect(next.arCommitted).toEqual([]);
@@ -165,7 +165,7 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
       const { restore, remaining } = popInterruptFrame(stack);
       expect(restore).toEqual({
         phase: "initiative", mainCombatantId: null, spotCombatantId: "s1",
-        arCommitted: ["m0"], arSpent: [], interruptConsumesAr: null,
+        arCommitted: ["m0"], interruptConsumesAr: null,
       });
       expect(remaining).toEqual([]);
     });
@@ -181,7 +181,7 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
 
     it("空スタック（頑健性）＝全 null・空 arCommitted", () => {
       expect(popInterruptFrame([])).toEqual({
-        restore: { phase: null, mainCombatantId: null, spotCombatantId: null, arCommitted: [], arSpent: [], interruptConsumesAr: null },
+        restore: { phase: null, mainCombatantId: null, spotCombatantId: null, arCommitted: [], interruptConsumesAr: null },
         remaining: [],
       });
     });
