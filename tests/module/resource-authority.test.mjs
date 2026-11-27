@@ -225,6 +225,24 @@ describe("ダメージの対象行(KI-073)", () => {
         expect(troop.system.heads.value).toBe(5);
     });
 
+    it("算出後に削除された対象の行は RL だけが「適用なし」で閉じられ、残りが済めば適用済みになる", async () => {
+        const { closeMissingTarget } = await import("../../scripts/flow/damage-application.mjs");
+        const troop = actorDoc("t", { type: "troop" });
+        const roll = troopRoll([troop]);
+        roll.targets.push({ uuid: "Actor.deleted", name: "消えた対象" });
+        const message = chat(roll, { author: true });
+        table({ actors: [troop], messages: [message] });
+        const stored = message.getFlag(SYSTEM_ID, "damageRoll");
+        expect(await closeMissingTarget(message, 1)).toBe(false);
+        expect(stored.applicationRows).toBeUndefined();
+        game.user = gm;
+        expect(await closeMissingTarget(message, 1)).toBe(true);
+        expect(stored.applied).toBeFalsy();
+        expect(await applyDamageRow(message, 0, damageRevision(stored, 0), { final: 2 }, headsApply(troop, "chat:0"))).toBe(true);
+        expect(stored.applied).toBe(true);
+        expect(stored.appliedResult.targets[1]).toMatchObject({ applyText: "対象が見つかりません（適用なし）", final: 0 });
+    });
+
     it("同じ処理IDの頭数は一度だけ減り、別の量での再利用は拒否する", async () => {
         const troop = actorDoc("t", { type: "troop" });
         table({ actors: [troop] });

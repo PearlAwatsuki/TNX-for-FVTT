@@ -17,10 +17,15 @@ export function availableBounty(actor) {
 
 const receiptsOf = actor => actor.getFlag(SYSTEM_ID, "resourceReceipts") ?? {};
 
-/** 未記帳の報酬点軽減（支払い済み・カード未反映）。対象行ごとに高々1件。 */
-export function unpostedMitigation(actor, messageId, index) {
-    return Object.entries(receiptsOf(actor)).find(([, r]) => r.kind === "mitigation"
-        && r.messageId === messageId && r.index === index && !r.posted) ?? null;
+/**
+ * 未記帳の報酬点軽減（支払い済み・カード未反映）。対象行ごとに高々1件。
+ * cardMods(カードのその対象行の mods)を渡すと、カードに載っている決済は未記帳と見なさない
+ * (記帳の直後、アクター側の済みの印が立つ前に描かれたカードが「未記帳」と出し続けないように)。
+ */
+export function unpostedMitigation(actor, messageId, index, cardMods = null) {
+    const onCard = new Set((cardMods ?? []).map(m => m?.paymentId).filter(Boolean));
+    return Object.entries(receiptsOf(actor)).find(([id, r]) => r.kind === "mitigation"
+        && r.messageId === messageId && r.index === index && !r.posted && !onCard.has(id)) ?? null;
 }
 
 /** 社会ダメージの対象行が報酬点軽減を受け付ける状態か(資格は確定時点で判定する)。 */
@@ -50,14 +55,14 @@ export function settleBounty(data, user) {
             eligible = !!original && !recheckBlockReason(original);
         }
         if (mitigation) {
-            // 別の軽減を、既存の未記帳決済に重ねない。記帳の再開は対象行の操作で行う。
-            if (unpostedMitigation(actor, mitigation.messageId, mitigation.index))
-                throw new Error("以前の報酬点軽減がカードに未記帳です。対象行の軽減をもう一度押して記帳してください。");
             const roll = game.messages.get(mitigation.messageId)?.getFlag(SYSTEM_ID, "damageRoll");
             const target = roll?.targets?.[mitigation.index];
             const doc = target && await fromUuid(target.uuid);
             if (!target || target.uuid !== mitigation.targetUuid || (doc?.actor ?? doc)?.uuid !== uuid)
                 throw new Error("軽減対象が変更されました。");
+            // 別の軽減を、既存の未記帳決済に重ねない。記帳の再開は対象行の操作で行う。
+            if (unpostedMitigation(actor, mitigation.messageId, mitigation.index, target.mods))
+                throw new Error("以前の報酬点軽減がカードに未記帳です。対象行の軽減をもう一度押して記帳してください。");
             eligible &&= mitigationOpen(roll, target, mitigation.index);
         }
         const amount = eligible ? Math.min(requested, availableBounty(actor)) : 0;
@@ -133,6 +138,8 @@ export async function postMitigation(actor, id, mitigation) {
     } catch (error) {
         ui.notifications.warn(`報酬点${amount}点は支払い済みです。カードへの記帳ができませんでした（${error.message}）。`
             + "RLの接続後に対象行の軽減をもう一度押すと、記帳だけを行います。");
+        // カードは更新されていないので自動では描き直されない。手元の表示に「未記帳」を出す
+        if (message) await ui.chat?.updateMessage?.(message);
         return false;
     }
 }

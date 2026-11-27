@@ -382,8 +382,11 @@ export function registerDocumentHooks() {
 
     // HUD のステータス表示(14-7)・参加者パネルの追随: シーンプレイヤー(User flag)・
     // 手札の割り当て変更はどのユーザーの分でも HUD に映る
+    // RL への記帳依頼(operationRequests/operationReplies・authority-request.mjs)は HUD に映らないので
+    // 再描画しない(依頼1回につき User 更新が3回走り、全クライアントの HUD を描き直していた)
     Hooks.on("updateUser", (user, changes) => {
-        if (changes.flags?.[SYSTEM_ID]) {
+        const keys = Object.keys(changes.flags?.[SYSTEM_ID] ?? {});
+        if (keys.some(key => key !== "operationRequests" && key !== "operationReplies")) {
             foundry.applications.instances.get("tnx-hud")?.render(false);
         }
     });

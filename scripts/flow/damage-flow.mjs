@@ -23,7 +23,7 @@
 
 import { observeOperation, requireOperationEvidence } from "../core/operation-contract.mjs";
 import { openDamageDraw } from "./damage-draw.mjs";
-import { applyDamageRow, applyHeads, damageRevision } from "./damage-application.mjs";
+import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { applyDamageChartResult } from "./condition-resolution.mjs";
 import { aggregateDefence, defenceForType, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
@@ -555,7 +555,6 @@ export function renderDamageCard(message, html) {
         return;
     }
 
-    renderApplicationProgress(area, f, line, message.id);
     // 対象ごとの最終ダメージ(2026-07-16 ユーザー確定): 防御力・受け値は「ダメージ算出」で適用済み＝各行に
     // 軽減後の最終ダメージを表示する。攻撃側合計はレジャーに残す(攻撃側の事後増強のため)。社会の報酬点軽減と
     // 手動の状況軽減だけ適用時のダイアログで入れる。
@@ -574,6 +573,8 @@ export function renderDamageCard(message, html) {
         // 対象ごとに見出し(名前)＝最終ダメージを1行・軽減の内訳は名前を繰り返さない小注記に畳む(はみ出し回避)。
         // 内訳は適用順(防御力・受け値→10上限→事後修正→報酬点)に並べる(2026-07-16 裁定=KI-024)
         const p = targetPlannedPreview(f, t);
+        // 所有者ごとに適用するため、全対象が済むまでは適用済みの対象と未適用の対象が並ぶ(2026-11-27)
+        const doneRow = f.applicationRows?.[i]?.status === "done" ? f.applicationRows[i] : null;
         const nameLabel = t.coveringFor ? `${esc(t.name)}（${esc(t.coveringFor)}をカバー）` : esc(t.name);
         row(area, nameLabel, String(p.final), "tnx-card__field tnx-card__field--total", "tnx-card__field-value--total");
         // 防御(適用前に防ぐ)の発動点(17-2): 対象行の名前クリック。クリック待ちモード外は無視
@@ -586,8 +587,9 @@ export function renderDamageCard(message, html) {
         // 社会ダメージの報酬点による軽減(2026-07-17 ユーザー確定): リアクション判定が成立
         // (一般定義=ファンブル/スート不一致でなければ成立・勝敗不問)した対象は、適用前まで
         // 自分の最終ダメージの数字をクリックして報酬点で軽減できる(対象の所有者/RL のみ装飾)
-        if (f.category === "social" && t.reactionEstablished === true) {
-            const tActor = resolveSync(t.uuid);
+        const tDoc = resolveSync(t.uuid);
+        const tActor = tDoc?.actor ?? tDoc;
+        if (f.category === "social" && t.reactionEstablished === true && !doneRow) {
             const num = area.lastElementChild?.querySelector(".tnx-card__field-value--total");
             if (num && (game.user.isGM || tActor?.isOwner === true)) {
                 num.classList.add("tnx-recheck-ready", "tnx-recheck-target");
@@ -611,7 +613,16 @@ export function renderDamageCard(message, html) {
         if (p.capped) parts.push(`${stunLabel}（10上限）`);
         if (p.otherModsSum) parts.push(`修正 ${signedDisplay("＋", p.otherModsSum)}`);
         if (p.bountySum) parts.push(`報酬点 −${Math.abs(p.bountySum)}`);
+        // 支払い済みでカードに未記帳の軽減(RL 不在中に払った分など)。数字の再押下で記帳だけを行う
+        const unposted = tActor && unpostedMitigation(tActor, message.id, i, t.mods);
+        if (unposted) parts.push(`報酬点 −${unposted[1].amount} 未記帳`);
         if (parts.length) line(area, "tnx-damage-sub", esc(parts.join("・")));
+        // 適用済みの対象は、適用済みカードと同じ結果行を出す
+        if (doneRow) {
+            const final = Number(doneRow.result?.final) || 0;
+            line(area, `tnx-card__result ${final > 0 ? "tnx-card__result--damage" : "tnx-card__result--nodamage"}`,
+                `<i class="fas ${final > 0 ? "fa-burst" : "fa-shield-halved"}"></i> ${esc(doneRow.result?.applyText ?? "")}`);
+        }
     }
 
     const attacker = resolveSync(f.attackerUuid);
@@ -719,7 +730,6 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
         return;
     }
 
-    renderApplicationProgress(area, f, line, message.id);
     // 対象ごとの行。**防がれた対象も残す**——行ごと消えると「防げなかった」ように読める(2026-09-05 是正)
     const live = new Set(liveIdx);
     for (let i = 0; i < dmgTargets.length; i++) {
@@ -739,6 +749,10 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
             nameEl.classList.add("tnx-recheck-target");
             nameEl.addEventListener("click", () => handleDamageProtectClick(message, i));
         }
+        // 適用済みの対象は、適用済みカードと同じ結果行を出す(所有者ごとの適用・2026-11-27)
+        const done = f.applicationRows?.[i]?.status === "done" ? f.applicationRows[i].result : null;
+        if (done) line(area, `tnx-card__result ${done.applied === false ? "tnx-card__result--nodamage" : "tnx-card__result--damage"}`,
+            `<i class="fas ${done.applied === false ? "fa-shield-halved" : "fa-burst"}"></i> ${esc(done.applyText ?? "")}`);
     }
     if (allPrevented) return;
     if (!dmgTargets.length) { line(area, "tnx-card__result-note", "対象未選択（適用は手動で行ってください）"); return; }
@@ -754,24 +768,6 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
     btn.innerHTML = '<i class="fas fa-burst"></i> 適用';
     btn.addEventListener("click", () => applyMiracleDamage(message));
     area.appendChild(btn);
-}
-
-/**
- * 対象ごとの適用状況(2026-11-27)。対象の所有者がそれぞれ適用するため、全員が済むまでカードは
- * 部分適用のまま残る。支払い済みでカード未記帳の報酬点軽減もここに出す(軽減の再押下で記帳する)。
- */
-function renderApplicationProgress(area, roll, line, messageId) {
-    const notes = [];
-    for (const [index, target] of roll.targets.entries()) {
-        if (target.protectedBy) continue;
-        const row = roll.applicationRows?.[index];
-        const doc = resolveSync(target.uuid);
-        const pending = (doc?.actor ?? doc) && unpostedMitigation(doc?.actor ?? doc, messageId, index);
-        if (row?.status === "done") notes.push(`${target.name}：${row.result?.applyText ?? "適用済み"}`);
-        else if (pending) notes.push(`${target.name}：報酬点 −${pending[1].amount} 未記帳`);
-        else if (roll.applicationRows) notes.push(`${target.name}：未適用`);
-    }
-    for (const text of notes) line(area, "tnx-card__result-note", foundry.utils.escapeHTML(text));
 }
 
 /**
@@ -791,8 +787,9 @@ export async function applyMiracleDamage(message) {
         // トークン uuid(未リンクのトループ等)はそのトークンのアクターへ解決する(通常の適用と同じ)
         const actor = await resolveTargetActor(t.uuid);
         if (actor) rows.push({ actor, name: t.name, srcIndex: i });
+        else if (f.applicationRows?.[i]?.status !== "done") await closeMissingTarget(message, i); // RL のみ閉じる
     }
-    if (!rows.length) { ui.notifications.warn("対象が見つかりません。"); return; }
+    if (!rows.length) { if (!game.user.isGM) ui.notifications.warn("対象が見つかりません。"); return; }
     if (!(game.user.isGM || rows.some(r => r.actor.isOwner))) {
         ui.notifications.warn("適用は対象の操作者（または RL）が行います。");
         return;
@@ -1347,17 +1344,23 @@ async function openMitigationDialog(message, applyCategory = null) {
     // 命中対象を解決(カバーされた元対象は buildDamageTargets で載っていない=カバーした側の行だけ)。
     // srcIndex=フラグ上の対象インデックス(解決できない対象があっても内訳の対応がずれないように持つ)
     const resolvedTargets = [];
+    const missing = [];
     for (const [srcIndex, t] of (f.targets ?? []).entries()) {
         if (t.protectedBy || f.applicationRows?.[srcIndex]?.status === "done") continue; // 防がれた対象(17-2)は適用しない
         const actor = await resolveTargetActor(t.uuid);
-        if (actor && !game.user.isGM && !actor.isOwner) continue;
+        if (!actor) { missing.push(srcIndex); continue; } // 算出後に削除された対象(RL が「適用なし」で閉じる)
+        if (!game.user.isGM && !actor.isOwner) continue;
         // t.mods=その対象の防御側 modifyDamage(per-target・2026-07-15)。攻撃側合計へ対象ごとに反映する。
         // t.bonusRows=その対象のダメージ修正(2026-09-01・対象ごと評価。旧カードは共有行へフォールバック)
         if (actor) resolvedTargets.push({ actor, revision: damageRevision(f, srcIndex), name: t.name, parryGuard: Number(t.parryGuard) || 0, mods: t.mods ?? [],
             coveringFor: t.coveringFor ?? null, bonusRows: t.bonusRows ?? f.damageBonuses ?? [], srcIndex,
             vehicleRoute: t.vehicleRoute, applyCategory: vehicleDamageCategory(t, f.category || "physical", applyCategory) });
     }
-    if (!resolvedTargets.length) { ui.notifications.warn("対象が見つかりません。"); return; }
+    for (const srcIndex of missing) await closeMissingTarget(message, srcIndex);
+    if (!resolvedTargets.length) {
+        if (!(game.user.isGM && missing.length)) ui.notifications.warn("対象が見つかりません。");
+        return;
+    }
     if (!(game.user.isGM || resolvedTargets.some(r => r.actor.isOwner))) {
         ui.notifications.warn("ダメージ適用は対象の操作者（または RL）が行います。");
         return;

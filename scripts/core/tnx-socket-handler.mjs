@@ -8,11 +8,8 @@
  *   presentAccessCard - アクセスカード提示（既存）
  *   checkResult    - PL → GM: 判定結果を送信し要求カード(checkRequest)を更新する
  *   treatmentApply - PL → GM: 治療/回復の状態除去を委譲する（対象の所有権がない場合）
- *   messagePatch   - PL → GM: ChatMessage の自スコープフラグ/本文の更新を委譲する
- *                    （メッセージ非作者は他者のカードを直接更新できないため。攻撃カード・
- *                    ダメージカード・リアクションカード・事後修正・効果適用済み等、フラグ
- *                    更新の委譲はすべてこの1種別に一本化＝2026-07-16。旧 attackUpdate/
- *                    damageUpdate/usageEffectApplied/checkModify を統合）
+ *   (messagePatch は 2026-11-27 にソケットから外し、要求者を Foundry が保証する User フラグの
+ *    依頼(authority-request.mjs)へ移した。ソケットでは受け付けない＝送信者を偽った書換えの入口を塞ぐ)
  *   cutAdvance     - PL → GM: カット進行の「手番終了」を委譲する（フェーズ13-4。
  *                    メインターンの手番プレイヤーは Combat ドキュメントのフラグを更新
  *                    できないため、GM クライアントが advanceCut を代行する）
@@ -90,9 +87,6 @@ export class TnxSocketHandler {
                 break;
             case "modificationApply":
                 TnxSocketHandler._onModificationApply(data);
-                break;
-            case "messagePatch":
-                TnxSocketHandler._onMessagePatch(data);
                 break;
             case "cutAdvance":
                 TnxSocketHandler._onCutAdvance(data);
@@ -518,15 +512,9 @@ export class TnxSocketHandler {
 
     // ─── messagePatch（メッセージ更新の汎用委譲・2026-07-16 一本化） ──────────────
 
-    /** メッセージ更新を GM クライアントが代行する(自スコープの flags と content=カード本文、
+    /** メッセージ更新を RL クライアントが代行する(自スコープの flags と content=カード本文、
      *  および whisper=リアクションカードの公開切替(シークレット解除・2026-07-18)のみ受理。
-     *  再判定の置き換え着地は本文の差し替えを含む=2026-07-14)。 */
-    static async _onMessagePatch(data) {
-        // 複数 GM 接続時に両方が update すると二重更新になるため activeGM のみ代行する
-        if (game.users.activeGM?.id !== game.user.id) return;
-        return TnxSocketHandler.commitMessagePatch(data);
-    }
-
+     *  再判定の置き換え着地は本文の差し替えを含む=2026-07-14)。依頼は User フラグ経由のみ。 */
     static async commitMessagePatch(data) {
         const message = game.messages.get(data?.messageId);
         if (!message || !data?.patch) throw new Error("更新先のチャットが見つかりません。");

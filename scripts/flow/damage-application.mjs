@@ -27,10 +27,12 @@ export function settleDamageRow({ messageId, index, targetUuid, result }, user) 
         const roll = message?.getFlag(SYSTEM_ID, "damageRoll");
         const target = roll?.targets?.[index];
         if (!Number.isSafeInteger(index) || !target || target.uuid !== targetUuid) throw new Error("ダメージの対象行が見つかりません。");
-        const doc = await fromUuid(target.uuid);
+        const doc = await Promise.resolve(fromUuid(target.uuid)).catch(() => null);
         const actor = doc?.actor ?? doc;
-        if (actor?.documentName !== "Actor" || (!user.isGM && !actor.testUserPermission(user, "OWNER")))
-            throw new Error("この対象を操作する権限がありません。");
+        if (actor?.documentName !== "Actor") {
+            // 算出後に対象が削除された行は、RL だけが「適用なし」として閉じられる
+            if (!(user.isGM && result?.missing === true)) throw new Error("ダメージの対象が見つかりません。");
+        } else if (!user.isGM && !actor.testUserPermission(user, "OWNER")) throw new Error("この対象を操作する権限がありません。");
         if (roll.applied || target.protectedBy || roll.applicationRows?.[index]?.status === "done") return false;
         const prefix = `flags.${SYSTEM_ID}.damageRoll`;
         const row = { status: "done", user: user.id, targetUuid: target.uuid, result };
@@ -62,9 +64,9 @@ export function applyDamageRow(message, index, revision, input, apply) {
             ui.notifications.warn(`「${target.name}」のダメージが変更されました。適用をもう一度開いてください。`);
             return false;
         }
-        const doc = await fromUuid(target.uuid);
+        const doc = await Promise.resolve(fromUuid(target.uuid)).catch(() => null);
         const actor = doc?.actor ?? doc;
-        if (actor && unpostedMitigation(actor, message.id, index)) {
+        if (actor && unpostedMitigation(actor, message.id, index, target.mods)) {
             ui.notifications.warn(`「${target.name}」の報酬点軽減がカードに未記帳です。対象行の軽減をもう一度押して記帳してから適用してください。`);
             return false;
         }
@@ -86,6 +88,19 @@ export function applyDamageRow(message, index, revision, input, apply) {
             return false;
         }
     });
+}
+
+/**
+ * 算出後に削除された対象の行を「適用なし」で閉じる(RL のみ)。閉じないとカードが部分適用のまま残る
+ * (HEAD は解決できた対象だけで適用済みにしていた)。
+ * @returns {Promise<boolean>}
+ */
+export function closeMissingTarget(message, index) {
+    if (!game.user.isGM) return Promise.resolve(false);
+    const roll = message.getFlag(SYSTEM_ID, "damageRoll");
+    const name = roll?.targets?.[index]?.name ?? "対象";
+    return applyDamageRow(message, index, damageRevision(roll, index), null, async () => ({
+        name, final: 0, applyText: "対象が見つかりません（適用なし）", applied: false, missing: true }));
 }
 
 /** トループの頭数を減らす。同じ処理IDの再適用は当時の結果を返し、二重に減らさない。 */
