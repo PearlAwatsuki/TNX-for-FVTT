@@ -109,7 +109,9 @@ it.each(["missing deck", "missing discard", "empty", "rejected", "no card", "unk
 
 it.each(["joker", "bad"])("邪毒の受付から実カードを解決する (%s)", async scenario => {
     const card = { id: "c", suit: scenario, value: scenario === "joker" ? 99 : 6 };
-    const actor = { isOwner: true, effects: new Map([["w", {}]]), createEmbeddedDocuments: vi.fn().mockResolvedValue([{}]) };
+    // 実際の createEmbeddedDocuments と同じく、作成した効果(id とフラグを持つ)を返す
+    const actor = { isOwner: true, effects: new Map([["w", {}]]),
+        createEmbeddedDocuments: vi.fn(async (_type, [data]) => [{ id: "created", ...data }]) };
     vi.stubGlobal("fromUuid", async () => actor);
     const button = { addEventListener(_name, fn) { this.click = fn; } };
     vi.stubGlobal("document", { createElement: () => button });

@@ -80,6 +80,6 @@ globalThis.foundry = {
   // ダイアログのモジュールは評価時に foundry.applications.api を分割代入するため、
   // 形だけ用意する(振る舞いのテストはしない=純粋な組み立て関数だけを対象にする)
   applications: {
-    api: { DialogV2: class MockDialogV2 { static async wait() { return null; } } },
+    api: { DialogV2: class MockDialogV2 { static async wait() { return null; } static async confirm() { return false; } } },
   },
 };

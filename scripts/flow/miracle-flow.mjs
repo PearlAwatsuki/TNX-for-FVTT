@@ -650,8 +650,8 @@ async function captureCurrentValues(steps) {
 
 /** 打ち消しの確定: モード解除と消費(待ち受け開始時に確定したプラン)、発動した神業のカード(17-5 の記帳点)。 */
 async function commitNegate(state, undo = null) {
-    TnxCheckFlow.cancelAchievementAction();
     if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
+    TnxCheckFlow.cancelAchievementAction();
     const skill = game.actors.get(state.actorId)?.items.get(state.skillItemId);
     if (skill) await postMiracleCard(skill, { asOther: state.asOther, undo });
 }
@@ -811,8 +811,8 @@ export async function handleAttackEvadeClick(message, rowIndex) {
         }[plan.reason] ?? "回避できません。");
         return true;
     }
-    TnxCheckFlow.cancelAchievementAction();
     if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
+    TnxCheckFlow.cancelAchievementAction();
     await postMiracleCard(skill, { asOther: state.asOther }); // 発動した神業を卓に提示(17-5 の記帳点)
     await applyAttackTargetPatch(message, plan.index, {
         state: "miss", resolution: "miracleEvade", reactionAchievement: null, diff: null, parryGuard: 0, evadedBy: by,

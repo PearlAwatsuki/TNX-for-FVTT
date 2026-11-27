@@ -12,6 +12,9 @@ import { TnxHud } from "../app/tnx-hud.mjs";
 import { pickFirstOwnerUserId, recordCastOwnerUser } from "./cast-ownership.mjs";
 import { enforceUsageChainDefaultsOnImport } from "./usage-derivation.mjs";
 import { TnxSocketHandler } from "./tnx-socket-handler.mjs";
+import { registerAuthorityRequests } from "./authority-request.mjs";
+import { settleDamageRow } from "../flow/damage-application.mjs";
+import { postMitigationLedger } from "../flow/bounty-spending.mjs";
 import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { TnxCheckDialog } from "../app/tnx-check-dialog.mjs";
 import { sweepEffectScratchItems } from "./effect-authoring.mjs";
@@ -60,6 +63,18 @@ export async function onSystemReady() {
     const vehicleError = vehicleRegistrationError();
     if (vehicleError) ui.notifications.error(vehicleError, { permanent: true });
 
+    // 作者でないチャットカードへの記帳依頼(ダメージ行の完了印・報酬点軽減・汎用パッチ)。資源の支払いは
+    // 所有者が直接行うため依頼に含めない(2026-11-27)。RL の初期化中に届く依頼には応答するが、移行前の
+    // データには書き込まない。
+    let authorityReady = false;
+    const handlers = { damageRow: settleDamageRow, bountyLedger: postMitigationLedger,
+        messagePatch: TnxSocketHandler.commitMessagePatch };
+    registerAuthorityRequests(Object.fromEntries(Object.entries(handlers).map(([name, handler]) =>
+        [name, async (data, user) => {
+            if (!authorityReady) throw new Error("RLの初期化中です。完了後に再試行してください。");
+            return handler(data, user);
+        }])));
+
     // 効果シートを開いたままワールドを閉じた場合にだけ残る下書きの置き忘れを片づける
     await sweepEffectScratchItems();
 
@@ -67,6 +82,7 @@ export async function onSystemReady() {
     // ——従来はここに 4 つの呼び出しが並び、それぞれ別のゲート(真偽の設定 2 つ・スキーム番号 2 つ)を
     // 持っていた。版番号ひとつで管理する形へ寄せてある
     await applyPendingMigrations();
+    authorityReady = true;
 
     // 下バー展開時はホットバーを退避する。HUD 初期描画前に body クラスを付与して
     // 「ホットバー表示→直後に非表示」のチラつきを防ぐ(下バー収納の既定は false=展開)。

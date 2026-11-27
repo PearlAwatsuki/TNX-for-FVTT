@@ -23,6 +23,7 @@ import { syncUsageSkills, resolveUsageSettings } from "../rules/usage-skill-sync
 import { forcedDeletion } from "../core/forced-deletion.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
+import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
 import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag } from '../data/item/helpers.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
@@ -993,6 +994,19 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack?.stunDeclared && ctx.attack.targets?.length > 1) {
             ctx.attack.targets = ctx.attack.targets.slice(0, 1);
         }
+        // 支払いの再試行中は同じカードと計画を保持する。手札・メジャー行動の確定は支払い後。
+        if (ctx.consumeUses?.length) {
+            if (ctx.settlingCost) return false;
+            ctx.settlingCost = true;
+            try { await applyConsumptionPlan(ctx.consumeUses); }
+            catch {
+                if (fromDeck) {
+                    try { await card.recall(); }
+                    catch { ui.notifications.warn("コスト確定失敗後のカード返却をRLが確認してください。"); }
+                }
+                return false;
+            } finally { delete ctx.settlingCost; }
+        }
         // ダイアログを閉じて判定状態をクリア（カード選択後に即時）
         TnxCheckFlow._context   = null;
         TnxCheckFlow._trumpMode = false;
@@ -1018,12 +1032,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 割り込み機構(consumesAr=偽の挿入メイン)が担うのでここでは触らない
         const insensibleBy = actor.getFlag(SYSTEM_ID, "insensible") ?? null;
         if (insensibleBy) await actor.unsetFlag(SYSTEM_ID, "insensible");
-
-        // 用途起動による使用回数の消費（用途の消費先設定＝consumeTargets 由来・11-6）。
-        // 起動時の消費ダイアログで確定した平プランを判定実行時に適用する（キャンセル時は未到達＝非消費）
-        if (ctx.consumeUses?.length) {
-            await applyConsumptionPlan(ctx.consumeUses);
-        }
 
         // 能力値コンテキストを先に構築（報酬点プレビュー計算と本計算で共用）
         const abilitiesCtx = suitMismatch ? null : TnxCheckFlow._buildAbilitiesCtx(actor);
@@ -1073,7 +1081,11 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 const base = calcSkillCheck({ cardCheckValue, suit, abilitiesCtx, targetValue: ctx.targetValue,
                     checkBonus, manualMod: ctx.manualMod ?? 0 });
                 const requested = await TnxCheckFlow._promptBountyUsage(available, { baseAchievement: base.achievement });
-                bountyUsed = await spendBounty(actor, requested, eligible);
+                if (eligible()) bountyUsed = await spendBounty(actor, requested, {
+                    id: ctx.bountyRequestId ??= foundry.utils.randomID(),
+                    check: { type: ctx.type, skillIds: ctx.skillIds ?? [], infoGathering: !!ctx.infoGathering,
+                        recheckMessageId: ctx.recheckMessageId ?? null },
+                });
             }
         }
 
@@ -1466,22 +1478,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * @returns {string|null} 警告文(可能なら null)
      */
     static recheckBlockReason(message) {
-        const rc = message.getFlag(SYSTEM_ID, "checkRecheck");
-        if (!rc) return "このカードは再判定できません。";
-        if (rc.rechecked === true) return "この判定は再判定済みです（再判定は一度だけ）。";
-        if (TnxCheckFlow._damageRolledForCheck(message)) {
-            return "ダメージ算出後はタイミングが合わないため再判定できません。";
-        }
-        return null;
+        return recheckBlockReason(message);
     }
 
     /** リアクション・カバーの結果カードではダメージ算出の状態は元攻撃が持つ。 */
     static _damageRolledForCheck(message) {
-        if (message.getFlag(SYSTEM_ID, "attackCheck")?.damageRolled) return true;
-        const rc = message.getFlag(SYSTEM_ID, "checkRecheck");
-        const attackId = rc?.reaction?.attackMessageId ?? rc?.covering?.attackMessageId
-            ?? message.getFlag(SYSTEM_ID, "attackReaction")?.attackMessageId;
-        return !!attackId && game.messages?.get(attackId)?.getFlag(SYSTEM_ID, "attackCheck")?.damageRolled === true;
+        return damageRolledForCheck(message);
     }
 
     /**

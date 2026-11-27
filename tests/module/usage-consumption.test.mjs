@@ -1,3 +1,4 @@
+import { applyPaths, resourceDoc } from "../helpers/resource-documents.mjs";
 import { describe, it, expect, vi } from "vitest";
 import "../setup.mjs";
 
@@ -72,14 +73,26 @@ describe("付与AEによる実効装弾数", () => {
   it.each([[0, 8], [1, 8], [-1, 7], [-20, 0]])("容量低下後も消費台帳を保持する（増減 %s → %s）", async (amount, expected) => {
     const { applyConsumptionPlan } = await import("../../scripts/flow/usage-consumption.mjs");
     const item = weapon("w1", { ammo: { isLimit: true, max: 6, maxTotal: 4, spent: 8 } });
-    const actor = { items: new Map([[item.id, item]]), updateEmbeddedDocuments: vi.fn() };
+    const stored = resourceDoc({ ...item, system: structuredClone(item.system) });
+    const actor = resourceDoc({ documentName: "Actor", items: new Map([[item.id, stored]]),
+      updateEmbeddedDocuments: vi.fn(async (_type, patches) => {
+        for (const patch of patches) applyPaths(stored, patch);
+      }) });
     const original = globalThis.game;
-    globalThis.game = { actors: new Map([["a1", actor]]) };
+    const user = { id: "gm", isGM: true };
+    globalThis.game = { user, users: { activeGM: user }, actors: new Map([["a1", actor]]) };
     try {
-      await applyConsumptionPlan([{ actorId: "a1", itemId: "w1", kind: "ammo", amount }]);
-      expect(actor.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w1", "system.ammo.spent": expected }]);
+      const payment = applyConsumptionPlan([{ actorId: "a1", itemId: "w1", kind: "ammo", amount }]);
+      if (amount > 0) {
+        await expect(payment).rejects.toThrow("残弾");
+        expect(actor.updateEmbeddedDocuments).not.toHaveBeenCalled();
+        return;
+      }
+      await payment;
+      expect(actor.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [expect.objectContaining({ _id: "w1", "system.ammo.spent": expected })]);
+      expect(stored.system.ammo.spent).toBe(expected);
+      expect(stored.system.ammo.max).toBe(6);
       expect(item.system.ammo.spent).toBe(8);
-      expect(item.system.ammo.max).toBe(6);
     } finally {
       globalThis.game = original;
     }

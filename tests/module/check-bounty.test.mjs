@@ -1,3 +1,4 @@
+import { applyPaths, resourceDoc } from "../helpers/resource-documents.mjs";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 
@@ -12,10 +13,10 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function fixture() {
     const skill = { id: "combo", type: "generalSkill", system: { usesBounty: true } };
-    const actor = { id: "a", uuid: "Actor.a", isOwner: true, getFlag: () => null,
-        system: { bountyBase: 5, bounty: -1 }, items: new Map([[skill.id, skill]]), effects: [] };
-    actor.update = vi.fn(async patch => { actor.system.bounty = patch["system.bounty"]; });
-    vi.stubGlobal("game", { actors: new Map([["a", actor]]), tnx: {}, user: {} });
+    const actor = resourceDoc({ id: "a", uuid: "Actor.a", documentName: "Actor", isOwner: true,
+        system: { bountyBase: 5, bounty: -1 }, items: new Map([[skill.id, skill]]), effects: [] });
+    const user = { id: "gm", isGM: true };
+    vi.stubGlobal("game", { actors: new Map([["a", actor]]), tnx: {}, user, users: { activeGM: user }, messages: new Map() });
     vi.stubGlobal("ui", { notifications: { warn: vi.fn() } });
     vi.spyOn(Flow, "_closeDialog").mockImplementation(() => {});
     vi.spyOn(Flow, "_buildAbilitiesCtx").mockReturnValue({ reason: { totalValue: 5, totalControl: 10 } });
@@ -53,7 +54,7 @@ describe("報酬点の資格と消費確定", () => {
         });
         const used = change === "残高減少" ? 1 : 0;
         expect(await execute()).toMatchObject({ achievement: 19 + used, bountyUsed: used });
-        expect(actor.update).toHaveBeenCalledTimes(used ? 1 : 0);
+        expect(actor.update.mock.calls.filter(([p]) => Object.hasOwn(p, "system.bounty"))).toHaveLength(used ? 1 : 0);
         expect(actor.system.bounty).toBe(used ? -5 : -1);
     });
 
@@ -96,15 +97,15 @@ describe("報酬点の資格と消費確定", () => {
         const { actor } = fixture();
         const { renderDamageCard } = await import("../../scripts/flow/damage-flow.mjs");
         const { AmountInputDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
-        const { TnxSocketHandler } = await import("../../scripts/core/tnx-socket-handler.mjs");
         const dom = new JSDOM('<div class="tnx-damage-ledger"></div><div class="tnx-damage-status"></div>');
         vi.stubGlobal("document", dom.window.document);
         vi.stubGlobal("fromUuidSync", () => actor);
         vi.stubGlobal("fromUuid", async () => actor);
         const roll = { category: "social", cards: [{ name: "カード", value: 8 }], targets: [{ uuid: "Actor.a",
             name: "対象", reactionEstablished: true }] };
-        const message = { id: "damage", getFlag: () => roll };
-        const patch = vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockResolvedValue();
+        const patch = vi.fn(async data => { roll.targets = Object.values(data)[0]; });
+        const message = { id: "damage", getFlag: () => roll, update: patch };
+        game.messages.set(message.id, message);
         vi.spyOn(AmountInputDialog, "prompt").mockImplementation(async () => {
             actor.system.bounty = -4;
             return 3;
@@ -113,7 +114,7 @@ describe("報酬点の資格と消費確定", () => {
             renderDamageCard(message, document.body);
             document.querySelector('[title="クリックで報酬点による軽減"]').click();
             await vi.waitFor(() => expect(patch).toHaveBeenCalledOnce());
-            expect(patch.mock.lastCall[1].targets[0].mods).toEqual([{ label: "報酬点による軽減", value: -1, bounty: true }]);
+            expect(roll.targets[0].mods).toEqual([{ label: "報酬点による軽減", value: -1, bounty: true, paymentId: expect.any(String) }]);
             expect(actor.system.bounty).toBe(-5);
         } finally { dom.window.close(); }
     });
@@ -128,7 +129,7 @@ describe("報酬点の資格と消費確定", () => {
         actor.system.bounty = 0;
         const rows = resolveConsumeRowsForActor(actor, null, [{ type: "bounty", amount: 2 }]);
         expect(rows[0].remaining).toBe(0);
-        await applyConsumptionPlan(plan);
+        await expect(applyConsumptionPlan([{ actorId: actor.id, kind: "bounty", amount: 2 }])).rejects.toThrow("全額");
         expect(actor.system.bounty).toBe(0);
     });
 
@@ -136,17 +137,17 @@ describe("報酬点の資格と消費確定", () => {
         const { actor } = fixture();
         const { renderDamageCard } = await import("../../scripts/flow/damage-flow.mjs");
         const { AmountInputDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
-        const { TnxSocketHandler } = await import("../../scripts/core/tnx-socket-handler.mjs");
         const dom = new JSDOM('<div class="tnx-damage-ledger"></div><div class="tnx-damage-status"></div>');
         vi.stubGlobal("document", dom.window.document);
         vi.stubGlobal("fromUuidSync", () => actor);
         vi.stubGlobal("fromUuid", async () => actor);
         const roll = { category: "social", cards: [{ value: 8 }], targets: [{ uuid: actor.uuid, reactionEstablished: true }] };
-        const message = { id: "damage", getFlag: () => roll };
-        const patch = vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (_msg, data) => {
+        const patch = vi.fn(async data => {
             await new Promise(resolve => setTimeout(resolve, 10));
-            Object.assign(roll, data);
+            roll.targets = Object.values(data)[0];
         });
+        const message = { id: "damage", getFlag: () => roll, update: patch };
+        game.messages.set(message.id, message);
         vi.spyOn(AmountInputDialog, "prompt").mockResolvedValue(3);
         try {
             renderDamageCard(message, document.body);
@@ -186,7 +187,7 @@ describe("報酬点の資格と消費確定", () => {
         const { actor } = fixture();
         let release;
         const wait = new Promise(resolve => { release = resolve; });
-        actor.update.mockImplementationOnce(async patch => { await wait; actor.system.bounty = patch["system.bounty"]; });
+        actor.update.mockImplementationOnce(async patch => { await wait; applyPaths(actor, patch); });
         const first = spendBounty(actor, 3);
         const second = spendBounty(actor, 3);
         await vi.waitFor(() => expect(actor.update).toHaveBeenCalledTimes(1));
@@ -195,15 +196,4 @@ describe("報酬点の資格と消費確定", () => {
         expect(actor.system.bounty).toBe(-5);
     });
 
-    it("独立したクライアントのキューは相手の未配信の残高更新を検知できない", async () => {
-        const first = (await import("../../scripts/flow/bounty-spending.mjs")).spendBounty;
-        vi.resetModules();
-        const second = (await import("../../scripts/flow/bounty-spending.mjs")).spendBounty;
-        const writes = [];
-        const clientActor = () => ({ uuid: "Actor.shared", system: { bountyBase: 3, bounty: 0 }, effects: [], items: [],
-            async update(patch) { writes.push(patch["system.bounty"]); } });
-        const credited = await Promise.all([first(clientActor(), 3), second(clientActor(), 3)]);
-        expect(credited).toEqual([3, 3]);
-        expect(writes).toEqual([-3, -3]);
-    });
 });

@@ -35,6 +35,7 @@
  * **行為者側**(修理する人・治療する人・宣言した人)を要求者が操作できるか、である。
  */
 
+import { requestAuthority } from "./authority-request.mjs";
 import { SYSTEM_ID, SOCKET_CHANNEL } from "../constants.mjs";
 import { getUserFlagData } from "./user-flag-schema.mjs";
 import { applyTreatmentDelegated } from "../flow/treatment-flow.mjs";
@@ -523,8 +524,12 @@ export class TnxSocketHandler {
     static async _onMessagePatch(data) {
         // 複数 GM 接続時に両方が update すると二重更新になるため activeGM のみ代行する
         if (game.users.activeGM?.id !== game.user.id) return;
+        return TnxSocketHandler.commitMessagePatch(data);
+    }
+
+    static async commitMessagePatch(data) {
         const message = game.messages.get(data?.messageId);
-        if (!message || !data?.patch) return;
+        if (!message || !data?.patch) throw new Error("更新先のチャットが見つかりません。");
         const updates = {};
         for (const [k, v] of Object.entries(data.patch)) {
             if (k !== "content" && k !== "whisper" && !k.startsWith(`flags.${SYSTEM_ID}.`)) continue; // 自スコープ外は無視
@@ -535,12 +540,15 @@ export class TnxSocketHandler {
 
     /**
      * ChatMessage の自スコープフラグ/本文を更新する**唯一の経路**(2026-07-16 一本化)。
-     * GM か作者は直接 update・それ以外は GM クライアントへソケット委譲する。従来は攻撃カード・
+     * GM か作者は直接 update・それ以外は RL へ依頼して結果を待つ(2026-11-27: 依頼が届かなかったことを
+     * 黙って捨てない)。依頼できなかったときは通知して false を返し、呼び出し側の処理は続ける
+     * (HEAD までのソケット委譲と同じく、カードの記帳が後続の操作を止めない)。従来は攻撃カード・
      * ダメージカード・リアクションカード・事後修正・効果適用済み・BSドロー結果がそれぞれ
      * 「isGM/isAuthor で update / emit」を複製していた。
      * @param {ChatMessage} message 更新するメッセージ
      * @param {object} patch 更新パス(生パス。flags.<scope>.* か content のみ)
      * @param {string|null} [flagPrefix] 省略形: patch のキーを flags.<scope>.<flagPrefix>.<キー> に展開する
+     * @returns {Promise<boolean>} カードへ記帳できたか
      */
     static async applyMessagePatch(message, patch, flagPrefix = null) {
         const data = {};
@@ -549,12 +557,14 @@ export class TnxSocketHandler {
         }
         if (game.user.isGM || message.isAuthor) {
             await message.update(data);
-        } else {
-            game.socket.emit(SOCKET_CHANNEL, {
-                type: "messagePatch",
-                messageId: message.id,
-                patch: data,
-            });
+            return true;
+        }
+        try {
+            await requestAuthority("messagePatch", { messageId: message.id, patch: data }, TnxSocketHandler.commitMessagePatch);
+            return true;
+        } catch (error) {
+            ui.notifications.warn(`カードへの記帳ができませんでした（${error.message}）。`);
+            return false;
         }
     }
 }

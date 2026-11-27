@@ -7,6 +7,7 @@
  * Foundry 連携(山札ドロー・チャット受付・制御判定)はその上に載せる。
  */
 
+import { observeOperation, requireOperationEvidence } from "../core/operation-contract.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { getCardCheckValue, normalizeSuit } from '../rules/tnx-check-engine.mjs';
@@ -48,11 +49,24 @@ export async function applyDamageChartResult(actor, category, value, { persuade 
     flags: { [SYSTEM_ID]: { conditionKind: kind, hideFromList: true, woundValue: value, woundCategory: category,
       ...(persuade ? { persuade: true } : {}), ...(extraFlags ?? {}) } },
   };
-  const create = async () => (await actor.createEmbeddedDocuments("ActiveEffect", [data]))[0] ?? null;
+  const create = async () => {
+    const effect = (await observeOperation(() => actor.createEmbeddedDocuments("ActiveEffect", [data]),
+      "負傷の作成結果を確認できません。"))?.[0];
+    requireOperationEvidence(effect?.id && effect.flags?.[SYSTEM_ID]?.conditionKind === kind,
+      "負傷の作成結果を確認できません。");
+    return effect;
+  };
   const source = extraFlags?.damageApplication;
   if (!source) return create();
-  return runSerial(`damageWound:${actor.uuid}:${source}`, () =>
-    actor.effects.find(e => e.flags?.[SYSTEM_ID]?.damageApplication === source) ?? create());
+  return runSerial(`damageWound:${actor.uuid}:${source}`, () => {
+    const existing = actor.effects.find(e => e.flags?.[SYSTEM_ID]?.damageApplication === source);
+    if (!existing) return create();
+    const flags = existing.flags[SYSTEM_ID];
+    requireOperationEvidence(flags.conditionKind === kind && flags.woundValue === value
+      && flags.woundCategory === category && !!flags.persuade === persuade,
+    "負傷の処理IDが別の効果に使用されています。");
+    return existing;
+  });
 }
 
 /**

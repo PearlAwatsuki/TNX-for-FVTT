@@ -64,7 +64,7 @@ describe("recheck runtime choices", () => {
             attack: { isAttack: true, category: "physical", damageBonuses: [] } };
         Flow._context = ctx;
         expect(await Flow.addDialogSkill("b")).toBe(true);
-        expect(ctx.consumeUses).toEqual([{ actorId: actor.id, itemId: "b", kind: "uses", amount: 1 }]);
+        expect(ctx.consumeUses).toEqual([expect.objectContaining({ actorId: actor.id, itemId: "b", kind: "uses", amount: 1, paymentId: expect.any(String) })]);
         consumption.mockRestore();
         expect(ctx.skillIds).toEqual(["a", "b"]);
         expect(ctx.checkBonuses.map(row => row.source)).toEqual(["a", "b"]);

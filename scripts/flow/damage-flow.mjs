@@ -21,7 +21,9 @@
  *   (applyMessagePatch・2026-07-16 一本化)。
  */
 
-import { runSerial } from "../core/serial-queue.mjs";
+import { observeOperation, requireOperationEvidence } from "../core/operation-contract.mjs";
+import { openDamageDraw } from "./damage-draw.mjs";
+import { applyDamageRow, applyHeads, damageRevision } from "./damage-application.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { applyDamageChartResult } from "./condition-resolution.mjs";
 import { aggregateDefence, defenceForType, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
@@ -32,7 +34,7 @@ import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { applyConsumptionPlan } from "./usage-consumption.mjs";
 import { getDamageChartKind } from "../data/damage-chart.mjs";
 import { CONDITION_KINDS, conditionDisplayName, isWetActor } from "../rules/conditions.mjs";
-import { availableBounty, spendBounty } from "./bounty-spending.mjs";
+import { availableBounty, spendBounty, unpostedMitigation, postMitigation } from "./bounty-spending.mjs";
 import { keepTogether, nowrap } from "../chat/chat-text.mjs";
 import { cardField, cardResult } from "../chat/chat-card.mjs";
 import { applyAttackPatch } from "./attack-flow.mjs";
@@ -553,6 +555,7 @@ export function renderDamageCard(message, html) {
         return;
     }
 
+    renderApplicationProgress(area, f, line, message.id);
     // 対象ごとの最終ダメージ(2026-07-16 ユーザー確定): 防御力・受け値は「ダメージ算出」で適用済み＝各行に
     // 軽減後の最終ダメージを表示する。攻撃側合計はレジャーに残す(攻撃側の事後増強のため)。社会の報酬点軽減と
     // 手動の状況軽減だけ適用時のダイアログで入れる。
@@ -589,7 +592,8 @@ export function renderDamageCard(message, html) {
             if (num && (game.user.isGM || tActor?.isOwner === true)) {
                 num.classList.add("tnx-recheck-ready", "tnx-recheck-target");
                 num.title = "クリックで報酬点による軽減";
-                num.addEventListener("click", () => promptBountyMitigation(message, i));
+                num.addEventListener("click", () => promptBountyMitigation(message, i)
+                    .catch(error => ui.notifications.warn(error?.message ?? String(error))));
             }
         }
         // その対象だけに効いた(効かなかった)ダメージ修正を、軽減の内訳とは別行で先に出す
@@ -622,9 +626,14 @@ export function renderDamageCard(message, html) {
         btn.addEventListener("click", () => addDamageCard(message));
         area.appendChild(btn);
     }
-    // ダメージ適用は1ボタン(複数対象一括・2026-07-15): 各自が算出後〜適用前の増強/軽減を切り終えたら、
-    // RL(GM)か攻撃者が押して全対象へ一括適用する(アクセス=RL と攻撃者・ユーザー確定)。
-    const canApply = game.user.isGM || attacker?.isOwner;
+    // ダメージ適用は1ボタン(複数対象一括・2026-07-15): 各自が算出後〜適用前の増強/軽減を切り終えたら押す。
+    // 適用者は対象の操作者か RL(フェーズ12 確定)。所有者が混在する対象は、それぞれが自分の対象を適用する
+    // (2026-11-27 KI-073)。自分の未適用の対象が残っている間だけボタンを出す。
+    const canApply = liveIdx.some(i => {
+        if (f.applicationRows?.[i]?.status === "done") return false;
+        const doc = resolveSync(dmgTargets[i].uuid);
+        return game.user.isGM || (doc?.actor ?? doc)?.isOwner;
+    });
     if (!dmgTargets.length) {
         line(area, "tnx-card__result-note", "対象未選択（適用は手動で行ってください）");
     } else if (canApply) {
@@ -710,6 +719,7 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
         return;
     }
 
+    renderApplicationProgress(area, f, line, message.id);
     // 対象ごとの行。**防がれた対象も残す**——行ごと消えると「防げなかった」ように読める(2026-09-05 是正)
     const live = new Set(liveIdx);
     for (let i = 0; i < dmgTargets.length; i++) {
@@ -732,7 +742,11 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
     }
     if (allPrevented) return;
     if (!dmgTargets.length) { line(area, "tnx-card__result-note", "対象未選択（適用は手動で行ってください）"); return; }
-    const canApply = game.user.isGM || liveIdx.some(i => resolveSync(dmgTargets[i].uuid)?.isOwner);
+    const canApply = liveIdx.some(i => {
+        if (f.applicationRows?.[i]?.status === "done") return false;
+        const doc = resolveSync(dmgTargets[i].uuid);
+        return game.user.isGM || (doc?.actor ?? doc)?.isOwner;
+    });
     if (!canApply) { line(area, "tnx-card__result-note", "（適用は対象の操作者または RL が行います）"); return; }
     const btn = document.createElement("button");
     btn.type = "button";
@@ -740,6 +754,24 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
     btn.innerHTML = '<i class="fas fa-burst"></i> 適用';
     btn.addEventListener("click", () => applyMiracleDamage(message));
     area.appendChild(btn);
+}
+
+/**
+ * 対象ごとの適用状況(2026-11-27)。対象の所有者がそれぞれ適用するため、全員が済むまでカードは
+ * 部分適用のまま残る。支払い済みでカード未記帳の報酬点軽減もここに出す(軽減の再押下で記帳する)。
+ */
+function renderApplicationProgress(area, roll, line, messageId) {
+    const notes = [];
+    for (const [index, target] of roll.targets.entries()) {
+        if (target.protectedBy) continue;
+        const row = roll.applicationRows?.[index];
+        const doc = resolveSync(target.uuid);
+        const pending = (doc?.actor ?? doc) && unpostedMitigation(doc?.actor ?? doc, messageId, index);
+        if (row?.status === "done") notes.push(`${target.name}：${row.result?.applyText ?? "適用済み"}`);
+        else if (pending) notes.push(`${target.name}：報酬点 −${pending[1].amount} 未記帳`);
+        else if (roll.applicationRows) notes.push(`${target.name}：未適用`);
+    }
+    for (const text of notes) line(area, "tnx-card__result-note", foundry.utils.escapeHTML(text));
 }
 
 /**
@@ -765,13 +797,13 @@ export async function applyMiracleDamage(message) {
         ui.notifications.warn("適用は対象の操作者（または RL）が行います。");
         return;
     }
-    const applied = [];
     for (const { actor, name, srcIndex } of rows) {
-        const label = miracleResultLabel(f.miracleResult, f.category, [actor.type]);
-        const out = miracleTargetOutcome(f.miracleResult, actor.type, f.category);
-        let text = "";
-        let ok = true;
-        try {
+        if ((!game.user.isGM && !actor.isOwner) || f.applicationRows?.[srcIndex]?.status === "done") continue;
+        await applyDamageRow(message, srcIndex, damageRevision(f, srcIndex), { name }, async () => {
+            const label = miracleResultLabel(f.miracleResult, f.category, [actor.type]);
+            const out = miracleTargetOutcome(f.miracleResult, actor.type, f.category);
+            let text = "";
+            let ok = true;
             if (out.op === "none") {
                 // 起きなかった理由を残す(消さずに理由を書く)。エキストラ=ダメージの概念が無い(宣言死)／
                 // キャスト・ゲスト=系統「トループの壊滅」は効果文が直接ダメージを禁じている
@@ -782,17 +814,23 @@ export async function applyMiracleDamage(message) {
             } else if (out.op === "terminal") {
                 const def = CONDITION_KINDS[out.kind];
                 const tag = conditionDisplayName(out.kind, { quote: true });
-                if (actor.statuses?.has?.(out.kind)) { text = `既に${tag}`; ok = false; }
+                const application = `${message.id}:${srcIndex}`;
+                // 同じ対象行の再適用(記帳だけ失敗した後の再押下)は、付与済みの効果を見て「付与」と記録する
+                if (actor.effects?.find?.(e => e.flags?.[SYSTEM_ID]?.damageApplication === application)) text = `${tag}を付与`;
+                else if (actor.statuses?.has?.(out.kind)) { text = `既に${tag}`; ok = false; }
                 else {
-                    await actor.createEmbeddedDocuments("ActiveEffect", [{
+                    const [effect] = (await observeOperation(() => actor.createEmbeddedDocuments("ActiveEffect", [{
                         name: conditionDisplayName(out.kind), img: def?.img, statuses: [out.kind],
-                        flags: { [SYSTEM_ID]: { conditionKind: out.kind, hideFromList: true, fromMiracle: true } },
-                    }]);
+                        flags: { [SYSTEM_ID]: { conditionKind: out.kind, hideFromList: true, fromMiracle: true,
+                            damageApplication: application } },
+                    }]), "神業の状態付与を確認できません。")) ?? [];
+                    requireOperationEvidence(effect?.id && effect.flags?.[SYSTEM_ID]?.conditionKind === out.kind,
+                        "神業の状態付与を確認できません。");
                     text = `${tag}を付与`;
                 }
             } else if (out.op === "chart") {
                 const stage = Math.min(out.value, 21);
-                await applyDamageChartResult(actor, f.category, out.value, {
+                if (!actor.getFlag(SYSTEM_ID, "resourceReceipts")?.[`draw_${message.id}_${srcIndex}`]) await applyDamageChartResult(actor, f.category, out.value, {
                     extraFlags: { fromMiracle: true, damageApplication: `${message.id}:${srcIndex}` },
                 });
                 const kind = getDamageChartKind(f.category, stage);
@@ -801,22 +839,15 @@ export async function applyMiracleDamage(message) {
                 const derived = kind ? CONDITION_KINDS[kind]?.derivedDamage : null;
                 if (derived) text += await applyDerivedDamage(actor, derived, `${message.id}:${srcIndex}`);
             } else if (out.op === "annihilate") {
-                const cur = actor.system.heads?.value ?? 0;
-                await actor.update({ "system.heads.value": 0 });
+                const { cur } = await applyHeads(actor, Number.MAX_SAFE_INTEGER, `${message.id}:${srcIndex}`);
                 text = `壊滅（${actor.system.troopMode === "enigma" ? "エニグマポイント" : "人数"} ${cur} → 0）`;
             } else if (out.op === "heads") {
-                const cur = actor.system.heads?.value ?? 0;
-                const next = Math.max(0, cur - out.value);
-                await actor.update({ "system.heads.value": next });
+                const { cur, next } = await applyHeads(actor, out.value, `${message.id}:${srcIndex}`);
                 text = `${actor.system.troopMode === "enigma" ? "エニグマポイント" : "人数"} ${cur} → ${next}（−${cur - next}）`;
             }
-        } catch (err) {
-            console.error("TNX | 神業のダメージ適用に失敗しました", err);
-            text = `適用できませんでした（${err.message}）`; ok = false;
-        }
-        applied.push({ name, resultLabel: label, applyText: text, applied: ok });
+            return { name, resultLabel: label, applyText: text, applied: ok };
+        });
     }
-    await applyDamagePatch(message, { applied: true, appliedResult: { targets: applied } });
 }
 
 /**
@@ -851,8 +882,8 @@ export async function handleDamageProtectClick(message, srcIndex) {
         ui.notifications.warn(msg);
         return;
     }
-    TnxCheckFlow.cancelAchievementAction();
     if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
+    TnxCheckFlow.cancelAchievementAction();
     // 発動した神業を卓に提示する(神業カード=使用ログの記帳点・17-5)。他の神業として使った分は参照先を添える
     // 防御そのものを後で打ち消せるよう、当時の対象行を控える(2026-09-06)
     await postMiracleCard(skill, { asOther: state.asOther, undo: [{ messageId: message.id, patch: {
@@ -951,7 +982,8 @@ export async function handleDamageModifyClick(message) {
  * - 消費: 所持報酬点(bountyBase+bounty)を上限に、宣言時に **system.bounty から実減算**する。
  *   報酬点使用不可(口座凍結/信用失墜)は消費時点でゲート(判定の報酬点と同じ規約)。
  * - 着地: その対象の t.mods(per-target 事後修正)へ「報酬点による軽減 −N」行(bounty マーカー=
- *   内訳で「報酬点 −N」に分離表示)。フラグ更新は applyDamagePatch(非作者は GM 委譲)。
+ *   内訳で「報酬点 −N」に分離表示)。支払いは所有者が Actor へ直接(RL 不要)、カードへの記帳は作者か RL
+ *   (作者でなければ RL へ依頼)。記帳できなかった支払いは未記帳として残し、再押下で記帳だけ行う。
  * @param {ChatMessage} message ダメージ・チャットカード
  * @param {number} targetIndex f.targets のインデックス
  */
@@ -970,6 +1002,13 @@ async function promptBountyMitigation(message, targetIndex) {
     }
     // 報酬点使用不可(口座凍結/信用失墜)は消費時点の状態でゲート(無視ゲート済みの行は数えない)
     const available = availableBounty(actor);
+    const mitigation = { messageId: message.id, index: targetIndex, targetUuid: t.uuid };
+    // 支払い済みでカード未記帳の軽減があれば、新たに払わず記帳だけを行う(RL 不在中に払った分など)
+    const pending = unpostedMitigation(actor, message.id, targetIndex);
+    if (pending) {
+        await postMitigation(actor, pending[0], mitigation);
+        return;
+    }
     if (available <= 0) {
         ui.notifications.warn(`「${actor.name}」に使用できる報酬点がありません。`);
         return;
@@ -981,20 +1020,7 @@ async function promptBountyMitigation(message, targetIndex) {
         initialValue: 0, min: 0, max: available, okLabel: "軽減",
     });
     if (input === null) return;
-    await runSerial(`damageMitigation:${message.id}`, async () => {
-        const eligible = () => {
-            const current = message.getFlag(SYSTEM_ID, "damageRoll");
-            const target = current?.targets?.[targetIndex];
-            return current?.category === "social" && !current.applied && target?.uuid === t.uuid && target?.reactionEstablished === true;
-        };
-        const amount = await spendBounty(actor, Number(input), eligible);
-        if (!amount) return;
-        const targets = foundry.utils.deepClone(message.getFlag(SYSTEM_ID, "damageRoll")?.targets ?? []);
-        if (!targets[targetIndex]) return;
-        targets[targetIndex].mods = [...(targets[targetIndex].mods ?? []),
-            { label: "報酬点による軽減", value: -amount, bounty: true }];
-        await applyDamagePatch(message, { targets });
-    });
+    await spendBounty(actor, Number(input), { mitigation });
 }
 
 /**
@@ -1322,11 +1348,12 @@ async function openMitigationDialog(message, applyCategory = null) {
     // srcIndex=フラグ上の対象インデックス(解決できない対象があっても内訳の対応がずれないように持つ)
     const resolvedTargets = [];
     for (const [srcIndex, t] of (f.targets ?? []).entries()) {
-        if (t.protectedBy) continue; // 防がれた対象(17-2)は適用しない
-        const actor = await fromUuid(t.uuid).catch(() => null);
+        if (t.protectedBy || f.applicationRows?.[srcIndex]?.status === "done") continue; // 防がれた対象(17-2)は適用しない
+        const actor = await resolveTargetActor(t.uuid);
+        if (actor && !game.user.isGM && !actor.isOwner) continue;
         // t.mods=その対象の防御側 modifyDamage(per-target・2026-07-15)。攻撃側合計へ対象ごとに反映する。
         // t.bonusRows=その対象のダメージ修正(2026-09-01・対象ごと評価。旧カードは共有行へフォールバック)
-        if (actor) resolvedTargets.push({ actor, name: t.name, parryGuard: Number(t.parryGuard) || 0, mods: t.mods ?? [],
+        if (actor) resolvedTargets.push({ actor, revision: damageRevision(f, srcIndex), name: t.name, parryGuard: Number(t.parryGuard) || 0, mods: t.mods ?? [],
             coveringFor: t.coveringFor ?? null, bonusRows: t.bonusRows ?? f.damageBonuses ?? [], srcIndex,
             vehicleRoute: t.vehicleRoute, applyCategory: vehicleDamageCategory(t, f.category || "physical", applyCategory) });
     }
@@ -1449,7 +1476,6 @@ async function openMitigationDialog(message, applyCategory = null) {
     // 「効果を適用」ボタンで手動適用。「1点でも」等の条件はコード化せず卓判断に委ねる)
 
     // 全対象へ適用(対象ごとに恒久軽減→10上限→事後修正→適用時軽減→最終→チャート・2026-07-16 裁定)
-    const appliedTargets = [];
     for (const r of rows) {
         const v = result[r.index] ?? { manual: 0 };
         // 防御力・受け値(autoMitigation)=恒久軽減(算出の内・10上限の前)。手動軽減は適用時の軽減
@@ -1466,14 +1492,10 @@ async function openMitigationDialog(message, applyCategory = null) {
             });
         // 説得(精神攻撃のスタン宣言)は、チャートの効果タグ(戦闘不能)を付けず BS のみ付与する。
         // 別系統として適用する場合は説得の意味論が対応しないため付けない(元系統=精神の通常適用時のみ)
-        const applyText = await applyDamageToTarget(r.actor, r.applyCategory, final, stage, {
-            persuade: stun && category === "mental" && r.applyCategory === "mental",
-            extraFlags: { damageApplication: `${message.id}:${r.srcIndex}`, ...(f.insensibleBy ? { fromMiracle: true } : {}) },
-        });
         // 報酬点による軽減(bounty マーカー行)は適用済み表示で「報酬点 −N」に分離する(正の数で記録)
         const bountySum = (r.mods ?? []).filter(m => m.bounty === true)
             .reduce((s, m) => s + (Number(m.value) || 0), 0);
-        appliedTargets.push({
+        const input = {
             name: r.name,
             applyCategory: r.applyCategory,
             vehicleRoute: r.vehicleRoute ?? null,
@@ -1489,14 +1511,18 @@ async function openMitigationDialog(message, applyCategory = null) {
             wetNullified: r.wetNullified === true,
             // その対象だけに効いたダメージ修正(対象ごと評価・2026-09-01)。適用済み表示にも残す
             ownBonusRows: r.ownBonusRows ?? [],
-            bounty: Math.abs(bountySum), final, stage, applyText,
+            bounty: Math.abs(bountySum), final, stage,
+            persuade: stun && category === "mental" && r.applyCategory === "mental",
+            ...(isAltApply ? { alternateCategory: applyCat } : {}),
+        };
+        await applyDamageRow(message, r.srcIndex, r.revision, input, async confirmed => {
+            const applyText = await applyDamageToTarget(r.actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
+                persuade: confirmed.persuade, extraFlags: { damageApplication: `${message.id}:${r.srcIndex}`,
+                    ...(f.insensibleBy ? { fromMiracle: true } : {}) },
+            });
+            return { ...confirmed, applyText };
         });
     }
-
-    await applyDamagePatch(message, {
-        applied: true,
-        appliedResult: { targets: appliedTargets, ...(isAltApply ? { applyCategory: applyCat } : {}) },
-    });
 }
 
 // ─── フラグ更新(権限がなければ GM へソケット委譲=applyMessagePatch に一本化・2026-07-16) ──
@@ -1551,16 +1577,14 @@ export async function applyDamageToTarget(target, category, final, stage, { pers
             return "分身: ダメージ 0（消滅せず）";
         }
         // トループ/エニグマ: heads(人数/エニグマポイント)がダメージ分減少(チャート不参照)
-        const cur = target.system.heads?.value ?? 0;
-        const next = Math.max(0, cur - final);
-        await target.update({ "system.heads.value": next }).catch(() =>
-            ui.notifications.warn(`「${target.name}」の${mode === "enigma" ? "エニグマポイント" : "人数"}を減算できませんでした（権限を確認してください）。`));
+        const { cur, next } = await applyHeads(target, final, extraFlags?.damageApplication);
         const label = mode === "enigma" ? "エニグマポイント" : "人数";
         return `${label} ${cur} → ${next}（−${cur - next}）`;
     }
     // cast/guest: チャート参照→負傷状態付与(フェーズ9 既存機構。BS カスケード等が連動)
     if (final <= 0) return "ダメージ 0（負傷なし）";
-    await applyDamageChartResult(target, category, final, { persuade, extraFlags });
+    const progress = extraFlags?.damageApplication && target.getFlag(SYSTEM_ID, "resourceReceipts")?.[`draw_${extraFlags.damageApplication.replaceAll(":", "_")}`];
+    if (!progress) await applyDamageChartResult(target, category, final, { persuade, extraFlags });
     const kind = getDamageChartKind(category, stage);
     const woundLabel = kind ? conditionDisplayName(kind) : "";
 
@@ -1575,49 +1599,84 @@ export async function applyDamageToTarget(target, category, final, stage, { pers
 }
 
 /**
- * 派生ダメージを適用する(軽減不可・直接ダメージ扱い)。山札から cards 枚めくって合算し、
- * 指定系統のチャートを同じ対象へ適用する(軽減ダイアログを挟まない)。
- * @param {Actor} target
- * @param {{category:"physical"|"mental"|"social", cards:number}} derived
- * @returns {Promise<string>} 追記用の説明文
- */
-/**
  * 山札から n 枚めくって数字を合算する(派生ダメージ・《暴露》の「山札から2枚めくって合計」で共用・17-3)。
+ * journal(派生ドローの記録)を渡すと、公開したカードと確定した数字を1枚ごとに記録する。記録済みの
+ * カードは引き直さず、その数字を使う。
  * @param {number} n
+ * @param {{state:{cards:object[]}, save:Function}|null} [journal]
  * @returns {Promise<{total: number, drawn: string[]}|null>} 全枚数の数字が決まった場合のみ合計する。
  */
-export async function drawDamageValueFromDeck(n) {
-    let total = 0;
-    const drawn = [];
-    for (let i = 0; i < Math.max(1, Number(n) || 1); i++) {
-        let card;
-        try {
-            card = await TnxActionHandler.flipFromDeck();
-        } catch (error) {
-            ui.notifications.warn(`ダメージドローを完了できません。山札と捨て札を確認してください（${error.message}）。`);
-            return null;
+export async function drawDamageValueFromDeck(n, journal = null) {
+    const cards = structuredClone(journal?.state.cards ?? []);
+    const count = Math.max(1, Number(n) || 1);
+    for (let i = 0; i < count; i++) {
+        if (!cards[i]) {
+            let card;
+            try { card = await TnxActionHandler.flipFromDeck(); }
+            catch (error) {
+                await journal?.save("unresolved", cards);
+                ui.notifications.warn(`ダメージドローを完了できません。山札と捨て札を確認してください（${error.message}）。`);
+                return null;
+            }
+            if (!card) {
+                await journal?.save("unresolved", cards);
+                ui.notifications.warn(`必要な${count}枚に達していません。公開済み：${cards.map(c => c.name).join("、") || "なし"}。`);
+                return null;
+            }
+            cards.push({ uuid: card.uuid ?? null, name: card.name ?? "カード", suit: card.suit, value: card.value ?? null });
+            await journal?.save("open", cards);
         }
-        const v = card ? await resolveDamageCardValue(card) : null;
-        if (v === null) {
-            ui.notifications.warn(`必要な${n}枚の数字が揃わず、ダメージは未確定です。捨て札を確認してください。`);
-            return null;
+        if (!Number.isFinite(cards[i].resolved)) {
+            const value = await resolveDamageCardValue(cards[i]);
+            if (value === null) {
+                await journal?.save("unresolved", cards);
+                ui.notifications.warn(`必要な${count}枚の数字が揃わず、ダメージは未確定です（公開済み：${cards.map(c => c.name).join("、")}）。`);
+                return null;
+            }
+            cards[i].resolved = value;
+            await journal?.save("open", cards);
         }
-        total += v;
-        drawn.push(`${card.name}=${v}`);
     }
-    return { total, drawn };
+    return { total: cards.reduce((sum, c) => sum + c.resolved, 0), drawn: cards.map(c => `${c.name}=${c.resolved}`) };
 }
 
+/** 派生ダメージが未解決のときの追記文。公開済みのカードは残すが、引き直しも続きのドローもしない。 */
+function unresolvedDerivedText(cards) {
+    const names = (cards ?? []).map(c => c.name).join("、");
+    return `（派生ダメージは未解決${names ? `・公開済み ${names}` : ""}）`;
+}
+
+/**
+ * 派生ダメージを適用する(軽減不可・直接ダメージ扱い)。山札から cards 枚めくって合算し、
+ * 指定系統のチャートを同じ対象へ適用する(軽減ダイアログを挟まない)。
+ *
+ * 親の適用ID(parentApplication)があれば、対象 Actor にドローの記録を残す(KI-075)。同じ親の
+ * 再適用は、適用済みなら記録した合計を返し、未解決なら引き直さずに未解決のまま返す
+ * (公開済みカードを持ち越すか引き直すかは裁定待ち)。途中で止まっても親の負傷は残る。
+ * @param {Actor} target
+ * @param {{category:"physical"|"mental"|"social", cards:number}} derived
+ * @param {string|null} parentApplication 親の damageApplication(`メッセージID:対象行`)
+ * @returns {Promise<string>} 追記用の説明文
+ */
 async function applyDerivedDamage(target, derived, parentApplication) {
-    const result = await drawDamageValueFromDeck(derived.cards);
-    if (!result) return "（派生ダメージは未解決）";
+    const label = CATEGORY_LABELS[derived.category] ?? derived.category;
+    const journal = parentApplication
+        ? await openDamageDraw(target, `draw_${parentApplication.replaceAll(":", "_")}`, derived) : null;
+    const state = journal?.state;
+    if (state?.status === "done") return `／派生: ${label}ダメージ ${state.cards.reduce((sum, c) => sum + c.resolved, 0)}`;
+    // 前回が途中で止まった(必要枚数に届かない・数字が未確定)なら、続きは引かない
+    const complete = state && state.cards.length === derived.cards && state.cards.every(c => Number.isFinite(c.resolved));
+    if (state && (state.status === "unresolved" || (state.cards.length && !complete))) return unresolvedDerivedText(state.cards);
+    const result = await drawDamageValueFromDeck(derived.cards, journal);
+    if (!result) return unresolvedDerivedText(journal?.state.cards);
     const { total, drawn } = result;
     const stage = Math.min(total, 21);
-    // 軽減を挟まず直接チャート適用(applyDamageToTarget を再帰・型分岐/更なる派生も自然に連鎖)
+    // 軽減を挟まず直接チャート適用(applyDamageToTarget を再帰・型分岐/更なる派生も自然に連鎖)。
+    // 派生の負傷も適用IDで一度だけ作られるため、この後の記録が失敗しても再適用で重ならない
     const applyText = await applyDamageToTarget(target, derived.category, total, stage, {
         extraFlags: parentApplication ? { damageApplication: `${parentApplication}:derived` } : null,
     });
-    const label = CATEGORY_LABELS[derived.category] ?? derived.category;
+    await journal?.save("done");
     await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: target }),
         content: await foundry.applications.handlebars.renderTemplate(

@@ -1,5 +1,6 @@
 import { beforeAll, afterEach, describe, it, expect, vi } from "vitest";
 import { JSDOM } from "jsdom";
+import { resourceDoc } from "../helpers/resource-documents.mjs";
 import { getCardCheckValue } from "../../scripts/rules/tnx-check-engine.mjs";
 import { TnxActionHandler } from "../../scripts/cards/tnx-action-handler.mjs";
 let Flow;
@@ -96,9 +97,10 @@ describe("post-card number and suit controls", () => {
         if (mismatch) expect(execute.mock.calls[0][0]).toMatchObject({ suitMismatch: true, fromDeck: true });
     });
     it.each(["cancel", "play"])("resolves a mismatched hand before spending cards or applying effects: %s", async decision => {
-        const update = vi.fn();
-        const actor = { id: "a", uuid: "Actor.a", system: { bountyBase: 1 }, items: new Map(), effects: [], getFlag: () => null, update };
-        vi.stubGlobal("game", { actors: new Map([["a", actor]]), tnx: {} });
+        const user = { id: "gm", isGM: true };
+        const actor = resourceDoc({ documentName: "Actor", id: "a", uuid: "Actor.a", system: { bountyBase: 1 }, items: new Map(), effects: [] });
+        const update = actor.update;
+        vi.stubGlobal("game", { actors: new Map([["a", actor]]), user, users: { activeGM: user }, tnx: {} });
         vi.spyOn(Flow, "_closeDialog").mockImplementation(() => {});
         const hand = vi.spyOn(TnxActionHandler, "playCard").mockResolvedValue();
         const trump = vi.spyOn(TnxActionHandler, "useTrump").mockResolvedValue();

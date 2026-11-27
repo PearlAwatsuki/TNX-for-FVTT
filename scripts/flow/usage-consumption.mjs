@@ -35,9 +35,11 @@
  */
 
 import { usesMaxTotalOf } from "../data/item/uses.mjs";
-import { availableBounty, spendBounty } from "./bounty-spending.mjs";
+import { SYSTEM_ID } from "../constants.mjs";
+import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
+import { availableBounty } from "./bounty-spending.mjs";
 import { ammoMaxTotalOf } from "../data/item/helpers.mjs";
-import { ListSelectionDialog } from "../ui/tnx-dialog.mjs";
+import { ListSelectionDialog, confirmDialog } from "../ui/tnx-dialog.mjs";
 
 /**
  * 消費できるアイテム資源(2026-07-19)。使用回数・残弾・個数の3つ。
@@ -381,63 +383,108 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
                 : `「${s.label}」の${s.resourceLabel ?? "使用回数"}が足りません（残り ${s.remaining}・消費 ${s.amount}）。消費チェックを外すと実行できます。`);
         return null;
     }
-    return built.plan;
+    const paymentId = foundry.utils.randomID();
+    return built.plan.map(row => ({ ...row, paymentId,
+        actorUuid: row.actorId === actor.id ? actor.uuid : game.actors.get(row.actorId)?.uuid }));
 }
 
 /**
- * 消費プランを適用する(残量は適用時点の値で再計算・クランプ)。
- * @param {Array<{actorId:string,itemId:string,kind:string,amount:number}>} plan
+ * 計画ごとの確定値。同じ文書の資源と領収記録を一緒に保存する。確定時点の残量で再確認し、
+ * 同意した量を払えなければ例外にする(効果を成立させない・KI-074)。
  */
+export function settleUsageCost({ uuid, id, rows }, user) {
+    const path = receiptPath(id);
+    return withOwnedActor(uuid, user, async actor => {
+        const signature = JSON.stringify(rows.map(r => [r.kind, r.itemId ?? null, r.amount]));
+        const previous = actor.getFlag(SYSTEM_ID, "resourceReceipts")?.[id];
+        if (previous && (previous.kind !== "cost" || previous.signature !== signature || previous.user !== user.id))
+            throw new Error("用途コストの決済IDが一致しません。");
+        if (previous?.complete) return;
+        const recorded = () => actor.getFlag(SYSTEM_ID, "resourceReceipts")?.[id];
+        try {
+            const totals = new Map();
+            for (const { kind, itemId, amount } of rows) {
+                if (!Number.isSafeInteger(amount) || !(kind === "ar" || kind === "bounty" || Object.hasOwn(ITEM_RESOURCES, kind)))
+                    throw new Error("用途コストが不正です。");
+                const key = JSON.stringify([kind, Object.hasOwn(ITEM_RESOURCES, kind) ? itemId : null]);
+                totals.set(key, (totals.get(key) ?? 0) + amount);
+            }
+            const actorUpdate = {};
+            const items = new Map();
+            for (const [key, amount] of totals) {
+                const [kind, itemId] = JSON.parse(key);
+                if (kind === "ar") {
+                    if (previous || amount <= 0) continue;
+                    const ar = actor.system.actionRank;
+                    if (!ar?.inCombat || ar.value < amount) throw new Error("カット進行またはAR残量が変わりました。");
+                    actorUpdate["system.actionRank.value"] = ar.value - amount;
+                } else if (kind === "bounty") {
+                    if (previous) continue;
+                    if (availableBounty(actor) < amount) throw new Error("同意した報酬点を全額支払えません。");
+                    actorUpdate["system.bounty"] = Math.max(-(actor.system.bountyBase ?? 0), (actor.system.bounty ?? 0) - amount);
+                } else {
+                    const item = actor.items.get(itemId);
+                    if (item?.getFlag(SYSTEM_ID, "resourceReceipts")?.[id]?.signature === signature) continue;
+                    const resource = ITEM_RESOURCES[kind];
+                    if (!item || !resource.enabled(item.system) || resource.remaining(item.system) < amount)
+                        throw new Error(`${item?.name ?? itemId}の${resource.label}を確定できません。`);
+                    const update = items.get(itemId) ?? { _id: itemId, [path]: { signature } };
+                    Object.assign(update, resource.update(item.system, amount));
+                    items.set(itemId, update);
+                }
+            }
+            if (!previous) {
+                await actor.update({ ...actorUpdate, [path]: { kind: "cost", user: user.id,
+                    signature, rows, complete: items.size === 0 } });
+                if (recorded()?.signature !== signature) throw new Error("アクターの用途コスト記帳を確認できません。");
+            }
+            if (items.size) {
+                await actor.updateEmbeddedDocuments("Item", [...items.values()]);
+                // preUpdate の拒否などで例外なく一部だけ更新される場合も、全件の領収記録を確認する。
+                for (const itemId of items.keys()) {
+                    if (actor.items.get(itemId)?.getFlag(SYSTEM_ID, "resourceReceipts")?.[id]?.signature !== signature)
+                        throw new Error(`${itemId}の用途コスト記帳を確認できません。`);
+                }
+            }
+            if (previous || items.size) await actor.update({ [`${path}.complete`]: true });
+            if (recorded()?.complete !== true) throw new Error("用途コストの完了記録を確認できません。");
+        } catch (cause) {
+            const error = cause instanceof Error ? cause : new Error(String(cause));
+            const saved = recorded();
+            if (saved?.kind === "cost" && saved.signature === signature && saved.user === user.id)
+                error.costPartial = true;
+            throw error;
+        }
+    });
+}
+
 export async function applyConsumptionPlan(plan) {
     if (!plan?.length) return;
-    const byActor = new Map();
+    const fallbackId = foundry.utils.randomID();
+    const groups = new Map();
     for (const row of plan) {
-        if (!byActor.has(row.actorId)) byActor.set(row.actorId, []);
-        byActor.get(row.actorId).push(row);
+        const uuid = row.actorUuid ?? `Actor.${row.actorId}`;
+        const id = row.paymentId ??= fallbackId;
+        const key = JSON.stringify([uuid, id]);
+        if (!groups.has(key)) groups.set(key, { uuid, id, rows: [] });
+        groups.get(key).rows.push({ kind: row.kind, itemId: row.itemId ?? null, amount: row.amount });
     }
-    for (const [actorId, rows] of byActor) {
-        const actor = game.actors.get(actorId);
-        if (!actor) continue;
-        // AR の消費(kind="ar"・アクター更新。0 clamp=適用時点の値で再計算)
-        const arAmount = rows.filter(r => r.kind === "ar").reduce((s, r) => s + (Number(r.amount) || 0), 0);
-        if (arAmount > 0) {
-            const v = actor.system.actionRank?.value ?? 0;
-            await actor.update({ "system.actionRank.value": Math.max(0, v - arAmount) });
+    // 所有者が自分の Actor・Item へ直接支払う(RL 不要・2026-11-27 ユーザー裁定)。同じ計画の再試行は
+    // 領収記録で支払い済みの分を飛ばすため、二重に徴収しない。
+    for (;;) {
+        let paid = 0;
+        try {
+            for (const group of groups.values()) {
+                await settleUsageCost(group, game.user);
+                paid++;
+            }
+            return;
+        } catch (error) {
+            ui.notifications.warn(`用途コストの確定を中断しました（${error.message}）。`);
+            if (!paid && !error.costPartial) throw error;
+            // 支払い済みの分は自動で戻さない(2026-11-27 Code 推奨・裁定待ち)。未払いの分だけを再試行できる
+            if (!await confirmDialog({ title: "用途コストの一部が未払い",
+                content: "<p>用途コストの一部が支払い済みです。未払いの分だけを再試行しますか？（支払い済みの分は戻りません）</p>" })) throw error;
         }
-        // 報酬点の消費(kind="bounty")
-        const bountyAmount = rows.filter(r => r.kind === "bounty").reduce((s, r) => s + (Number(r.amount) || 0), 0);
-        if (bountyAmount > 0) {
-            await spendBounty(actor, bountyAmount);
-        } else if (bountyAmount < 0) {
-            const base = actor.system.bountyBase ?? 0;
-            const current = actor.system.bounty ?? 0;
-            // 負値の行は回復。使用禁止の状態でも受け取れる。
-            const next = Math.max(-base, current - bountyAmount);
-            await actor.update({ "system.bounty": next });
-        }
-        // 資源(使用回数/残弾/個数)は**アイテム×資源ごとに消費量を合算してから**一度だけ適用する。
-        // 1アイテムに複数行が並びうる(同アイテムの残弾と使用回数・同じ資源の複数行)ため、
-        // 行ごとに現在値から算出して push すると、後の行が前の行の結果を上書きしてしまう。
-        const amountByItemResource = new Map();
-        for (const row of rows) {
-            if (row.kind === "ar" || row.kind === "bounty") continue;
-            const mapKey = `${row.itemId}:${resourceKeyOf(row.kind)}`;
-            amountByItemResource.set(mapKey, (amountByItemResource.get(mapKey) ?? 0) + (Number(row.amount) || 0));
-        }
-        // 1アイテムの複数資源は1件の更新に合流させる(同一 _id を並べない)
-        const updateById = new Map();
-        for (const [mapKey, amount] of amountByItemResource) {
-            const sep = mapKey.lastIndexOf(":");
-            const item = actor.items.get(mapKey.slice(0, sep));
-            if (!item) continue;
-            const res = ITEM_RESOURCES[mapKey.slice(sep + 1)];
-            // 管理していない資源は適用しない。max は実効値(AE込み)でクランプし、
-            // 負の消費数=回復(リロード・個数の補充等)も 0〜max の範囲で許容する
-            if (!res.enabled(item.system)) continue;
-            const update = updateById.get(item.id) ?? { _id: item.id };
-            Object.assign(update, res.update(item.system, amount));
-            updateById.set(item.id, update);
-        }
-        if (updateById.size) await actor.updateEmbeddedDocuments("Item", [...updateById.values()]);
     }
 }
