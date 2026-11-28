@@ -1474,10 +1474,13 @@
     color: var(--tnx2-text-secondary);
 }
 
+/* 編集モード: キャラクター名とハンドルを左右に並べ、ヘッダーの高さを抑える(2026-11-28) */
 .tokyo-nova.sheet.actor .profile-header .identity-edit-mode {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: grid;
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px 12px;
 }
 
 .tokyo-nova.sheet.actor .profile-header .identity-edit-mode .char-name-block-edit,
@@ -1492,8 +1495,9 @@
 }
 
 .tokyo-nova.sheet.actor .profile-header .identity-edit-mode input[type="text"] {
-    padding: 4px 6px;
-    font-size: 1.1em;
+    min-width: 0;
+    padding: 3px 6px;
+    font-size: 1em;
 }
 
 .tokyo-nova.sheet.actor .profile-header .middle-header-section {
@@ -1897,6 +1901,41 @@
 /* ================================================================
    21. キャストシート: 能力値編集モード 入力行
    ================================================================ */
+
+/* ヘッダーの能力値の編集欄(2026-11-28): 編集時に本体の欄を狭めないよう高さを抑える。名前と「能力値 / 制御値」を
+   同じ行に、内訳の開閉はその下、成長・修正は項目名を入力の左に置く */
+.tokyo-nova.sheet.actor .header-abilities .ability-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 6px;
+    padding: 6px 8px;
+}
+.tokyo-nova.sheet.actor .header-abilities .ability-block h3 {
+    text-align: left;
+}
+.tokyo-nova.sheet.actor .header-abilities .ability-block > .ability-details-toggle,
+.tokyo-nova.sheet.actor .header-abilities .ability-block > .ability-details-panel,
+.tokyo-nova.sheet.actor .header-abilities .ability-block > .ability-main-inputs {
+    grid-column: 1 / -1;
+}
+.tokyo-nova.sheet.actor .header-abilities .edit-mode-layout .ability-main-inputs {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 3px 6px;
+}
+.tokyo-nova.sheet.actor .header-abilities .edit-mode-layout .ability-main-inputs > label {
+    font-size: 0.85em;
+    color: var(--tnx2-text-secondary);
+}
+.tokyo-nova.sheet.actor .header-abilities .edit-mode-layout .input-row input {
+    height: 24px;
+    font-size: 1.05em;
+}
+.tokyo-nova.sheet.actor .header-abilities .edit-mode-layout .input-row .separator {
+    font-size: 1.1em;
+}
 
 .tokyo-nova.sheet .edit-mode-layout .ability-main-inputs {
     display: flex;
