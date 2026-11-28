@@ -10,7 +10,7 @@ import { hasReactionQualification } from "../rules/action-qualifications.mjs";
 import { runSerial } from "./serial-queue.mjs";
 
 import { resolveUsageSkills } from "../rules/skill-chain-resolution.mjs";
-import { deriveConsumeTargets } from "../flow/usage-consumption.mjs";
+import { planAutoConsumeTargets } from "../rules/usage-parameters.mjs";
 import { resolveAttackWeapons, resolveAttackRangeSpan, resolvePhysicalAttackWeapons } from "../rules/attack-weapons.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { loadDictionarySkillItems } from "../dictionary/skill-dictionary.mjs";
@@ -93,6 +93,26 @@ export function resolveWeaponRangeSpan(usage, item, actor) {
     }
     const span = resolveAttackRangeSpan(weapons);
     return { range: span.min, rangeMax: span.max };
+}
+
+/**
+ * 用途の設定の解決(resolveUsageSettings)に渡す、アクターの文脈が要る解決(2026-11-28)。
+ * 射程「武器」を使用武器の実射程へ、対決の無印技能名行の吸収をアクター所持技能の行動資格で
+ * 判定する。アクターが無い(辞典・ワールド直下)ときは fallbackSkills(技能辞典等)で吸収を判定し、
+ * 射程「武器」は解決しない(「武器」のまま)。
+ * @param {?Actor} actor
+ * @param {Item} item 用途の親
+ * @param {Array<Item>} [fallbackSkills] アクターが無いときの吸収判定の参照先
+ * @returns {{resolveWeaponRange?: Function, skillHasReactionQualification: Function}}
+ */
+export function usageResolutionOptions(actor, item, fallbackSkills = []) {
+    const skillHasReactionQualification = (key, method) => {
+        const it = (actor ? findItemByIdentificationKey(actor, key) : null)
+            ?? fallbackSkills.find(s => s.system?.identificationKey === key);
+        return it ? hasReactionQualification(it.system, method) : false;
+    };
+    if (!actor) return { skillHasReactionQualification };
+    return { resolveWeaponRange: usage => resolveWeaponRangeSpan(usage, item, actor), skillHasReactionQualification };
 }
 
 /** actor 技能アイテムをチェーン解決用に正規化する(モジュール共通・インスタンス版は委譲) */
@@ -206,9 +226,10 @@ export async function enforceUsageChainDefaultsOnImport(item) {
 
 /**
  * 参加技能の固有値から発動パラメータと消費行を導出する(11-6 追補・2026-07-06 承認)。
- * 用途作成時の一回適用と「参加技能から自動入力」ボタンの両方で使う。**ライブ追従はしない**
- * (コンボ変更で設定を黙って書き換えない)。消費行は可視の入力補助であり、実行時の権威は
- * consumeTargets のまま(導出規則=親×1+isLimit つき参加技能×1・deriveConsumeTargets)。
+ * 用途作成時の一回適用で使う(2026-11-28: 発動パラメータは実行時に常に導出するようになり
+ * =resolveUsageSettings・上書きのフラグ、「参加技能から自動入力」ボタンは撤去した。作成時に書く
+ * 発動パラメータは、上書きのフラグを立てたときの初めの保存値になる)。消費行は消費先の設定へ
+ * 書き入れる可視の設定であり、実行時の権威は consumeTargets のまま(planAutoConsumeTargets)。
  * @param {Item} item 用途を持つアイテム
  * @param {object} usage 用途エントリ(平データで可)
  * @returns {Promise<object>} _patchUsage 形式のパッチ(ドットパスキーを含む)
@@ -318,33 +339,17 @@ export async function deriveUsageAutoFill(item, usage) {
         );
     }
 
-    // 消費行: 導出結果で置き換え(既存自動入力と同じ「明示的な上書き」の意味論)
-    patch.consumeTargets = deriveConsumeTargets(item.id, skills);
+    // 消費行: 組み合わせに合わせて消費先の設定へ書き入れる(2026-11-28・planAutoConsumeTargets。
+    // 用途シートで組み合わせを変えたときと同じ規則・書き入れた技能を autoConsumeItemIds に記録する)
+    const consumePlan = planAutoConsumeTargets(usage, skills.map(s => ({
+        key: s.id === item.id ? "" : s.id, isLimit: s.system?.uses?.isLimit === true,
+    })));
+    patch.consumeTargets = consumePlan.consumeTargets;
+    patch.autoConsumeItemIds = consumePlan.autoConsumeItemIds;
 
     return patch;
 }
 
-/**
- * 射程「武器」のライブ再解決(2026-07-13 ユーザー指摘で追加)。使用武器の変更時に、参加技能の
- * 射程優先度の勝者が「武器」である用途に限り、射程を武器の実射程へ解決したパッチを返す
- * (勝者が武器でない=手動設定や他射程が勝つ用途には触らない・武器未解決は「武器」表示に戻す)。
- * 自動入力の「ライブ追従はしない」原則の例外——射程「武器」は値の実体が使用武器に委譲されて
- * おり、武器の選択に追従しないと値が成立しないため。
- * @param {Item} item 用途を持つアイテム
- * @param {object} usage 用途エントリ(weaponRefs 更新後の状態)
- * @returns {?{range:string, rangeMax:string, isFixedRange:boolean}}
- */
-export function deriveWeaponRangeLive(item, usage) {
-    // 精神/社会攻撃は武器を持たない=武器射程の追従対象外(2026-07-18)。weaponRefs UI 自体が物理攻撃
-    // 限定のため通常ここに来ないが、念のためガードする
-    if (isAttackType(usage.type) && attackCategoryOf(usage.type) !== "physical") return null;
-    const actor = item.actor;
-    const baseId = effectiveBaseSkillId(usage, item);
-    const ids = new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean));
-    const skills = [...ids]
-        .map(id => (id === item.id ? item : actor?.items.get(id)))
-        .filter(s => s && (s.type === "generalSkill" || s.type === "styleSkill"));
-    const r = resolveRange(skills.map(s => ({ range: s.system.range, isFixed: !!s.system.isFixedRange })));
-    if (!r || r.range !== "weapon") return null;
-    return { ...resolveWeaponRangeSpan(usage, item, actor), isFixedRange: r.isFixed };
-}
+// ※射程「武器」のライブ再解決 deriveWeaponRangeLive(2026-07-13・使用武器の変更時に保存値の射程を
+//   書き換えていた)は 2026-11-28 に撤去した。射程は常に導出する(resolveUsageSettings)ようになり、
+//   導出中は武器から都度導かれ、上書き中は保存値を書き換えてはならないため。

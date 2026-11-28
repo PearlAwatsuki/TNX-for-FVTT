@@ -113,10 +113,19 @@ describe("用途作成時の自動入力", () => {
         });
     });
 
-    it("再取得ボタンはコンボ設定とは別に宣言用途にも表示できる", () => {
+    // 2026-11-28: 発動パラメータは常に導出する(上書きのフラグ)ため「参加技能から自動入力」ボタンは撤去した
+    it("自動入力ボタンは無く、上書きのフラグを持つ5項目すべてに切り替えがある", () => {
         const context = readFileSync(new URL("../../scripts/app/usage-sheet-context.mjs", import.meta.url), "utf8");
         const template = readFileSync(new URL("../../templates/app/usage-sheet.hbs", import.meta.url), "utf8");
-        expect(context).toContain("context.showAutoFill = !context.isFixedCheck && (context.showSkillParams || context.isDeclarationType)");
-        expect(template).toMatch(/{{#if showAutoFill}}\s*{{#if editable}}[\s\S]*?data-action="autoFill"/);
+        expect(context).not.toContain("showAutoFill");
+        expect(template).not.toContain('data-action="autoFill"');
+        for (const field of ["timing", "target", "range", "targetValue", "confrontation"]) {
+            expect(template).toContain(`usage-sheet-override-toggle.hbs" field="${field}" state=overrideUi.${field}}}`);
+        }
+    });
+
+    it("作成時に書き入れた消費行の参加技能を記録する(組み合わせから外れたときに外すため)", async () => {
+        const usage = await createUsage("check");
+        expect(usage.autoConsumeItemIds).toEqual([""]);
     });
 });

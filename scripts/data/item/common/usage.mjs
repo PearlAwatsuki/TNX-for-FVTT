@@ -60,6 +60,20 @@ export class UsageTemplate extends SystemDataModel {
                     skillSettingsSync: new fields.ObjectField({ initial: {} }),
                     damageTypeOptions: new fields.ArrayField(new fields.StringField(), { initial: [] }),
 
+                    // 上書きのフラグ(2026-11-28 ユーザー裁定・rules/usage-parameters.mjs): 偽(既定)の項目は
+                    // 組み合わせた技能・使用武器からその場で導いた値を使い、真の項目だけ用途に保存した値を使う。
+                    // 項目ごとに持つのは優先度で一つに決まる項目だけ(加算で決まる修正・許可等は持たない)
+                    overrides: new fields.SchemaField({
+                        timing:        new fields.BooleanField({ initial: false }),
+                        target:        new fields.BooleanField({ initial: false }),
+                        range:         new fields.BooleanField({ initial: false }),
+                        targetValue:   new fields.BooleanField({ initial: false }),
+                        confrontation: new fields.BooleanField({ initial: false }),
+                    }),
+                    // 消費行の自動の書き入れを済ませた参加技能(親自身は ""・他はアイテム ID)。組み合わせから
+                    // 外れた技能の自動の行だけを外すための記録(planAutoConsumeTargets・autoRequiredSkillIds と同型)
+                    autoConsumeItemIds: new fields.ArrayField(new fields.StringField(), { initial: [] }),
+
                     // タイミング (getSkillOptions().timing + actions/processes 準拠)
                     timing: new fields.SchemaField({
                         value:       new fields.StringField({ initial: "blank" }),

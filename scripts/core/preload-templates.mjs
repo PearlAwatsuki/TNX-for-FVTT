@@ -87,6 +87,7 @@ export async function preloadHandlebarsTemplates() {
         "systems/tokyo-nova-axleration/templates/parts/bad-status-list.hbs",
         "systems/tokyo-nova-axleration/templates/app/usage-sheet-combo.hbs",
         "systems/tokyo-nova-axleration/templates/app/usage-sheet-bonus-rows.hbs",
+        "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs",
         // 辞典カード(16-2。ブラウザの種別別カードとアイテム・ツールチップの共用部品)
         "systems/tokyo-nova-axleration/templates/app/dictionary-card.hbs",
 

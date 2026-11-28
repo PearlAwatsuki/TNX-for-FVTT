@@ -12,6 +12,7 @@
 import { findReactionCombination, resolveReactionQualification, reactionConfrontation } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
+import { usageResolutionOptions } from "../core/usage-derivation.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { isOutfitUnusable, isOutfitDestroyed } from "../data/item/helpers.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
@@ -139,7 +140,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         selectedUsage = openExtra.miracleFree ? withoutConsumption(selectedUsage) : withDefaultMiracleConsumption(selectedUsage);
     }
 
-    const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id));
+    const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id), usageResolutionOptions(actor, item));
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;

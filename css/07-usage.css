@@ -752,6 +752,19 @@
     border-color: var(--tnx2-accent);
     font-weight: 700;
 }
+/* 上書きのフラグの切り替え(2026-11-28)。つながり=技能から導出・切れたつながり(is-on)=用途の値 */
+/* 導出中は控えめ・上書き中(ルールからの逸脱)だけ強調色。入力不可の欄は導出中の値と分かるよう薄くする */
+.tnx-usage-sheet .usage-override-toggle {
+    flex-shrink: 0;
+    width: 1.4em;
+    text-align: center;
+    color: var(--tnx2-text-muted);
+}
+.tnx-usage-sheet .usage-override-toggle:hover { color: var(--tnx2-text-accent); }
+.tnx-usage-sheet .usage-override-toggle.is-on { color: var(--tnx2-accent); }
+.tnx-usage-sheet .usage-form-row.is-derived :is(select, input, .usage-fixed-toggle),
+.tnx-usage-sheet .tnx-combo-card.is-derived select { opacity: 0.65; }
+legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
 
 /* ── 効果タブ: 適用される効果セクションを種別固有設定から分離 ── */
 .usage-effects-section {
@@ -811,12 +824,6 @@
 }
 
 /* ── 自動入力ボタン行 ── */
-.usage-autofill-row {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 8px;
-}
-
 /* ── 使用回数の消費ダイアログ ── */
 .tnx-uses-consume .tnx-uses-note {
     font-size: 0.85em;

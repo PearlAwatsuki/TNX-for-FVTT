@@ -8,7 +8,7 @@ import { migrateReactionUsages } from "../rules/action-qualifications.mjs";
  *
  * D&D 5e の Activity Sheet を参考に設計:
  *   - タブ構成: 基本 / 発動 / 効果
- *   - 発動タブ: タイミング・対象・射程・目標値・対決不可（＋参加技能からの自動入力）
+ *   - 発動タブ: タイミング・対象・射程・目標値・対決・消費(項目ごとに技能から導くか用途の値かを切り替える)
  *   - 効果タブ: 種別固有設定（コンボ・武器・ダメージ・改造）＋適用される ActiveEffect
  *   - タイプは作成時に固定（UI 上で変更不可）
  */
@@ -22,14 +22,13 @@ import {
     CHAIN_SKILL_TYPES,
     updateUsageActions,
     normalizeSkillItemDoc,
-    deriveUsageAutoFill,
-    deriveWeaponRangeLive,
 } from "../core/usage-derivation.mjs";
 
 import { prepareUsageContext, ACQUIRE_MODES } from "./usage-sheet-context.mjs";
 
 import { submitUsageForm } from "./usage-sheet-submit.mjs";
 import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS } from "../rules/usage-skill-sync.mjs";
+import { USAGE_OVERRIDE_FIELDS, planAutoConsumeTargets } from "../rules/usage-parameters.mjs";
 
 import { UsageSettingsMigrationDialog } from "../ui/tnx-dialog.mjs";
 
@@ -70,7 +69,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             guardBonusAdd:         TnxUsageSheet._onGuardBonusAdd,
             guardBonusDelete:      TnxUsageSheet._onGuardBonusDelete,
             effectRemove:          TnxUsageSheet._onEffectRemove,
-            autoFill:              TnxUsageSheet._onAutoFill,
+            toggleOverride:        TnxUsageSheet._onToggleOverride,
             incrementTargetValue:  TnxUsageSheet._onTvIncrement,
             decrementTargetValue:  TnxUsageSheet._onTvDecrement,
             incrementFixedResult:  TnxUsageSheet._onFixedIncrement,
@@ -294,10 +293,8 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                     const usage = this.usage;
                     const refs = usage?.weaponRefs ?? [];
                     if (!usage || refs.some(r => r.itemId === itemId)) { ev.target.value = ""; return; }
+                    // 射程「武器」の追従は導出が担う(2026-11-28・resolveUsageSettings)。保存値は書き換えない
                     await this._patchUsage({ weaponRefs: [...refs, { itemId }] });
-                    // 射程「武器」の用途は、武器の変更に射程を追従させる(2026-07-13)
-                    const rangePatch = deriveWeaponRangeLive(this._item, this.usage);
-                    if (rangePatch) await this._patchUsage(rangePatch);
                     this.render({ force: true });
                 });
             }
@@ -411,15 +408,15 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     // ─── フォーム送信（auto-submit on change） ─────────────────────────────────
 
-    // ─── 自動入力（参加技能の固有値を優先度で合成） ─────────────────────────────
+    // ─── 上書きのフラグ(2026-11-28・rules/usage-parameters.mjs) ──────────────────
+    // 偽=組み合わせた技能から導いた値を使う・真=用途に保存した値を使う。切り替えても保存値は
+    // 書き換えない(真に戻すと以前の用途の値がそのまま使われる)
 
-    static async _onAutoFill(_event, _target) {
-        const usage = this.usage;
-        if (!usage) return;
-        const patch = await deriveUsageAutoFill(this._item, usage);
-        await this._patchUsage(patch);
+    static async _onToggleOverride(_event, target) {
+        const field = target.dataset.field;
+        if (!this.usage || !USAGE_OVERRIDE_FIELDS.includes(field)) return;
+        await this._patchUsage({ [`overrides.${field}`]: this.usage.overrides?.[field] !== true });
         this.render({ force: true });
-        ui.notifications.info("発動パラメータ・対決・使用回数の消費を自動入力しました。手編集で上書きできます。");
     }
 
     // ─── 目標値スピナー ────────────────────────────────────────────────────────
@@ -706,10 +703,8 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const usage = this.usage;
         if (!usage) return;
         const weaponRefs = (usage.weaponRefs ?? []).filter((_, i) => i !== idx);
+        // 射程「武器」の追従は導出が担う(2026-11-28・resolveUsageSettings)。保存値は書き換えない
         await this._patchUsage({ weaponRefs });
-        // 射程「武器」の用途は、武器の変更に射程を追従させる(2026-07-13)
-        const rangePatch = deriveWeaponRangeLive(this._item, this.usage);
-        if (rangePatch) await this._patchUsage(rangePatch);
         this.render({ force: true });
     }
 
@@ -974,8 +969,48 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
      * - ベースが決まっているとき、mandatory のうちベース・親(暗黙コンボ)以外を全て skillRefs に自動追加
      *   (指定技能がベースでなくなった/別アクションがベースになった場合のはじき出し対応)。
      * 変更があったときだけ update し、true を返す。
+     * 続けて、組み合わせに合わせて消費行を消費先の設定へ書き入れる(_syncAutoConsume・2026-11-28)。
+     * 組み合わせを変える操作(フォーム送信・技能の追加/削除・無視する指定技能・個数のトリム)は
+     * すべてここを通る。
      */
     async _enforceComboRequirements() {
+        const changed = await this._enforceComboChain();
+        const consumeChanged = await this._syncAutoConsume();
+        return changed || consumeChanged;
+    }
+
+    /**
+     * 組み合わせ(親・ベース・組み合わせ技能)のうち使用回数に制限のある技能の消費行を、消費先の
+     * 設定へ書き入れる(2026-11-28 ユーザー裁定「消費も導出の対象に含みます…あくまでも設定された
+     * 消費行が消費を担保している」)。実行時に消費するのは保存された行だけ。規則は
+     * planAutoConsumeTargets(外れた技能の自動の行だけ外す・手で消した/変えた行は戻さない)。
+     * 神業は消費が空のとき自身の使用回数を既定で消費する別の仕組み(withDefaultMiracleConsumption)を
+     * 持つため対象外。固定値判定は消費の設定欄を出さないため対象外。
+     * @returns {Promise<boolean>} 書き換えたか
+     */
+    async _syncAutoConsume() {
+        const usage = this.usage;
+        if (!usage || this._item.type === "miracle" || Number.isFinite(usage.fixedResult)) return false;
+        // 参加者は親(種類を問わない=従来の自動入力 deriveConsumeTargets と同じ)・ベース・組み合わせ技能。
+        // アクター外(辞典・ワールド直下)は直近レンダーの同輩技能で解決する
+        const baseId = effectiveBaseSkillId(usage, this._item);
+        const ids = [...new Set([this._item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
+        const participants = ids
+            .map(id => id === this._item.id ? this._item
+                : (this._item.actor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)))
+            .filter(Boolean);
+        const plan = planAutoConsumeTargets(usage, participants.map(it => ({
+            key: it.id === this._item.id ? "" : it.id,
+            isLimit: it.system?.uses?.isLimit === true,
+        })));
+        if (!plan.changed) return false;
+        await this._patchUsage({ consumeTargets: plan.consumeTargets, autoConsumeItemIds: plan.autoConsumeItemIds });
+        this.render({ force: true });
+        return true;
+    }
+
+    /** ベース既定値と必須コンボの保持の本体(_enforceComboRequirements から呼ぶ)。 */
+    async _enforceComboChain() {
         const usage = this.usage;
         if (!usage) return false;
         const res = this._resolveComboChain({ includeBase: false });

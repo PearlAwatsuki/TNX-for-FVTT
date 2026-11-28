@@ -8,7 +8,6 @@
         <p>要確認：旧用途の保存値を保持しています。技能の変更は自動反映されません。</p>
         {{#if editable}}<button type="button" data-action="migrateSettings">設定の来歴を確認して移行</button>{{/if}}
         {{else}}
-        <p>入力欄は用途固有の設定です。技能由来の設定は使用時に合成されます。</p>
         <details><summary>技能由来の修正と実効設定</summary>
             {{#each skillCheckContributions}}<p>判定：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}）</p>{{/each}}
             {{#each skillGuardContributions}}<p>受け値（パリー時のみ）：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}）</p>{{/each}}
@@ -78,29 +77,32 @@
                 <legend>タイミング</legend>
                 <div class="usage-form-grid">
                 {{!-- タイミング --}}
-                <div class="usage-form-row">
+                <div class="usage-form-row{{#if derivedField.timing}} is-derived{{/if}}">
                     <label class="usage-field-label">タイミング</label>
-                    <select name="timing.value" {{#unless editable}}disabled{{/unless}}>
-                        {{selectOptions skillOpts.timing selected=usage.timing.value}}
-                    </select>
+                    <div class="usage-field-with-fixed">
+                        <select name="timing.value" {{#unless fieldEditable.timing}}disabled{{/unless}}>
+                            {{selectOptions skillOpts.timing selected=usage.timing.value}}
+                        </select>
+                        {{> "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs" field="timing" state=overrideUi.timing}}
+                    </div>
                 </div>
-                <div class="usage-form-row timing-action-sub">
+                <div class="usage-form-row timing-action-sub{{#if derivedField.timing}} is-derived{{/if}}">
                     <label class="usage-field-label">アクション種別</label>
-                    <select name="timing.actionName" {{#unless editable}}disabled{{/unless}}>
+                    <select name="timing.actionName" {{#unless fieldEditable.timing}}disabled{{/unless}}>
                         {{selectOptions skillOpts.actions selected=usage.timing.actionName}}
                     </select>
                 </div>
-                <div class="usage-form-row timing-process-sub">
+                <div class="usage-form-row timing-process-sub{{#if derivedField.timing}} is-derived{{/if}}">
                     <label class="usage-field-label">プロセス種別</label>
-                    <select name="timing.processName" {{#unless editable}}disabled{{/unless}}>
+                    <select name="timing.processName" {{#unless fieldEditable.timing}}disabled{{/unless}}>
                         {{selectOptions skillOpts.processes selected=usage.timing.processName}}
                     </select>
                 </div>
-                <div class="usage-form-row timing-other-sub">
+                <div class="usage-form-row timing-other-sub{{#if derivedField.timing}} is-derived{{/if}}">
                     <label class="usage-field-label">タイミング（自由入力）</label>
                     <input type="text" name="timing.timingOther"
                            value="{{usage.timing.timingOther}}"
-                           {{#unless editable}}disabled{{/unless}}>
+                           {{#unless fieldEditable.timing}}disabled{{/unless}}>
                 </div>
                 {{!-- 技能タブ先頭のタイミングごとの一覧から除外する（2026-07-20・2026-11-28 戦闘タブ廃止で移設）。タイミングで束ねる表示の設定なので
                      タイミング欄に置く --}}
@@ -124,47 +126,49 @@
                 <legend>対象・射程</legend>
                 <div class="usage-form-grid">
                 {{!-- 対象（変更不可※をインライン） --}}
-                <div class="usage-form-row">
+                <div class="usage-form-row{{#if derivedField.target}} is-derived{{/if}}">
                     <label class="usage-field-label">対象</label>
                     <div class="usage-field-with-fixed">
-                        <select name="target" {{#unless editable}}disabled{{/unless}}>
+                        <select name="target" {{#unless fieldEditable.target}}disabled{{/unless}}>
                             {{selectOptions skillOpts.target selected=usage.target}}
                         </select>
                         <label class="usage-fixed-toggle" title="変更不可">
                             <input type="checkbox" name="isFixedTarget" {{checked usage.isFixedTarget}}
-                                   {{#unless editable}}disabled{{/unless}}><span>※</span>
+                                   {{#unless fieldEditable.target}}disabled{{/unless}}><span>※</span>
                         </label>
+                        {{> "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs" field="target" state=overrideUi.target}}
                     </div>
                 </div>
-                <div class="usage-form-row target-other-sub">
+                <div class="usage-form-row target-other-sub{{#if derivedField.target}} is-derived{{/if}}">
                     <label class="usage-field-label">対象（自由入力）</label>
                     <input type="text" name="targetOther" value="{{usage.targetOther}}"
-                           {{#unless editable}}disabled{{/unless}}>
+                           {{#unless fieldEditable.target}}disabled{{/unless}}>
                 </div>
                 {{!-- 射程（変更不可※をインライン）。物理射程は最長射程で「近～遠」等の幅を
                      表現できる（武器エディタの min～max と同形・なし=単点） --}}
-                <div class="usage-form-row">
+                <div class="usage-form-row{{#if derivedField.range}} is-derived{{/if}}">
                     <label class="usage-field-label">射程</label>
                     <div class="usage-field-with-fixed">
-                        <select name="range" {{#unless editable}}disabled{{/unless}}>
+                        <select name="range" {{#unless fieldEditable.range}}disabled{{/unless}}>
                             {{selectOptions skillOpts.range selected=usage.range}}
                         </select>
                         {{#if showRangeMax}}
                         <span class="usage-range-separator">～</span>
-                        <select name="rangeMax" {{#unless editable}}disabled{{/unless}}>
+                        <select name="rangeMax" {{#unless fieldEditable.range}}disabled{{/unless}}>
                             {{selectOptions rangeMaxOptions selected=usage.rangeMax}}
                         </select>
                         {{/if}}
                         <label class="usage-fixed-toggle" title="変更不可">
                             <input type="checkbox" name="isFixedRange" {{checked usage.isFixedRange}}
-                                   {{#unless editable}}disabled{{/unless}}><span>※</span>
+                                   {{#unless fieldEditable.range}}disabled{{/unless}}><span>※</span>
                         </label>
+                        {{> "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs" field="range" state=overrideUi.range}}
                     </div>
                 </div>
-                <div class="usage-form-row range-other-sub">
+                <div class="usage-form-row range-other-sub{{#if derivedField.range}} is-derived{{/if}}">
                     <label class="usage-field-label">射程（自由入力）</label>
                     <input type="text" name="rangeOther" value="{{usage.rangeOther}}"
-                           {{#unless editable}}disabled{{/unless}}>
+                           {{#unless fieldEditable.range}}disabled{{/unless}}>
                 </div>
                 {{!-- 自身に適用できない（「自身以外の対象に」系の効果の識別・2026-07-18）:
                      ブール値は他セクションと同じトグル部品（usage-toggle-inline）で全幅に置く --}}
@@ -185,26 +189,29 @@
                 <div class="usage-form-grid">
                 {{!-- 目標値(NPC取得はモードで確定するため入力欄を出さない) --}}
                 {{#unless isNpcAcquireType}}
-                <div class="usage-form-row">
+                <div class="usage-form-row{{#if derivedField.targetValue}} is-derived{{/if}}">
                     <label class="usage-field-label">目標値</label>
-                    <select name="targetValue" {{#unless editable}}disabled{{/unless}}>
-                        {{selectOptions skillOpts.targetValue selected=usage.targetValue}}
-                    </select>
-                </div>
-                <div class="usage-form-row tv-number-sub">
-                    <label class="usage-field-label">目標値（数字）</label>
-                    <div class="number-input-spinner">
-                        <button type="button" data-action="decrementTargetValue" class="tnx-btn" {{#unless editable}}disabled{{/unless}}>-</button>
-                        <input type="number" name="targetValueNumber" value="{{usage.targetValueNumber}}"
-                               {{#unless editable}}disabled{{/unless}}>
-                        <button type="button" data-action="incrementTargetValue" class="tnx-btn" {{#unless editable}}disabled{{/unless}}>+</button>
+                    <div class="usage-field-with-fixed">
+                        <select name="targetValue" {{#unless fieldEditable.targetValue}}disabled{{/unless}}>
+                            {{selectOptions skillOpts.targetValue selected=usage.targetValue}}
+                        </select>
+                        {{> "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs" field="targetValue" state=overrideUi.targetValue}}
                     </div>
                 </div>
-                <div class="usage-form-row tv-other-sub">
+                <div class="usage-form-row tv-number-sub{{#if derivedField.targetValue}} is-derived{{/if}}">
+                    <label class="usage-field-label">目標値（数字）</label>
+                    <div class="number-input-spinner">
+                        <button type="button" data-action="decrementTargetValue" class="tnx-btn" {{#unless fieldEditable.targetValue}}disabled{{/unless}}>-</button>
+                        <input type="number" name="targetValueNumber" value="{{usage.targetValueNumber}}"
+                               {{#unless fieldEditable.targetValue}}disabled{{/unless}}>
+                        <button type="button" data-action="incrementTargetValue" class="tnx-btn" {{#unless fieldEditable.targetValue}}disabled{{/unless}}>+</button>
+                    </div>
+                </div>
+                <div class="usage-form-row tv-other-sub{{#if derivedField.targetValue}} is-derived{{/if}}">
                     <label class="usage-field-label">目標値（自由入力・式）</label>
                     <input type="text" name="targetValueOther" value="{{usage.targetValueOther}}"
                            placeholder="式または自由文（例: 10 + @condition.magnitude）"
-                           {{#unless editable}}disabled{{/unless}}>
+                           {{#unless fieldEditable.targetValue}}disabled{{/unless}}>
                 </div>
                 {{else}}
                 <div class="usage-form-row">
@@ -229,6 +236,7 @@
                     {{#if editable}}
                     <a class="tnx-combo-add" data-action="confrontRowAdd" title="対決を追加"><i class="fas fa-plus"></i></a>
                     {{/if}}
+                    {{> "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs" field="confrontation" state=overrideUi.confrontation}}
                 </legend>
                 <div class="tnx-form-field">
                     <div class="tnx-combo-cards">
@@ -251,19 +259,26 @@
                             {{/if}}{{/if}}
                         </div>
                         {{/each}}
+                        {{!-- 参加技能・タイプ既定から合算される行(2026-11-28): 名前を持たない入力不可の行(送信しない) --}}
+                        {{#each derivedConfrontationRows as |row|}}
+                        <div class="tnx-combo-card is-derived">
+                            <div class="tnx-combo-grid">
+                                <select{{#if row.typeFull}} class="tnx-combo-full"{{/if}} disabled>
+                                    {{#each row.valueOptions}}
+                                    <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+                                    {{/each}}
+                                </select>
+                                {{#each row.cascadeSteps}}
+                                <select{{#if this.full}} class="tnx-combo-full"{{/if}} disabled>
+                                    {{selectOptions this.options selected=this.value}}
+                                </select>
+                                {{/each}}
+                            </div>
+                        </div>
+                        {{/each}}
                     </div>
                 </div>
             </fieldset>
-            {{/if}}
-
-            {{#if showAutoFill}}
-            {{#if editable}}
-            <div class="usage-autofill-row">
-                <a class="tnx-btn tnx-btn--sm" data-action="autoFill">
-                    <i class="fas fa-wand-magic-sparkles"></i> 参加技能から自動入力
-                </a>
-            </div>
-            {{/if}}
             {{/if}}
 
             {{!-- 消費(2026-07-18 再編): 全ての消費はこの設定からのみ発生する(自動スキャン全廃)。

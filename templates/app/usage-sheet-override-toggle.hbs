@@ -1,0 +1,8 @@
+{{!-- 上書きのフラグの切り替え(2026-11-28・rules/usage-parameters.mjs)。引数: field=項目キー・state=overrideUi[項目]。
+     偽=組み合わせた技能から導いた値を使う(つながりのアイコン)・真=用途の値を使う(切れたつながり)。
+     状態つきのアイコン操作は既存の tnx-icon-ctrl + is-on(シナリオパネルの表示切り替え)に倣う --}}
+{{#if state.show}}
+<a class="tnx-icon-ctrl usage-override-toggle{{#if state.on}} is-on{{/if}}" data-action="toggleOverride" data-field="{{field}}"
+   title="{{#if state.on}}用途の値{{else}}技能から導出{{/if}}" aria-label="{{#if state.on}}用途の値{{else}}技能から導出{{/if}}"
+   aria-pressed="{{#if state.on}}true{{else}}false{{/if}}"><i class="fas {{#if state.on}}fa-link-slash{{else}}fa-link{{/if}}" aria-hidden="true"></i></a>
+{{/if}}
