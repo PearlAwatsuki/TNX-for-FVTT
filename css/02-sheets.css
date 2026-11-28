@@ -1024,13 +1024,13 @@
 /* アクターシートのタブ(2026-11-28 改修): ファイルの見出しのタブ。右上の角を落とした枠の札を並べ、選択中は上端がシアン */
 .tokyo-nova.sheet.actor .sheet-tabs {
     gap: 3px;
-    padding: 10px 10px 0;
+    padding: 8px 10px 0;
     border-bottom: 2px solid var(--tnx2-accent-dim);
 }
 .tokyo-nova.sheet.actor .sheet-tabs .item {
     flex: 1;
     margin-bottom: -2px;
-    padding: 7px 10px 6px;
+    padding: 5px 10px 4px;
     text-align: center;
     font-weight: 700;
     color: var(--tnx2-text-secondary);
@@ -1645,7 +1645,14 @@
 .tokyo-nova.sheet.actor .edit-mode-styles-miracle-block {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
+}
+/* 編集モード: スタイル・神業の段の上下は 12px(段の間 6px より広く)。ヘッダーの高さを抑える(2026-11-28) */
+.tokyo-nova.sheet.actor.edit-mode .profile-header .styles-and-miracle-section {
+    margin-top: 4px;
+}
+.tokyo-nova.sheet.actor.edit-mode .header-abilities {
+    padding-top: 4px;
 }
 
 .tokyo-nova.sheet.actor .item-slots-row {
@@ -1907,6 +1914,7 @@
 .tokyo-nova.sheet.actor .header-abilities .ability-block {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
     align-items: center;
     gap: 3px 6px;
     padding: 6px 8px;
