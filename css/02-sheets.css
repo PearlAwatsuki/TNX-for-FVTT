@@ -258,7 +258,7 @@
 
 /* グリッドコンテナ: カード枠 */
 .tokyo-nova.sheet.actor:not(.edit-mode) .personal-data-grid {
-    border: 1px solid var(--tnx2-border-subtle);
+    border: 2px solid var(--tnx2-border-active);
     border-radius: var(--tnx2-radius);
     overflow: hidden;
     background: var(--tnx2-bg-2);
@@ -391,89 +391,144 @@
     font-weight: 400;
 }
 
-/* サイドバー: 戦闘の値 CS・AR(2026-11-28)。報酬点(資源・左の線の枠)とは別の部品: 項目名と等幅の数字、
-   AR は斜めの目盛り。カット進行中は数字と目盛りが発光する(＝いま進行中) */
+/* サイドバーの肖像の札(2026-11-28 改修)。肖像の映像の四隅にファインダーの角、その下端の角から縦線を下ろし、
+   CS(左寄せ)・AR(右寄せ・鏡写し)を下線付きの銘で吊るす。銘の下線の端に止めの刻み、手前に短い斜線の網掛け
+   (この装飾は CS・AR と使用武器の攻撃・パリーだけで使う)。線は 2px。カット進行中は光らせず、数字と銘の色だけシアン。
+   その下に報酬点のデータパネル(縦線は CS の線に、±の両端は左右の線に揃え、±は常に出す) */
+.tokyo-nova.sheet.actor .vital-card {
+    border: 1px solid var(--tnx2-border-active);
+    border-radius: var(--tnx2-radius);
+    background: var(--tnx2-bg-1);
+    overflow: hidden;
+}
+.tokyo-nova.sheet.actor .vital-card .portrait-section::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    pointer-events: none;
+    background:
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) top left / 14px 2px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) top left / 2px 14px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) top right / 14px 2px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) top right / 2px 14px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) bottom left / 14px 2px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) bottom left / 2px 14px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) bottom right / 14px 2px no-repeat,
+        linear-gradient(var(--tnx2-accent-dim), var(--tnx2-accent-dim)) bottom right / 2px 14px no-repeat;
+}
+.tokyo-nova.sheet.actor .vital-readout {
+    --edge: var(--tnx2-accent-dim);
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: -6px;
+    padding: 0 6px 6px;
+}
+.tokyo-nova.sheet.actor .vital-readout__cs,
+.tokyo-nova.sheet.actor .vital-readout__ar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 0 2px;
+}
+.tokyo-nova.sheet.actor .vital-readout__cs {
+    align-items: flex-start;
+    padding-left: 9px;
+    border-left: 2px solid var(--edge);
+}
+.tokyo-nova.sheet.actor .vital-readout__ar {
+    align-items: flex-end;
+    padding-right: 9px;
+    border-right: 2px solid var(--edge);
+}
+.tokyo-nova.sheet.actor .vital-legend {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    min-width: 66%;
+    margin-bottom: 3px;
+    padding-bottom: 3px;
+    border-bottom: 2px solid var(--edge);
+    font-family: var(--tnx2-font-mono);
+    font-size: 0.66em;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    line-height: 1.2;
+    color: var(--tnx2-text-secondary);
+}
+.tokyo-nova.sheet.actor .vital-readout__cs .vital-legend {
+    margin-left: -11px;
+    padding-left: 11px;
+}
+.tokyo-nova.sheet.actor .vital-readout__ar .vital-legend {
+    justify-content: flex-end;
+    margin-right: -11px;
+    padding-right: 11px;
+}
+/* 止めの刻み(下線の端)と短い斜線の網掛け(下線の手前) */
+.tokyo-nova.sheet.actor .vital-legend::after {
+    content: "";
+    position: absolute;
+    bottom: -1px;
+    width: 2px;
+    height: 5px;
+    background: var(--edge);
+}
+.tokyo-nova.sheet.actor .vital-legend::before {
+    content: "";
+    position: absolute;
+    bottom: 2px;
+    width: 22px;
+    height: 5px;
+    background: repeating-linear-gradient(135deg, var(--edge) 0 2px, transparent 2px 4px);
+}
+.tokyo-nova.sheet.actor .vital-readout__cs .vital-legend::after { right: 0; }
+.tokyo-nova.sheet.actor .vital-readout__cs .vital-legend::before { right: 4px; }
+.tokyo-nova.sheet.actor .vital-readout__ar .vital-legend::after { left: 0; }
+.tokyo-nova.sheet.actor .vital-readout__ar .vital-legend::before { left: 4px; }
+.tokyo-nova.sheet.actor .vital-readout__digits {
+    font-family: var(--tnx2-font-mono);
+    font-size: 2.15em;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    color: var(--tnx2-text-primary);
+}
+.tokyo-nova.sheet.actor .vital-readout__ar.is-none .vital-readout__digits {
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .vital-readout.is-cut .vital-legend,
+.tokyo-nova.sheet.actor .vital-readout.is-cut .vital-readout__digits {
+    color: var(--tnx2-text-accent);
+}
+.tokyo-nova.sheet.actor .vital-bounty {
+    padding: 8px 6px 6px;
+}
+.tokyo-nova.sheet.actor .vital-bounty .bounty-view-panel {
+    gap: 6px;
+}
+.tokyo-nova.sheet.actor .vital-bounty .bounty-adjust-btns {
+    padding: 0;
+    opacity: 1;
+    pointer-events: auto;
+}
+.tokyo-nova.sheet.actor .vital-bounty .bounty-adjust-btn {
+    line-height: 1.2;
+    color: var(--tnx2-text-secondary);
+    background: var(--tnx2-bg-2);
+    border-color: var(--tnx2-border-active);
+}
+.tokyo-nova.sheet.actor .vital-bounty .bounty-adjust-btn:hover:not(:disabled) {
+    color: var(--tnx2-text-accent);
+    border-color: var(--tnx2-accent-dim);
+}
+/* 編集: CS・AR の欄(閲覧の並びと同じ位置・パーソナルデータの上) */
 .tokyo-nova.sheet.actor .sidebar-combat {
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding: 6px 8px 4px;
     border-top: 1px solid var(--tnx2-border-subtle);
-}
-.tokyo-nova.sheet.actor .sidebar-combat .tnx-section-title {
-    margin: 0;
-}
-/* 閲覧: 略号｜値の台｜右の欄(CS=副の台・AR=目盛り)。2行で1つの格子にして列を揃える */
-.tokyo-nova.sheet.actor .combat-stats {
-    display: grid;
-    grid-template-columns: 2.4em 68px 36px;
-    justify-content: start;
-    align-items: center;
-    gap: 8px 18px;
-    padding: 4px 6px 6px;
-}
-.tokyo-nova.sheet.actor .combat-stats__abbr {
-    font-family: var(--tnx2-font-mono);
-    font-size: 1.05em;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    color: var(--tnx2-text-accent);
-}
-/* 能力値の値の台と同じ斜めの台(暗い縁)。斜めの張り出しが隣の列に掛からないよう列の間を広く取る */
-.tokyo-nova.sheet.actor .combat-stats__plate {
-    display: block;
-    background: var(--tnx2-bg-3);
-    border: 1px solid var(--tnx2-border-active);
-    transform: skewX(-25deg);
-    transition: border-color var(--tnx2-transition-mid);
-}
-.tokyo-nova.sheet.actor .combat-stats__plate > span {
-    display: block;
-    transform: skewX(25deg);
-    padding: 2px 0;
-    text-align: center;
-    font-family: var(--tnx2-font-mono);
-    font-size: 1.4em;
-    font-weight: 700;
-    color: var(--tnx2-text-primary);
-}
-.tokyo-nova.sheet.actor .combat-stats__plate--sub {
-    width: 36px;
-    background: var(--tnx2-bg-2);
-    border-color: var(--tnx2-border-subtle);
-}
-.tokyo-nova.sheet.actor .combat-stats__plate--sub > span {
-    padding: 5px 0;
-    font-size: 0.9em;
-    font-weight: 400;
-    color: var(--tnx2-text-muted);
-}
-.tokyo-nova.sheet.actor .combat-stats__plate.is-cut {
-    border-color: var(--tnx2-accent);
-}
-.tokyo-nova.sheet.actor .combat-stats__plate.is-none > span {
-    color: var(--tnx2-text-muted);
-}
-.tokyo-nova.sheet.actor .combat-stats__slot {
-    display: flex;
-    align-items: center;
-}
-.tokyo-nova.sheet.actor .combat-stats__pips {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.tokyo-nova.sheet.actor .combat-stats__pip {
-    width: 9px;
-    height: 16px;
-    border: 1px solid var(--tnx2-accent-dim);
-    transform: skewX(-14deg);
-    opacity: 0.6;
-}
-.tokyo-nova.sheet.actor .combat-stats__pip.on {
-    background: var(--tnx2-accent);
-    border-color: var(--tnx2-accent);
-    opacity: 1;
 }
 /* 編集: 項目名と 基準＋修正＝値、続いて 修正→CSを決定→CS→カレント(AR は 修正→現在AR) */
 .tokyo-nova.sheet.actor .combat-readout__head {
@@ -966,6 +1021,32 @@
     text-shadow: none;
 }
 
+/* アクターシートのタブ(2026-11-28 改修): ファイルの見出しのタブ。右上の角を落とした枠の札を並べ、選択中は上端がシアン */
+.tokyo-nova.sheet.actor .sheet-tabs {
+    gap: 3px;
+    padding: 10px 10px 0;
+    border-bottom: 2px solid var(--tnx2-accent-dim);
+}
+.tokyo-nova.sheet.actor .sheet-tabs .item {
+    flex: 1;
+    margin-bottom: -2px;
+    padding: 7px 10px 6px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--tnx2-text-secondary);
+    border: 2px solid var(--tnx2-border-active);
+    border-bottom: none;
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.tokyo-nova.sheet.actor .sheet-tabs .item:hover {
+    color: var(--tnx2-text-primary);
+}
+.tokyo-nova.sheet.actor .sheet-tabs .item.active {
+    color: var(--tnx2-text-accent);
+    border-color: var(--tnx2-accent-dim);
+    border-top: 3px solid var(--tnx2-accent);
+}
+
 /* ── ボディ ─────────────────────────────────────────────────────── */
 .tokyo-nova.sheet.item .sheet-body {
     flex: 1;
@@ -1229,6 +1310,12 @@
 .tokyo-nova.sheet.actor .portrait-section {
     position: relative;
 }
+.tokyo-nova.sheet.actor .vital-card .portrait-section .profile-img {
+    width: 100%;
+    max-width: 100%;
+    border: none;
+    border-radius: 0;
+}
 .tokyo-nova.sheet.actor .actor-image-switch {
     position: absolute;
     top: 4px;
@@ -1377,8 +1464,9 @@
 
 .tokyo-nova.sheet.actor .profile-header .identity-view-mode .char-name-ruby-view rb {
     font-size: 1.9em;
-    font-weight: bold;
-    color: var(--tnx2-text-accent);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--tnx2-text-bright);
 }
 
 .tokyo-nova.sheet.actor .profile-header .identity-view-mode .char-name-ruby-view rt {
@@ -1437,13 +1525,14 @@
 
 .tokyo-nova.sheet.actor .profile-header .citizen-rank-block .view-mode-value {
     font-size: 2em;
+    line-height: 1;
     color: var(--tnx2-accent);
-    font-weight: bold;
+    font-weight: 800;
 }
 
 .tokyo-nova.sheet.actor .profile-header .affiliation-block .view-mode-value {
     font-size: 1.3em;
-    font-weight: bold;
+    font-weight: 800;
 }
 
 .tokyo-nova.sheet.actor .profile-header .edit-mode-rank,
@@ -1493,14 +1582,15 @@
 }
 
 .tokyo-nova.sheet.actor .profile-header .exp-display-section .exp-value {
-    font-weight: bold;
-    font-size: 1.2em;
+    font-family: var(--tnx2-font-mono);
+    font-weight: 800;
+    font-size: 1.5em;
     color: var(--tnx2-accent);
 }
 
 .tokyo-nova.sheet.actor .profile-header .styles-and-miracle-section {
     width: 100%;
-    margin-top: 10px;
+    margin-top: 12px;
 }
 
 .tokyo-nova.sheet.actor .profile-header .miracle-buttons-grid {
@@ -1515,16 +1605,36 @@
     min-width: 160px;
 }
 
+/* 神業のボタン(2026-11-28 改修): 技能名・タイミングの札と同じボタンの仲間。左端に太い帯、右下の角を落とし、
+   稲妻の右に名前を左寄せ */
 .tokyo-nova.sheet.actor .profile-header button.miracle-use-button {
     width: 168px;
+    justify-content: flex-start;
     gap: 10px;
     flex-grow: 1;
-    min-height: 44px;
+    min-height: 40px;
+    padding: 0 12px;
     font-size: 0.9em;
+    border: 2px solid var(--tnx2-border-active);
+    border-left: 6px solid var(--tnx2-accent-dim);
+    border-radius: 0;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+.tokyo-nova.sheet.actor .profile-header button.miracle-use-button:hover:not(:disabled) {
+    border-left-color: var(--tnx2-accent);
+}
+.tokyo-nova.sheet.actor .profile-header button.miracle-use-button > i {
+    font-size: 1.1em;
+    color: var(--tnx2-accent);
 }
 
 .tokyo-nova.sheet.actor .profile-header span.miracle-name__label {
-    text-align: center;
+    flex: 1;
+    text-align: left;
+    font-size: 1.2em;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--tnx2-text-accent);
 }
 
 /* ── ヘッダー: アイテムスロット ─────────────────────────────── */
@@ -1622,115 +1732,60 @@
     align-items: center;
 }
 
-.tokyo-nova.sheet.actor .view-mode-layout .ability-label-shape {
-    background: var(--tnx2-bg-3);
-    border: 1px solid var(--tnx2-accent-dim);
-    transform: skewX(-25deg);
-    width: 90%;
-    z-index: 2;
-    position: relative;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .ability-label-content {
-    transform: skewX(25deg);
-    padding: 8px 0;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .ability-label-content h3 {
-    color: var(--tnx2-text-accent);
-    font-size: 1.2em;
-    font-weight: bold;
-    text-align: center;
-    border-bottom: 0;
-    margin: 0;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .ability-values-area {
-    display: flex;
-    justify-content: center;
-    align-items: flex-end;
-    width: 100%;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .ability-value-shape {
-    background: var(--tnx2-bg-3);
-    border: 1px solid var(--tnx2-border-active);
-    transform: skewX(-25deg);
-    width: 60%;
-    z-index: 1;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .ability-value-content {
-    transform: skewX(25deg);
-    padding: 5px;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .control-value-shape {
-    background: var(--tnx2-bg-2);
-    border: 1px solid var(--tnx2-border-subtle);
-    transform: skewX(-25deg);
-    width: 40%;
-    height: 80%;
-    margin-left: -2px;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .control-value-content {
-    transform: skewX(25deg);
-    padding: 5px;
-    height: 100%;
-    display: flex;
-    align-items: center;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout input[type="number"] {
-    width: 100%;
-    background: transparent;
-    border: none;
-    text-align: center;
-    color: var(--tnx2-text-primary);
-    padding: 0;
-    pointer-events: none;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .ability-value-content input {
-    font-size: 1.8em;
-    font-weight: bold;
-}
-
-.tokyo-nova.sheet.actor .view-mode-layout .control-value-content input {
-    font-size: 1.2em;
-    color: var(--tnx2-text-muted);
-}
-
-/* ヘッダーの能力値(2026-11-28 タブ再編で技能タブの先頭から移設・神業の下)。どのタブでも見えるため、
-   技能タブにあったときと同じ平行四辺形の意匠のまま全体を縮める。見出しの枠と数値の枠は同じ比率で縮め、
-   見出しだけが細い帯にならないようにする */
+/* ヘッダーの能力値(2026-11-28 改修)。2px の縁の欄に「♠名前」、その下に「能力値 / 制御値」(制御値は少し小さく)。
+   能力値と制御値はそれぞれ押して判定(ポインタで光る) */
 .tokyo-nova.sheet.actor .header-abilities {
-    margin-top: 2px;
-    padding: 8px 0 4px;
-    border-top: 1px solid var(--tnx2-border-subtle);
+    padding-top: 12px;
 }
 .tokyo-nova.sheet.actor .header-abilities .abilities-grid.view-mode-layout {
-    gap: 18px;
-    padding: 0 4px;
+    gap: 10px;
+    padding: 0;
 }
-.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-label-content {
-    padding: 5px 0;
+.tokyo-nova.sheet.actor .view-mode-layout .ability-panel {
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 8px 12px 10px;
+    border: 2px solid var(--tnx2-border-active);
+    border-radius: var(--tnx2-radius);
+    background: var(--tnx2-bg-3);
 }
-.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-label-content h3 {
-    font-size: 1.05em;
+.tokyo-nova.sheet.actor .ability-panel__name {
+    font-size: 1.1em;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: var(--tnx2-text-accent);
 }
-.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-value-content {
-    padding: 3px;
+.tokyo-nova.sheet.actor .ability-panel__values {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 8px;
 }
-.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .ability-value-content input {
-    font-size: 1.4em;
+.tokyo-nova.sheet.actor .ability-panel__value,
+.tokyo-nova.sheet.actor .ability-panel__control {
+    font-family: var(--tnx2-font-mono);
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
 }
-.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .control-value-content {
-    padding: 3px;
+.tokyo-nova.sheet.actor .ability-panel__value {
+    font-size: 2.2em;
+    color: var(--tnx2-text-bright);
 }
-.tokyo-nova.sheet.actor .header-abilities .view-mode-layout .control-value-content input {
-    font-size: 1em;
+.tokyo-nova.sheet.actor .ability-panel__control {
+    font-size: 1.65em;
+    color: var(--tnx2-text-primary);
+}
+.tokyo-nova.sheet.actor .ability-panel__slash {
+    font-family: var(--tnx2-font-mono);
+    font-size: 1.5em;
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.actor .ability-panel__value:hover,
+.tokyo-nova.sheet.actor .ability-panel__control:hover {
+    color: var(--tnx2-text-accent);
+    text-shadow: 0 0 10px var(--tnx2-accent-glow);
 }
 
 /* 閲覧モードのヘッダー: 消費経験点を ID・WORKS／スタイルの右に寄せ、独立した行を使わない(2026-11-28) */
@@ -1939,24 +1994,28 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
     width: 100%;
 }
 
+/* 技能名の札(2026-11-28 改修): 神業・タイミングの札と同じボタンの仲間。左端に太い帯、右下の角を落とし、左寄せ */
 .skill-label-shape {
     background: var(--tnx2-bg-3);
-    border: 1px solid var(--tnx2-accent-dim);
-    transform: skewX(-25deg);
+    border: 2px solid var(--tnx2-border-active);
+    border-left: 6px solid var(--tnx2-accent-dim);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
     padding: 0 10px;
     width: 35%;
     flex: 0 0 35%;
     height: 32px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     margin-right: 15px;
-    margin-left: 10px;
     overflow: hidden;
+}
+.general-skill-display:hover .skill-label-shape {
+    border-left-color: var(--tnx2-accent);
+    background: var(--tnx2-bg-hover);
 }
 
 .skill-label-content {
-    transform: skewX(25deg);
     color: var(--tnx2-text-primary);
     font-weight: bold;
 }
@@ -1978,6 +2037,18 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
     color: var(--tnx2-text-primary);
     text-align: center;
     min-width: 35px;
+}
+.general-skill-display .skill-level {
+    font-family: var(--tnx2-font-mono);
+    font-size: 1.4em;
+    font-weight: 800;
+    color: var(--tnx2-text-bright);
+}
+.general-skill-display .skill-level__tag {
+    margin-right: 2px;
+    font-size: 0.5em;
+    letter-spacing: 0.14em;
+    color: var(--tnx2-text-muted);
 }
 
 .skill-suits-view { display: flex; gap: 2px; }
@@ -2082,7 +2153,8 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
     font-weight: bold;
     min-width: 0;
 }
-.cell-name .squeeze-text {
+.cell-name .squeeze-text,
+.skill-label-shape .squeeze-text {
     transform-origin: left center;
 }
 
@@ -2848,4 +2920,29 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
     flex-direction: column;
     height: 100%;
     min-height: 0;
+}
+
+/* ================================================================
+   アクターシートの見出しとヘッダー(2026-11-28 改修)
+   ================================================================ */
+/* 見出しの帯: 細い下線をやめ、左端にシアンの太い帯、右へ消えていく色の帯の札 */
+.tokyo-nova.sheet.actor .tnx-section-title,
+.tokyo-nova.sheet.actor .tnx-section-header {
+    margin-bottom: 10px;
+    padding: 5px 10px;
+    border-bottom: none;
+    border-left: 4px solid var(--tnx2-accent);
+    background: linear-gradient(90deg, rgba(0, 122, 138, 0.55), rgba(0, 122, 138, 0.14) 55%, transparent);
+}
+.tokyo-nova.sheet.actor .tnx-section-title,
+.tokyo-nova.sheet.actor .tnx-section-header h3 {
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--tnx2-text-bright);
+}
+.tokyo-nova.sheet.actor .tnx-section-title--center {
+    text-align: left;
+}
+.tokyo-nova.sheet.actor .tnx-section-title--center::before {
+    content: "> ";
 }

@@ -60,20 +60,15 @@
                         </div>
     {{else}}
                         <div class="abilities-grid view-mode-layout header-abilities__view">
+                            {{!-- 閲覧(2026-11-28 改修): 2px の縁の欄に「♠名前」、その下に「能力値 / 制御値」(制御値は少し小さく)。
+                                 能力値を押すと能力値判定、制御値を押すと制御判定 --}}
                             {{#each system.abilities as |ability key|}}
-                                <div class="ability-display">
-                                    <div class="ability-label-shape"><div class="ability-label-content"><h3>{{ability.label}}</h3></div></div>
-                                    <div class="ability-values-area">
-                                        <div class="ability-value-shape check-trigger" data-action="startAbilityCheck" data-ability-key="{{key}}" title="能力値判定を起動">
-                                            <div class="ability-value-content">
-                                                <input type="number" value="{{ability.totalValue}}" readonly>
-                                            </div>
-                                        </div>
-                                        <div class="control-value-shape check-trigger" data-action="startControlCheck" data-ability-key="{{key}}" title="制御判定を起動">
-                                            <div class="control-value-content">
-                                                <input type="number" value="{{ability.totalControl}}" readonly>
-                                            </div>
-                                        </div>
+                                <div class="ability-display ability-panel">
+                                    <div class="ability-panel__name">{{ability.label}}</div>
+                                    <div class="ability-panel__values">
+                                        <span class="ability-panel__value check-trigger" data-action="startAbilityCheck" data-ability-key="{{key}}" title="能力値判定を起動">{{ability.totalValue}}</span>
+                                        <span class="ability-panel__slash">/</span>
+                                        <span class="ability-panel__control check-trigger" data-action="startControlCheck" data-ability-key="{{key}}" title="制御判定を起動">{{ability.totalControl}}</span>
                                     </div>
                                 </div>
                             {{/each}}

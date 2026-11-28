@@ -53,6 +53,7 @@
     --tnx2-text-secondary: #7a90a8;
     --tnx2-text-muted:     #4a5e72;
     --tnx2-text-accent:    #78c8d8; /* 文字用シアン: 明度を下げた安全値 */
+    --tnx2-text-bright:    #eef6fb; /* 最も強い数字・見出しの帯の文字(2026-11-28 シート改修) */
 
     /* アクセント — シアン (ボーダー・装飾専用) */
     --tnx2-accent:         #00c8e0;

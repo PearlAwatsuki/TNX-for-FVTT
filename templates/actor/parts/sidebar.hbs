@@ -1,18 +1,134 @@
     <aside class="profile-sidebar column left-column cast-sidebar">
-        <div class="portrait-section">
-            {{#if isEditMode}}
-            <button type="button" class="actor-image-switch" data-action="toggleActorImage" role="switch" aria-label="コマ画像を表示" aria-checked="{{showTokenImage}}" title="立ち絵・コマ画像を切り替え">
-                <i class="fas fa-exchange-alt" aria-hidden="true"></i>
-                <span class="image-switch-label">{{#if showTokenImage}}コマ{{else}}立ち絵{{/if}}</span>
-            </button>
-            {{/if}}
-            <div data-image-kind="portrait" {{#if showTokenImage}}hidden{{/if}}>
-                <img class="profile-img" src="{{actor.img}}" data-edit="img" {{#if isEditMode}}data-action="editImage"{{/if}} title="{{actor.name}}：立ち絵{{#if isEditMode}}を変更{{/if}}"/>
+        {{!-- 肖像の札(2026-11-28 改修): 肖像の映像の四隅にファインダーの角、その下端の角から縦線を下ろして CS(左)・AR(右・鏡写し)を
+             吊るす。銘は下線＋止めの刻み＋短い斜線の網掛け(この装飾は CS・AR と使用武器の攻撃・パリーだけで使う)。
+             カット進行中は光らせず数字と銘の色だけシアン。AR はカット進行中だけ値を持つ(進行外は「—」)。
+             その下に報酬点のデータパネル(縦線は CS の線、±の両端は左右の線に揃える)。並びは 肖像 → CS・AR → 報酬点 → パーソナルデータ --}}
+        <div class="vital-card">
+            <div class="vital-unit">
+                <div class="portrait-section">
+                    {{#if isEditMode}}
+                    <button type="button" class="actor-image-switch" data-action="toggleActorImage" role="switch" aria-label="コマ画像を表示" aria-checked="{{showTokenImage}}" title="立ち絵・コマ画像を切り替え">
+                        <i class="fas fa-exchange-alt" aria-hidden="true"></i>
+                        <span class="image-switch-label">{{#if showTokenImage}}コマ{{else}}立ち絵{{/if}}</span>
+                    </button>
+                    {{/if}}
+                    <div data-image-kind="portrait" {{#if showTokenImage}}hidden{{/if}}>
+                        <img class="profile-img" src="{{actor.img}}" data-edit="img" {{#if isEditMode}}data-action="editImage"{{/if}} title="{{actor.name}}：立ち絵{{#if isEditMode}}を変更{{/if}}"/>
+                    </div>
+                    <div data-image-kind="token" {{#unless showTokenImage}}hidden{{/unless}}>
+                        <img class="profile-img" src="{{tokenImage}}" {{#if isEditMode}}data-action="editTokenImage"{{/if}} title="{{actor.name}}：コマ画像{{#if isEditMode}}を設定{{/if}}"/>
+                    </div>
+                </div>
+                {{#unless isEditMode}}
+                {{#if features.abilities}}
+                <div class="vital-readout{{#if system.actionRank.inCombat}} is-cut{{/if}}">
+                    <div class="vital-readout__cs">
+                        <span class="vital-legend">CS</span>
+                        <span class="vital-readout__digits">{{system.combatSpeed.displayTotal}}</span>
+                    </div>
+                    <div class="vital-readout__ar{{#unless system.actionRank.inCombat}} is-none{{/unless}}">
+                        <span class="vital-legend">AR</span>
+                        <span class="vital-readout__digits">{{#if system.actionRank.inCombat}}{{system.actionRank.value}}{{else}}—{{/if}}</span>
+                    </div>
+                </div>
+                {{/if}}
+                {{/unless}}
             </div>
-            <div data-image-kind="token" {{#unless showTokenImage}}hidden{{/unless}}>
-                <img class="profile-img" src="{{tokenImage}}" {{#if isEditMode}}data-action="editTokenImage"{{/if}} title="{{actor.name}}：コマ画像{{#if isEditMode}}を設定{{/if}}"/>
+            {{!-- 報酬点はキャスト・ゲストのみ(features.bounty。トループは持たない＝Troops.md 構成) --}}
+            {{#unless isEditMode}}
+            {{#if features.bounty}}
+            <div class="vital-bounty">
+                <div class="bounty-view-panel">
+                    <div class="bounty-view-content">
+                        <span class="bounty-view-label">報酬点</span>
+                        <div class="bounty-total-row">
+                            <i class="fas fa-coins bounty-coin-icon"></i>
+                            <span class="bounty-total">{{effectiveBounty}}</span>
+                        </div>
+                    </div>
+                    {{#if isEditable}}
+                    <div class="bounty-adjust-btns">
+                        <button type="button" class="bounty-adjust-btn" data-delta="-1" title="報酬点を1減らす" {{#if bountyAtMin}}disabled{{/if}}>−</button>
+                        <button type="button" class="bounty-adjust-btn" data-delta="1" title="報酬点を1増やす">＋</button>
+                    </div>
+                    {{/if}}
+                </div>
+            </div>
+            {{/if}}
+            {{/unless}}
+        </div>
+        {{!-- 搭乗中のヴィークル(2026-11-28 タブ再編で戦闘タブから移設)。乗っている間だけ出す --}}
+        {{#if boarding}}
+        <div class="sidebar-boarding">
+            <span class="sidebar-boarding__role">{{boarding.role}}</span>
+            <a class="sidebar-boarding__name" data-action="openBoardedVehicle" data-uuid="{{boarding.uuid}}">{{boarding.name}}</a>
+            <a class="tnx-icon-ctrl" data-action="leaveVehicle" title="降車・遠隔操縦終了" aria-label="降車・遠隔操縦終了"><i class="fas fa-right-from-bracket"></i></a>
+        </div>
+        {{/if}}
+        {{!-- 編集: 閲覧の並び(報酬点・CS・AR)と同じ位置、パーソナルデータの上に置く --}}
+        {{#if isEditMode}}
+        {{#if features.bounty}}
+        <div class="sidebar-bounty-group">
+            <div class="bounty-edit-row">
+                <span class="bounty-section-label">報酬点</span>
+                <div class="bounty-field">
+                    <label>初期値</label>
+                    <input type="number" value="{{system.bountyBase}}" disabled>
+                </div>
+                <span class="bounty-separator">+</span>
+                <div class="bounty-field">
+                    <label>修正値</label>
+                    <input type="number" name="system.bounty" value="{{system.bounty}}">
+                </div>
+            </div>
+            <button type="button" class="bounty-recalc-btn" data-action="recalculateBounty">
+                <i class="fas fa-sync-alt"></i> 初期値を再計算
+            </button>
+        </div>
+        {{/if}}
+        {{!-- CS・AR の編集: 修正 → CSを決定 → CS → カレント(AR は 修正 → 現在AR) --}}
+        {{#if features.abilities}}
+        <div class="sidebar-combat">
+            <div class="combat-readout__head"><span class="tnx-term">CS</span><span class="combat-readout__sum">{{system.combatSpeed.base}} ＋ 修正 ＝ {{system.combatSpeed.baseTotal}}</span></div>
+            <div class="combat-readout__grid">
+                <label>修正</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.freeMod">-</button>
+                    <input type="number" name="system.combatSpeed.freeMod" value="{{system.combatSpeed.freeMod}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.freeMod">+</button>
+                </div>
+                <button type="button" class="bounty-recalc-btn combat-readout__decide" data-action="initCombatSpeed"><i class="fas fa-angles-down"></i> CSを決定</button>
+                <label>CS</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.value">-</button>
+                    <input type="number" name="system.combatSpeed.value" value="{{system.combatSpeed.value}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.value">+</button>
+                </div>
+                <label>カレント</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.current">-</button>
+                    <input type="number" name="system.combatSpeed.current" value="{{system.combatSpeed.current}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.current">+</button>
+                </div>
+            </div>
+            <div class="combat-readout__head"><span class="tnx-term">AR</span><span class="combat-readout__sum">{{system.actionRank.grantBase}} ＋ 修正 ＝ {{system.actionRank.maxTotal}}</span></div>
+            <div class="combat-readout__grid">
+                <label>修正</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.freeMod">-</button>
+                    <input type="number" name="system.actionRank.freeMod" value="{{system.actionRank.freeMod}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.freeMod">+</button>
+                </div>
+                <label>現在AR</label>
+                <div class="number-input-spinner">
+                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.value">-</button>
+                    <input type="number" name="system.actionRank.value" value="{{system.actionRank.value}}">
+                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.value">+</button>
+                </div>
             </div>
         </div>
+        {{/if}}
+        {{/if}}
         {{!-- パーソナルデータは個人識別キャラのみ(features.personalData。トループは持たない) --}}
         {{#if features.personalData}}
         <div class="sidebar-personal-data-group">
@@ -51,44 +167,6 @@
                     <input type="text" name="system.skin" value="{{system.skin}}"/>
                 </div>
             </div>
-        </div>
-        {{/if}}
-        {{!-- 報酬点はキャスト・ゲストのみ(features.bounty。トループは持たない＝Troops.md 構成) --}}
-        {{#if features.bounty}}
-        <div class="sidebar-bounty-group">
-            {{#if isEditMode}}
-                <div class="bounty-edit-row">
-                    <span class="bounty-section-label">報酬点</span>
-                    <div class="bounty-field">
-                        <label>初期値</label>
-                        <input type="number" value="{{system.bountyBase}}" disabled>
-                    </div>
-                    <span class="bounty-separator">+</span>
-                    <div class="bounty-field">
-                        <label>修正値</label>
-                        <input type="number" name="system.bounty" value="{{system.bounty}}">
-                    </div>
-                </div>
-                <button type="button" class="bounty-recalc-btn" data-action="recalculateBounty">
-                    <i class="fas fa-sync-alt"></i> 初期値を再計算
-                </button>
-            {{else}}
-                <div class="bounty-view-panel">
-                    <div class="bounty-view-content">
-                        <span class="bounty-view-label">報酬点</span>
-                        <div class="bounty-total-row">
-                            <i class="fas fa-coins bounty-coin-icon"></i>
-                            <span class="bounty-total">{{effectiveBounty}}</span>
-                        </div>
-                    </div>
-                    {{#if isEditable}}
-                    <div class="bounty-adjust-btns">
-                        <button type="button" class="bounty-adjust-btn" data-delta="-1" title="報酬点を1減らす" {{#if bountyAtMin}}disabled{{/if}}>−</button>
-                        <button type="button" class="bounty-adjust-btn" data-delta="1" title="報酬点を1増やす">＋</button>
-                    </div>
-                    {{/if}}
-                </div>
-            {{/if}}
         </div>
         {{/if}}
 
@@ -170,72 +248,6 @@
                 {{#if showOwnerExp}}
                 <div class="troop-owner-view">所有者経験点: {{ownerExpValue}}</div>
                 {{/if}}
-            {{/if}}
-        </div>
-        {{/if}}
-        {{!-- 戦闘の値: CS・AR(2026-11-28 タブ再編で戦闘タブから移設)。報酬点(資源)とは意味が違うので見出しで分け、
-             部品も変える。値はヘッダーの能力値と同じ斜めの台に載せ、CS の副の値(ゴースト登場時の無視できる CS)は
-             能力値の制御値と同じく右の小さな副の台。AR は残りの行動の数なので、カット進行中だけ台の縁を明るくし、
-             右に斜めの目盛り(スロット表示と同じ意味の部品)を並べる。カット進行外の AR は値を持たない(付与型)＝
-             暗い「—」だけ。CS の見た目は状態で変えない(カット進行外でも有効な値)。
-             編集は 修正 → CSを決定 → CS → カレント(AR は 修正 → 現在AR) --}}
-        {{#if features.abilities}}
-        <div class="sidebar-combat">
-            <h3 class="tnx-section-title tnx-section-title--sm">戦闘</h3>
-            {{#if boarding}}
-            <div class="sidebar-boarding">
-                <span class="sidebar-boarding__role">{{boarding.role}}</span>
-                <a class="sidebar-boarding__name" data-action="openBoardedVehicle" data-uuid="{{boarding.uuid}}">{{boarding.name}}</a>
-                <a class="tnx-icon-ctrl" data-action="leaveVehicle" title="降車・遠隔操縦終了" aria-label="降車・遠隔操縦終了"><i class="fas fa-right-from-bracket"></i></a>
-            </div>
-            {{/if}}
-            {{#if isEditMode}}
-            <div class="combat-readout__head"><span class="tnx-term">CS</span><span class="combat-readout__sum">{{system.combatSpeed.base}} ＋ 修正 ＝ {{system.combatSpeed.baseTotal}}</span></div>
-            <div class="combat-readout__grid">
-                <label>修正</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.freeMod">-</button>
-                    <input type="number" name="system.combatSpeed.freeMod" value="{{system.combatSpeed.freeMod}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.freeMod">+</button>
-                </div>
-                <button type="button" class="bounty-recalc-btn combat-readout__decide" data-action="initCombatSpeed"><i class="fas fa-angles-down"></i> CSを決定</button>
-                <label>CS</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.value">-</button>
-                    <input type="number" name="system.combatSpeed.value" value="{{system.combatSpeed.value}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.value">+</button>
-                </div>
-                <label>カレント</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.combatSpeed.current">-</button>
-                    <input type="number" name="system.combatSpeed.current" value="{{system.combatSpeed.current}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.combatSpeed.current">+</button>
-                </div>
-            </div>
-            <div class="combat-readout__head"><span class="tnx-term">AR</span><span class="combat-readout__sum">{{system.actionRank.grantBase}} ＋ 修正 ＝ {{system.actionRank.maxTotal}}</span></div>
-            <div class="combat-readout__grid">
-                <label>修正</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.freeMod">-</button>
-                    <input type="number" name="system.actionRank.freeMod" value="{{system.actionRank.freeMod}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.freeMod">+</button>
-                </div>
-                <label>現在AR</label>
-                <div class="number-input-spinner">
-                    <button type="button" class="tnx-btn" data-action="decrementField" data-field="system.actionRank.value">-</button>
-                    <input type="number" name="system.actionRank.value" value="{{system.actionRank.value}}">
-                    <button type="button" class="tnx-btn" data-action="incrementField" data-field="system.actionRank.value">+</button>
-                </div>
-            </div>
-            {{else}}
-            <div class="combat-stats">
-                <span class="combat-stats__abbr">CS</span>
-                <span class="combat-stats__plate"><span>{{system.combatSpeed.displayTotal}}</span></span>
-                <span class="combat-stats__slot">{{#if system.combatSpeed.ghostIgnorable}}<span class="combat-stats__plate combat-stats__plate--sub"><span>{{system.combatSpeed.ghostIgnorable}}</span></span>{{/if}}</span>
-                <span class="combat-stats__abbr">AR</span>
-                <span class="combat-stats__plate{{#if system.actionRank.inCombat}} is-cut{{else}} is-none{{/if}}"><span>{{#if system.actionRank.inCombat}}{{system.actionRank.value}}{{else}}—{{/if}}</span></span>
-                <span class="combat-stats__slot">{{#if system.actionRank.inCombat}}<span class="combat-stats__pips">{{#each arPips}}<i class="combat-stats__pip{{#if this.on}} on{{/if}}"></i>{{/each}}</span>{{/if}}</span>
-            </div>
             {{/if}}
         </div>
         {{/if}}

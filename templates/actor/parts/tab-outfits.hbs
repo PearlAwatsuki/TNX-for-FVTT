@@ -1,36 +1,39 @@
                 <div class="tab outfits" data-group="primary" data-tab="outfits">
-                    {{!-- 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。どれも装備の
-                         状態から決まる値で、選ぶ候補はこの一覧の準備済みの武器・全身義体。未選択＝生身。防御力は準備済みの
-                         防具・義体と搭乗中ヴィークルの合計。見出しで下の一覧と分け、項目名の列を揃えた3行で、名前と値を隣接させる。
-                         項目名と単位(攻・受・S／P／I)は控えめ、値は強調色。未設定の値は暗い「—」 --}}
+                    {{!-- 攻撃・パリーに使う武器と防御力(2026-11-28 改修)。どれも装備の状態から決まる値で、選ぶ候補はこの一覧の
+                         準備済みの武器・全身義体。未選択＝生身。防御力は準備済みの防具・義体と搭乗中ヴィークルの合計。
+                         サイドバーの CS・AR と同じ作り: 攻撃は左の縦線から左寄せ、パリーは右の縦線から右寄せの鏡写し、防御力は中央。
+                         武器名は銘の下線の端で折り返し、2行分の欄の下揃え。未設定の値は暗い「—」 --}}
                     {{#if combatAttackRef}}
-                    <div class="outfit-loadout">
-                        <div class="tnx-section-header"><h3>使用武器・防御力</h3></div>
-                        <div class="outfit-loadout__grid">
-                        <span class="outfit-loadout__term">攻撃</span>
-                        <span class="outfit-loadout__val">
-                            {{#if @root.isEditMode}}
-                            <select class="outfit-loadout__select" name="system.weaponRefs.attackItemId">{{selectOptions combatAttackWeaponChoices selected=system.weaponRefs.attackItemId}}</select>
-                            {{else if combatAttackRef._id}}
-                            <a class="outfit-loadout__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatAttackRef._id}}">{{combatAttackRef.name}}</a>
-                            {{else}}
-                            <span class="outfit-loadout__name">{{combatAttackRef.name}}</span>
-                            {{/if}}
-                            <span class="outfit-loadout__num"><span class="outfit-loadout__unit">攻</span>{{#if (eq combatAttackRef.attack "-")}}<span class="outfit-loadout__none">—</span>{{else}}{{combatAttackRef.attack}}{{/if}}</span>
-                        </span>
-                        <span class="outfit-loadout__term">パリー</span>
-                        <span class="outfit-loadout__val">
-                            {{#if @root.isEditMode}}
-                            <select class="outfit-loadout__select" name="system.weaponRefs.parryItemId">{{selectOptions combatParryWeaponChoices selected=system.weaponRefs.parryItemId}}</select>
-                            {{else if combatParryRef._id}}
-                            <a class="outfit-loadout__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatParryRef._id}}">{{combatParryRef.name}}</a>
-                            {{else}}
-                            <span class="outfit-loadout__name">{{combatParryRef.name}}</span>
-                            {{/if}}
-                            <span class="outfit-loadout__num"><span class="outfit-loadout__unit">受</span>{{#if (eq combatParryRef.guard "-")}}<span class="outfit-loadout__none">—</span>{{else}}{{combatParryRef.guard}}{{/if}}</span>
-                        </span>
-                        <span class="outfit-loadout__term">防御力</span>
-                        <span class="outfit-loadout__val"><span class="outfit-loadout__num"><span class="outfit-loadout__unit">S／P／I</span>{{combatDefenceTotal.S}}／{{combatDefenceTotal.P}}／{{combatDefenceTotal.I}}</span></span>
+                    <div class="loadout">
+                        <div class="loadout__item loadout__item--atk">
+                            <div class="loadout__col">
+                                <span class="loadout__legend">攻撃</span>
+                                <span class="loadout__num">{{#if (eq combatAttackRef.attack "-")}}<span class="loadout__none">—</span>{{else}}{{combatAttackRef.attack}}{{/if}}</span>
+                                <span class="loadout__namebox">
+                                    {{#if @root.isEditMode}}<select class="loadout__select" name="system.weaponRefs.attackItemId">{{selectOptions combatAttackWeaponChoices selected=system.weaponRefs.attackItemId}}</select>
+                                    {{else if combatAttackRef._id}}<a class="loadout__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatAttackRef._id}}">{{combatAttackRef.name}}</a>
+                                    {{else}}<span class="loadout__name">{{combatAttackRef.name}}</span>{{/if}}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="loadout__item loadout__item--def">
+                            <span class="loadout__legend">防御力</span>
+                            <span class="loadout__spi">
+                                <span class="loadout__spi-cell"><small>S</small><span class="loadout__num">{{combatDefenceTotal.S}}</span></span>
+                                <span class="loadout__spi-cell"><small>P</small><span class="loadout__num">{{combatDefenceTotal.P}}</span></span>
+                                <span class="loadout__spi-cell"><small>I</small><span class="loadout__num">{{combatDefenceTotal.I}}</span></span>
+                            </span>
+                        </div>
+                        <div class="loadout__item loadout__item--par">
+                            <div class="loadout__col">
+                                <span class="loadout__legend">パリー</span>
+                                <span class="loadout__num">{{#if (eq combatParryRef.guard "-")}}<span class="loadout__none">—</span>{{else}}{{combatParryRef.guard}}{{/if}}</span>
+                                <span class="loadout__namebox">
+                                    {{#if @root.isEditMode}}<select class="loadout__select" name="system.weaponRefs.parryItemId">{{selectOptions combatParryWeaponChoices selected=system.weaponRefs.parryItemId}}</select>
+                                    {{else if combatParryRef._id}}<a class="loadout__name check-trigger" data-action="startSkillCheck" data-item-id="{{combatParryRef._id}}">{{combatParryRef.name}}</a>
+                                    {{else}}<span class="loadout__name">{{combatParryRef.name}}</span>{{/if}}
+                                </span>
+                            </div>
                         </div>
                     </div>
                     {{/if}}

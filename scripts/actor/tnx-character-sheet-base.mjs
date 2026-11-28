@@ -739,7 +739,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
                 - parseFloat(parentStyle.paddingRight)
                 - 2;
             const contentWidth = el.scrollWidth;
-            const isSkewedLabel = el.classList.contains('skill-label-content');
+            // 技能名の札が斜めに描かれているとき(親に skew が掛かっている)だけ逆の傾きで文字を起こす(2026-11-28)
+            const isSkewedLabel = el.classList.contains('skill-label-content') && parentStyle.transform !== 'none';
             const transformBase = isSkewedLabel ? 'skewX(25deg)' : '';
             // 非表示タブ等で親幅が取れない(clientWidth=0)ときは縮小しない(scaleX(NaN/∞)回避)。
             // タブ表示後に changeTab から再実行されるので、そこで正しく縮小される。

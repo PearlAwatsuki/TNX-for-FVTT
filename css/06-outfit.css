@@ -359,7 +359,7 @@
 
 /* グループ間の区切り */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-group {
-    border: 1px solid var(--tnx2-border-subtle);
+    border: 2px solid var(--tnx2-border-active);
     border-radius: var(--tnx2-radius-sm);
     overflow: hidden;
     background: var(--tnx2-bg-2);
@@ -372,10 +372,9 @@
     gap: 4px;
     padding: 4px 6px;
     background: var(--tnx2-bg-3);
-    border-bottom: 1px solid var(--tnx2-border-active);
     font-size: 0.9em;
-    font-weight: bold;
-    color: var(--tnx2-text-secondary);
+    font-weight: 800;
+    color: var(--tnx2-text-bright);
     cursor: default;
 }
 
@@ -572,8 +571,8 @@
     font-family: var(--tnx2-font-mono);
     font-size: 0.78em;
     letter-spacing: 0.08em;
+    font-weight: 800;
     color: var(--tnx2-text-accent);
-    border-bottom: 1px dashed var(--tnx2-border-active);
     padding-bottom: 2px;
 }
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-group__entries {
@@ -582,18 +581,23 @@
     gap: 6px;
     margin-top: 5px;
 }
+/* タイミングの札(2026-11-28 改修): 神業・技能名と同じボタンの仲間。左端に太い帯、右下の角を落とす */
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-chip {
     font-size: 0.85em;
-    padding: 2px 10px;
-    border: 1px solid var(--tnx2-border-active);
-    border-radius: 2px;
+    font-weight: 700;
+    padding: 4px 14px 4px 10px;
+    border: 2px solid var(--tnx2-border-active);
+    border-left: 6px solid var(--tnx2-accent-dim);
+    border-radius: 0;
     background: var(--tnx2-bg-2);
     color: var(--tnx2-text-primary);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
     transition: color var(--tnx2-transition-fast), border-color var(--tnx2-transition-fast);
 }
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-chip:hover {
     color: var(--tnx2-text-accent);
-    border-color: var(--tnx2-accent);
+    border-left-color: var(--tnx2-accent);
+    background: var(--tnx2-bg-hover);
 }
 /* 操縦移動の合成アクション(2026-07-09): 再表示チップと区別してアクセント境界にする。 */
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-chip--move {
@@ -787,53 +791,154 @@
     cursor: not-allowed;
 }
 
-/* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力(2026-11-28 タブ再編で戦闘タブから移設)。
-   見出しで下の一覧と分け、項目名の列を揃えた3行。名前と値は隣接させ、項目名と単位は控えめ・値は強調色。
-   長い名前は名前の中で折り返し、「単位 値」は折り返さない塊にする */
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout {
-    margin-bottom: 6px;
-}
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__grid {
+/* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力(2026-11-28 改修)。サイドバーの CS・AR と同じ作り:
+   攻撃は左の縦線から左寄せ、パリーは右の縦線から右寄せの鏡写し、防御力は中央。銘は下線＋止めの刻み＋短い斜線の網掛け。
+   左右の縦線は下の見出しと表の左右の端に揃う。武器名は銘の下線の端で折り返し、2行分の欄の下揃え */
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout {
+    --edge: var(--tnx2-accent-dim);
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: baseline;
-    gap: 6px 14px;
-    padding: 6px 4px 8px;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    margin: 4px 0 14px;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__term {
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding-bottom: 2px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--atk {
+    align-items: flex-start;
+    padding-left: 9px;
+    border-left: 2px solid var(--edge);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par {
+    align-items: flex-end;
+    padding-right: 9px;
+    border-right: 2px solid var(--edge);
+    text-align: right;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--def {
+    align-items: center;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 70%;
+    min-width: 0;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--atk .loadout__col {
+    align-items: flex-start;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par .loadout__col {
+    align-items: flex-end;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__legend {
+    position: relative;
+    min-width: 66%;
+    margin-bottom: 3px;
+    padding-bottom: 3px;
+    border-bottom: 2px solid var(--edge);
     font-family: var(--tnx2-font-mono);
-    font-size: 13px;
+    font-size: 0.72em;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.24em;
+    line-height: 1.2;
     color: var(--tnx2-text-secondary);
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__val {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__col > .loadout__legend {
+    align-self: stretch;
     min-width: 0;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    font-weight: bold;
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--atk .loadout__legend {
+    margin-left: -11px;
+    padding-left: 11px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par .loadout__legend {
+    display: flex;
+    justify-content: flex-end;
+    margin-right: -11px;
+    padding-right: 11px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--def .loadout__legend {
+    min-width: 100%;
+    text-align: center;
+}
+/* 止めの刻み(下線の端)と短い斜線の網掛け(下線の手前)。防御力は両端に刻み */
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__legend::after,
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--def .loadout__legend::before {
+    content: "";
+    position: absolute;
+    bottom: -1px;
+    width: 2px;
+    height: 5px;
+    background: var(--edge);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--atk .loadout__legend::before,
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par .loadout__legend::before {
+    content: "";
+    position: absolute;
+    bottom: 2px;
+    width: 22px;
+    height: 5px;
+    background: repeating-linear-gradient(135deg, var(--edge) 0 2px, transparent 2px 4px);
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--atk .loadout__legend::after { right: 0; }
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--atk .loadout__legend::before { right: 4px; }
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par .loadout__legend::after { left: 0; }
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par .loadout__legend::before { left: 4px; }
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--def .loadout__legend::before { left: 0; }
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--def .loadout__legend::after { right: 0; }
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__num {
+    font-family: var(--tnx2-font-mono);
+    font-size: 2.15em;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
     color: var(--tnx2-text-primary);
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__select {
-    width: auto;
-    max-width: 260px;
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__none {
+    color: var(--tnx2-text-muted);
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__num {
-    white-space: nowrap;
-    font-family: var(--tnx2-font-mono);
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__namebox {
+    display: flex;
+    align-items: flex-end;
+    align-self: stretch;
+    min-height: calc(2 * 1.35em);
+    line-height: 1.35;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__item--par .loadout__namebox {
+    justify-content: flex-end;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__name {
+    min-width: 0;
+    font-size: 0.88em;
+    line-height: 1.35;
+    color: var(--tnx2-text-secondary);
+    overflow-wrap: anywhere;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] a.loadout__name:hover {
     color: var(--tnx2-text-accent);
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__unit {
-    margin-right: 6px;
-    font-size: 0.85em;
-    color: var(--tnx2-text-muted);
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__select {
+    min-width: 0;
+    max-width: 100%;
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-loadout__none {
-    color: var(--tnx2-text-muted);
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__spi {
+    display: flex;
+    gap: 14px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__spi-cell {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+}
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout__spi-cell > small {
+    font-family: var(--tnx2-font-mono);
+    font-size: 0.72em;
+    letter-spacing: 0.1em;
+    color: var(--tnx2-text-secondary);
 }
