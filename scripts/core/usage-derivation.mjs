@@ -33,7 +33,9 @@ export const CHAIN_SKILL_TYPES = ["generalSkill", "styleSkill"];
  */
 export async function resolveUsageSiblingSkills(item) {
     const isSkill = (t) => CHAIN_SKILL_TYPES.includes(t);
-    if (item.actor) return item.actor.items.filter(i => isSkill(i.type));
+    // アクター内用途(親がアクター)はそのアクターの技能
+    const owner = item.documentName === "Actor" ? item : item.actor;
+    if (owner) return owner.items.filter(i => isSkill(i.type));
     // アクター非所持(ワールド直下・辞典内を問わず)は**技能辞典**を参照する(2026-07-18 統一)。
     // 旧実装の「辞典=同パック限定／ワールド直下=game.items」という区別を撤去——プルダウンが
     // 辞典を参照する以上、ワールド直下からも辞典を参照できてしかるべき(ユーザー確定)。
@@ -113,6 +115,35 @@ export function usageResolutionOptions(actor, item, fallbackSkills = []) {
     };
     if (!actor) return { skillHasReactionQualification };
     return { resolveWeaponRange: usage => resolveWeaponRangeSpan(usage, item, actor), skillHasReactionQualification };
+}
+
+/**
+ * 用途の実効名(usageDisplayName)で親の名前の位置に置く名前。アクター内用途(親がアクター=技能の
+ * 組み合わせ・2026-11-29)は組み合わせた技能の名前を「+」でつないだもの(ベース→組み合わせ技能の順・
+ * 同じベースの組み合わせが同じ名前で並ばないように)。技能が未設定ならアクターの名前。
+ * 用途名の技能名部分は〈〉で囲わない(2026-07-18)。
+ * @param {Item|Actor} parent
+ * @param {object} usage
+ * @returns {string}
+ */
+export function usageParentName(parent, usage) {
+    if (parent?.documentName !== "Actor") return parent?.name ?? "";
+    const ids = [usage?.baseSkillRef?.itemId, ...(usage?.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
+    const names = [...new Set(ids)].map(id => parent.items.get(id)?.name).filter(Boolean);
+    return names.length ? names.join("+") : parent.name;
+}
+
+/**
+ * 用途を id で探す。親アイテムの用途に無ければ、そのアイテムを持つアクターの用途(アクター内用途)を探す
+ * (アクター内用途はベース技能をアイテムとして起動される=起動後に「アイテム＋用途 id」で引き直す箇所用)。
+ * @param {Item} item
+ * @param {string} usageId
+ * @returns {?object}
+ */
+export function findUsageById(item, usageId) {
+    if (!usageId) return null;
+    return (item?.system?.actions ?? []).find(u => u._id === usageId)
+        ?? (item?.actor?.system?.actions ?? []).find(u => u._id === usageId) ?? null;
 }
 
 /** actor 技能アイテムをチェーン解決用に正規化する(モジュール共通・インスタンス版は委譲) */
@@ -238,7 +269,8 @@ export async function enforceUsageChainDefaultsOnImport(item) {
  * @returns {Promise<object>} 用途へ合わせるパッチ(フィールドの値そのもの)
  */
 export async function deriveUsageAutoFill(item, usage) {
-    const actor = item.actor;
+    // 親がアクター(アクター内用途)ならそのアクター
+    const actor = item.documentName === "Actor" ? item : item.actor;
     // 参照解決は同輩コレクション(2026-07-18 是正: 辞典/ワールド直下でもベース・組み合わせを解決)
     const siblings = await resolveUsageSiblingSkills(item);
     const siblingById = new Map(siblings.map(i => [i.id, i]));
@@ -299,7 +331,9 @@ const changedAny = (diff, paths) => {
 export async function rederiveActorUsages(actor, selects = () => true, { consumption = false } = {}) {
     if (!actor?.isOwner) return;
     const getItem = id => actor.items.get(id) ?? null;
-    for (const item of actor.items) {
+    // 用途の親: アクターの各アイテムと、アクター自身(アクター内用途=技能の組み合わせ)
+    const parents = [...actor.items, ...(Array.isArray(actor.system?.actions) ? [actor] : [])];
+    for (const item of parents) {
         const actions = item.system?.actions ?? [];
         if (!actions.some(usage => selects(usage, item))) continue;
         await updateUsageActions(item, current => {

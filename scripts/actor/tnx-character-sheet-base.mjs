@@ -39,7 +39,8 @@ import { activateItemCheck } from "../flow/item-activation.mjs";
 import { prepareOutfitGroups, preparePartOccupancy } from "./outfit-tab.mjs";
 import { onDropItem, onSortItem, DROP_FALLBACK } from "./sheet-drop.mjs";
 import { activateContextMenus } from "./sheet-context-menus.mjs";
-import { prepareCombatData, prepareMiraclesForDisplay } from "./combat-tab.mjs";
+import { prepareCombatData, prepareMiraclesForDisplay, prepareComboList } from "./combat-tab.mjs";
+import { createComboUsage } from "./combo-usages.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -105,6 +106,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             startAbilityCheck:    TnxCharacterSheetBase._onStartAbilityCheck,
             startControlCheck:    TnxCharacterSheetBase._onStartControlCheck,
             startUsageUse:        TnxCharacterSheetBase._onStartUsageUse,
+            createCombo:          TnxCharacterSheetBase._onCreateCombo,
             incrementField:       TnxCharacterSheetBase._onIncrementField,
             decrementField:       TnxCharacterSheetBase._onDecrementField,
             initCombatSpeed:      TnxCharacterSheetBase._onInitCombatSpeed,
@@ -319,6 +321,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
         context.outfitGroups = await prepareOutfitGroups(this.actor);
         if (this.sheetFeatures.combat) prepareCombatData(this.actor, context);
+        // 技能の組み合わせ(技能タブ先頭)は戦闘タブの有無に関わらず組む(用途を持たないアクターは null)
+        prepareComboList(this.actor, context);
         context.partOccupancy = this.sheetFeatures.parts
             ? preparePartOccupancy(this.actor)
             : { slots: [], unlisted: [], hasSlots: false, hasUnlisted: false, hostChips: [], hasHostChips: false };
@@ -1319,21 +1323,31 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     }
 
     /**
-     * 戦闘タブのタイミング節から用途を直接起動する(2026-07-17 用途駆動化)。
-     * 旧・合成アクション(操縦移動/リロード)は移動タイプ用途・リロード用途に一本化されオミット。
+     * 技能の組み合わせ(アクター内用途)の一覧から用途を起動する。アイテムはベース技能
+     * (起動は唯一の起動関数 activateItemCheck・用途はベース技能の側に無ければアクターの用途から引く)。
      */
     static async _onStartUsageUse(event, target) {
         event.preventDefault();
         const itemId = target.dataset.itemId;
         const usageId = target.dataset.usageId;
         const item = itemId ? this.actor.items.get(itemId) : null;
-        if (!item || !usageId) return;
+        if (!usageId) return;
+        if (!item) {
+            ui.notifications.warn("ベース技能が設定されていません。右クリックの「編集」でベース技能を選んでください。");
+            return;
+        }
         try {
             await activateItemCheck(this.actor, item, { usageId });
         } catch (err) {
             console.error("TNX | 用途の実行に失敗しました", err);
             ui.notifications.error(`用途の実行に失敗しました: ${err.message}`);
         }
+    }
+
+    /** 技能の組み合わせ(アクター内用途)を作る(一覧の見出しの追加)。 */
+    static async _onCreateCombo(event) {
+        event.preventDefault();
+        await createComboUsage(this.actor);
     }
 
     static async _onStartAbilityCheck(event, target) {

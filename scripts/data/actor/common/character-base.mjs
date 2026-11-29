@@ -16,6 +16,7 @@ import { SystemDataModel } from "../../abstract.mjs";
 import { BiographyTemplate } from "./biography.mjs";
 import { AttributesTemplate } from "./attributes.mjs";
 import { ActorBaseTemplate } from "./actor-base.mjs";
+import { UsageTemplate } from "../../item/common/usage.mjs";
 import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDisplayTotal, isActorInStartedCombat } from "../../helpers.mjs";
 import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
@@ -27,7 +28,8 @@ import { parsePlainNumber, evaluateFormulaSync, buildFormulaData } from "../../.
 export const ABILITY_KEYS = ["reason", "passion", "life", "mundane"];
 
 export class CharacterBaseDataModel extends SystemDataModel.mixin(
-  BiographyTemplate, AttributesTemplate, ActorBaseTemplate
+  // UsageTemplate: 技能の組み合わせ(アクター内用途=system.actions・2026-11-29)。用途の形はアイテムの用途と同じ
+  BiographyTemplate, AttributesTemplate, ActorBaseTemplate, UsageTemplate
 ) {
   /** 基礎ランクを保持し、ID剥奪が有効な間だけ実効ランクを変更する。 */
   get effectiveCitizenRank() {

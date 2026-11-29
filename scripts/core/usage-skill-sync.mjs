@@ -10,6 +10,8 @@ export function registerUsageSkillSync() {
         }
     };
     Hooks.on("updateItem", refresh);
+    // 技能の組み合わせ(アクター内用途・2026-11-29)は親がアクター=アクターの更新で描き直す
+    Hooks.on("updateActor", refresh);
     Hooks.on("createItem", refresh);
     Hooks.on("deleteItem", refresh);
 }

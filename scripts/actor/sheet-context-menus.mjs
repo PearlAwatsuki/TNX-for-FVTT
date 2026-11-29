@@ -14,6 +14,7 @@ import { openConditionEditDialog } from "../flow/condition-edit.mjs";
 import { startTreatment } from "../flow/treatment-flow.mjs";
 import { isVehicleBody } from "../rules/vehicle.mjs";
 import { editVehicleToken } from "../session/vehicle-state.mjs";
+import { openComboUsage, duplicateComboUsage, deleteComboUsage } from "./combo-usages.mjs";
 
 export function activateContextMenus(sheet, el) {
     const getItemFromHeader = header => {
@@ -108,6 +109,17 @@ export function activateContextMenus(sheet, el) {
     new CM(el, '[data-context-menu="miracle-view"]', wrapMenu(baseItemMenu), { jQuery: false, fixed: true });
     new CM(el, ".style-skills-list .style-skill-row", wrapMenu(skillMenu), { jQuery: false, fixed: true });
     new CM(el, ".skills-list-view .general-skill-display", wrapMenu(skillMenu), { jQuery: false, fixed: true });
+
+    // 技能の組み合わせ(アクター内用途・2026-11-29)のチップ: 技能の行と同じく編集・複製・削除
+    const comboMenu = [
+        { label: "編集", icon: '<i class="fas fa-edit"></i>', visible: () => sheet.isEditable,
+          onClick: header => openComboUsage(sheet.actor, header.dataset.usageId) },
+        { label: "複製", icon: '<i class="fas fa-copy"></i>', visible: () => sheet.isEditable,
+          onClick: header => duplicateComboUsage(sheet.actor, header.dataset.usageId) },
+        { label: "削除", icon: '<i class="fas fa-trash"></i>', visible: () => sheet.isEditable,
+          onClick: header => deleteComboUsage(sheet.actor, header.dataset.usageId) },
+    ];
+    new CM(el, ".combo-chip[data-usage-id]", wrapMenu(comboMenu), { jQuery: false, fixed: true });
 
     // ライフパスボタン（編集モード）のコンテキストメニュー
     const lifepathItemMenu = [

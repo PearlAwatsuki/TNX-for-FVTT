@@ -50,6 +50,7 @@ export function enumeratePurchaseUsages(actor) {
 }
 
 import { getActingActor } from "../session/vehicle-state.mjs";
+import { findUsageById } from "../core/usage-derivation.mjs";
 
 /** 辞典ブラウザの購入ボタンから起動する。uuid=辞典アイテム(コンペンディウム)。 */
 export async function startPurchaseFromBrowser(uuid) {
@@ -260,7 +261,7 @@ export async function startPurchaseWithUsage(uuid, { actorId, itemId, usageId, m
         });
         return true;
     }
-    const usage = item?.system.actions?.find((a) => a._id === usageId);
+    const usage = findUsageById(item, usageId);
     if (!actor || !item || !usage) {
         ui.notifications.warn("購入判定の起動元（技能・用途）を解決できませんでした。");
         return false;

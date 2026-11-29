@@ -24,7 +24,7 @@ import { USAGE_CONFRONTATION_OPTIONS } from "../rules/confrontation.mjs";
 import { formatSkillName, itemDisplayName } from "../core/identification.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
 import { RANGE_SPAN_CAPABLE, normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
-import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills } from "../core/usage-derivation.mjs";
+import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from "../core/usage-derivation.mjs";
 import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-parameters.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 
@@ -165,7 +165,7 @@ export async function prepareUsageContext(sheet, context) {
     normalizeUsageExplanation(context.usage);
     // 用途名の既定は空(2026-07-17 ユーザー確定): placeholder は空のときの実効名
     // 「タイプ名（親アイテム名）」(usageDisplayName と同一形式・技能名部分は〈〉なし=素の名前)
-    context.namePlaceholder = usageDisplayName({ type: usage.type }, sheet._item.name);
+    context.namePlaceholder = usageDisplayName({ type: usage.type }, usageParentName(sheet._item, usage));
     // 射程の幅(2026-07-16): 物理射程のときのみ最長射程セレクトを出す(武器エディタの min〜max と同形)
     context.showRangeMax    = RANGE_SPAN_CAPABLE.has(context.usage.range);
     context.rangeMaxOptions = WEAPON_RANGE_MAX_OPTIONS;
@@ -206,7 +206,8 @@ export async function prepareUsageContext(sheet, context) {
     context.isParry             = usage.type === "reaction";
     // 治療タイプ(2026-07-17): 実行形式(判定/宣言)は用途の設定で固定・回復範囲の設定を持つ
     context.isTreatment        = usage.type === "treatment";
-    if (context.isTreatment) {
+    // アクター内用途(技能の組み合わせ)は判定のみ(宣言は作れない=2026-11-28 ユーザー裁定)ので選ばせない
+    if (context.isTreatment && !sheet._parentIsActor) {
         context.executionFormOptions = [
             { value: "check",       label: "判定",  selected: executionFormOf(usage) === "check" },
             { value: "declaration", label: "宣言",  selected: executionFormOf(usage) === "declaration" },
@@ -219,7 +220,7 @@ export async function prepareUsageContext(sheet, context) {
     // 「ヴィークル準備時」トグルを判定セクションに出すか(判定を行う用途・固定値判定を除く)
     context.showRequiresVehicleToggle = context.isCheckType && !context.isFixedCheck;
     if (context.showVehicleRef) {
-        const vehicles = (sheet._item.actor?.items ?? [])
+        const vehicles = (sheet._ownerActor?.items ?? [])
             .filter(i => i.type === "vehicle" && i.system.isPrepared);
         const selId = usage.vehicleRef?.itemId ?? "";
         context.vehicleOptions = [
@@ -462,7 +463,8 @@ export async function prepareUsageContext(sheet, context) {
                     .map(i => ({ id: i.id, name: formatSkillName(i.name) })),
             ];
 
-        const parentIsComboMember = !!baseId && parentItemId !== baseId;
+        // アクター内用途の親(アクター)は技能ではないので組み合わせに参加しない
+        const parentIsComboMember = !sheet._parentIsActor && !!baseId && parentItemId !== baseId;
 
         const usedIds = new Set([baseId, parentItemId, ...usage.skillRefs.map(r => r.itemId)].filter(Boolean));
 
@@ -565,7 +567,7 @@ export async function prepareUsageContext(sheet, context) {
 
     // パリー用途の使用武器。戦闘タブは自動入力元のみで、表示・実行とも用途の weaponRefs が正本。
     if (usage.type === "reaction" && !context.isFixedCheck) {
-        const actorItems = [...(sheet._item.actor?.items ?? [])];
+        const actorItems = [...(sheet._ownerActor?.items ?? [])];
         const refs = usage.weaponRefs ?? [];
         const refIds = new Set(refs.map(r => r.itemId).filter(Boolean));
         context.parryWeaponRows = refs.length
@@ -575,7 +577,7 @@ export async function prepareUsageContext(sheet, context) {
                 return { idx, id: r.itemId, name: w?.name ?? `(削除済み: ${r.itemId})`, guardLabel: weaponUnavailableReason(w) ?? (guard === null ? "受け値なし" : `受け値${guard}`), removable: true };
             })
             // ダメージ側と同じ既存規約: weaponRefs が空なら生身。生身は Item 検索へ流さない。
-            : [{ idx: -1, id: "", name: "生身", guardLabel: `受け値${effectiveUnarmedGuardValue(sheet._item.actor)}`, removable: false }];
+            : [{ idx: -1, id: "", name: "生身", guardLabel: `受け値${effectiveUnarmedGuardValue(sheet._ownerActor)}`, removable: false }];
         context.availableParryWeapons = actorItems
             // 「-」(mode=none)だけを除外する。受け値0は正当なパリー武器なので候補に残す。
             .filter(w => isParryWeaponEligible(w) && !refIds.has(w.id))
@@ -586,13 +588,13 @@ export async function prepareUsageContext(sheet, context) {
     // 持ち、白兵/射撃の選択(attackWeaponKind)で使用武器の候補を区分フラグで絞り込む
     // (射撃攻撃は生身では行えない=射撃武器フラグの武器が無ければ実行時ブロック)
     if (context.isPhysicalAttack && !context.isFixedCheck) {
-        const actorItems = sheet._item.actor?.items ?? [];
+        const actorItems = sheet._ownerActor?.items ?? [];
         const refs = usage.weaponRefs ?? [];
         const refIds = new Set(refs.map(r => r.itemId).filter(Boolean));
         const kindFlag = context.attackWeaponKind === "ranged" ? "isRangedWeapon" : "isMeleeWeapon";
         // 一本目の武器=シートの「攻撃で使用」(戦闘タブ・空欄=生身。2026-07-13 ユーザー確定)。
         // 用途の weaponRefs は2本目以降の追加分。表示もこの実体に合わせる
-        const sheetActor = sheet._item.actor;
+        const sheetActor = sheet._ownerActor;
         const sheetWeaponId = sheetActor?.system?.weaponRefs?.attackItemId || "";
         const sheetWeapon = sheetWeaponId ? sheetActor?.items.get(sheetWeaponId) : null;
         const atkLabel = (w) => {
@@ -642,7 +644,7 @@ export async function prepareUsageContext(sheet, context) {
         // 表示=現在のアイテム名。識別キーを持つものだけ(帰属できる供給元)を出す
         // 技能は同輩キャッシュ(辞典/ワールド直下でも解決・2026-07-18)・武器はアクター所持のみ
         const getItem = (id) => id === sheet._item.id ? sheet._item
-            : sheet._siblingSkills?.find(i => i.id === id) ?? sheet._item.actor?.items.get(id);
+            : sheet._siblingSkills?.find(i => i.id === id) ?? sheet._ownerActor?.items.get(id);
         const skillSourceOpts = buildSkillBonusSourceOptions(usage, context.baseSkillId, getItem);
         const weaponSourceOpts = (usage.weaponRefs ?? [])
             .map(r => getItem(r.itemId))
@@ -686,7 +688,7 @@ export async function prepareUsageContext(sheet, context) {
     // 武器の行が既定の「使用回数」のまま無消費に落ちて、残弾を選べなくなる。
     // 全消費はこの設定からのみ発生する。
     if (!context.isFixedCheck) {
-        const actor = sheet._item.actor;
+        const actor = sheet._ownerActor;
         const parentId = sheet._item.id;
         // 資源を持つアイテムか。神業も uses.isLimit=true で含まれる
         const hasUsesRes = (it) => it?.system?.uses?.isLimit === true;
@@ -702,7 +704,8 @@ export async function prepareUsageContext(sheet, context) {
         };
         // 候補: 「このアイテム自身」(id="") ＋ 資源を持つ同アクターのアイテム(親は自身が代表)
         const itemCandidates = [
-            { id: "", name: "このアイテム自身" },
+            // アクター内用途には「このアイテム自身」が無い(親がアクター)
+            ...(sheet._parentIsActor ? [] : [{ id: "", name: "このアイテム自身" }]),
             ...(actor?.items ?? [])
                 .filter(i => i.id !== parentId && hasAnyRes(i))
                 .map(i => ({ id: i.id, name: itemDisplayName(i) })) // 技能は 〈〉 整形
@@ -716,7 +719,7 @@ export async function prepareUsageContext(sheet, context) {
             const isBounty = type === "bounty";
             const isActorResource = isActionRank || isBounty;
             const selectedItem = isActorResource ? null
-                : (t.itemId ? (actor?.items.get(t.itemId) ?? null) : sheet._item);
+                : (t.itemId ? (actor?.items.get(t.itemId) ?? null) : (sheet._parentIsActor ? null : sheet._item));
             const known = isActorResource || !t.itemId || itemCandidates.some(o => o.id === t.itemId);
             const amount = Number(t.amount);
             // 資源セレクトは「使用回数だけ」のアイテムでは描画しない(1択の段を挟まない)。
@@ -752,7 +755,7 @@ export async function prepareUsageContext(sheet, context) {
     // エフェクト: 用途使用時に適用する ActiveEffect の参照。供給元は親アイテム(空 itemId)＋参加技能
     // (ベース＋組み合わせ)＋使用武器(2026-07-10)。保存は {itemId, effectId}(親は itemId 空で互換)。
     const parentId = sheet._item.id;
-    const effActor = sheet._item.actor;
+    const effActor = sheet._ownerActor;
     const getEffItem = (id) => (!id || id === parentId ? sheet._item : effActor?.items.get(id));
     const contribIds = [];
     for (const id of [parentId, usage.baseSkillRef?.itemId, ...(usage.skillRefs ?? []).map(r => r.itemId),

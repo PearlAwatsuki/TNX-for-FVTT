@@ -23,6 +23,7 @@ import {
     updateUsageActions,
     normalizeSkillItemDoc,
     usageResolutionOptions,
+    usageParentName,
 } from "../core/usage-derivation.mjs";
 
 import { prepareUsageContext, ACQUIRE_MODES } from "./usage-sheet-context.mjs";
@@ -148,14 +149,25 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     get title() {
         // 名前が空のときの実効名=「タイプ名（親アイテム名）」(2026-07-17 ユーザー確定)。
-        // 用途名の技能名部分は〈〉で囲わない(2026-07-18)=親アイテム名は素の名前
-        const name = usageDisplayName(this.usage, this._item?.name);
+        // 用途名の技能名部分は〈〉で囲わない(2026-07-18)=親アイテム名は素の名前。
+        // アクター内用途(技能の組み合わせ)はベース技能の名前を親の名前の位置に置く
+        const name = usageDisplayName(this.usage, usageParentName(this._item, this.usage));
         return name ? `用途: ${name}` : "用途";
+    }
+
+    /** 用途の親がアクター(アクター内用途=技能の組み合わせ・2026-11-29)か。 */
+    get _parentIsActor() {
+        return this._item?.documentName === "Actor";
+    }
+
+    /** 用途の親を持つアクター(親がアクターならそのアクター自身・辞典/ワールド直下のアイテムなら null)。 */
+    get _ownerActor() {
+        return this._parentIsActor ? this._item : (this._item?.actor ?? null);
     }
 
     /** 用途の参加技能（親＋ベース＋コンボ）を Item 配列で返す（check / attack 用） */
     _gatherParticipatingSkills(usage) {
-        const actor = this._item.actor;
+        const actor = this._ownerActor;
         const baseId = effectiveBaseSkillId(usage, this._item);
         const ids = new Set([this._item.id, baseId, ...usage.skillRefs.map(r => r.itemId)].filter(Boolean));
         return [...ids]
@@ -167,6 +179,8 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     /** @override */
     _onRender(context, _options) {
+        // 題名は実効名(空名なら親の名前を含む)。アクター内用途は組み合わせた技能で変わるので描画のたびに合わせる
+        if (this.window?.title) this.window.title.textContent = this.title;
         // タブ初期化: DOM に active クラスを付与する
         for (const [group, tab] of Object.entries(this.tabGroups)) {
             if (tab) {
@@ -750,7 +764,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     /** 用途を組み合わせた技能から導き直した平データを返す(rules/usage-skill-sync.mjs deriveUsageSettings)。 */
     _deriveUsage(usage) {
-        const actor = this._item.actor;
+        const actor = this._ownerActor;
         const getItem = id => actor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id) ?? null;
         const options = usageResolutionOptions(actor, this._item, actor ? [] : (this._siblingSkills ?? []));
         return deriveUsageSettings(usage, this._item, getItem, options).usage;
@@ -774,7 +788,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         // 親が技能でなくても(アウトフィット等)、ベース技能が設定されていればその連鎖を解決する
         // (2026-07-18 ユーザー確定: 「ベース技能として設定された技能のベース技能」も自動解決)
         if (!CHAIN_SKILL_TYPES.includes(this._item.type) && !usage.baseSkillRef?.itemId && !usage.autoRequiredSkillIds?.length) return null;
-        const actor = this._item.actor;
+        const actor = this._ownerActor;
         const skills = actor
             ? actor.items.filter(i => CHAIN_SKILL_TYPES.includes(i.type))
             : this._siblingSkills;
@@ -812,13 +826,13 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     /** ベース技能のレベル(＝組み合わせ技能の上限個数。ベース込みで level+1)。 */
     _baseSkillLevel(baseId) {
-        const it = this._item.actor?.items.get(baseId) ?? (baseId === this._item.id ? this._item : null);
+        const it = this._ownerActor?.items.get(baseId) ?? (baseId === this._item.id ? this._item : null);
         return Number(it?.system?.level ?? 0);
     }
 
     /** アイテム id がアクション技能か(アクション技能はベース専用で組み合わせ技能の欄には絶対に入らない)。 */
     _isActionSkillId(id) {
-        const it = this._item.actor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)
+        const it = this._ownerActor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)
             ?? (id === this._item.id ? this._item : null);
         return it?.system?.isAction === true;
     }
@@ -838,7 +852,8 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
     /** 用途シート上の組み合わせ技能数(暗黙の親＋skillRefs)と上限・ベース。 */
     _comboCountInfo() {
         const baseId = this._effectiveBaseId();
-        const parentIsComboMember = baseId !== this._item.id;
+        // アクター内用途の親(アクター)は技能ではないので組み合わせに参加しない
+        const parentIsComboMember = !this._parentIsActor && baseId !== this._item.id;
         return {
             baseId,
             limit: this._baseSkillLevel(baseId),
@@ -855,7 +870,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const current = this.usage.baseSkillRef?.itemId ?? "";
         if (current) return current;
         if (res?.baseItemId && res.baseItemId !== parentItemId) return res.baseItemId;    // 既定ベース
-        return parentItemId;
+        return this._parentIsActor ? "" : parentItemId; // アクター内用途は親(アクター)をベースにしない
     }
 
     /**
@@ -888,7 +903,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const newBaseId = this._resolvedBaseId(res);
         const limit = this._baseSkillLevel(newBaseId);
         const projected = this._targetSkillRefs(newBaseId, [...currentRefIds, itemId], res).length
-            + (newBaseId !== parentItemId ? 1 : 0);
+            + (!this._parentIsActor && newBaseId !== parentItemId ? 1 : 0);
         if (projected > limit) return { allowed: false, reason: "limit", limit };
         return { allowed: true };
     }
@@ -905,7 +920,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const skillItems = this._actorSkillItems();
         if (!skillItems) return;
 
-        const actor = this._item.actor;
+        const actor = this._ownerActor;
         const entries = [];
         if (info.parentIsComboMember) entries.push({ id: this._item.id, name: this._item.name });
         for (const r of this.usage.skillRefs) entries.push({ id: r.itemId, name: actor?.items.get(r.itemId)?.name ?? `(削除済み: ${r.itemId})` });
@@ -1010,7 +1025,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const ids = [...new Set([this._item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
         const participants = ids
             .map(id => id === this._item.id ? this._item
-                : (this._item.actor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)))
+                : (this._ownerActor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)))
             .filter(Boolean);
         const plan = planAutoConsumeTargets(usage, participants.map(it => ({
             key: it.id === this._item.id ? "" : it.id,

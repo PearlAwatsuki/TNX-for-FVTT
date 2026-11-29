@@ -7,13 +7,12 @@
 
 import { attackLabel } from "../ui/outfit-view.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
-import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
-import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { usesMaxTotalOf, usesMaxBaseOf } from "../data/item/uses.mjs";
 import { aggregateDefence } from "../rules/damage.mjs";
 import { vehicleDefenceItems, crewVehicle, isGhostAppearing, preparedDrone } from "../session/vehicle-state.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
+import { usageParentName } from "../core/usage-derivation.mjs";
 
 /**
  * 戦闘タブの表示データ(フェーズ10-6・表示中心)。正本は Outfits.md「生身・パラメータの適用宣言・
@@ -24,7 +23,7 @@ import { usageDisplayName } from "../rules/usage-types.mjs";
  *   (isFleshChange)を書き換え元として選択できる(便宜的事前設定・非強制)。
  *   通常武器の使用は攻撃判定の用途に移管(案2)。〈二刀流〉等の合算は12の判定フロー側。
  * - 防御力: 全ての義体を含む種別ごとの合計(S/P/I)。物理ダメージ算出の減算項(消費は12)。
- * - タイミングごとの使用技能・アウトフィットの再表示(検索補助)。
+ * (技能タブ先頭の技能の組み合わせの一覧は prepareComboList が別に組む。)
  * - 効果系(負傷・BS)は状態タブの領分で、戦闘タブには置かない(2026-07-02 ユーザー確定)。
  */
 export function prepareCombatData(actor, context) {
@@ -87,21 +86,25 @@ export function prepareCombatData(actor, context) {
     // 合算はダメージ算出と同一の aggregateDefence に一本化する(2026-07-16 ユーザー指摘=戦闘タブの合計)。
     context.combatDefenceTotal = aggregateDefence(vehicleDefenceItems(actor));
 
-    // タイミングごとの使用技能・アウトフィット(2026-07-02 確定→2026-07-17 用途駆動化):
-    // **アイテムの timing でなく用途の timing で束ね、各行はその用途を直接起動するボタン**にする
-    // (ユーザー確定)。行の実効名=用途名(空なら親アイテム名)。旧・合成アクション(移動・リロード)は
-    // オミット——移動=〈操縦〉の移動タイプ用途・リロード=射撃武器のリロード用途(マイナー+使用回数への
-    // マイナス消費)に一本化。
-    // - 標準のプロセス/アクション(下記7つ)は空でも常に表示する。
-    // - リアクションだけは**該当する用途があるときのみ**表示する(2026-07-20 ユーザー確定)。
-    //   表示条件は差し込みタイミングと同じだが、位置はアクションの並び(メジャー→リアクション
-    //   →オート)を保つ——ルール上の行動順から外れると読み取れなくなるため末尾送りにはしない。
-    // - 差し込みタイミングは「タイミング」選択肢そのものの値(「ダメージ算出の直前」等の
-    //   名前つき enum)と、「その他」の自由記述テキストの二通りある。**どちらも**項目がある
-    //   場合のみ標準群の後ろに表示する(2026-07-20 是正: classify が action/process/other しか
-    //   見ておらず、名前つき enum の用途は該当があっても丸ごと落ちていた)。
-    // - 自由記述なしの「その他」と「解説参照」は「その他」群へ(項目がある場合のみ・末尾)。
-    // - 用途の「戦闘タブに表示しない」が立つ行は全群から除外する(2026-07-20)。
+}
+
+/**
+ * 技能の組み合わせ(アクター内用途)の一覧(技能タブの先頭・2026-11-29)。アクターが持つ用途を
+ * 用途の timing で束ね、各行はその用途を起動するボタン(ベース技能をアイテムとして起動する)。
+ * 旧「タイミングごとの使用技能・アウトフィット」(アイテムの用途を集めて並べる一覧)をこれに置き換えた
+ * (ユーザー裁定「用途を収集して一覧に表示する機能も同時に無くします」)。
+ * - 空のタイミングは群ごと出さない(2026-11-28 ユーザー指示「空欄のものは完全に非表示」)。並びはルール上の行動順。
+ * - 差し込みタイミングは「タイミング」選択肢の名前つき値と「その他」の自由記述の二通りで、項目がある
+ *   場合だけ標準群の後ろに出す。自由記述なしの「その他」と「解説参照」は「その他」群(末尾)。
+ * - タイミング「-」(指定なし=どのタイミングとも組み合わせ可能)の用途は「指定なし」群(最後)。
+ * - 群の中は用途の並び順(一覧で並べ替えた順)。
+ * @param {Actor} actor
+ * @param {object} context
+ */
+export function prepareComboList(actor, context) {
+    const usages = Array.isArray(actor.system?.actions) ? actor.system.actions : null;
+    context.comboList = usages ? { editable: actor.isOwner, groups: [] } : null;
+    if (!usages) return;
     const timingLabels = TnxSkillUtils.getSkillOptions().timing;
     const fixedBuckets = [
         { kind: "process", key: "setup",      label: "セットアップ" },
@@ -114,22 +117,17 @@ export function prepareCombatData(actor, context) {
         { kind: "process", key: "clean-up",   label: "クリンナップ" },
     ].map(b => ({ ...b, entries: [] }));
     const byKey = new Map(fixedBuckets.map(b => [`${b.kind}:${b.key}`, b]));
-    // 差し込みタイミング(名前つき enum・自由記述テキストの双方) → グループ。
-    // 挿入順=選択肢の定義順(名前つき)→ 初出順(自由記述)で安定させる
     const inserted = new Map();
     const misc = { label: "その他", entries: [] };
-    const pushEntry = (entries, item, usage) => {
-        if (entries.some(e => e._id === item.id && e.usageId === usage._id)) return;
-        entries.push({
-            _id: item.id, usageId: usage._id,
-            name: usageDisplayName(usage, item.name),
-            sort: item.sort ?? 0,
-        });
+    const unspecified = { label: "指定なし", entries: [] };
+    const pushEntry = (entries, usage) => {
+        const baseId = usage.baseSkillRef?.itemId || "";
+        entries.push({ _id: baseId, usageId: usage._id,
+            name: usageDisplayName(usage, usageParentName(actor, usage)) });
     };
     // 差し込みグループの取得/生成。**ラベルで束ねる**——自由記述に「ダメージ算出の直前」と
-    // 手入力した用途と、同名の選択肢を選んだ用途は同じタイミングなので同じ群に入れる
-    // (キーを分けると同じ見出しの群が二つ並ぶ)。rank=表示順(名前つき=選択肢の定義順・
-    // 自由記述=その後ろ。同ラベルが両方から来たら小さい方=選択肢の位置を採る)
+    // 手入力した用途と、同名の選択肢を選んだ用途は同じタイミングなので同じ群に入れる。
+    // rank=表示順(名前つき=選択肢の定義順・自由記述=その後ろ)
     const insertedGroup = (label, rank) => {
         const g = inserted.get(label) ?? { label, entries: [], rank };
         g.rank = Math.min(g.rank, rank);
@@ -137,52 +135,35 @@ export function prepareCombatData(actor, context) {
         return g;
     };
     const timingOrder = Object.keys(timingLabels);
-    const classify = (t, item, usage) => {
-        if (!t || !t.value || t.value === "blank") return;
+    const classify = (t, usage) => {
+        if (!t || !t.value || t.value === "blank") return pushEntry(unspecified.entries, usage);
         if (t.value === "action" || t.value === "process") {
             const name = t.value === "action" ? t.actionName : t.processName;
-            if (!name || name === "blank") return;
             const fixed = byKey.get(`${t.value}:${name}`);
-            if (fixed) return pushEntry(fixed.entries, item, usage);
+            if (fixed) return pushEntry(fixed.entries, usage);
+            if (!name || name === "blank") return pushEntry(unspecified.entries, usage);
             // 解説参照(explanation)・その他(other)は「その他」群へ
-            if (name === "explanation" || name === "other") return pushEntry(misc.entries, item, usage);
-            return;
+            return pushEntry(misc.entries, usage);
         }
         if (t.value === "other") {
             const label = (t.timingOther ?? "").trim();
-            if (!label) return pushEntry(misc.entries, item, usage);
-            return pushEntry(insertedGroup(label, timingOrder.length).entries, item, usage);
+            if (!label) return pushEntry(misc.entries, usage);
+            return pushEntry(insertedGroup(label, timingOrder.length).entries, usage);
         }
-        // 解説参照は「その他」群へ
-        if (t.value === "explanation") return pushEntry(misc.entries, item, usage);
+        if (t.value === "explanation") return pushEntry(misc.entries, usage);
         // 名前つきの差し込みタイミング(「ダメージ算出の直前」「常時」「登場判定」等)。
         // ラベルは選択肢の正本(getSkillOptions().timing)から引く
         const label = timingLabels[t.value];
-        if (!label) return;
-        return pushEntry(insertedGroup(label, timingOrder.indexOf(t.value)).entries, item, usage);
+        if (!label) return pushEntry(misc.entries, usage);
+        return pushEntry(insertedGroup(label, timingOrder.indexOf(t.value)).entries, usage);
     };
-    for (const i of items) {
-        const isSkill = i.type === "generalSkill" || i.type === "styleSkill";
-        if (!isSkill && !(OUTFIT_ITEM_TYPES.has(i.type) && usable(i))) continue;
-        for (const usage of (i.system.actions ?? [])) {
-            if (usage.hideInCombatTab === true) continue;
-            // ドラッグ改造(マイナーアクション化・16-4)は実効タイミングで分類する
-            classify(effectiveUsageTiming(usage, i.system), i, usage);
-        }
-    }
-    // 各タイミング内は他タブでの手動並び順(item.sort)を尊重する
-    const insertedGroups = [...inserted.values()]
-        .filter(g => g.entries.length)
-        .sort((a, b) => a.rank - b.rank);
-    const allGroups = [
-        // 空のタイミングは群ごと出さない(2026-11-28 ユーザー指示「空欄のものは完全に非表示」)。
-        // 並びはルール上の行動順のまま
+    for (const usage of usages) classify(usage.timing, usage);
+    context.comboList.groups = [
         ...fixedBuckets.filter(b => b.entries.length),
-        ...insertedGroups,
+        ...[...inserted.values()].filter(g => g.entries.length).sort((a, b) => a.rank - b.rank),
         ...(misc.entries.length ? [misc] : []),
+        ...(unspecified.entries.length ? [unspecified] : []),
     ];
-    for (const g of allGroups) g.entries.sort((a, c) => a.sort - c.sort);
-    context.combatTimings = allGroups;
 }
 
 /**

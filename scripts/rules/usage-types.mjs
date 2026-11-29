@@ -156,6 +156,8 @@ export function defaultConfrontationForType(type) {
  * @returns {string}
  */
 export function effectiveBaseSkillId(usage, item) {
+    // アクター内用途(技能の組み合わせ・2026-11-29): 親のアクターは技能ではないので、ベースは設定した技能だけ
+    if (item?.documentName === "Actor") return usage?.baseSkillRef?.itemId || "";
     if (item?.system?.isAction === true) return item.id;
     if (usage?.baseSkillCleared && !usage?.baseSkillRef?.itemId) return "";
     return usage?.baseSkillRef?.itemId || item?.id || "";

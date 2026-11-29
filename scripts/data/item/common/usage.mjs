@@ -85,10 +85,9 @@ export class UsageTemplate extends SystemDataModel {
                         timingOther: new fields.StringField({ initial: "" }),
                     }),
 
-                    // 戦闘タブに表示しない(2026-07-20 ユーザー確定): 戦闘タブ「タイミングごとの
-                    // 使用技能・アウトフィット」の再表示から除外する。表示のみの設定であり、
-                    // 用途の起動・判定・タイミングの意味そのものには一切影響しない
-                    hideInCombatTab: new fields.BooleanField({ initial: false }),
+                    // ※「技能タブの一覧に表示しない」(hideInCombatTab)は 2026-11-29 に撤去した
+                    //   (アイテムの用途を集めて並べる一覧そのものを、技能の組み合わせ=アクター内用途の
+                    //   一覧に置き換えたため・ユーザー裁定)
 
                     // この用途を表示しない(2026-09-18 ユーザー指示): 用途選択ダイアログに表示しない
                     hideFromUsageSelection: new fields.BooleanField({ initial: false }),

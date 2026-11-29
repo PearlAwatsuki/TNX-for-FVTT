@@ -53,6 +53,7 @@ import { getUserFlagData } from "../core/user-flag-schema.mjs";
 import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.mjs";
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
+import { findUsageById } from "../core/usage-derivation.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
 const SUIT_SYMBOL = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
@@ -865,7 +866,7 @@ export async function handleDamageProtectClick(message, srcIndex) {
     const skill = actor?.items.get(state.skillItemId);
     if (!skill) { TnxCheckFlow.cancelAchievementAction(); return; }
     // 用途は待ち受け開始時に確定したもの(効果の参照=参照先の用途・17-5)。無ければ神業自身から引く
-    const usage = state.usage ?? (skill.system.actions ?? []).find(a => a._id === state.usageId) ?? null;
+    const usage = state.usage ?? findUsageById(skill, state.usageId);
     const plan = defencePreventPlan(f, usage ?? {}, {
         rowIndex: srcIndex, by: { ...miracleOriginOf(skill, state.asOther), actorId: actor.id },
     });
@@ -928,7 +929,7 @@ export async function handleDamageModifyClick(message) {
 
     // 修正値: 用途のダメージ修正値(式・@item.self=親技能・@card/@diff/@achievement=命中判定由来)。
     // 空/評価不能/0 は手入力(軽減は負の値)
-    const usage = (skill.system.actions ?? []).find(a => a._id === state.usageId) ?? null;
+    const usage = findUsageById(skill, state.usageId);
     const targetActor = await resolveTargetActor((f.targets ?? [])[targetIndex >= 0 ? targetIndex : 0]?.uuid);
     let mod = null;
     let modLabel = state.skillName;   // 対象条件で無効化されたときは理由を添える(下)

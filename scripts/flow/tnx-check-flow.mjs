@@ -20,7 +20,7 @@ import { weaponUnavailableReason } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
 import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
-import { usageResolutionOptions } from "../core/usage-derivation.mjs";
+import { usageResolutionOptions, findUsageById } from "../core/usage-derivation.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { resolveUsageTargetValue } from "../rules/usage-target-value.mjs";
 import { forcedDeletion } from "../core/forced-deletion.mjs";
@@ -1809,7 +1809,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         } else {
             // 修正値: 用途の判定修正値(式・@item.self=親技能)を評価。空/評価不能/0 は手入力
             // (手入力は「上書き」チェック可=入力値をそのまま新しい達成値にする・2026-07-14)
-            const usage = (skill.system.actions ?? []).find(a => a._id === usageId) ?? null;
+            const usage = findUsageById(skill, usageId);
             mod = null;
             label = skill.name;
             const self = await evaluateSelfBonus(usage?.checkBonusSelf ?? "", actor, checkF?.result ?? null, null, skill, null,

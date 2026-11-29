@@ -2,7 +2,8 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { updateUsageActions } from "../core/usage-derivation.mjs";
 
 const bindings = new WeakMap();
-const rowSelector = ".tnx-item-list__row[data-usage-id], .tnx-item-list__row[data-effect-id]";
+// 技能の組み合わせ(アクター内用途)のチップ(.combo-chip・2026-11-29)も用途の行として並べ替える
+const rowSelector = ".tnx-item-list__row[data-usage-id], .tnx-item-list__row[data-effect-id], .combo-chip[data-usage-id]";
 
 /** Move before/after a row, or append when dropped in the empty list area. */
 function insertAtDrop(rows, entry, targetId, after, idOf) {
@@ -29,10 +30,16 @@ export async function dropListEntry(sheet, data, event) {
     if (!sheet.isEditable || !destination.isOwner) return;
     const row = event.target.closest(rowSelector);
     const bounds = row?.getBoundingClientRect();
-    const after = bounds ? event.clientY > bounds.top + bounds.height / 2 : false;
+    // 横に並ぶチップ(技能の組み合わせ)は左右の半分、縦に並ぶ行は上下の半分で前後を決める
+    const after = !bounds ? false : row.classList.contains("combo-chip")
+        ? event.clientX > bounds.left + bounds.width / 2
+        : event.clientY > bounds.top + bounds.height / 2;
 
     if (data.type === "TnxUsage") {
-        if (destination.documentName !== "Item" || !Array.isArray(destination.system.actions)) return;
+        if (!Array.isArray(destination.system.actions)) return;
+        // アクターの用途(技能の組み合わせ)は同じアクターの中での並べ替えだけ(アイテムの用途の写しは受けない)
+        if (destination.documentName === "Actor" && data.uuid !== destination.uuid) return;
+        if (destination.documentName !== "Item" && destination.documentName !== "Actor") return;
         const source = await fromUuid(data.uuid);
         if (!source || source.isOwner === false) return;
         const original = source.system.actions?.find(a => a._id === data.usageId);

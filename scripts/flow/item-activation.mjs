@@ -101,12 +101,16 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
 
     // 用途を決定（直接指定→カバー再入の引き継ぎ→1つなら自動選択→複数はピッカー表示）。
     // カバーの判定起動(covering)は、待ち受け開始時に確定した用途を再選択せず引き継ぐ。
+    // 技能の組み合わせ(アクター内用途・2026-11-29)は、ベース技能をアイテムとして起動される。
+    // 用途 id がアイテムの用途に無く、アクターの用途にあり、そのベース技能がこのアイテムなら、それを使う
+    const comboUsage = id => (!reaction && !asOther
+        ? (actor.system.actions ?? []).find(a => a._id === id && a.baseSkillRef?.itemId === item.id) : null) ?? null;
     let selectedUsage;
     if (directUsageId) {
-        selectedUsage = reactionUsages.find(a => a._id === directUsageId) ?? null;
+        selectedUsage = reactionUsages.find(a => a._id === directUsageId) ?? comboUsage(directUsageId);
         if (!selectedUsage) return;
     } else if (openExtra.covering?.usageId) {
-        selectedUsage = allUsages.find(a => a._id === openExtra.covering.usageId) ?? null;
+        selectedUsage = allUsages.find(a => a._id === openExtra.covering.usageId) ?? comboUsage(openExtra.covering.usageId);
         if (!selectedUsage) return;
     } else {
         const selectableUsages = reactionUsages.filter(u => !u.hideFromUsageSelection);

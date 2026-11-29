@@ -104,14 +104,7 @@
                            value="{{usage.timing.timingOther}}"
                            {{#unless fieldEditable.timing}}disabled{{/unless}}>
                 </div>
-                {{!-- 技能タブ先頭のタイミングごとの一覧から除外する（2026-07-20・2026-11-28 戦闘タブ廃止で移設）。タイミングで束ねる表示の設定なので
-                     タイミング欄に置く --}}
                 <div class="usage-form-row usage-toggle-row">
-                    <label class="usage-toggle-inline">
-                        <input type="checkbox" name="hideInCombatTab" {{checked usage.hideInCombatTab}}
-                               {{#unless editable}}disabled{{/unless}}>
-                        <span>技能タブの一覧に表示しない</span>
-                    </label>
                     <label class="usage-toggle-inline">
                         <input type="checkbox" name="hideFromUsageSelection" {{checked usage.hideFromUsageSelection}}
                                {{#unless editable}}disabled{{/unless}}>
