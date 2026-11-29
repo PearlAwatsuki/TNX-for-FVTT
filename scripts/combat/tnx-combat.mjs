@@ -32,7 +32,6 @@ import {
 } from "../rules/combat-progression.mjs";
 import { compareTurnOrder, nextActiveMain, firstSpotId, nextSpotId, PHASE_TIMING_KEY } from "../rules/combat-turn-order.mjs";
 import { resolveConsumeRowsForActor, isConsumptionDepleted } from "../flow/usage-consumption.mjs";
-import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { TNX_HOOKS, planPhaseEvents } from "../rules/combat-events.mjs";
 import { actorCannotMainProcess } from "../rules/conditions.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
@@ -259,9 +258,7 @@ export class TnxCombat extends Combat {
     for (const item of actor.items) {
       for (const usage of (item.system?.actions ?? [])) {
         if (usage.hideInCombatTab === true) continue;
-        // タイミングは上書きしていなければベース技能から導いた値(2026-11-28・用途設定の導出)
-        const timing = resolveUsageSettings(usage, item, id => actor.items.get(id)).effective.timing;
-        if (timing?.value !== "process" || timing?.processName !== timingKey) continue;
+        if (usage.timing?.value !== "process" || usage.timing?.processName !== timingKey) continue;
         const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
         if (!isConsumptionDepleted(rows)) return true;
       }

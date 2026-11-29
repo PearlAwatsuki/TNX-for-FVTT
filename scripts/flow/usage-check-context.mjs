@@ -225,6 +225,10 @@ export async function buildUsageCheckContext(actor, item, usage, {
         // 目標値(2026-07-13 ユーザー確定): 数字=そのまま目標値・解説参照/その他=自由記入欄の
         // 式を評価(空/評価不能はなし)・制御値/達成値/登場目標値=別メカニクス(具体値は引かない)
         targetValue:     await resolveUsageTargetValue(usage, actor, item, targetValueExtra ?? {}),
+        // 目標値が用途から来たか(判定中に組み合わせ技能を足したときに導き直す対象・2026-11-29)。
+        // 入口が目標値を差し替える(判定要求・攻撃=対決で確定 等)ときは偽にする
+        targetValueFromUsage: true,
+        usageTargetValueExtra: targetValueExtra ?? {},
         consumeUses:     usesPlan,
         requestMessageId: null,
         usageSettingsInput: usage.usageSettingsInput,

@@ -14,10 +14,10 @@ import { planAutoConsumeTargets } from "../rules/usage-parameters.mjs";
 import { resolveAttackWeapons, resolveAttackRangeSpan, resolvePhysicalAttackWeapons } from "../rules/attack-weapons.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { loadDictionarySkillItems } from "../dictionary/skill-dictionary.mjs";
-import { mergeConfrontationRows } from "../rules/confrontation.mjs";
 import { findItemByIdentificationKey } from "./identification.mjs";
-import { isAttackType, attackCategoryOf, isReactionType, executionFormOf, defaultConfrontationForType, effectiveBaseSkillId } from "../rules/usage-types.mjs";
-import { resolveTarget, resolveRange, resolveTargetValue, resolveTiming, normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
+import { isReactionType, executionFormOf, defaultConfrontationForType, effectiveBaseSkillId } from "../rules/usage-types.mjs";
+import { normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
+import { deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
 
 export const CHAIN_SKILL_TYPES = ["generalSkill", "styleSkill"];
 
@@ -220,127 +220,51 @@ export async function enforceUsageChainDefaultsOnImport(item) {
             changed = true;
         }
     }
+    // 用途の設定(タイミング・対象・射程・目標値・対決)はここでは導き直さない。導出の契機は
+    // 用途シートの更新・技能の更新・判定中の組み合わせの追加(2026-11-29 ユーザー裁定)と使用武器の
+    // 変更で、インポートは含まれない(辞典で導いた値をそのまま持ち込む)
     // 直列キュー経由(2026-07-17): シート側の書き込みと競合しないよう actions 書き込みを一元化
     if (changed) await updateUsageActions(item, () => actions);
 }
 
 /**
- * 参加技能の固有値から発動パラメータと消費行を導出する(11-6 追補・2026-07-06 承認)。
- * 用途作成時の一回適用で使う(2026-11-28: 発動パラメータは実行時に常に導出するようになり
- * =resolveUsageSettings・上書きのフラグ、「参加技能から自動入力」ボタンは撤去した。作成時に書く
- * 発動パラメータは、上書きのフラグを立てたときの初めの保存値になる)。消費行は消費先の設定へ
- * 書き入れる可視の設定であり、実行時の権威は consumeTargets のまま(planAutoConsumeTargets)。
+ * 用途を作るときに、参加技能から発動パラメータと消費行を導出する(11-6 追補・2026-07-06 承認)。
+ * 発動パラメータ(タイミング・対象・射程・目標値・対決)は deriveUsageSettings と同じ規則で導く
+ * (一意に決まらなければ「-」・2026-11-29 ユーザー裁定)。以後の導出は、供給元が変化したときに
+ * 用途シート・技能の更新・使用武器の変更から行う。消費行は消費先の設定へ書き入れる可視の設定で、
+ * 実行時の権威は consumeTargets のまま(planAutoConsumeTargets)。
  * @param {Item} item 用途を持つアイテム
  * @param {object} usage 用途エントリ(平データで可)
- * @returns {Promise<object>} _patchUsage 形式のパッチ(ドットパスキーを含む)
+ * @returns {Promise<object>} 用途へ合わせるパッチ(フィールドの値そのもの)
  */
 export async function deriveUsageAutoFill(item, usage) {
     const actor = item.actor;
-    const baseId = effectiveBaseSkillId(usage, item);
-    const ids = new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean));
     // 参照解決は同輩コレクション(2026-07-18 是正: 辞典/ワールド直下でもベース・組み合わせを解決)
     const siblings = await resolveUsageSiblingSkills(item);
     const siblingById = new Map(siblings.map(i => [i.id, i]));
-    const skills = [...ids].map(id => (id === item.id ? item : siblingById.get(id))).filter(Boolean);
-    // 発動パラメータ(target/range/timing/targetValue/confrontation)は**技能**の固有値から導出する。
-    // アウトフィット(式神符等)への NPC取得用途など非技能ベースでは、これらは技能形でないため対象外
-    // (2026-07-09 修正: 旧実装は item.system.timing 等を無条件に読み .find で TypeError)。
-    const skillItems = skills.filter(s => s.type === "generalSkill" || s.type === "styleSkill");
+    const getItem = id => siblingById.get(id) ?? null;
 
     const patch = {};
     if (usage.type === "reaction" && !(usage.weaponRefs ?? []).length) {
         const parryItemId = actor?.system?.weaponRefs?.parryItemId || "";
         if (parryItemId) patch.weaponRefs = [{ itemId: parryItemId }];
     }
-    // 解説参照/その他は優先度最下位のフォールバック(KI-033・2026-07-19 裁定): 勝者になるのは
-    // 有効値が無いときだけで、そのとき用途へは「その他」として写す(親が「その他」なら自由記入欄も複写)
-    const t = resolveTarget(skillItems.map(s => ({
-        target: s.system.target, isFixed: !!s.system.isFixedTarget, otherText: s.system.targetOther,
-    })));
-    if (t) {
-        patch.target = t.target;
-        patch.isFixedTarget = t.isFixed;
-        if (t.target === "other") patch.targetOther = t.otherText ?? "";
-    }
-
-    // 精神攻撃・社会攻撃は武器を持たない(2026-07-18 ユーザー確定): 「射程：武器」は解決できないため
-    // 射程候補から除外する。従来は resolveWeaponRangeSpan が武器不在時に至近へ落としており、
-    // 精神/社会攻撃の射程が裏で生身(至近)に化けていた。除外すると、残る参加技能の実射程
-    // =最も上流のベース技能の射程が採られる(どれも「武器」だけなら射程は未設定のまま=至近にしない)。
-    const isNonPhysicalAttack = isAttackType(usage.type) && attackCategoryOf(usage.type) !== "physical";
-    const rangeEntries = skillItems.map(s => ({
-        range: s.system.range, isFixed: !!s.system.isFixedRange, otherText: s.system.rangeOther,
-    }));
-    const r = resolveRange(isNonPhysicalAttack ? rangeEntries.filter(e => e.range !== "weapon") : rangeEntries);
-    if (r) {
-        patch.range = r.range;
-        patch.rangeMax = "none"; // 技能由来の射程は単点
-        patch.isFixedRange = r.isFixed;
-        if (r.range === "other") patch.rangeOther = r.otherText ?? "";
-        // 射程「武器」(2026-07-13 再設計): 優先度はそのまま(武器=至近※に次ぐ)で、「武器」が
-        // 勝った場合に使用武器(一本目=シートの「攻撃で使用」・以降=用途の追加分)の実射程へ解決する。
-        // 武器が無い(生身)なら至近=生身の射程(ユーザー確定)。幅のある武器は幅のまま(2026-07-16)。
-        // ※非物理攻撃は上で「武器」を除外済みなのでここには来ない
-        if (r.range === "weapon") {
-            Object.assign(patch, resolveWeaponRangeSpan({ ...usage, weaponRefs: patch.weaponRefs ?? usage.weaponRefs }, item, actor));
-        }
-    }
-
-    // 目標値: NPC取得はモードで確定する(トループ/エニグマ=なし・分身=10固定)ため導出しない
-    if (usage.npcAcquire !== true) {
-        const tv = resolveTargetValue(skillItems.map(s => ({
-            targetValue: s.system.targetValue, number: s.system.targetValueNumber, otherText: s.system.targetValueOther,
-        })));
-        if (tv) {
-            patch.targetValue = tv.targetValue;
-            if (tv.targetValueNumber !== undefined) patch.targetValueNumber = tv.targetValueNumber;
-            if (tv.targetValueOther !== undefined) patch.targetValueOther = tv.targetValueOther;
-        }
-    }
-
-    // タイミング: ベース技能の最初の実値 timing を採用（best-effort・非技能ベースはスキップ。
-    // 解説参照/その他はフォールバック=実値が無いときだけ「その他」として写す・KI-033）
-    const baseSkill = skillItems.find(s => s.id === baseId) ?? null;
-    const bt = resolveTiming(baseSkill?.system.timing);
-    if (bt) {
-        patch["timing.value"]       = bt.value;
-        patch["timing.actionName"]  = bt.actionName;
-        patch["timing.processName"] = bt.processName;
-        patch["timing.timingOther"] = bt.timingOther;
-    }
-
-    // 対決欄の合算(2026-07-17 ユーザー確定): 用途の既存行(手入力・タイプ既定)を保持したまま、
-    // タイプの系統既定＋参加技能(スタイル技能)の対決行を追記合算する。完全一致は吸収し、
-    // 無印技能名行は「既にある手段行の用途タイプをその技能が持つ」なら吸収(既定技能でなく
-    // 技能の能力で判定=リアクション用途タイプの所持)。不可はマスクとして下地と並存する
-    if (isReactionType(usage.type)) {
-        // リアクション系タイプの対決は「なし」(2026-07-18 ユーザー裁定: リアクションされる側に
-        // ならない)。参加技能の対決行は合算しない——既存行が無ければ「なし」を敷くだけ
-        patch.confrontation = (usage.confrontation ?? []).length
-            ? usage.confrontation
-            : defaultConfrontationForType(usage.type);
-    } else {
-        // 吸収の技能参照(2026-07-18 是正): 従来はアクター所持アイテムしか見ておらず、辞典アイテム
-        // 上の編集(actor 無し)では吸収が一切働かなかった。アクター所持ならその実体(手元の編集が正)、
-        // 未所持なら技能辞典の行動資格で判定する
-        const dictionarySkills = await loadDictionarySkillItems();
-        const skillHasReactionQualification = (key, method) => {
-            const it = (actor ? findItemByIdentificationKey(actor, key) : null)
-                ?? dictionarySkills.find(s => s.system.identificationKey === key);
-            return it ? hasReactionQualification(it.system, method) : false;
-        };
-        patch.confrontation = mergeConfrontationRows(
-            usage.confrontation ?? [],
-            [
-                ...defaultConfrontationForType(usage.type),
-                ...skillItems.filter(s => s.type === "styleSkill").flatMap(s => s.system.confrontation ?? []),
-            ],
-            { skillHasReactionQualification }
-        );
+    const seeded = { ...usage, ...patch };
+    // 吸収の技能参照(2026-07-18 是正): アクター所持ならその実体、未所持なら技能辞典の行動資格で判定する
+    const options = usageResolutionOptions(actor, item, actor ? [] : await loadDictionarySkillItems());
+    const { usage: derived, applies } = deriveUsageSettings(seeded, item, getItem, options);
+    if (applies) {
+        for (const key of DERIVED_USAGE_KEYS) patch[key] = derived[key];
+    } else if (isReactionType(usage.type) && !(usage.confrontation ?? []).length) {
+        // リアクション系タイプの対決は「なし」(2026-07-18 ユーザー裁定)
+        patch.confrontation = defaultConfrontationForType(usage.type);
     }
 
     // 消費行: 組み合わせに合わせて消費先の設定へ書き入れる(2026-11-28・planAutoConsumeTargets。
     // 用途シートで組み合わせを変えたときと同じ規則・書き入れた技能を autoConsumeItemIds に記録する)
+    const baseId = effectiveBaseSkillId(usage, item);
+    const ids = new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean));
+    const skills = [...ids].map(id => (id === item.id ? item : getItem(id))).filter(Boolean);
     const consumePlan = planAutoConsumeTargets(usage, skills.map(s => ({
         key: s.id === item.id ? "" : s.id, isLimit: s.system?.uses?.isLimit === true,
     })));
@@ -350,6 +274,114 @@ export async function deriveUsageAutoFill(item, usage) {
     return patch;
 }
 
-// ※射程「武器」のライブ再解決 deriveWeaponRangeLive(2026-07-13・使用武器の変更時に保存値の射程を
-//   書き換えていた)は 2026-11-28 に撤去した。射程は常に導出する(resolveUsageSettings)ようになり、
-//   導出中は武器から都度導かれ、上書き中は保存値を書き換えてはならないため。
+/** 導出が書き入れる用途のフィールド(applyUsageParameters が触れうるもの)。 */
+const DERIVED_USAGE_KEYS = ["timing", "target", "isFixedTarget", "targetOther", "range", "rangeMax", "isFixedRange",
+    "rangeOther", "targetValue", "targetValueNumber", "targetValueOther", "confrontation", "autoConfrontationRows"];
+
+const DERIVATION_SKILL_PATHS = ["system.timing", "system.target", "system.isFixedTarget", "system.targetOther",
+    "system.range", "system.isFixedRange", "system.rangeOther", "system.targetValue", "system.targetValueNumber",
+    "system.targetValueOther", "system.confrontation"];
+// 使用武器の実射程(resolveWeaponRangeSpan)が読むもの: 射程・準備(準備不要を含む)・白兵/射撃の区分
+const WEAPON_PATHS = ["system.range", "system.isPrepared", "system.noPrepareRequired", "system.isRangedWeapon", "system.isMeleeWeapon"];
+const changedAny = (diff, paths) => {
+    const flat = Object.keys(foundry.utils.flattenObject(diff ?? {}));
+    return flat.some(key => paths.some(path => key === path || key.startsWith(`${path}.`)));
+};
+
+/**
+ * アクターの用途のうち、条件に合うものを組み合わせた技能から導き直して保存する(変化したときだけ)。
+ * @param {Actor} actor
+ * @param {(usage: object, item: Item) => boolean} [selects] 導き直す用途(既定=すべて)
+ * @param {{consumption?: boolean}} [opts] consumption=組み合わせが変わった(参加技能の削除)ので消費行も
+ *        導き直す(planAutoConsumeTargets・外れた技能の自動の行だけ外す)。技能の更新では消費行を変えない
+ *        (技能側で後から使用回数の制限を変えても既存の用途の行は変わらない=2026-11-28 ユーザー了承)
+ */
+export async function rederiveActorUsages(actor, selects = () => true, { consumption = false } = {}) {
+    if (!actor?.isOwner) return;
+    const getItem = id => actor.items.get(id) ?? null;
+    for (const item of actor.items) {
+        const actions = item.system?.actions ?? [];
+        if (!actions.some(usage => selects(usage, item))) continue;
+        await updateUsageActions(item, current => {
+            let changed = false;
+            const options = usageResolutionOptions(actor, item);
+            const next = current.map(usage => {
+                if (!selects(usage, item)) return usage;
+                const result = deriveUsageSettings(usage, item, getItem, options);
+                changed ||= result.changed;
+                if (consumption) changed = planConsumptionInto(result.usage, item, getItem) || changed;
+                return result.usage;
+            });
+            return changed ? next : null;
+        });
+    }
+}
+
+/** 用途の消費行を、いまの参加者(親・ベース・組み合わせ技能)に合わせる(用途シートの _syncAutoConsume と同じ規則)。 */
+function planConsumptionInto(usage, item, getItem) {
+    if (item.type === "miracle" || Number.isFinite(usage.fixedResult)) return false;
+    const baseId = effectiveBaseSkillId(usage, item);
+    const ids = [...new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
+    const participants = ids.map(id => (id === item.id ? item : getItem(id))).filter(Boolean);
+    const plan = planAutoConsumeTargets(usage, participants.map(it => ({
+        key: it.id === item.id ? "" : it.id, isLimit: it.system?.uses?.isLimit === true,
+    })));
+    if (!plan.changed) return false;
+    usage.consumeTargets = plan.consumeTargets;
+    usage.autoConsumeItemIds = plan.autoConsumeItemIds;
+    return true;
+}
+
+/** 用途がその技能を参加者(親・ベース・組み合わせ)に含むか。 */
+function usageUsesSkill(usage, item, skillId) {
+    if (item.id === skillId) return true;
+    if (effectiveBaseSkillId(usage, item) === skillId) return true;
+    return (usage.skillRefs ?? []).some(ref => ref.itemId === skillId);
+}
+
+/**
+ * 供給元の変化で用途を導き直すフックを登録する(2026-11-29 ユーザー裁定「変化した時にだけ再導出処理を
+ * 挟めばいい」)。用途シートの更新はシート側(_patchUsage)、判定中の組み合わせの追加は判定の流れ側
+ * (その判定限り)が行う。ここで扱うのは、技能の更新・削除と、使用武器の変更(射程「武器」の実射程)。
+ * 書き込むのは変更を起こした利用者の画面だけ。
+ */
+export function registerUsageDerivationHooks() {
+    Hooks.on("updateItem", (item, diff, _options, userId) => {
+        if (userId !== game.user.id) return;
+        if (CHAIN_SKILL_TYPES.includes(item.type) && changedAny(diff, DERIVATION_SKILL_PATHS)) {
+            if (item.actor) rederiveActorUsages(item.actor, (usage, parent) => usageUsesSkill(usage, parent, item.id));
+            else rederiveItemUsages(item);
+            return;
+        }
+        if (item.actor && changedAny(diff, WEAPON_PATHS)) rederiveActorUsages(item.actor);
+    });
+    Hooks.on("deleteItem", (item, _options, userId) => {
+        if (userId !== game.user.id || !item.actor) return;
+        if (CHAIN_SKILL_TYPES.includes(item.type)) {
+            rederiveActorUsages(item.actor, (usage, parent) => usageUsesSkill(usage, parent, item.id), { consumption: true });
+        } else if (item.system?.range !== undefined) {
+            rederiveActorUsages(item.actor);
+        }
+    });
+    Hooks.on("updateActor", (actor, diff, _options, userId) => {
+        if (userId !== game.user.id) return;
+        if (changedAny(diff, ["system.weaponRefs"])) rederiveActorUsages(actor);
+    });
+}
+
+/** アクターに属さない技能(辞典・ワールド直下)の自身の用途を導き直す。 */
+async function rederiveItemUsages(item) {
+    if (!item.isOwner || !(item.system?.actions ?? []).length) return;
+    const siblings = await resolveUsageSiblingSkills(item);
+    const byId = new Map(siblings.map(i => [i.id, i]));
+    const options = usageResolutionOptions(null, item, siblings);
+    await updateUsageActions(item, current => {
+        let changed = false;
+        const next = current.map(usage => {
+            const result = deriveUsageSettings(usage, item, id => byId.get(id) ?? null, options);
+            changed ||= result.changed;
+            return result.usage;
+        });
+        return changed ? next : null;
+    });
+}

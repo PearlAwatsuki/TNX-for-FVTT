@@ -1,6 +1,6 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
-import { effectiveBaseSkillId } from "./usage-types.mjs";
-import { USAGE_OVERRIDE_FIELDS, deriveUsageParameters, applyUsageParameters } from "./usage-parameters.mjs";
+import { effectiveBaseSkillId, isMiracleType } from "./usage-types.mjs";
+import { deriveUsageParameters, applyUsageParameters } from "./usage-parameters.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
 const permissions = ["allowRecheck", "allowSuitChange", "canStun", "grantsInterrupt"];
@@ -17,39 +17,70 @@ export function diagnoseUsageSettings(usage) {
         hasSyncHistory: Object.keys(usage.skillSettingsSync ?? {}).length > 0 };
 }
 
+const SKILL_TYPES = new Set(["generalSkill", "styleSkill"]);
+
+/** 用途の参加者(親・実効のベース技能・組み合わせ技能)。解決できないものは除く。 */
+function usageParticipants(usage, parent, getItem) {
+    const baseId = effectiveBaseSkillId(usage, parent);
+    const ids = [...new Set([parent.id, baseId, ...(usage.skillRefs ?? []).map(ref => ref.itemId)].filter(Boolean))];
+    return ids.map(id => id === parent.id ? parent : getItem(id)).filter(Boolean);
+}
+
 /**
- * Pure resolution: local inputs persist; contributions and effective settings do not.
- * 2026-11-28: 上書きのフラグを持つ項目(タイミング・対象・射程・目標値・対決)も参加技能から導いて
- * 実効値へ反映する(rules/usage-parameters.mjs)。derived=項目ごとの導出値(導けない項目は null)、
- * applied=項目ごとに導出値を使ったか。
+ * この用途の設定を、組み合わせた技能から導くか。導くのは、個別移行済みで、参加者に技能がある
+ * (組み合わせがある)用途だけ。神業は判定を行わず、固定値判定は発動の項目を持たないため導かない。
+ * @returns {boolean}
+ */
+export function usageDerivationApplies(usage, parent, getItem = () => null) {
+    if (!usage || !parent || usage.settingsVersion !== USAGE_SETTINGS_VERSION) return false;
+    if (parent.type === "miracle" || isMiracleType(usage.type) || Number.isFinite(usage.fixedResult)) return false;
+    return usageParticipants(usage, parent, getItem).some(item => SKILL_TYPES.has(item.type));
+}
+
+/**
+ * 用途の設定(タイミング・対象・射程・目標値・対決)を組み合わせた技能から導き、上書きのフラグが
+ * 立っていない項目へ書き入れた用途を返す(rules/usage-parameters.mjs)。導くのは供給元が変化した
+ * ときだけで、呼ぶ側が保存する(用途シートの更新・技能の更新・使用武器の変更)か、その判定限りの
+ * 値として使う(判定中に組み合わせ技能を足したとき)。
  * @param {object} usage 用途
  * @param {{id:string, type?:string, system?:object}} parent 用途の親
  * @param {(id: string) => ?object} [getItem] 参加技能の解決(アクター所持・辞典)
  * @param {{resolveWeaponRange?: Function, skillHasReactionQualification?: Function}} [options]
- *        アクターの文脈が要る解決(射程「武器」の実射程・対決行の吸収判定)。無ければ導出は技能の値だけ
+ *        アクターの文脈が要る解決(射程「武器」の実射程・対決行の吸収判定)
+ * @returns {{usage: object, changed: boolean, applies: boolean}}
  */
-export function resolveUsageSettings(usage, parent, getItem = () => null, options = {}) {
+export function deriveUsageSettings(usage, parent, getItem = () => null, options = {}) {
+    const next = copy(usage);
+    if (!usageDerivationApplies(next, parent, getItem)) return { usage: next, changed: false, applies: false };
+    const derived = deriveUsageParameters(next, {
+        skills: usageParticipants(next, parent, getItem),
+        resolveWeaponRange: options.resolveWeaponRange ?? null,
+        skillHasReactionQualification: options.skillHasReactionQualification ?? (() => false),
+    });
+    const changed = applyUsageParameters(next, derived);
+    return { usage: next, changed, applies: true };
+}
+
+/**
+ * Pure resolution: local inputs persist; contributions and effective settings do not.
+ * タイミング・対象・射程・目標値・対決は導出しない(保存された値を読む)。導出は供給元が変化した
+ * ときだけ deriveUsageSettings で行い、用途へ保存する(2026-11-29 ユーザー裁定「変化した時にだけ
+ * 再導出処理を挟めばいい」)。
+ * @param {object} usage 用途
+ * @param {{id:string, type?:string, system?:object}} parent 用途の親
+ * @param {(id: string) => ?object} [getItem] 参加技能の解決(アクター所持・辞典)
+ */
+export function resolveUsageSettings(usage, parent, getItem = () => null) {
     const local = copy(usage.usageSettingsInput ?? usage);
     delete local.usageSettingsInput;
     const effective = copy(local);
     const diagnostics = [];
     const contributions = { checkBonuses: [], damageBonuses: [], guardBonuses: [] };
-    const derived = { timing: null, target: null, range: null, targetValue: null, confrontation: null };
-    const applied = Object.fromEntries(USAGE_OVERRIDE_FIELDS.map(field => [field, false]));
     effective.usageSettingsInput = copy(local);
     if (diagnoseUsageSettings(local).needsReview) {
         diagnostics.push({ code: "legacy-settings", message: "旧用途の保存値を保持しています。技能由来と用途固有の設定を確認して個別移行してください。" });
-        return { local, effective, contributions, diagnostics, derived, applied };
+        return { local, effective, contributions, diagnostics };
     }
-    const baseId = effectiveBaseSkillId(local, parent);
-    const participantIds = [...new Set([parent.id, baseId, ...(local.skillRefs ?? []).map(ref => ref.itemId)].filter(Boolean))];
-    Object.assign(derived, deriveUsageParameters(local, {
-        skills: participantIds.map(id => id === parent.id ? parent : getItem(id)).filter(Boolean),
-        baseId,
-        resolveWeaponRange: options.resolveWeaponRange ?? null,
-        skillHasReactionQualification: options.skillHasReactionQualification ?? (() => false),
-    }));
-    Object.assign(applied, applyUsageParameters(effective, local, derived));
     const ids = [...new Set([parent.id, local.baseSkillRef?.itemId,
         ...(local.skillRefs ?? []).map(ref => ref.itemId)].filter(Boolean))];
     const skills = ids.map(id => id === parent.id ? parent : getItem(id)).filter(item => item?.type === "styleSkill");
@@ -82,7 +113,7 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, option
     const types = [local.damageType, ...(local.damageTypeOptions ?? []), ...settings.map(s => s.data.damageType)].filter(t => ["S", "P", "I", "X"].includes(t));
     effective.damageTypeOptions = [...new Set(types)];
     effective.damageType = local.damageType || effective.damageTypeOptions[0] || "";
-    return { local, effective, contributions, diagnostics, derived, applied };
+    return { local, effective, contributions, diagnostics };
 }
 
 /** Compatibility name: no mutation and no persistence. */

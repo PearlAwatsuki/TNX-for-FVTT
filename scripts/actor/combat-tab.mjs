@@ -14,7 +14,6 @@ import { usesMaxTotalOf, usesMaxBaseOf } from "../data/item/uses.mjs";
 import { aggregateDefence } from "../rules/damage.mjs";
 import { vehicleDefenceItems, crewVehicle, isGhostAppearing, preparedDrone } from "../session/vehicle-state.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
-import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 
 /**
  * 戦闘タブの表示データ(フェーズ10-6・表示中心)。正本は Outfits.md「生身・パラメータの適用宣言・
@@ -167,10 +166,8 @@ export function prepareCombatData(actor, context) {
         if (!isSkill && !(OUTFIT_ITEM_TYPES.has(i.type) && usable(i))) continue;
         for (const usage of (i.system.actions ?? [])) {
             if (usage.hideInCombatTab === true) continue;
-            // ドラッグ改造(マイナーアクション化・16-4)は実効タイミングで分類する。
-            // タイミングは上書きしていなければベース技能から導いた値(2026-11-28・用途設定の導出)
-            const timing = resolveUsageSettings(usage, i, id => actor.items.get(id)).effective;
-            classify(effectiveUsageTiming(timing, i.system), i, usage);
+            // ドラッグ改造(マイナーアクション化・16-4)は実効タイミングで分類する
+            classify(effectiveUsageTiming(usage, i.system), i, usage);
         }
     }
     // 各タイミング内は他タブでの手動並び順(item.sort)を尊重する

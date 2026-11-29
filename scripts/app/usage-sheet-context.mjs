@@ -7,7 +7,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { resolveUsageSettings, diagnoseUsageSettings } from "../rules/usage-skill-sync.mjs";
+import { resolveUsageSettings, diagnoseUsageSettings, usageDerivationApplies } from "../rules/usage-skill-sync.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
 import { comboLockAnalysis, isComboRequired } from "../rules/skill-chain-resolution.mjs";
@@ -24,8 +24,8 @@ import { USAGE_CONFRONTATION_OPTIONS } from "../rules/confrontation.mjs";
 import { formatSkillName, itemDisplayName } from "../core/identification.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
 import { RANGE_SPAN_CAPABLE, normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
-import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageResolutionOptions } from "../core/usage-derivation.mjs";
-import { USAGE_OVERRIDE_FIELDS } from "../rules/usage-parameters.mjs";
+import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills } from "../core/usage-derivation.mjs";
+import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-parameters.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 
 // ─── ダメージ修正の対象条件(2026-09-01 承認・照合は target-condition.mjs) ─────────
@@ -93,37 +93,27 @@ const RECOVERY_GROUP_LABELS = Object.freeze({
 // ルール正本: llm-wiki/01_Wiki/Game_Rules/Check_Rules.md（対象優先度・射程優先度）。
 // 優先度解決の純ロジックは rules/usage-autofill.mjs へ分離(KI-033・2026-07-19)。
 
-/** 導いた値を使っている項目の、表示に写すフィールド(対決は行の表示で別に扱う)。 */
-const DERIVED_DISPLAY_KEYS = {
-    target:      ["target", "isFixedTarget", "targetOther"],
-    range:       ["range", "rangeMax", "isFixedRange", "rangeOther"],
-    targetValue: ["targetValue", "targetValueNumber", "targetValueOther"],
-};
-
 /**
- * 上書きのフラグの表示状態と、導いた値の表示を context に載せる(2026-11-28)。
- * - context.overrideUi[項目] = { show: 切り替えを出すか, on: 上書き中か }
- * - context.fieldEditable[項目] = 入力欄を編集できるか(導いた値を使う項目は編集不可)
- * - context.usage の該当フィールドを導いた値に差し替える(表示専用。送信されない)
- * - context.derivedConfrontation = 対決で、用途の行に合算される参加技能・タイプ既定の行
+ * 上書きのフラグの表示状態を context に載せる(2026-11-28・2026-11-29 保存方式へ)。導いた値は
+ * 供給元が変化したときに用途の欄へ保存されているので、表示は保存値をそのまま使う。
+ * - context.overrideUi[項目] = { show: 切り替えを出すか(導出の対象の用途だけ), on: 上書き中か }
+ * - context.derivedField[項目] = 導いた値を表示しているか(薄く描く)
+ * - context.fieldEditable[項目] = 入力欄を編集できるか(導いた値の項目は編集不可=送信されない)
  * @param {object} context
- * @param {ReturnType<typeof resolveUsageSettings>} resolution
+ * @param {object} usage 保存された用途
+ * @param {boolean} applies この用途の設定を組み合わせた技能から導くか(usageDerivationApplies)
  */
-export function applyDerivedDisplay(context, resolution) {
-    const { derived, applied, effective, local } = resolution;
+export function applyDerivedDisplay(context, usage, applies) {
     context.overrideUi = {};
     context.fieldEditable = {};
-    context.derivedField = { ...applied }; // 導いた値を表示している行(薄く描く)
+    context.derivedField = {};
     for (const field of USAGE_OVERRIDE_FIELDS) {
-        const on = local.overrides?.[field] === true;
-        context.overrideUi[field] = { show: context.editable && (on || (derived[field] !== null && derived[field] !== undefined)), on };
-        context.fieldEditable[field] = context.editable && !applied[field];
-        if (!applied[field]) continue;
-        if (field === "timing") context.usage.timing = foundry.utils.deepClone(effective.timing);
-        for (const key of DERIVED_DISPLAY_KEYS[field] ?? []) context.usage[key] = effective[key];
+        const on = usage.overrides?.[field] === true;
+        const derived = applies && !on;
+        context.overrideUi[field] = { show: context.editable && applies, on };
+        context.derivedField[field] = derived;
+        context.fieldEditable[field] = context.editable && !derived;
     }
-    const stored = local.confrontation ?? [];
-    context.derivedConfrontation = applied.confrontation ? (effective.confrontation ?? []).slice(stored.length) : [];
 }
 
 /** 解決済みベースは一般技能も含める。その他の候補は従来どおり参加スタイル技能のみ。 */
@@ -145,8 +135,8 @@ export async function prepareUsageContext(sheet, context) {
 
     const siblings = await resolveUsageSiblingSkills(sheet._item);
     const byId = new Map(siblings.map(item => [item.id, item]));
-    const resolution = resolveUsageSettings(usage, sheet._item, id => byId.get(id),
-        usageResolutionOptions(sheet._item.actor, sheet._item, sheet._item.actor ? [] : siblings));
+    const getSibling = id => byId.get(id) ?? null;
+    const resolution = resolveUsageSettings(usage, sheet._item, getSibling);
     context.settingsNeedsReview = diagnoseUsageSettings(usage).needsReview;
     context.settingsCanRestore = !!usage.settingsBackup;
     context.settingsDiagnostics = resolution.diagnostics;
@@ -162,10 +152,9 @@ export async function prepareUsageContext(sheet, context) {
     context.item       = sheet._item;
     context.noCombo    = sheet._item.system?.noCombo === true; // 組み合わせ不可: コンボ(組み合わせ技能)の設定を抑止
     context.editable   = sheet._item.isOwner;
-    // 上書きのフラグ(2026-11-28・rules/usage-parameters.mjs): 導いた値を使っている項目は、入力欄を
-    // 入力不可にして導いた値を表示する(入力欄は送信されないので保存値は変わらない)。切り替えは
-    // 導ける項目か、既に上書きしている項目にだけ出す
-    applyDerivedDisplay(context, resolution);
+    // 上書きのフラグ(2026-11-28・rules/usage-parameters.mjs): 導いた値の項目は入力欄を入力不可にする
+    // (入力欄は送信されない)。切り替えは、組み合わせた技能から設定を導く用途にだけ出す
+    applyDerivedDisplay(context, usage, usageDerivationApplies(usage, sheet._item, getSibling));
     context.skillOpts  = TnxSkillUtils.getSkillOptions();
     // 用途では「解説参照」を選べない(KI-033・2026-07-19 裁定: 用途は解説の実装そのもの=自己参照)。
     // 技能シートと共用の選択肢から撤去し、保存済みの旧値は「その他」として表示する
@@ -542,8 +531,13 @@ export async function prepareUsageContext(sheet, context) {
     if (context.showConfrontation) {
         const cascadeData = await loadCascadeData();
         // スタイル技能と同じく最低1行を表示する(空=blank 行。保存されても無効行で無害)
-        const confRows = (usage.confrontation ?? []).length
-            ? usage.confrontation
+        // 導出中は、導出が自動で入れた行(autoConfrontationRows)を用途の行と分け、後ろに入力不可で
+        // 並べる(送信されず、用途の行の送信のあと導出が入れ直す)。上書き中はすべての行を編集できる
+        const split = context.derivedField?.confrontation
+            ? splitConfrontationRows(usage)
+            : { manual: usage.confrontation ?? [], auto: [] };
+        const confRows = split.manual.length
+            ? split.manual
             : [{ value: "blank", name: "", skillDict: "", skillGroup: "", skillSub: "" }];
         const buildRow = (c, idx) => {
             const isSkill = c.value === "skillName" || c.value === "skillNameAsterisk";
@@ -566,9 +560,7 @@ export async function prepareUsageContext(sheet, context) {
             };
         };
         context.confrontationRows = confRows.map(buildRow);
-        // 参加技能・タイプ既定から合算される行(2026-11-28): 用途の行の後ろに、入力不可で並べる
-        // (送信されないので保存値に入らない。上書きのフラグを立てると合算しない)
-        context.derivedConfrontationRows = (context.derivedConfrontation ?? []).map(buildRow);
+        context.derivedConfrontationRows = split.auto.map(buildRow);
     }
 
     // パリー用途の使用武器。戦闘タブは自動入力元のみで、表示・実行とも用途の weaponRefs が正本。

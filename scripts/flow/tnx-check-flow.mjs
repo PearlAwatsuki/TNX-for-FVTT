@@ -19,7 +19,10 @@ import { resolveReactionQualification, reactionConfrontation } from "../rules/re
 import { weaponUnavailableReason } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
-import { syncUsageSkills, resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
+import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
+import { usageResolutionOptions } from "../core/usage-derivation.mjs";
+import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
+import { resolveUsageTargetValue } from "../rules/usage-target-value.mjs";
 import { forcedDeletion } from "../core/forced-deletion.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
@@ -269,6 +272,40 @@ export class TnxCheckFlow {
         return resolution.diagnostics.find(d => d.error)?.message ?? null;
     }
 
+    /**
+     * 判定ダイアログで組み合わせ技能を足したとき、組み合わせ結果(タイミング・対象・射程・目標値・対決)を
+     * 導き直し、**その判定でだけ**使う(2026-11-29 ユーザー裁定「新たに組み合わせを追加した場合に
+     * 再導出するのは、あくまでその判定における値のみ」)。用途の保存値・設定は変えない。足した技能を
+     * すべて外したら、開始時の値へ戻す。上書きのフラグが立っている項目は導き直さない(用途と同じ規則)。
+     * 判定の文脈が持つのはタイミング・目標値・対決で、対象と射程は判定ダイアログより前の対象の決定で
+     * 使い終わっているため、導き直しても反映する先が無い。
+     */
+    static async _refreshUsageParameters(ctx, actor) {
+        if (ctx.usageSettingsInput?.settingsVersion !== 1 || !actor) return;
+        const parent = actor.items.get(ctx.sourceItemId);
+        if (!parent) return;
+        ctx.usageParametersAtStart ??= {
+            usageTiming: structuredClone(ctx.usageTiming ?? null),
+            targetValue: ctx.targetValue ?? null,
+            confrontation: ctx.attack ? structuredClone(ctx.attack.confrontation ?? []) : null,
+        };
+        const start = ctx.usageParametersAtStart;
+        if (!(ctx.dialogAddedSkillIds ?? []).length) {
+            ctx.usageTiming = structuredClone(start.usageTiming);
+            if (ctx.targetValueFromUsage) ctx.targetValue = start.targetValue;
+            if (ctx.attack && start.confrontation) ctx.attack.confrontation = structuredClone(start.confrontation);
+            return;
+        }
+        const combined = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
+        const { usage } = deriveUsageSettings(combined, parent, id => actor.items.get(id) ?? null,
+            usageResolutionOptions(actor, parent));
+        ctx.usageTiming = effectiveUsageTiming(usage, parent.system);
+        if (ctx.attack) ctx.attack.confrontation = structuredClone(usage.confrontation ?? []);
+        if (ctx.targetValueFromUsage) {
+            ctx.targetValue = await resolveUsageTargetValue(usage, actor, parent, ctx.usageTargetValueExtra ?? {});
+        }
+    }
+
     /** 開始時技能とダイアログ追加技能から、判定に使う導出値を再構築する。 */
     static async _rebuildDialogSkillContext() {
         const ctx = TnxCheckFlow._context;
@@ -286,6 +323,7 @@ export class TnxCheckFlow {
         ctx.validSuits = getComboSuits(systems);
         ctx.skillLabel = skills.map(item => formatSkillName(item.name ?? "")).filter(Boolean).join("+");
         ctx.consumeUses = [...(ctx.baseConsumeUses ?? []), ...Object.values(ctx.dialogSkillConsumption ?? {}).flat()];
+        await TnxCheckFlow._refreshUsageParameters(ctx, actor);
         TnxCheckFlow._refreshUsageModifiers(ctx, actor);
 
         const classByKey = await loadSkillClassByKey();

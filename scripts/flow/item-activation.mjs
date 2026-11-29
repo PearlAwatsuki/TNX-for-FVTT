@@ -12,7 +12,6 @@
 import { findReactionCombination, resolveReactionQualification, reactionConfrontation } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
-import { usageResolutionOptions } from "../core/usage-derivation.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { isOutfitUnusable, isOutfitDestroyed } from "../data/item/helpers.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
@@ -140,7 +139,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         selectedUsage = openExtra.miracleFree ? withoutConsumption(selectedUsage) : withDefaultMiracleConsumption(selectedUsage);
     }
 
-    const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id), usageResolutionOptions(actor, item));
+    const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id));
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;
@@ -406,6 +405,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         // 各入口が注入する追加文脈(reaction/treatment/movement/requestMessageId・目標値上書き等)を
         // 最後に合流(既定値を上書き可)。起動集約の要=各入口はここに文脈を載せるだけ(2026-07-15)
         ...restOpen,
+        // 入口が目標値を差し替えたら、それは用途から来た目標値ではない(導き直さない)
+        ...(Object.hasOwn(restOpen, "targetValue") ? { targetValueFromUsage: false } : {}),
         usageExtraCheckBonuses: extraCheckBonuses ?? [],
         ...(extraCheckBonuses?.length
             ? { checkBonuses: [...(base.checkBonuses ?? []), ...extraCheckBonuses] }

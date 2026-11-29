@@ -1,4 +1,8 @@
-/** Skill changes invalidate open views; they never rewrite saved usages. */
+/**
+ * Skill changes invalidate open views. 技能の寄与(判定・ダメージ・受け値の修正、許可)は用途へ
+ * 書き戻さない。上書きのフラグを持つ5項目(タイミング・対象・射程・目標値・対決)の導き直しと保存は
+ * registerUsageDerivationHooks(core/usage-derivation.mjs・2026-11-29)が行う。
+ */
 export function registerUsageSkillSync() {
     const refresh = () => {
         for (const app of foundry.applications.instances?.values() ?? []) {

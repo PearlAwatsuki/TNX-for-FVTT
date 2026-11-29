@@ -22,12 +22,13 @@ import {
     CHAIN_SKILL_TYPES,
     updateUsageActions,
     normalizeSkillItemDoc,
+    usageResolutionOptions,
 } from "../core/usage-derivation.mjs";
 
 import { prepareUsageContext, ACQUIRE_MODES } from "./usage-sheet-context.mjs";
 
 import { submitUsageForm } from "./usage-sheet-submit.mjs";
-import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS } from "../rules/usage-skill-sync.mjs";
+import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { USAGE_OVERRIDE_FIELDS, planAutoConsumeTargets } from "../rules/usage-parameters.mjs";
 
 import { UsageSettingsMigrationDialog } from "../ui/tnx-dialog.mjs";
@@ -739,8 +740,20 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             for (const [key, value] of Object.entries(patch)) {
                 foundry.utils.setProperty(actions[idx], key, value);
             }
+            // 用途シートの更新は導出の契機(2026-11-29 ユーザー裁定): 組み合わせた技能・使用武器から
+            // 上書きしていない項目を導き直し、同じ書き込みで保存する。フォーム送信・組み合わせの変更・
+            // 上書きの切り替え(切ったら導出へ戻る)を含め、用途シートからの更新はすべてここを通る
+            actions[idx] = this._deriveUsage(actions[idx]);
             return actions;
         });
+    }
+
+    /** 用途を組み合わせた技能から導き直した平データを返す(rules/usage-skill-sync.mjs deriveUsageSettings)。 */
+    _deriveUsage(usage) {
+        const actor = this._item.actor;
+        const getItem = id => actor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id) ?? null;
+        const options = usageResolutionOptions(actor, this._item, actor ? [] : (this._siblingSkills ?? []));
+        return deriveUsageSettings(usage, this._item, getItem, options).usage;
     }
 
     // ─── 技能チェーン解決・必須コンボの enforcement ──────────────────────────────

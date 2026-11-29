@@ -1,21 +1,30 @@
 /**
- * @fileoverview 用途の設定の導出と上書き(2026-11-28 ユーザー裁定・Foundry 非依存・テスト対象)。
+ * @fileoverview 用途の設定の導出と上書き(Foundry 非依存・テスト対象)。
  *
- * 正本: llm-wiki Usage_System「用途設定の導出と上書き」。用途の詳細設定は、組み合わせた技能・
- * 使用する武器からルールで一意に導き、供給元の変更に常に追従する。用途の側で決めたい項目は、
- * 項目ごとの上書きのフラグ(usage.overrides)を立てると、その項目だけ用途に保存した値を使う。
- * 優先度の規則そのものは usage-autofill.mjs(Check_Rules「組み合わせ後の対象」「組み合わせ後の射程」)。
+ * 用途の詳細設定(タイミング・対象・射程・目標値・対決)は、組み合わせた技能・使用する武器から
+ * ルールで導き、**用途の欄そのものに書き入れて保存する**。導くのは供給元が変化したときだけ
+ * (用途シートの更新・技能の更新・使用武器の変更。判定中に組み合わせ技能を足したときは、その判定
+ * 限りの値として導く)。表示や判定の起動では導かず、保存された値を読む。
+ * 用途の側で決めたい項目は、項目ごとの上書きのフラグ(usage.overrides)を立てると、その項目は
+ * 導出で書き換えない(2026-11-28 ユーザー裁定「項目ごとにおいてください」)。
  *
- * - 上書きのフラグを持つのは、優先度で一つに決まる項目だけ(タイミング・対象・射程・目標値・対決)。
- *   技能の寄与に用途の行を足して決まる項目(判定・ダメージ・受け値の修正、許可、ダメージ種別)は
- *   フラグを持たない(2026-11-28 ユーザー裁定)。
- * - 導けない項目(参加技能が値を持たない等)は用途に保存した値をそのまま使う。
- * - 消費は導出の結果を「消費先の設定そのもの」へ書き入れる(planAutoConsumeTargets)。実行時に
- *   消費を担保するのは保存された消費行だけで、ここで実行時に消費を足すことはしない
- *   (2026-07-04 の自動スキャン全廃を保つ・2026-11-28 ユーザー裁定)。
+ * 導出の一般則(2026-11-29 ユーザー裁定): **導出はそのパラメータが一意に決まるときだけ行い、
+ * 決まらなければ「-」を入れる**(タイミングに限らず全パラメータ)。
+ * - 優先度(Check_Rules「組み合わせ後の対象」「組み合わせ後の射程」・目標値は数値の最大)で勝者が
+ *   一つに決まれば、それを入れる。同じ順位に異なる値が並んだら(「その他」の自由記入が違う等)「-」。
+ * - タイミング: 組み合わせる全技能のタイミングが一致することが組み合わせの条件(Check_Rules)。
+ *   一般技能はタイミングを持たず、タイミング「-」の技能はどのタイミングとも組み合わせられるので、
+ *   どちらも絞り込みに加わらない。参加スタイル技能のどれかにタイミングが複数設定されていたら、
+ *   導出しない(「-」)。残る技能のタイミングが一つに揃えばそれ、揃わなければ「-」。
+ * - 対決: 構成技能の対決欄の合算(和集合)で一つに決まる。用途に手で入れた行は残し、自動で入れた行に
+ *   印(autoConfrontationRows)を付けて、外した技能の行だけを入れ替える(消費の autoConsumeItemIds と同じ考え方)。
+ * - 上書きのフラグを持つのは上の5項目だけ。技能の寄与に用途の行を足して決まる項目(判定・ダメージ・
+ *   受け値の修正、許可、ダメージ種別)はフラグを持たない(2026-11-28 ユーザー裁定)。
+ * - 消費は「消費先の設定そのもの」へ書き入れる(planAutoConsumeTargets)。実行時に消費を担保するのは
+ *   保存された消費行だけ(2026-11-28 ユーザー裁定)。
  */
 
-import { resolveTarget, resolveRange, resolveTargetValue, resolveTiming } from "./usage-autofill.mjs";
+import { targetRank, rangeRank, RANGE_PHYSICAL } from "./usage-autofill.mjs";
 import { isAttackType, attackCategoryOf, isReactionType, defaultConfrontationForType } from "./usage-types.mjs";
 import { mergeConfrontationRows } from "./confrontation.mjs";
 
@@ -23,91 +32,184 @@ import { mergeConfrontationRows } from "./confrontation.mjs";
 export const USAGE_OVERRIDE_FIELDS = Object.freeze(["timing", "target", "range", "targetValue", "confrontation"]);
 
 const SKILL_TYPES = new Set(["generalSkill", "styleSkill"]);
+const isFallback = v => v === "explanation" || v === "other";
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** 値が一つに揃っていればその値、揃っていなければ null。 */
+const uniqueOf = values => (values.length && values.every(v => sameValue(v, values[0])) ? values[0] : null);
+
+/** 一意に決まらないときに入れる「-」。 */
+export const BLANK_PARAMETERS = Object.freeze({
+    timing:      Object.freeze({ value: "blank", actionName: "blank", processName: "blank", timingOther: "" }),
+    target:      Object.freeze({ target: "blank", isFixedTarget: false, targetOther: "" }),
+    range:       Object.freeze({ range: "blank", rangeMax: "none", isFixedRange: false, rangeOther: "" }),
+    targetValue: Object.freeze({ targetValue: "blank", targetValueNumber: 0, targetValueOther: "" }),
+});
+const blank = field => structuredClone(BLANK_PARAMETERS[field]);
+
+/** 技能のタイミング1行を用途の形へ(解説参照は「その他」へ・KI-033。選んだ種別と無関係な副欄は落とす)。 */
+function normalizeTiming(t) {
+    const subst = v => (v === "explanation" ? "other" : (v || "blank"));
+    const value = t.value === "explanation" ? "other" : t.value;
+    return {
+        value,
+        actionName:  value === "action"  ? subst(t.actionName)  : "blank",
+        processName: value === "process" ? subst(t.processName) : "blank",
+        timingOther: value === "other" && t.value === "other" ? (t.timingOther ?? "") : "",
+    };
+}
+
+/** タイミング: 参加スタイル技能のタイミングが一つに揃うときだけ導く。 */
+export function deriveTiming(skills) {
+    const lists = skills.filter(s => s.type === "styleSkill")
+        .map(s => (s.system?.timing ?? []).filter(t => t?.value && t.value !== "blank"));
+    if (lists.some(list => list.length > 1)) return blank("timing");
+    return uniqueOf(lists.filter(list => list.length === 1).map(list => normalizeTiming(list[0]))) ?? blank("timing");
+}
+
+/** 対象: 優先度の最上位が一つの値に決まるときだけ導く。 */
+export function deriveTarget(skills) {
+    const entries = skills.map(s => ({ target: s.system?.target, isFixed: !!s.system?.isFixedTarget, otherText: s.system?.targetOther ?? "" }));
+    const best = Math.max(0, ...entries.map(e => targetRank(e.target, e.isFixed)));
+    if (best <= 0) return blank("target");
+    const top = entries.filter(e => targetRank(e.target, e.isFixed) === best).map(e => isFallback(e.target)
+        ? { target: "other", isFixedTarget: e.isFixed, targetOther: e.target === "other" ? e.otherText : "" }
+        : { target: e.target, isFixedTarget: e.isFixed, targetOther: "" });
+    return uniqueOf(top) ?? blank("target");
+}
 
 /**
- * 参加技能から、上書きのフラグを持つ各項目の導出値を求める。導けない項目は null。
- * @param {object} usage 用途(平データ)
- * @param {object} args
- * @param {Array<{id:string, type:string, system:object}>} args.skills 参加技能(親・ベース・組み合わせ。技能以外は無視)
- * @param {string} args.baseId 実効のベース技能 ID(effectiveBaseSkillId)
- * @param {(usage: object) => ({range:string, rangeMax:string}|null)} [args.resolveWeaponRange]
- *        射程「武器」を使用武器の実射程へ解決する(アクターが無ければ渡さない=「武器」のまま)
- * @param {(key: string, method: string) => boolean} [args.skillHasReactionQualification] 対決行の吸収判定
- * @returns {{timing:?object, target:?object, range:?object, targetValue:?object, confrontation:?Array<object>}}
+ * 射程: 優先度の最上位が一つの値に決まるときだけ導く。変更不可(※)が複数なら、その中で最も短い射程
+ * (Check_Rules)。精神攻撃・社会攻撃は武器を持たないため「射程：武器」を候補から除く(2026-07-18)。
+ * 「武器」が勝てば、使用武器の実射程(幅のある武器は幅のまま)へ解決する(resolveWeaponRange)。
  */
-export function deriveUsageParameters(usage, { skills = [], baseId = "", resolveWeaponRange = null,
-    skillHasReactionQualification = () => false } = {}) {
-    const skillItems = skills.filter(s => s && SKILL_TYPES.has(s.type));
-    const out = { timing: null, target: null, range: null, targetValue: null, confrontation: null };
-
-    const t = resolveTarget(skillItems.map(s => ({
-        target: s.system?.target, isFixed: !!s.system?.isFixedTarget, otherText: s.system?.targetOther,
-    })));
-    if (t) out.target = { target: t.target, isFixedTarget: !!t.isFixed, targetOther: t.target === "other" ? (t.otherText ?? "") : "" };
-
-    // 精神攻撃・社会攻撃は武器を持たない(2026-07-18 ユーザー確定)=「射程：武器」を候補から除く
+export function deriveRange(usage, skills, resolveWeaponRange = null) {
     const nonPhysicalAttack = isAttackType(usage.type) && attackCategoryOf(usage.type) !== "physical";
-    const rangeEntries = skillItems.map(s => ({
-        range: s.system?.range, isFixed: !!s.system?.isFixedRange, otherText: s.system?.rangeOther,
-    }));
-    const r = resolveRange(nonPhysicalAttack ? rangeEntries.filter(e => e.range !== "weapon") : rangeEntries);
-    if (r) {
-        out.range = { range: r.range, rangeMax: "none", isFixedRange: !!r.isFixed,
-            rangeOther: r.range === "other" ? (r.otherText ?? "") : "" };
-        // 射程「武器」は使用武器の実射程(幅のある武器は幅のまま)へ解決する(2026-07-13/16)
-        if (r.range === "weapon" && resolveWeaponRange) {
-            const span = resolveWeaponRange(usage);
-            if (span) Object.assign(out.range, { range: span.range, rangeMax: span.rangeMax ?? "none" });
-        }
+    const valid = skills.map(s => ({ range: s.system?.range, isFixed: !!s.system?.isFixedRange, otherText: s.system?.rangeOther ?? "" }))
+        .filter(e => !(nonPhysicalAttack && e.range === "weapon"))
+        .filter(e => rangeRank(e.range, e.isFixed) > 0);
+    if (!valid.length) return blank("range");
+    const fixed = valid.filter(e => e.isFixed);
+    let top;
+    if (fixed.length >= 2) {
+        const dist = e => RANGE_PHYSICAL[e.range] ?? 99;
+        const shortest = Math.min(...fixed.map(dist));
+        top = fixed.filter(e => dist(e) === shortest);
+    } else {
+        const best = Math.max(...valid.map(e => rangeRank(e.range, e.isFixed)));
+        top = valid.filter(e => rangeRank(e.range, e.isFixed) === best);
     }
-
-    // 目標値: NPC取得はモードで確定する(トループ/エニグマ=なし・分身=10固定)ため導出しない
-    if (usage.npcAcquire !== true) {
-        const tv = resolveTargetValue(skillItems.map(s => ({
-            targetValue: s.system?.targetValue, number: s.system?.targetValueNumber, otherText: s.system?.targetValueOther,
-        })));
-        if (tv) out.targetValue = { targetValue: tv.targetValue, targetValueNumber: tv.targetValueNumber ?? 0,
-            targetValueOther: tv.targetValueOther ?? "" };
-    }
-
-    // タイミング: ベース技能の最初の実値(非技能ベースは導出しない)
-    const base = skillItems.find(s => s.id === baseId) ?? null;
-    const bt = resolveTiming(base?.system?.timing);
-    if (bt) out.timing = bt;
-
-    // 対決: リアクション系は「なし」(リアクションされる側にならない・2026-07-18)で、参加技能の行は
-    // 合算しない。その他はタイプの系統既定＋参加スタイル技能の対決行を、用途の行に合算する
-    if (!isReactionType(usage.type)) {
-        const incoming = [
-            ...defaultConfrontationForType(usage.type),
-            ...skillItems.filter(s => s.type === "styleSkill").flatMap(s => s.system?.confrontation ?? []),
-        ];
-        if (incoming.length) {
-            out.confrontation = mergeConfrontationRows(usage.confrontation ?? [], incoming, { skillHasReactionQualification });
-        }
+    const out = uniqueOf(top.map(e => isFallback(e.range)
+        ? { range: "other", rangeMax: "none", isFixedRange: fixed.length >= 2 || e.isFixed, rangeOther: e.range === "other" ? e.otherText : "" }
+        : { range: e.range, rangeMax: "none", isFixedRange: fixed.length >= 2 || e.isFixed, rangeOther: "" }));
+    if (!out) return blank("range");
+    if (out.range === "weapon" && resolveWeaponRange) {
+        const span = resolveWeaponRange(usage);
+        if (span) Object.assign(out, { range: span.range, rangeMax: span.rangeMax ?? "none" });
     }
     return out;
 }
 
+/** 目標値: 数値があれば最大。数値が無ければ、実値・「その他」・「なし」の順に、一つに決まるときだけ導く。 */
+export function deriveTargetValue(skills) {
+    const entries = skills.map(s => ({ targetValue: s.system?.targetValue, number: s.system?.targetValueNumber, otherText: s.system?.targetValueOther ?? "" }));
+    const numbers = entries.filter(e => e.targetValue === "number");
+    if (numbers.length) return { targetValue: "number", targetValueNumber: Math.max(...numbers.map(e => e.number ?? 0)), targetValueOther: "" };
+    const real = entries.filter(e => e.targetValue && !["blank", "none"].includes(e.targetValue) && !isFallback(e.targetValue));
+    if (real.length) return uniqueOf(real.map(e => ({ targetValue: e.targetValue, targetValueNumber: 0, targetValueOther: "" }))) ?? blank("targetValue");
+    const fallbacks = entries.filter(e => isFallback(e.targetValue));
+    if (fallbacks.length) return uniqueOf(fallbacks.map(e => ({ targetValue: "other", targetValueNumber: 0,
+        targetValueOther: e.targetValue === "other" ? e.otherText : "" }))) ?? blank("targetValue");
+    if (entries.some(e => e.targetValue === "none")) return { targetValue: "none", targetValueNumber: 0, targetValueOther: "" };
+    return blank("targetValue");
+}
+
+/** 対決の行の同一性(自動で入れた行の印に使う)。 */
+export const confrontationRowKey = row => `${row?.value ?? "blank"}|${row?.name ?? ""}`;
+
+function countKeys(keys) {
+    const counts = new Map();
+    for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+    return counts;
+}
+function takeKey(counts, key) {
+    if (!(counts.get(key) > 0)) return false;
+    counts.set(key, counts.get(key) - 1);
+    return true;
+}
+
 /**
- * 導出値を実効の用途へ反映する(上書きのフラグが立っている項目・導けなかった項目は用途の値のまま)。
- * @param {object} effective 実効の用途(その場で書き換える)
- * @param {{overrides?: object}} local 用途に保存された入力
- * @param {ReturnType<typeof deriveUsageParameters>} derived
- * @returns {Record<string, boolean>} 項目ごとに「導出値を使ったか」
+ * 用途の対決行を、手で入れた行と導出が自動で入れた行(autoConfrontationRows)に分ける。
+ * @returns {{manual: Array<object>, auto: Array<object>}}
  */
-export function applyUsageParameters(effective, local, derived) {
-    const applied = {};
+export function splitConfrontationRows(usage) {
+    const auto = countKeys(usage.autoConfrontationRows ?? []);
+    const out = { manual: [], auto: [] };
+    for (const row of usage.confrontation ?? []) (takeKey(auto, confrontationRowKey(row)) ? out.auto : out.manual).push(row);
+    return out;
+}
+
+/**
+ * 対決: タイプの系統既定＋参加スタイル技能の対決行を、用途に手で入れた行へ合算する(和集合・吸収)。
+ * 自動で入れた行は印(autoConfrontationRows)で見分け、合算のやり直しで入れ替える。リアクション系は
+ * 「なし」(リアクションされる側にならない・2026-07-18)で、参加技能の行を合算しない=導出しない(null)。
+ */
+export function deriveConfrontation(usage, skills, skillHasReactionQualification = () => false) {
+    if (isReactionType(usage.type)) return null;
+    const { manual } = splitConfrontationRows(usage);
+    const incoming = [
+        ...defaultConfrontationForType(usage.type),
+        ...skills.filter(s => s.type === "styleSkill").flatMap(s => s.system?.confrontation ?? []),
+    ];
+    const rows = mergeConfrontationRows(manual, incoming, { skillHasReactionQualification });
+    const manualCounts = countKeys(manual.map(confrontationRowKey));
+    const autoKeys = rows.map(confrontationRowKey).filter(key => !takeKey(manualCounts, key));
+    return { confrontation: rows, autoConfrontationRows: autoKeys };
+}
+
+/**
+ * 参加技能から、上書きのフラグを持つ各項目の導出値を求める(導出しない項目は null)。
+ * @param {object} usage 用途(平データ)
+ * @param {object} args
+ * @param {Array<{id:string, type:string, system:object}>} args.skills 参加技能(親・ベース・組み合わせ。技能以外は無視)
+ * @param {(usage: object) => ({range:string, rangeMax:string}|null)} [args.resolveWeaponRange] 射程「武器」の実射程
+ * @param {(key: string, method: string) => boolean} [args.skillHasReactionQualification] 対決行の吸収判定
+ */
+export function deriveUsageParameters(usage, { skills = [], resolveWeaponRange = null,
+    skillHasReactionQualification = () => false } = {}) {
+    const skillItems = skills.filter(s => s && SKILL_TYPES.has(s.type));
+    return {
+        timing:        deriveTiming(skillItems),
+        target:        deriveTarget(skillItems),
+        range:         deriveRange(usage, skillItems, resolveWeaponRange),
+        // NPC取得の目標値はモードで確定する(トループ/エニグマ=なし・分身=10固定)ため導出しない
+        targetValue:   usage.npcAcquire === true ? null : deriveTargetValue(skillItems),
+        confrontation: deriveConfrontation(usage, skillItems, skillHasReactionQualification),
+    };
+}
+
+/**
+ * 導出値を用途へ書き入れる(上書きのフラグが立っている項目・導出しない項目には触れない)。
+ * @param {object} usage 用途(平データ・その場で書き換える)
+ * @param {ReturnType<typeof deriveUsageParameters>} derived
+ * @returns {boolean} 書き換えたか
+ */
+export function applyUsageParameters(usage, derived) {
+    let changed = false;
     for (const field of USAGE_OVERRIDE_FIELDS) {
         const value = derived[field];
-        applied[field] = false;
-        if (local.overrides?.[field] === true || value === null || value === undefined) continue;
-        if (field === "timing") effective.timing = { ...(effective.timing ?? {}), ...value };
-        else if (field === "confrontation") effective.confrontation = structuredClone(value);
-        else Object.assign(effective, value);
-        applied[field] = true;
+        if (usage.overrides?.[field] === true || value === null || value === undefined) continue;
+        if (field === "timing") {
+            const next = { ...(usage.timing ?? {}), ...value };
+            if (!sameValue(next, usage.timing)) { usage.timing = next; changed = true; }
+            continue;
+        }
+        for (const [key, v] of Object.entries(value)) {
+            if (sameValue(usage[key] ?? null, v)) continue;
+            usage[key] = structuredClone(v);
+            changed = true;
+        }
     }
-    return applied;
+    return changed;
 }
 
 /**

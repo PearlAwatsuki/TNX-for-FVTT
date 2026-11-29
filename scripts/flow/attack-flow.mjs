@@ -157,6 +157,7 @@ export async function useAttack(item, usage) {
         usageKind:        "attack",
         attackWeaponKind: category === "physical" ? (usage.attackWeaponKind === "ranged" ? "ranged" : "melee") : null,
         targetValue:  null, // 成否は対決判定カード上で確定(リアクションなし=制御値/対決=相手の達成値)
+        targetValueFromUsage: false,
         usageEffects: null, // 適用効果は攻撃ペイロードで運ぶ(攻撃カード→ダメージカードに一本化)
         attack: {
             attackerUuid: actor.uuid,
@@ -218,6 +219,7 @@ export async function useOpposedCheck(item, usage, openExtra = {}) {
     await TnxCheckFlow.open({
         ...base,
         targetValue:  null, // 成否は対決判定カード上で確定(対決=相手の達成値)
+        targetValueFromUsage: false,
         usageEffects: null, // 適用効果はペイロードで運ぶ(攻撃カードと同じ一本化)
         attack: {
             attackerUuid: actor.uuid,

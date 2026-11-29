@@ -336,9 +336,9 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         if (type === "reaction" && this.item.actor?.system?.weaponRefs?.parryItemId)
             entry.weaponRefs = [{ itemId: this.item.actor.system.weaponRefs.parryItemId }];
 
-        // 自動入力の作成時一回適用: 判定系・宣言用途は親技能の固有値から
-        // 発動パラメータと消費行を導出して初期値にする(以降の再導出はシートのボタンで明示的に。
-        // ライブ追従はしない)。固定値判定は発動項目を持たないため対象外
+        // 作成時の導出: 判定系・宣言用途は参加技能から発動パラメータと消費行を導出して初期値にする
+        // (以降は供給元が変化したときに導き直す=用途シートの更新・技能の更新・使用武器の変更)。
+        // 固定値判定は発動項目を持たないため対象外
         if (!isFixedCheck && (executionFormOf(entry) === "check" || entry.type === "declaration")) {
             const patch = await deriveUsageAutoFill(this.item, entry);
             foundry.utils.mergeObject(entry, foundry.utils.expandObject(patch));

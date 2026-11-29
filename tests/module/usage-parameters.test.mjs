@@ -1,23 +1,32 @@
 /**
- * 用途の設定の導出と上書き(2026-11-28 ユーザー裁定・正本 llm-wiki Usage_System「用途設定の導出と上書き」)。
+ * 用途の設定の導出と上書き(rules/usage-parameters.mjs・rules/usage-skill-sync.mjs deriveUsageSettings)。
  * 期待値の根拠:
- * - 項目ごとの上書きのフラグ: 偽=組み合わせた技能から導いた値・真=用途に保存した値(「項目ごとにおいてください」)
- * - フラグを持つのはタイミング・対象・射程・目標値・対決だけ(加算で決まる項目は持たない)
- * - 既存の用途はフラグ偽で始まり、保存値は消さない(「既存の用途は全てオフで問題無いです」)
- * - 消費は導出結果を消費先の設定へ書き入れ、実行時は保存された行だけが消費を担保する
- * - 優先度そのもの(対象: 自身>単体※>…、射程: 至近※>武器>…、目標値: 数値の最大)は
- *   Check_Rules「組み合わせ後の対象」「組み合わせ後の射程」(usage-autofill.mjs のテストが正本)
+ * - 優先度: Check_Rules「組み合わせ後の対象」(自身>単体※>チーム>シーン(選択)>シーン>範囲(選択)>範囲>単体)・
+ *   「組み合わせ後の射程」(至近※>武器>超遠>遠>中>近>至近・※が複数ならその中で最も短い)・
+ *   「スタイル技能が目標値を内包する場合」(最も高い目標値)。解説参照/その他は最下位で「その他」へ(KI-033)
+ * - タイミング: Check_Rules「組み合わせの条件」(組み合わせる全技能のタイミングが一致)・
+ *   「タイミング「-」はどのタイミングとも組み合わせ可能」・一般技能はタイミングを持たず縛らない
+ * - 2026-11-29 ユーザー裁定: 「タイミングが複数設定されている時点で自動導出はしない」
+ *   「自動導出は、そのパラメータが一意に決まる時にのみ行われます。そうでない場合は「-」をひとまず入力」
+ *   (タイミングに限らず全パラメータ)
+ * - 対決: Check_Rules「組み合わせ判定の対決欄＝構成技能の対決欄の合算(和集合・重複は吸収)」・リアクション系は「なし」
+ * - 上書きのフラグ(2026-11-28 ユーザー裁定「項目ごとにおいてください」): 立てた項目は導出で書き換えない
+ * - 消費(2026-11-28 ユーザー裁定): 導出結果を消費先の設定へ書き入れ、実行時は保存された行だけが消費を担保する
  */
 import { describe, it, expect } from "vitest";
-import { deriveUsageParameters, applyUsageParameters, planAutoConsumeTargets, USAGE_OVERRIDE_FIELDS }
-    from "../../scripts/rules/usage-parameters.mjs";
-import { resolveUsageSettings } from "../../scripts/rules/usage-skill-sync.mjs";
+import {
+    deriveUsageParameters, applyUsageParameters, planAutoConsumeTargets, USAGE_OVERRIDE_FIELDS, BLANK_PARAMETERS,
+    deriveTiming, deriveTarget, deriveRange, deriveTargetValue, deriveConfrontation, splitConfrontationRows,
+} from "../../scripts/rules/usage-parameters.mjs";
+import { deriveUsageSettings, resolveUsageSettings, usageDerivationApplies } from "../../scripts/rules/usage-skill-sync.mjs";
 
-const skill = (id, system = {}, type = "styleSkill") => ({ id, name: id, type, system: {
-    identificationKey: id, timing: [{ value: "action", actionName: "major" }],
-    target: "single", isFixedTarget: false, range: "close", isFixedRange: false,
+const style = (id, system = {}) => ({ id, name: id, type: "styleSkill", system: {
+    identificationKey: id, timing: [], target: "blank", isFixedTarget: false, range: "blank", isFixedRange: false,
     targetValue: "blank", confrontation: [], ...system,
 } });
+const general = (id, system = {}) => ({ id, name: id, type: "generalSkill", system: { identificationKey: id, ...system } });
+const major = { value: "action", actionName: "major", processName: "blank", timingOther: "" };
+const reaction = { value: "action", actionName: "reaction", processName: "blank", timingOther: "" };
 const usage = extra => ({ settingsVersion: 1, type: "check", skillRefs: [], baseSkillRef: { itemId: "" },
     timing: { value: "action", actionName: "minor", processName: "blank", timingOther: "" },
     target: "self", isFixedTarget: false, targetOther: "", range: "long", rangeMax: "none", isFixedRange: false,
@@ -30,114 +39,231 @@ describe("上書きのフラグを持つ項目", () => {
     });
 });
 
-describe("deriveUsageParameters(参加技能からの導出)", () => {
-    it("参加技能の優先度で対象・射程・目標値を、ベース技能でタイミングを導く", () => {
-        const a = skill("a", { target: "single", isFixedTarget: true, range: "short",
-            targetValue: "number", targetValueNumber: 12, timing: [{ value: "action", actionName: "major" }] });
-        const b = skill("b", { target: "team", range: "close", isFixedRange: true,
-            targetValue: "number", targetValueNumber: 14 });
-        const d = deriveUsageParameters(usage(), { skills: [a, b], baseId: "a" });
-        expect(d.target).toEqual({ target: "single", isFixedTarget: true, targetOther: "" }); // 単体※ > チーム
-        expect(d.range).toMatchObject({ range: "close", isFixedRange: true, rangeMax: "none" }); // 至近※が最優先
-        expect(d.targetValue).toMatchObject({ targetValue: "number", targetValueNumber: 14 }); // 数値の最大
-        expect(d.timing).toMatchObject({ value: "action", actionName: "major" }); // ベース技能のタイミング
+describe("deriveTiming(組み合わせる全技能のタイミングが一致)", () => {
+    it("参加スタイル技能のタイミングが一つに揃えばそれを導く(ベースが一般技能でも)", () => {
+        expect(deriveTiming([general("g"), style("a", { timing: [major] }), style("b", { timing: [major] })])).toEqual(major);
     });
 
-    it("参加技能が値を持たない項目は導かない(null)", () => {
-        const d = deriveUsageParameters(usage(), { skills: [skill("a", { target: "blank", range: "blank", timing: [] })], baseId: "a" });
-        expect(d).toMatchObject({ target: null, range: null, targetValue: null, timing: null });
+    it("一般技能とタイミング「-」の技能は絞り込みに加わらない", () => {
+        expect(deriveTiming([general("g"), style("a", { timing: [{ value: "blank" }] }), style("b", { timing: [major] })])).toEqual(major);
     });
 
-    it("技能でない参加者(アウトフィット等)からは導かない", () => {
-        const weapon = { id: "w", type: "weapon", system: { target: "self", range: "long" } };
-        expect(deriveUsageParameters(usage(), { skills: [weapon], baseId: "w" })).toMatchObject({ target: null, range: null });
+    it("参加技能のどれかにタイミングが複数設定されていたら導出しない(重なりが一つでも)", () => {
+        expect(deriveTiming([style("a", { timing: [major, reaction] }), style("b", { timing: [major] })]))
+            .toEqual(BLANK_PARAMETERS.timing);
+    });
+
+    it("共通のタイミングが無ければ「-」", () => {
+        expect(deriveTiming([style("a", { timing: [major] }), style("b", { timing: [reaction] })])).toEqual(BLANK_PARAMETERS.timing);
+    });
+
+    it("一般技能だけの組み合わせは導くものが無いので「-」", () => {
+        expect(deriveTiming([general("g")])).toEqual(BLANK_PARAMETERS.timing);
+    });
+
+    it("解説参照は「その他」へ(KI-033)・「その他」は自由記入を写す・選んだ種別と無関係な副欄は落とす", () => {
+        expect(deriveTiming([style("a", { timing: [{ value: "explanation" }] })]))
+            .toEqual({ value: "other", actionName: "blank", processName: "blank", timingOther: "" });
+        expect(deriveTiming([style("a", { timing: [{ value: "other", timingOther: "解決時" }] })]))
+            .toEqual({ value: "other", actionName: "blank", processName: "blank", timingOther: "解決時" });
+        expect(deriveTiming([style("a", { timing: [{ value: "action", actionName: "explanation", processName: "setup" }] })]))
+            .toEqual({ value: "action", actionName: "other", processName: "blank", timingOther: "" });
+    });
+
+    it("「その他」の自由記入が違えば一意に決まらない", () => {
+        expect(deriveTiming([style("a", { timing: [{ value: "other", timingOther: "A" }] }),
+            style("b", { timing: [{ value: "other", timingOther: "B" }] })])).toEqual(BLANK_PARAMETERS.timing);
+    });
+});
+
+describe("deriveTarget(組み合わせ後の対象)", () => {
+    it("優先度で決まる(自身 > 単体・単体※ > チーム)", () => {
+        expect(deriveTarget([style("a", { target: "single" }), style("b", { target: "self" })]))
+            .toEqual({ target: "self", isFixedTarget: false, targetOther: "" });
+        expect(deriveTarget([style("a", { target: "team" }), style("b", { target: "single", isFixedTarget: true })]))
+            .toEqual({ target: "single", isFixedTarget: true, targetOther: "" });
+    });
+
+    it("有効値が1つでもあれば解説参照/その他は勝たない・それだけなら「その他」", () => {
+        expect(deriveTarget([style("a", { target: "explanation" }), style("b", { target: "area" })]).target).toBe("area");
+        expect(deriveTarget([style("a", { target: "other", targetOther: "任意のトループ" })]))
+            .toEqual({ target: "other", isFixedTarget: false, targetOther: "任意のトループ" });
+        expect(deriveTarget([style("a", { target: "explanation" })]))
+            .toEqual({ target: "other", isFixedTarget: false, targetOther: "" });
+    });
+
+    it("同じ順位に異なる値が並べば「-」(「その他」の自由記入が違う)", () => {
+        expect(deriveTarget([style("a", { target: "other", targetOther: "A" }), style("b", { target: "other", targetOther: "B" })]))
+            .toEqual(BLANK_PARAMETERS.target);
+    });
+
+    it("同じ値が並ぶのは一意", () => {
+        expect(deriveTarget([style("a", { target: "team" }), style("b", { target: "team" })]).target).toBe("team");
+    });
+
+    it("値が無ければ「-」・技能でない参加者は数えない", () => {
+        expect(deriveTarget([general("g")])).toEqual(BLANK_PARAMETERS.target);
+        expect(deriveUsageParameters(usage(), { skills: [{ id: "w", type: "weapon", system: { target: "self" } }] }).target)
+            .toEqual(BLANK_PARAMETERS.target);
+    });
+});
+
+describe("deriveRange(組み合わせ後の射程)", () => {
+    it("至近※が最優先・※が複数ならその中で最も短い", () => {
+        expect(deriveRange(usage(), [style("a", { range: "long" }), style("b", { range: "close", isFixedRange: true })]))
+            .toMatchObject({ range: "close", isFixedRange: true });
+        expect(deriveRange(usage(), [style("a", { range: "middle", isFixedRange: true }), style("b", { range: "short", isFixedRange: true })]))
+            .toMatchObject({ range: "short", isFixedRange: true });
+    });
+
+    it("「なし」は未設定と区別し、具体的な射程があればそちらを優先", () => {
+        expect(deriveRange(usage(), [style("a", { range: "none" })]).range).toBe("none");
+        expect(deriveRange(usage(), [style("a", { range: "none" }), style("b", { range: "short" })]).range).toBe("short");
+    });
+
+    it("同じ順位に異なる値が並べば「-」", () => {
+        expect(deriveRange(usage(), [style("a", { range: "other", rangeOther: "視界" }), style("b", { range: "other", rangeOther: "隣接" })]))
+            .toEqual(BLANK_PARAMETERS.range);
     });
 
     it("射程「武器」は使用武器の実射程へ解決する(解決手段が無ければ「武器」のまま)", () => {
-        const a = skill("a", { range: "weapon" });
-        expect(deriveUsageParameters(usage({ type: "physicalAttack" }), { skills: [a], baseId: "a" }).range.range).toBe("weapon");
-        const d = deriveUsageParameters(usage({ type: "physicalAttack" }), { skills: [a], baseId: "a",
-            resolveWeaponRange: () => ({ range: "short", rangeMax: "long" }) });
-        expect(d.range).toMatchObject({ range: "short", rangeMax: "long" });
+        const a = style("a", { range: "weapon" });
+        expect(deriveRange(usage({ type: "physicalAttack" }), [a]).range).toBe("weapon");
+        expect(deriveRange(usage({ type: "physicalAttack" }), [a], () => ({ range: "short", rangeMax: "long" })))
+            .toMatchObject({ range: "short", rangeMax: "long" });
     });
 
     it("精神攻撃・社会攻撃は「射程：武器」を候補から除く(武器を持たない)", () => {
-        const a = skill("a", { range: "weapon" }), b = skill("b", { range: "middle" });
-        expect(deriveUsageParameters(usage({ type: "mentalAttack" }), { skills: [a, b], baseId: "a" }).range.range).toBe("middle");
+        expect(deriveRange(usage({ type: "mentalAttack" }), [style("a", { range: "weapon" }), style("b", { range: "middle" })]).range)
+            .toBe("middle");
+        expect(deriveRange(usage({ type: "mentalAttack" }), [style("a", { range: "weapon" })])).toEqual(BLANK_PARAMETERS.range);
+    });
+});
+
+describe("deriveTargetValue(最も高い目標値)", () => {
+    it("数値があれば最大", () => {
+        expect(deriveTargetValue([style("a", { targetValue: "number", targetValueNumber: 8 }),
+            style("b", { targetValue: "number", targetValueNumber: 12 }), style("c", { targetValue: "control" })]))
+            .toMatchObject({ targetValue: "number", targetValueNumber: 12 });
+    });
+
+    it("数値が無ければ実値が解説参照/その他より優先・解説参照/その他だけなら「その他」", () => {
+        expect(deriveTargetValue([style("a", { targetValue: "explanation" }), style("b", { targetValue: "control" })]).targetValue)
+            .toBe("control");
+        expect(deriveTargetValue([style("a", { targetValue: "other", targetValueOther: "@system.reason.value" })]))
+            .toMatchObject({ targetValue: "other", targetValueOther: "@system.reason.value" });
+    });
+
+    it("種類の違う実値が並べば「-」", () => {
+        expect(deriveTargetValue([style("a", { targetValue: "control" }), style("b", { targetValue: "achievement" })]))
+            .toEqual(BLANK_PARAMETERS.targetValue);
+    });
+
+    it("「なし」は未設定と区別する・何も無ければ「-」", () => {
+        expect(deriveTargetValue([style("a", { targetValue: "none" })]).targetValue).toBe("none");
+        expect(deriveTargetValue([general("g")])).toEqual(BLANK_PARAMETERS.targetValue);
     });
 
     it("NPC取得は目標値を導かない(モードで確定する)", () => {
-        const a = skill("a", { targetValue: "number", targetValueNumber: 12 });
-        expect(deriveUsageParameters(usage({ npcAcquire: true }), { skills: [a], baseId: "a" }).targetValue).toBeNull();
+        const a = style("a", { targetValue: "number", targetValueNumber: 12 });
+        expect(deriveUsageParameters(usage({ npcAcquire: true }), { skills: [a] }).targetValue).toBeNull();
+    });
+});
+
+describe("deriveConfrontation(構成技能の対決欄の合算)", () => {
+    it("タイプの既定行と参加スタイル技能の行を、手で入れた行へ合算し、自動で入れた行に印を付ける", () => {
+        const a = style("a", { confrontation: [{ value: "mentalReaction", name: "" }] });
+        const d = deriveConfrontation(usage({ type: "physicalAttack", confrontation: [{ value: "dodge", name: "" }] }), [a]);
+        expect(d.confrontation.map(r => r.value)).toEqual(["dodge", "parry", "mentalReaction"]);
+        expect(d.autoConfrontationRows).toEqual(["parry|", "mentalReaction|"]); // dodge は手の行に吸収された
     });
 
-    it("対決はタイプの既定行と参加スタイル技能の行を用途の行に合算し、リアクション系は合算しない", () => {
-        const a = skill("a", { confrontation: [{ value: "mentalReaction", name: "" }] });
-        const d = deriveUsageParameters(usage({ type: "physicalAttack", confrontation: [{ value: "dodge", name: "" }] }),
-            { skills: [a], baseId: "a" });
-        expect(d.confrontation.map(r => r.value)).toEqual(["dodge", "parry", "mentalReaction"]);
-        expect(deriveUsageParameters(usage({ type: "reaction" }), { skills: [a], baseId: "a" }).confrontation).toBeNull();
+    it("外した技能から来た行だけ外し、手で入れた行は残す", () => {
+        const a = style("a", { confrontation: [{ value: "mentalReaction", name: "" }] });
+        const first = { ...usage({ confrontation: [{ value: "skillName", name: "kaihi" }] }) };
+        Object.assign(first, deriveConfrontation(first, [a]));
+        const after = deriveConfrontation(first, []);
+        expect(after.confrontation.map(r => r.value)).toEqual(["skillName"]);
+        expect(after.autoConfrontationRows).toEqual([]);
+    });
+
+    it("リアクション系は導出しない(「なし」を保つ)", () => {
+        expect(deriveConfrontation(usage({ type: "reaction" }), [style("a", { confrontation: [{ value: "dodge" }] })])).toBeNull();
+    });
+
+    it("splitConfrontationRows は手の行と自動の行を分ける", () => {
+        const u = usage({ confrontation: [{ value: "dodge", name: "" }, { value: "parry", name: "" }], autoConfrontationRows: ["parry|"] });
+        const s = splitConfrontationRows(u);
+        expect(s.manual.map(r => r.value)).toEqual(["dodge"]);
+        expect(s.auto.map(r => r.value)).toEqual(["parry"]);
     });
 });
 
 describe("applyUsageParameters(上書きのフラグ)", () => {
-    const derived = { timing: { value: "action", actionName: "major", processName: "blank", timingOther: "" },
-        target: { target: "team", isFixedTarget: false, targetOther: "" }, range: null,
-        targetValue: { targetValue: "number", targetValueNumber: 14, targetValueOther: "" }, confrontation: null };
+    const derived = { timing: major, target: { target: "team", isFixedTarget: false, targetOther: "" },
+        range: null, targetValue: { targetValue: "number", targetValueNumber: 14, targetValueOther: "" }, confrontation: null };
 
-    it("フラグが偽の項目は導出値を使い、導けない項目は保存値のまま", () => {
-        const local = usage(), effective = structuredClone(local);
-        const applied = applyUsageParameters(effective, local, derived);
-        expect(effective).toMatchObject({ target: "team", targetValueNumber: 14, range: "long" });
-        expect(effective.timing.actionName).toBe("major");
-        expect(applied).toEqual({ timing: true, target: true, range: false, targetValue: true, confrontation: false });
+    it("フラグが偽の項目へ導出値を書き入れ、導出しない項目(null)には触れない", () => {
+        const u = usage();
+        expect(applyUsageParameters(u, derived)).toBe(true);
+        expect(u).toMatchObject({ target: "team", targetValueNumber: 14, range: "long" });
+        expect(u.timing.actionName).toBe("major");
     });
 
-    it("フラグが真の項目だけ用途に保存した値を使う", () => {
-        const local = usage({ overrides: { target: true } }), effective = structuredClone(local);
-        applyUsageParameters(effective, local, derived);
-        expect(effective.target).toBe("self");
-        expect(effective.targetValueNumber).toBe(14);
+    it("フラグが真の項目は書き換えない", () => {
+        const u = usage({ overrides: { target: true } });
+        applyUsageParameters(u, derived);
+        expect(u.target).toBe("self");
+        expect(u.targetValueNumber).toBe(14);
+    });
+
+    it("同じ値なら changed は偽(冪等)", () => {
+        const u = usage();
+        applyUsageParameters(u, derived);
+        expect(applyUsageParameters(u, derived)).toBe(false);
     });
 });
 
-describe("resolveUsageSettings への組み込み", () => {
-    it("親技能と組み合わせ技能から導き、保存値は書き換えない", () => {
-        const parent = skill("p", { target: "single", targetValue: "number", targetValueNumber: 10 });
-        const b = skill("b", { target: "self", targetValue: "number", targetValueNumber: 13 });
-        const input = usage({ skillRefs: [{ itemId: "b" }], target: "team" });
+describe("deriveUsageSettings(用途へ書き入れる導出)", () => {
+    it("参加者(親・組み合わせ技能)から導き、元の用途は変えずに新しい用途を返す", () => {
+        const parent = general("p");
+        const a = style("a", { timing: [major], target: "team", targetValue: "number", targetValueNumber: 13 });
+        const input = usage({ skillRefs: [{ itemId: "a" }] });
         const before = structuredClone(input);
-        const result = resolveUsageSettings(input, parent, id => (id === "b" ? b : null));
-        expect(result.effective).toMatchObject({ target: "self", targetValueNumber: 13 });
-        expect(result.applied.target).toBe(true);
+        const result = deriveUsageSettings(input, parent, id => (id === "a" ? a : null));
+        expect(result).toMatchObject({ changed: true, applies: true });
+        expect(result.usage).toMatchObject({ target: "team", targetValueNumber: 13 });
+        expect(result.usage.timing.actionName).toBe("major");
         expect(input).toEqual(before);
-        expect(result.local.target).toBe("team");
     });
 
-    it("上書きのフラグを立てた項目は保存値を使う(既存の用途はフラグが無い=偽から始まる)", () => {
-        const parent = skill("p", { target: "single" });
-        expect(resolveUsageSettings(usage({ target: "team" }), parent).effective.target).toBe("single");
-        expect(resolveUsageSettings(usage({ target: "team", overrides: { target: true } }), parent).effective.target).toBe("team");
+    it("一意に決まらない項目は「-」を書き入れる", () => {
+        const parent = general("p");
+        const a = style("a", { timing: [major, reaction] });
+        const result = deriveUsageSettings(usage({ skillRefs: [{ itemId: "a" }] }), parent, id => (id === "a" ? a : null));
+        expect(result.usage.timing.value).toBe("blank");
+        expect(result.usage.target).toBe("blank");
     });
 
-    it("実効値を入れ直しても結果は変わらない(冪等)", () => {
-        const parent = skill("p", { target: "single" });
-        const first = resolveUsageSettings(usage(), parent);
-        expect(resolveUsageSettings(first.effective, parent)).toEqual(first);
+    it("旧形式(個別移行前)・神業・固定値判定・技能の参加が無い用途は導かない", () => {
+        const parent = style("p", { target: "single" });
+        expect(deriveUsageSettings(usage({ settingsVersion: 0 }), parent).applies).toBe(false);
+        expect(deriveUsageSettings(usage({ fixedResult: 10 }), parent).applies).toBe(false);
+        expect(deriveUsageSettings(usage(), { id: "m", type: "miracle", system: {} }).applies).toBe(false);
+        expect(usageDerivationApplies(usage(), { id: "o", type: "weapon", system: {} })).toBe(false);
+        expect(usageDerivationApplies(usage(), parent)).toBe(true);
     });
 
-    it("旧形式の用途(個別移行前)は導出せず保存値のまま", () => {
-        const parent = skill("p", { target: "single" });
-        const result = resolveUsageSettings(usage({ settingsVersion: 0, target: "team" }), parent);
-        expect(result.effective.target).toBe("team");
-        expect(result.applied.target).toBe(false);
+    it("resolveUsageSettings(読む側)は導出せず保存値を読む", () => {
+        const parent = style("p", { target: "single" });
+        expect(resolveUsageSettings(usage({ target: "team" }), parent).effective.target).toBe("team");
     });
 
     it("射程「武器」の解決はアクターの文脈(options)から受け取る", () => {
-        const parent = skill("p", { range: "weapon" });
-        const result = resolveUsageSettings(usage({ type: "physicalAttack" }), parent, () => null,
+        const parent = style("p", { range: "weapon" });
+        const result = deriveUsageSettings(usage({ type: "physicalAttack" }), parent, () => null,
             { resolveWeaponRange: () => ({ range: "middle", rangeMax: "none" }) });
-        expect(result.effective.range).toBe("middle");
+        expect(result.usage.range).toBe("middle");
     });
 });
 

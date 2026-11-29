@@ -139,6 +139,7 @@ async function useCheckAcquire(actor, item, usage, mode) {
         // 分身=目標値10(Troops.md のルール固定・達成値10以上で成功)。トループ/エニグマは用途の
         // 目標値欄に従う(通常は「なし」=達成値分の人数/ポイントを取得)
         targetValue: mode === "bunshin" ? 10 : base.targetValue,
+        targetValueFromUsage: false, // NPC取得の目標値はモードで決まる(導き直さない)
         // 判定完了後の取得継続(TnxCheckFlow._execute → completeAcquisitionFromCheck)
         npcAcquire: {
             mode,
