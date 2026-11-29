@@ -93,18 +93,23 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
 
     const allUsages = (asOther?.source ?? item).system.actions ?? [];
     const reaction = openExtra.reaction;
-    const reactionUsages = reaction ? allUsages.filter(usage => findReactionCombination({
+    const reactionEligible = usage => !!findReactionCombination({
         base: item, skills: actor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type)), usage,
         mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
         rows: reactionConfrontation(reaction.confrontation ?? [], preparedVehicle(actor)?.system.operateSkillKey), hasVehicle: !!preparedVehicle(actor),
-    })) : allUsages;
+    });
+    const reactionUsages = reaction ? allUsages.filter(reactionEligible) : allUsages;
 
     // 用途を決定（直接指定→カバー再入の引き継ぎ→1つなら自動選択→複数はピッカー表示）。
     // カバーの判定起動(covering)は、待ち受け開始時に確定した用途を再選択せず引き継ぐ。
     // 技能の組み合わせ(アクター内用途・2026-11-29)は、ベース技能をアイテムとして起動される。
-    // 用途 id がアイテムの用途に無く、アクターの用途にあり、そのベース技能がこのアイテムなら、それを使う
-    const comboUsage = id => (!reaction && !asOther
-        ? (actor.system.actions ?? []).find(a => a._id === id && a.baseSkillRef?.itemId === item.id) : null) ?? null;
+    // 用途 id がアイテムの用途に無く、アクターの用途にあり、そのベース技能がこのアイテムなら、それを使う。
+    // リアクションでは、アイテムの用途と同じ資格の判定を通るものだけ(2026-11-30 リアクションの組み合わせ)
+    const comboUsage = id => {
+        if (asOther) return null;
+        const usage = (actor.system.actions ?? []).find(a => a._id === id && a.baseSkillRef?.itemId === item.id);
+        return usage && (!reaction || reactionEligible(usage)) ? usage : null;
+    };
     let selectedUsage;
     if (directUsageId) {
         selectedUsage = reactionUsages.find(a => a._id === directUsageId) ?? comboUsage(directUsageId);

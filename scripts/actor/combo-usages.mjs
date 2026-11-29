@@ -12,14 +12,14 @@ import { updateUsageActions, deriveUsageAutoFill, usageParentName } from "../cor
 import { TnxUsageSheet } from "../app/tnx-usage-sheet.mjs";
 
 /**
- * 技能の組み合わせで作れるタイプ(キー → ラベル)。判定を行うタイプのうち、リアクションを除く
- * (リアクションはリアクションカードから起動され、その流れはアイテムの用途から組み合わせを探す。
- * 組み合わせの一覧から起動する経路が無いため、ここで作っても使えない)。宣言・神業専用は作れない。
+ * 技能の組み合わせで作れるタイプ(キー → ラベル)。判定を行うタイプ(宣言・神業専用は作れない)。
+ * リアクションも作れる(2026-11-30 ユーザー指示)。タイミングがリアクションの組み合わせは、
+ * リアクションのボタンを押したときの技能選択ダイアログから選ぶ(attack-flow の selectReactionSkill)。
  * @returns {Record<string, string>}
  */
 export function comboUsageTypeLabels() {
     return Object.fromEntries(Object.entries(USAGE_TYPE_DEFS)
-        .filter(([key, def]) => key !== "declaration" && def.kind !== "miracle" && def.kind !== "reaction")
+        .filter(([key, def]) => key !== "declaration" && def.kind !== "miracle")
         .map(([key, def]) => [key, def.label]));
 }
 

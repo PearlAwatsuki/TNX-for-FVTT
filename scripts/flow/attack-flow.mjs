@@ -39,6 +39,7 @@ import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
 import { buildSkillOptions } from "../ui/skill-select.mjs";
+import { usageParentName } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { USAGE_TYPE_LABELS, attackCategoryOf, usageDisplayName, executionFormOf } from "../rules/usage-types.mjs";
 import {
@@ -1061,33 +1062,57 @@ function seedLegacyTarget(t) {
 
 /** 選択済みの手段を実行できるアクション技能を、成立し得る組み合わせまで含めて提示する。
  * 実参加の資格はカード実行前に同じ純粋関数で再検証する。用途・技能は変更しない。
+ * 技能の組み合わせ(アクター内用途)のうちタイミングがリアクションのものも、同じダイアログで
+ * 選べる(2026-11-30 ユーザー指示)。押した手段で使えない組み合わせは、技能の候補と同じ規則で外す。
  */
 async function selectReactionSkill(reactor, confrontationRows, mode) {
     const vehicle = preparedVehicle(reactor);
     const rows = reactionConfrontation(confrontationRows ?? [], vehicle?.system.operateSkillKey);
     const cannot = confrontationHasCannot(rows);
     const skills = reactor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type));
-    const eligibleUsages = skill => (skill.system.actions ?? []).filter(usage =>
-        !usage.hideFromUsageSelection && executionFormOf(usage) === "check"
+    const usageEligible = (base, usage) => executionFormOf(usage) === "check"
         && (mode === "other" || usage.type === "reaction")
-        && findReactionCombination({ base: skill, skills, usage, mode, rows, hasVehicle: !!vehicle }));
+        && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle });
+    const eligibleUsages = skill => (skill.system.actions ?? []).filter(usage =>
+        !usage.hideFromUsageSelection && usageEligible(skill, usage));
     const candidates = skills.filter(s => s.system.isAction && eligibleUsages(s).length)
         .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    const combos = (reactor.system.actions ?? []).filter(usage => {
+        if (usage.timing?.value !== "action" || usage.timing?.actionName !== "reaction") return false;
+        const base = skills.find(s => s.id === usage.baseSkillRef?.itemId);
+        return !!base?.system.isAction && usageEligible(base, usage);
+    });
 
-    if (!candidates.length) {
+    if (!candidates.length && !combos.length) {
         ui.notifications.warn(cannot
             ? "この判定は対決不可のため、リアクションできません。"
             : "リアクションに使用できる技能がありません（該当する用途をレベル1以上の技能で所持している必要があります）。");
         return null;
     }
 
-    const skillId = await TargetSelectionDialog.prompt({
+    const COMBO_PREFIX = "combo:";
+    const skillOptions = buildSkillOptions(candidates);
+    const comboOptions = combos.map(usage => ({ value: `${COMBO_PREFIX}${usage._id}`,
+        label: usageDisplayName(usage, usageParentName(reactor, usage)), selected: false }));
+    const picked = await TargetSelectionDialog.prompt({
         title: `${MODE_LABELS[mode] ?? "リアクション"}: 使用技能の選択`,
         label: `${MODE_LABELS[mode] ?? "リアクション"}に使用する技能を選択`,
-        options: buildSkillOptions(candidates),
+        ...(comboOptions.length
+            ? { groups: [
+                ...(skillOptions.length ? [{ label: "技能", options: skillOptions }] : []),
+                { label: "技能の組み合わせ", options: comboOptions },
+            ] }
+            : { options: skillOptions }),
         selectLabel: "判定へ",
     });
-    if (!skillId) return null;
+    if (!picked) return null;
+    if (picked.startsWith(COMBO_PREFIX)) {
+        const usage = combos.find(u => u._id === picked.slice(COMBO_PREFIX.length));
+        const base = usage ? reactor.items.get(usage.baseSkillRef.itemId) : null;
+        if (!base) return null;
+        return { skill: base, usageId: usage._id, rows: confrontationRows ?? [] };
+    }
+    const skillId = picked;
     const skill = reactor.items.get(skillId);
     if (!skill) return null;
 

@@ -106,9 +106,14 @@ export class AmountInputDialog {
  * 複数の選択肢から一つを選ばせるための汎用ダイアログ。
  */
 export class TargetSelectionDialog {
-    static async prompt({title, label, options, selectLabel = "決定", width = 360}) {
+    /**
+     * @param {object} args
+     * @param {Array<{value:string,label:string,selected?:boolean}>} [args.options] 選択肢(群なし)
+     * @param {Array<{label:string, options:Array}>} [args.groups] 群に分けた選択肢(指定時は options より優先)
+     */
+    static async prompt({title, label, options, groups = null, selectLabel = "決定", width = 360}) {
         const template = "systems/tokyo-nova-axleration/templates/dialog/target-selection-dialog.hbs";
-        const content = await foundry.applications.handlebars.renderTemplate(template, { label, options });
+        const content = await foundry.applications.handlebars.renderTemplate(template, { label, options, groups });
 
         return DialogV2.wait({
             window: { title },

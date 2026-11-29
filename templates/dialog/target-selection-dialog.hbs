@@ -3,9 +3,19 @@
         <label>{{label}}</label>
         <div class="form-fields">
             <select name="selection" autofocus>
+                {{#if groups}}
+                {{#each groups as |group|}}
+                <optgroup label="{{group.label}}">
+                    {{#each group.options}}
+                    <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+                    {{/each}}
+                </optgroup>
+                {{/each}}
+                {{else}}
                 {{#each options}}
                 <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
                 {{/each}}
+                {{/if}}
             </select>
         </div>
     </div>
