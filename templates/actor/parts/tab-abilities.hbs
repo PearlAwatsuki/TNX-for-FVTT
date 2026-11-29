@@ -155,7 +155,15 @@
                         {{else}}
                             {{!-- 閲覧モード --}}
                             <div class="skills-section">
-                                <h2 class="tnx-section-title">一般技能</h2>
+                                {{!-- 追加は閲覧モードでも出す(編集できる人だけ・2026-11-30 ユーザー裁定) --}}
+                                <div class="tnx-section-header">
+                                    <h3>一般技能</h3>
+                                    {{#if isEditable}}
+                                    <a class="item-control item-create" data-type="generalSkill" title="追加">
+                                        <i class="fas fa-plus"></i> 追加
+                                    </a>
+                                    {{/if}}
+                                </div>
                                 <div class="skills-list-view">
                                     {{#each generalSkillColumns as |columnItems|}}
                                         <div class="skills-column">
@@ -186,7 +194,14 @@
                                 </div>
                             </div>
                             <div class="skills-section">
-                                <h2 class="tnx-section-title">スタイル技能</h2>
+                                <div class="tnx-section-header">
+                                    <h3>スタイル技能</h3>
+                                    {{#if isEditable}}
+                                    <a class="item-control item-create" data-type="styleSkill" title="追加">
+                                        <i class="fas fa-plus"></i> 追加
+                                    </a>
+                                    {{/if}}
+                                </div>
                                 <div class="style-skills-list-wrapper">
                                     {{!-- ヘッダー行 --}}
                                     <div class="style-skill-header style-skill-grid">
