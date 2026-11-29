@@ -94,9 +94,6 @@ export function confirmMain(participants) {
 // 別＝AR 0 でもプロセスの行動権はある。ただし**行動できない者(cantAct=戦闘不能タグ/脱落マーク)は
 // 走査から除外**する(脱落扱い・2026-07-22 実機指摘)。走査を終えたら null(＝フェーズ送り)。
 
-/** カット進行のフェーズ(cutPhase) → 用途タイミングのプロセス名(timing.processName)。 */
-export const PHASE_TIMING_KEY = { setup: "setup", initiative: "initiative", cleanup: "clean-up" };
-
 /**
  * 用途のタイミングが「メジャーアクション」か(2026-07-26 全面改訂の一般則。Combat_Flow「AR・メジャー
  * アクション・プロセス所有の一般則」)。メジャーを行ったプロセス所有者は、そのプロセス終了時に
