@@ -18,6 +18,7 @@ import { enhanceComboboxes } from "../ui/combobox.mjs";
 import { OUTFIT_CATEGORIES, OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { actorEffectKeySuggestions, toPublicEffectKey, toRuntimeEffectKey } from "../rules/ae-public-keys.mjs";
 import { isEnchantment } from "../rules/ae-kind.mjs";
+import { GRANT_REPLACEMENTS } from "../rules/grant-replacement.mjs";
 import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey, parseEnchantmentAttribute } from "../rules/enchantment-attributes.mjs";
 import { syncEnchantmentRowEditor } from "../ui/enchantment-rows.mjs";
 
@@ -404,6 +405,20 @@ export function registerEffectConfigInjection() {
                     </select>
                 </div>`;
             (parentGroup ?? transferGroup ?? anchor)?.after(grantGroup);
+            // 置き換え(D&D 5e 6.0 の Replacement に倣う): 付与する時点で値の式を誰の値で数値にするか。
+            // なし=受け取ったアクターの値で評価し続ける(既定)。実処理は grant-replacement.mjs
+            const replacementCur = app.document.getFlag?.(SYSTEM_ID, "grantReplacement") ?? "";
+            const replacementGroup = document.createElement("div");
+            replacementGroup.classList.add("form-group", "tnx-grant-replacement-field");
+            replacementGroup.innerHTML = `
+                <label>置き換え</label>
+                <div class="form-fields">
+                    <select name="flags.${SYSTEM_ID}.grantReplacement">
+                        ${Object.entries(GRANT_REPLACEMENTS).map(([value, label]) =>
+                            `<option value="${value}"${replacementCur === value ? " selected" : ""}>${label}</option>`).join("")}
+                    </select>
+                </div>`;
+            grantGroup.after(replacementGroup);
             // ※適用タイミング(命中時/ダメージ時)は AE 側に持たせない(2026-07-18 ユーザー確定)——
             //   攻撃用途の「適用される効果（ダメージ時）」リスト所属で決まる(usage.damageEffects)
         }
@@ -437,7 +452,7 @@ export function registerEffectConfigInjection() {
                 if (group) group.hidden = enchantment;
                 status.disabled = enchantment;
             }
-            for (const group of root.querySelectorAll(".tnx-condition-fieldset, .tnx-grant-target-field")) {
+            for (const group of root.querySelectorAll(".tnx-condition-fieldset, .tnx-grant-target-field, .tnx-grant-replacement-field")) {
                 group.hidden = enchantment;
                 group.querySelectorAll("input, select, button").forEach(el => { el.disabled = enchantment; });
             }

@@ -80,3 +80,20 @@ describe("付与先チェックのフォーム制御", () => {
         expect(new FormData(s.root).has(`flags.${SYSTEM_ID}.applyToSelf`)).toBe(false);
     });
 });
+
+describe("置き換え（付与する時点で値の式を誰の値で数値にするか）", () => {
+    it("通常AEでは なし／使用者／対象 を選べ、保存済みの値を選択状態にする", () => {
+        const s = sheet("base", false, { grantReplacement: "source" });
+        const select = s.root.querySelector(`[name="flags.${SYSTEM_ID}.grantReplacement"]`);
+        expect(select.closest(".form-group").hidden).toBe(false);
+        expect([...select.options].map(o => o.textContent)).toEqual(["なし", "使用者", "対象"]);
+        expect(select.value).toBe("source");
+        expect(new FormData(s.root).get(`flags.${SYSTEM_ID}.grantReplacement`)).toBe("source");
+    });
+    it("付与AE（アウトフィット）では出さず、送信もしない", () => {
+        const s = sheet("enchantment", false);
+        const select = s.root.querySelector(`[name="flags.${SYSTEM_ID}.grantReplacement"]`);
+        expect(select.closest(".form-group").hidden).toBe(true);
+        expect(new FormData(s.root).has(`flags.${SYSTEM_ID}.grantReplacement`)).toBe(false);
+    });
+});

@@ -35,7 +35,25 @@ import { runSerial } from "../core/serial-queue.mjs";
 import { currentTargetActors } from "./target-resolution.mjs";
 import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem } from "../data/item/helpers.mjs";
 import { isWetActor } from "../rules/conditions.mjs";
+import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
+
+/**
+ * 効果を付与するカードの判定結果を、付与先ごとに読む。攻撃・ダメージのカードでは差分値が対象ごとに
+ * 違うため、付与先の行(カバーした側はカバーされた行)の差分値を使う。判定の無いカードは null。
+ * @param {ChatMessage} message
+ * @param {string} uuid 付与先の uuid
+ * @returns {{diff:number|null, achievement:number|null, cardValue:number|null}|null}
+ */
+export function grantCheckResult(message, uuid) {
+    const check = message?.getFlag?.(SYSTEM_ID, "checkResult")?.result;
+    if (check) return { diff: check.diff ?? null, achievement: check.achievement ?? null, cardValue: check.cardValue ?? null };
+    const f = message?.getFlag?.(SYSTEM_ID, "attackCheck") ?? message?.getFlag?.(SYSTEM_ID, "damageRoll");
+    if (!f) return null;
+    const row = (f.targets ?? []).find(t => t?.uuid === uuid && Number.isFinite(t.diff))
+        ?? (f.targets ?? []).find(t => t?.coveredBy?.uuid === uuid && Number.isFinite(t.diff));
+    return { diff: row?.diff ?? f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null };
+}
 
 
 /**
@@ -237,12 +255,14 @@ async function createOrRefreshGrant(doc, data) {
 }
 
 /**
- * 1エントリを付与先アクター(またはそのアイテム)へ付与する。
+ * 1エントリを付与先アクター(またはそのアイテム)へ付与する。置き換えの設定があれば、付与先が
+ * 決まった時点で値の式を数値に置き換える。
  * @param {Actor} targetActor
  * @param {{name:string, data:object}} entry
+ * @param {{sourceActor?:Actor|null, result?:object|null}} [replacement] 置き換えに使う使用者と判定結果
  * @returns {Promise<true|"skip"|"cancel">} skip=候補なし(通知済み)・cancel=選択キャンセル
  */
-async function grantUsageEffect(targetActor, entry) {
+async function grantUsageEffect(targetActor, entry, replacement = {}) {
     // 着地は**付与先の所持アイテムの種別**で決まる(2026-09-02): 技能・神業だけを狙うペイロードは
     // アクターへ着地し、遠隔適用で実効値に届く(付与先を選ばせない・持続の失効掃引にも乗る)
     const changes = entry.data?.system?.changes ?? entry.data?.changes;
@@ -255,14 +275,15 @@ async function grantUsageEffect(targetActor, entry) {
         }
         const item = await pickGrantItem(targetActor, candidates, entry.name);
         if (!item) return "cancel";
-        const data = foundry.utils.deepClone(entry.data);
-        if (Array.isArray(data.system?.changes)) data.system.changes = rewriteGrantChangesForItem(changes);
-        else data.changes = rewriteGrantChangesForItem(changes);
+        const data = applyGrantReplacement(foundry.utils.deepClone(entry.data),
+            { ...replacement, targetActor, targetBearer: item });
+        if (Array.isArray(data.system?.changes)) data.system.changes = rewriteGrantChangesForItem(data.system.changes);
+        else data.changes = rewriteGrantChangesForItem(data.changes);
         await createOrRefreshGrant(item, data);
         // 成功報告の通知は出さない(2026-08-30 ユーザー確定=不成立の警告のみ残す)
         return true;
     }
-    await createOrRefreshGrant(targetActor, entry.data);
+    await createOrRefreshGrant(targetActor, applyGrantReplacement(entry.data, { ...replacement, targetActor }));
     return true;
 }
 
@@ -289,9 +310,10 @@ export function hitEffectTargetRefs(targets) {
  * 効果エントリ群を対象群へ付与する共通ループ(押下者の権限で付与・権限が無い対象は警告)。
  * @param {Array<{uuid:string, name:string}>} refs 適用先
  * @param {Array<{name:string, data:object}>} entries 効果エントリ(データ持ちのみ渡す)
+ * @param {{sourceActor?:Actor|null, message?:ChatMessage|null}} [replacement] 置き換えに使う使用者と付与したカード
  * @returns {Promise<{cancelled:boolean}>} cancelled=アイテム着地の付与先選択がキャンセルされた
  */
-async function grantEffectsToRefs(refs, entries) {
+async function grantEffectsToRefs(refs, entries, { sourceActor = null, message = null } = {}) {
     let cancelled = false;
     const denied = [];
     for (const ref of refs) {
@@ -299,8 +321,9 @@ async function grantEffectsToRefs(refs, entries) {
         const actor = resolved?.actor ?? resolved;
         if (!actor?.createEmbeddedDocuments) continue;
         if (!(game.user.isGM || actor.isOwner)) { denied.push(actor.name ?? ref.name); continue; }
+        const replacement = { sourceActor, result: grantCheckResult(message, ref.uuid) };
         for (const e of entries) {
-            if (await grantUsageEffect(actor, e) === "cancel") cancelled = true;
+            if (await grantUsageEffect(actor, e, replacement) === "cancel") cancelled = true;
         }
     }
     if (denied.length) {
@@ -493,15 +516,13 @@ async function applyUsageEffectsFromTray(message, block) {
     if (ctx.entries.some(e => isEnchantment(e.data) && e.enchantment?.mode !== "drop")) {
         cancelled = !(await requestEnchantmentGrant(message, null));
     }
+    const sourceDoc = ctx.sourceActorUuid ? await fromUuid(ctx.sourceActorUuid).catch(() => null) : null;
+    const src = sourceDoc?.actor ?? sourceDoc;
     if (targetEntries.length && checked.length) {
-        cancelled = (await grantEffectsToRefs(checked, targetEntries)).cancelled || cancelled;
+        cancelled = (await grantEffectsToRefs(checked, targetEntries, { sourceActor: src, message })).cancelled || cancelled;
     }
-    if (selfEntries.length && ctx.sourceActorUuid) {
-        const doc = await fromUuid(ctx.sourceActorUuid).catch(() => null);
-        const src = doc?.actor ?? doc;
-        if (src) {
-            cancelled = (await grantEffectsToRefs([{ uuid: src.uuid, name: src.name }], selfEntries)).cancelled || cancelled;
-        }
+    if (selfEntries.length && src) {
+        cancelled = (await grantEffectsToRefs([{ uuid: src.uuid, name: src.name }], selfEntries, { sourceActor: src, message })).cancelled || cancelled;
     }
     if (!cancelled) block.classList.add("collapsed");
 }

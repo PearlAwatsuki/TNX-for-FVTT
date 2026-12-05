@@ -13,6 +13,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { bindTargetPicker } from "../ui/target-picker.mjs";
 import { buildConditionGrantData, rlConditionChoices } from "../rules/rl-grant.mjs";
 import { buildGrantedEffectData, buildGrantedEffectDataFrom } from "../flow/usage-effects.mjs";
+import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
 import { listEffectGrantPresets, presetLabel, effectPresetIsEmpty } from "../session/request-presets.mjs";
 import { buildEffectSourceGroups, parseEffectSourceKey, describeEffectData } from "../rules/effect-source.mjs";
 import { conditionStatusLabels } from "../rules/conditions.mjs";
@@ -224,7 +225,8 @@ export class TnxRlGrantEffectApp extends HandlebarsApplicationMixin(ApplicationV
         for (const t of targets) {
             const actor = await fromUuid(t.uuid);
             if (!actor) continue;
-            await actor.createEmbeddedDocuments("ActiveEffect", [foundry.utils.deepClone(data)]);
+            // 置き換え: 使用者=効果の供給元アイテムの所持者・対象=付与先。判定を経由しないため判定結果は無い
+            await actor.createEmbeddedDocuments("ActiveEffect", [foundry.utils.deepClone(applyGrantReplacement(data, { targetActor: actor }))]);
         }
         ui.notifications.info(`「${data.name}」を${targets.length}体に付与しました。`);
     }
