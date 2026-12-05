@@ -263,6 +263,12 @@ export class TnxCheckFlow {
                 ? { stunCapable: ctx.attack.weaponCanStun || supplied.canStun === true } : {}),
         });
         if (ctx.attack?.category === "physical" && !ctx.attack.stunCapable && !ctx.isRecheck) ctx.attack.stunDeclared = false;
+        // リアクションの効果(技能の設定): 勝利で判定を失敗させる・受けるダメージの軽減
+        if (ctx.reaction && !ctx.reaction.open) Object.assign(ctx.reaction, {
+            failsAttack: supplied.reactionFailsCheck === true,
+            damageReductions: supplied.damageReductions ?? [],
+            damageReductionSourceItemId: parent.id,
+        });
         if (ctx.reaction?.mode === "parry") Object.assign(ctx.reaction, {
             guardBonusSelf: supplied.guardBonusSelf ?? "",
             guardBonusSelfStackable: supplied.guardBonusSelfStackable === true,

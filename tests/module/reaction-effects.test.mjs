@@ -8,33 +8,35 @@ const attack = (reactions = [reaction()]) => ({ achievement: 15, state: "active"
     { uuid: "b", state: "pending", resolution: null, reactions: [] },
 ] });
 
-describe("reaction effects follow the opposed check", () => {
-    it("activates on a tie, and restores the other target when the attack wins", () => {
+describe("判定失敗は、そのリアクション自身の勝利でだけ効く", () => {
+    it("同値で効き、攻撃側が上回れば外れる。他の対象は書き換えない", () => {
         const original = attack();
         const won = { ...original, ...reactionEffectPatch(original) };
         expect(won.state).toBe("failed");
-        expect(won.targets[1].state).toBe("miss");
+        expect(won.targets[1].state).toBe("pending");
         const lost = reactionEffectPatch(won, { achievement: 16 });
         expect(lost.state).toBe("active");
-        expect(lost.targets[1].state).toBe("pending");
-        expect(lost.targets[1].reactionEffectBase).toBeUndefined();
     });
-    it.each([false, true])("does not activate failed or losing reactions (established=%s)", established => {
-        const result = reactionEffectPatch(attack([reaction({ established, achievement: 14 })]));
-        expect(result.state).toBe("active");
-        expect(result.targets[1].state).toBe("pending");
+    it.each([false, true])("負けた・不成立のリアクションでは効かない (established=%s)", established => {
+        expect(reactionEffectPatch(attack([reaction({ established, achievement: 14 })])).state).toBe("active");
     });
-    it("preserves protection provided by another winning reaction", () => {
-        const result = reactionEffectPatch(attack([reaction({ achievement: 10 }), reaction({ failsAttack: false })]));
-        expect(result.state).toBe("active");
-        expect(result.targets[1].state).toBe("miss");
+    it("判定失敗を持たないリアクションの勝利では効かない", () => {
+        expect(reactionEffectPatch(attack([reaction({ failsAttack: false })])).state).toBe("active");
     });
-    it("does not persist effects through an attack fumble", () => {
+    it("攻撃のファンブルを持ち越さない", () => {
         const original = attack();
         const won = { ...original, ...reactionEffectPatch(original) };
         const result = reactionEffectPatch(won, { state: "fumble" });
         expect(result.state).toBe("fumble");
         expect(result.reactionEffectFailed).toBe(false);
+    });
+    it("旧カードの回避の上書きは元へ戻す", () => {
+        const old = attack([reaction({ failsAttack: false })]);
+        old.targets[1] = { ...old.targets[1], state: "miss", resolution: "areaCover",
+            reactionEffectBase: { state: "pending", resolution: null, reactionAchievement: null, diff: null, parryGuard: 0 } };
+        const result = reactionEffectPatch(old);
+        expect(result.targets[1].state).toBe("pending");
+        expect(result.targets[1].reactionEffectBase).toBeUndefined();
     });
 });
 
@@ -86,4 +88,50 @@ it("re-evaluates effects when the attack achievement is corrected", async () => 
     await Flow._resolveReactionEffects(message, patch);
     expect(patch["flags.tokyo-nova-axleration.attackCheck.state"]).toBe("active");
     expect(patch["flags.tokyo-nova-axleration.attackCheck.targets"][1].state).toBe("pending");
+});
+
+it("複数対象: 選んだ対象それぞれへのリアクションになり、負けてもパリーの受け値が効く", async () => {
+    let flags = attack([]);
+    flags.targets[0].state = "pending";
+    flags.category = "physical";
+    const message = { id: "attack", getFlag: () => flags };
+    vi.stubGlobal("game", { messages: new Map([["attack", message]]) });
+    vi.stubGlobal("fromUuid", async () => null);
+    vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (_m, data) => { flags = { ...flags, ...data }; });
+    const payload = { attackMessageId: "attack", reactionMessageId: "r", reactorUuid: "reactor", reactorName: "R",
+        targetIndex: 0, isSelf: false, mode: "parry", parryGuardBase: 4, protectedTargetUuids: ["b"] };
+    await completeReaction(payload, { achievement: 10 });
+    for (const t of flags.targets) {
+        expect(t.state).toBe("pending");
+        expect(t.parryGuard).toBe(4);
+        expect(t.reactions).toHaveLength(1);
+        expect(t.reactions[0].isSelf).toBe(false);
+    }
+    await completeReaction(payload, { achievement: 15 }, { allowResolved: true });
+    expect(flags.targets.map(t => t.state)).toEqual(["miss", "miss"]);
+    expect(flags.targets[1].reactions).toHaveLength(1);
+    expect(flags.state).toBe("active");
+});
+
+it("ダメージ軽減は攻撃の系統で絞り、成立したリアクションの最大1つが効く", async () => {
+    let flags = attack([]);
+    flags.targets[0].state = "pending";
+    flags.category = "mental";
+    const message = { id: "attack", getFlag: () => flags };
+    vi.stubGlobal("game", { messages: new Map([["attack", message]]) });
+    vi.stubGlobal("fromUuid", async () => null);
+    vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (_m, data) => { flags = { ...flags, ...data }; });
+    const row = (formula, mental) => ({ formula, source: "", label: "x", categories: { physical: true, mental, social: true } });
+    const payload = { attackMessageId: "attack", reactionMessageId: "r", reactorUuid: "reactor", targetIndex: 0, isSelf: true,
+        mode: "dodge", damageReductions: [row("3", true), row("7", false)] };
+    await completeReaction(payload, { achievement: 10 });
+    expect(flags.targets[0].state).toBe("hit");
+    expect(flags.targets[0].damageReduction).toBe(3);
+});
+
+it("ダメージカードの対象行へダメージ軽減を引き継ぐ(カバーした側には付けない)", async () => {
+    const { buildDamageTargets } = await import("../../scripts/flow/damage-flow.mjs");
+    const rows = buildDamageTargets([{ uuid: "a", name: "A", parryGuard: 2, damageReduction: 5 },
+        { uuid: "b", name: "B", damageReduction: 4, coveredBy: { uuid: "c", name: "C" } }]);
+    expect(rows.map(r => r.damageReduction)).toEqual([5, 0]);
 });

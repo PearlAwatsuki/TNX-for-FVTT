@@ -114,26 +114,37 @@ describe("リアクション用途の起動とダイアログ操作", () => {
         ctx.reaction.mode = "parry";
         expect(Flow._checkCriteria(actor, ctx, "reason").reactionCheckTypes).toEqual(["reaction", "mentalReaction", "parry"]);
     });
+    // 設定タブの行動資格(2026-12-01): その場のチェック。変更のたびに全チェックを配列で保存する
+    const qualificationSheet = (item, { edit = true, checked = ["dodge", "parry"] } = {}) => {
+        const keys = ["dodge", "parry", "mentalReaction", "socialReaction", "moveBlockReaction", "escapeBlockReaction"];
+        const dom = new JSDOM(keys.map(k =>
+            `<input type="checkbox" data-action-qualification="${k}"${checked.includes(k) ? " checked" : ""}>`).join(""));
+        const sheet = Object.assign(Object.create(Sheet.prototype), { item, _isEditMode: edit });
+        Object.defineProperty(sheet, "element", { value: dom.window.document.body });
+        const inputs = [...dom.window.document.querySelectorAll("input")];
+        const change = input => ({ currentTarget: input, stopPropagation: vi.fn() });
+        return { sheet, inputs, change, dom };
+    };
     it("共通の資格編集UIはチェックを保持し、空選択を保存できる", async () => {
         const { item } = fixture();
-        const sheet = { item, _isEditMode: true };
-        vi.spyOn(DialogV2, "wait").mockImplementationOnce(async config => {
-            const dom = new JSDOM(config.content);
-            const inputs = [...dom.window.document.querySelectorAll("input")];
-            expect(inputs).toHaveLength(6);
-            expect(inputs.filter(i => i.checked).map(i => i.value)).toEqual(["dodge", "parry"]);
-            for (const input of inputs) { input.checked = false; input.dispatchEvent(new dom.window.Event("change")); }
-            const result = config.buttons[0].callback(null, null, { element: dom.window.document });
-            dom.window.close();
-            return result;
-        });
-        await Sheet._onEditActionQualifications.call(sheet);
-        expect(item.update).toHaveBeenCalledWith({ "system.actionQualifications": [] });
+        const { sheet, inputs, change, dom } = qualificationSheet(item);
+        inputs[2].checked = true;
+        await sheet._onActionQualificationChange(change(inputs[2]));
+        expect(item.update).toHaveBeenLastCalledWith({ "system.actionQualifications": ["dodge", "parry", "mentalReaction"] });
+        for (const input of inputs) input.checked = false;
+        const event = change(inputs[0]);
+        await sheet._onActionQualificationChange(event);
+        expect(item.update).toHaveBeenLastCalledWith({ "system.actionQualifications": [] });
+        // チェックは name を持たないので、フォームの自動送信へ伝播させない
+        expect(event.stopPropagation).toHaveBeenCalled();
+        dom.window.close();
     });
-    it("資格編集のキャンセルは保存しない", async () => {
+    it("閲覧モードの資格の変更は保存しない", async () => {
         const { item } = fixture();
-        vi.spyOn(DialogV2, "wait").mockResolvedValueOnce(null);
-        await Sheet._onEditActionQualifications.call({ item, _isEditMode: true });
+        const { sheet, inputs, change, dom } = qualificationSheet(item, { edit: false });
+        inputs[0].checked = false;
+        await sheet._onActionQualificationChange(change(inputs[0]));
         expect(item.update).not.toHaveBeenCalled();
+        dom.window.close();
     });
 });

@@ -28,8 +28,10 @@ export function styleSkillUsageDefaults(system, usage) {
         if (system.requiresVehicle) patch.requiresVehicle = true;
     }
     if (usage.type === "reaction") {
-        for (const key of ["guardBonusSelf", "guardBonusSelfStackable"])
+        for (const key of ["guardBonusSelf", "guardBonusSelfStackable", "reactionFailsCheck", "reactionMultiTarget",
+            "damageReductionSelf", "damageReductionSelfStackable"])
             if (system[key] !== undefined) patch[key] = system[key];
+        if (system.damageReductionCategories) patch.damageReductionCategories = { ...system.damageReductionCategories };
     }
     // 攻撃を発生させるフラグの意味は維持し、修正の提供先だけ独立に制限する。
     if (system.dealsDamage && isAttackType(usage.type)) {

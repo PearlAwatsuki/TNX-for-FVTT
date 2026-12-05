@@ -1,3 +1,14 @@
+import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
+
+/** 判定に参加する技能から導いた用途の設定(個別移行前の用途は導かない)。 */
+function suppliedReactionSettings(context) {
+    const actor = game.actors?.get(context.actorId);
+    const parent = actor?.items.get(context.sourceItemId);
+    if (context.usageSettingsInput?.settingsVersion !== 1 || !parent) return {};
+    return resolveUsageSettings({ ...context.usageSettingsInput,
+        skillRefs: (context.skillIds ?? []).map(itemId => ({ itemId })) }, parent, id => actor.items.get(id)).effective;
+}
+
 /** 用途固有の指定を終えてから、共通のカード判定へ進む。 */
 export async function prepareCheckContext(context) {
     const prepared = foundry.utils.deepClone(context);
@@ -15,22 +26,24 @@ export async function prepareCheckContext(context) {
         rejectClose: false,
     });
 
+    // 複数対象(技能の設定): 選んだ他の対象それぞれへのリアクションとしても扱う。対象は判定の前に選ぶ
     const reaction = prepared.reaction;
-    const attack = reaction && !reaction.open
+    const opposed = reaction && !reaction.open
         ? game.messages.get(reaction.attackMessageId)?.getFlag(game.system.id, "attackCheck") : null;
-    if (attack && attack.isAttack !== false) {
-        const targets = (attack.targets ?? []).filter((_target, index) => index !== reaction.targetIndex);
-        const result = await ask("リアクションの効果", `<fieldset><legend>対決に勝った場合の効果</legend>
-            <label><input type="checkbox" name="failsAttack" ${reaction.failsAttack ? "checked" : ""}>攻撃を失敗させる</label>
-            ${targets.length ? `<div>併せて回避する対象</div>${targets.map(target =>
+    if (opposed) {
+        const targets = (opposed.targets ?? []).filter((_target, index) => index !== reaction.targetIndex);
+        let protectedTargetUuids = [];
+        if (targets.length && suppliedReactionSettings(prepared).reactionMultiTarget === true) {
+            const result = await ask("複数対象", `<fieldset>${targets.map(target =>
                 `<label class="tnx-dialog-check-row"><input type="checkbox" name="protect" value="${esc(target.uuid)}"
-                    ${(reaction.protectedTargetUuids ?? []).includes(target.uuid) ? "checked" : ""}>${esc(target.name)}</label>`).join("")}` : ""}
-            </fieldset>`, element => ({
-            failsAttack: element.querySelector('[name="failsAttack"]').checked,
-            protectedTargetUuids: [...element.querySelectorAll('[name="protect"]:checked')].map(input => input.value),
-        }));
-        if (!result || typeof result !== "object") return null;
-        prepared.reaction = { ...reaction, ...result };
+                    ${(reaction.protectedTargetUuids ?? []).includes(target.uuid) ? "checked" : ""}>${esc(target.name)}</label>`).join("")}
+                </fieldset>`, element => ({
+                protectedTargetUuids: [...element.querySelectorAll('[name="protect"]:checked')].map(input => input.value),
+            }));
+            if (!result || typeof result !== "object") return null;
+            protectedTargetUuids = result.protectedTargetUuids;
+        }
+        prepared.reaction = { ...reaction, protectedTargetUuids };
     }
 
     if (prepared.editableTargetValue) {

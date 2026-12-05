@@ -1,0 +1,102 @@
+{{!-- 行動(一般技能・スタイル技能に共通・2026-12-01): 行動ごとのまとまり。攻撃 → リアクション(行動資格・パリーの受け値) → 購入(入手時の改造値) → ヴィークル準備時。
+     その行動でだけ効く設定は、その行動のまとまりに置く(2026-12-01 ユーザー指示) --}}
+<fieldset class="tnx-fieldset">
+    <legend>行動</legend>
+    <div class="skill-switch">
+        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.dealsDamage" {{checked system.dealsDamage}}>攻撃</label>
+        {{#if system.dealsDamage}}
+        <div class="skill-switch__body">
+            <div class="form-group">
+                <label>攻撃方法</label>
+                <select name="system.attackMethod">{{selectOptions attackMethods selected=system.attackMethod}}</select>
+            </div>
+            {{#if isPhysicalDamage}}
+            <div class="form-group">
+                <label>ダメージ種別</label>
+                <select name="system.damageType">
+                    <option value="">武器</option>
+                    {{selectOptions damageTypes selected=system.damageType}}
+                </select>
+            </div>
+            <label class="usage-toggle-inline"><input type="checkbox" name="system.canStun" {{checked system.canStun}}>スタン</label>
+            {{/if}}
+            <div class="form-group">
+                <label>適用系統</label>
+                <div class="skill-traits-flags">
+                    <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.physical" {{checked system.damageBonusCategories.physical}}><span>物理</span></label>
+                    <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.mental" {{checked system.damageBonusCategories.mental}}><span>精神</span></label>
+                    <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.social" {{checked system.damageBonusCategories.social}}><span>社会</span></label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>ダメージ修正（式）</label>
+                <input type="text" name="system.damageBonusSelf" value="{{system.damageBonusSelf}}">
+            </div>
+            <label class="usage-toggle-inline"><input type="checkbox" name="system.damageBonusSelfStackable" {{checked system.damageBonusSelfStackable}}>重複可</label>
+            <div class="form-group">
+                <label>対象条件</label>
+                <div class="form-fields">
+                    <select name="system.damageBonusSelfCondition.kind">{{selectOptions damageConditionKinds selected=system.damageBonusSelfCondition.kind}}</select>
+                    {{#if damageConditionNeedsKey}}
+                    <select name="system.damageBonusSelfCondition.key">{{selectOptions damageConditionKeys selected=system.damageBonusSelfCondition.key}}</select>
+                    {{/if}}
+                    {{#if damageConditionHasMode}}
+                    <select name="system.damageBonusSelfCondition.mode">{{selectOptions damageConditionModes selected=system.damageBonusSelfCondition.mode}}</select>
+                    {{/if}}
+                </div>
+            </div>
+        </div>
+        {{/if}}
+    </div>
+
+    <div class="skill-switch">
+        <div class="skill-switch__title">リアクション</div>
+        <div class="skill-switch__body">
+            {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-qualifications.hbs"}}
+            <div class="skill-row">
+                <div class="skill-traits-flags">
+                    <label class="outfit-flag"><input type="checkbox" name="system.reactionFailsCheck" {{checked system.reactionFailsCheck}}><span>判定失敗</span></label>
+                    <label class="outfit-flag"><input type="checkbox" name="system.reactionMultiTarget" {{checked system.reactionMultiTarget}}><span>複数対象</span></label>
+                </div>
+            </div>
+            <div class="skill-row">
+                <div class="form-group">
+                    <label>適用系統</label>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.damageReductionCategories.physical" {{checked system.damageReductionCategories.physical}}><span>物理</span></label>
+                        <label class="outfit-flag"><input type="checkbox" name="system.damageReductionCategories.mental" {{checked system.damageReductionCategories.mental}}><span>精神</span></label>
+                        <label class="outfit-flag"><input type="checkbox" name="system.damageReductionCategories.social" {{checked system.damageReductionCategories.social}}><span>社会</span></label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>ダメージ軽減（式）</label>
+                    <input type="text" name="system.damageReductionSelf" value="{{system.damageReductionSelf}}">
+                </div>
+                <label class="usage-toggle-inline"><input type="checkbox" name="system.damageReductionSelfStackable" {{checked system.damageReductionSelfStackable}}>重複可</label>
+            </div>
+            <div class="skill-row">
+                <div class="form-group">
+                    <label>受け値修正（式）</label>
+                    <input type="text" name="system.guardBonusSelf" value="{{system.guardBonusSelf}}">
+                </div>
+                <label class="usage-toggle-inline"><input type="checkbox" name="system.guardBonusSelfStackable" {{checked system.guardBonusSelfStackable}}>重複可</label>
+            </div>
+        </div>
+    </div>
+
+    <div class="skill-switch">
+        <div class="skill-switch__title">購入</div>
+        <div class="skill-switch__body">
+            <div class="skill-row">
+                <div class="form-group">
+                    <label>改造値（式）</label>
+                    <input type="text" name="system.acquisitionModification" value="{{system.acquisitionModification}}">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="skill-switch">
+        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.requiresVehicle" {{checked system.requiresVehicle}}>ヴィークル準備時</label>
+    </div>
+</fieldset>

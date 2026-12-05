@@ -1,7 +1,7 @@
 import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
-import { migrateReactionUsages, reactionQualificationSummary, hasReactionQualification } from "../../scripts/rules/action-qualifications.mjs";
+import { migrateReactionUsages, hasReactionQualification } from "../../scripts/rules/action-qualifications.mjs";
 import { resolveReactionQualification, findReactionCombination, reactionConfrontation } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
 import { StyleSkillDataModel } from "../../scripts/data/item/style-skill.mjs";
@@ -73,11 +73,9 @@ describe("選択済みの手段と技能構成の資格", () => {
         const generic = skill("任意の名前");
         expect(resolve(generic).ok).toBe(true);
         expect(resolve(generic, [], { mode: "socialReaction", rows: [row("socialReaction")] }).ok).toBe(true);
-        expect(reactionQualificationSummary(generic.system)).toBe("汎用リアクション");
     });
     it("用途のない空資格と非アクションの空資格は汎用でない", () => {
         expect(hasReactionQualification(skill("a", [], { actions: [] }).system, "dodge")).toBe(false);
-        expect(reactionQualificationSummary(skill("a", [], { actions: [] }).system)).toBe("設定なし");
         expect(resolve(base, [skill("a", [], { isAction: false }, "styleSkill")]).ok).toBe(false);
     });
     it("その他は資格ゲートだけを外し、他種用途も許可する", () => {

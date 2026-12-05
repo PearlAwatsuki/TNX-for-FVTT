@@ -204,3 +204,11 @@ describe("reactionButtonPlan()（対決欄→リアクションボタン構成�
     expect(p.reaction.types).toEqual(["mentalReaction", "reaction"]);
   });
 });
+
+describe("resolveTargetDefense() のダメージ軽減", () => {
+  it("成立したリアクションのダメージ軽減の最大1つを採り、不成立は数えない", () => {
+    const r = (achievement, damageReduction, established = true) => ({ mode: "dodge", achievement, established, damageReduction });
+    expect(resolveTargetDefense(20, { selfDecision: "reacted", reactions: [r(5, 3), r(6, 7), r(30, 9, false)] }).damageReduction).toBe(7);
+    expect(resolveTargetDefense(20, { selfDecision: "reacted", reactions: [] }).damageReduction).toBe(0);
+  });
+});

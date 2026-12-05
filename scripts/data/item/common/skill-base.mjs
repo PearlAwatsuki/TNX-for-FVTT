@@ -25,7 +25,56 @@ export class SkillBaseTemplate extends SystemDataModel {
       }),
       isAction: new fields.BooleanField({ initial: false }),
       actionQualifications: new fields.ArrayField(new fields.StringField({ initial: "" })),
+
+      // 行動(設定タブ「行動」・2026-12-01 一般技能へ拡張): 用途へ導く技能の定義。
+      // 攻撃: dealsDamage がオンのとき、この技能の判定は攻撃になる
+      dealsDamage: new fields.BooleanField({ initial: false }),
+      attackMethod: new fields.StringField({ initial: "physical", choices: ["physical", "mental", "social"] }),
+      // 空欄は「武器に従う」。choices を持つ StringField は明示しないと空欄を拒否する。
+      damageType: new fields.StringField({ initial: "", blank: true, choices: ["", "reference", "S", "P", "I", "X"] }),
+      canStun: new fields.BooleanField({ initial: false }),
+      // 未設定は従来の全系統への供給を維持する。攻撃方法とは独立した適用範囲。
+      damageBonusCategories: new fields.SchemaField({
+        physical: new fields.BooleanField({ initial: true }),
+        mental: new fields.BooleanField({ initial: true }),
+        social: new fields.BooleanField({ initial: true }),
+      }),
+      damageBonusSelf: new fields.StringField({ initial: "" }),
+      damageBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      damageBonusSelfCondition: new fields.SchemaField({
+        kind: new fields.StringField({ initial: "none" }),
+        mode: new fields.StringField({ initial: "exclude" }),
+        key: new fields.StringField({ initial: "" }),
+      }),
+      // リアクション: 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへのリアクションとしても扱う)
+      reactionFailsCheck: new fields.BooleanField({ initial: false }),
+      reactionMultiTarget: new fields.BooleanField({ initial: false }),
+      // リアクション: 受けるダメージの軽減(適用系統=攻撃の系統)
+      damageReductionCategories: new fields.SchemaField({
+        physical: new fields.BooleanField({ initial: true }),
+        mental: new fields.BooleanField({ initial: true }),
+        social: new fields.BooleanField({ initial: true }),
+      }),
+      damageReductionSelf: new fields.StringField({ initial: "" }),
+      damageReductionSelfStackable: new fields.BooleanField({ initial: false }),
+      // リアクション: 参加したパリーへの受け値修正
+      guardBonusSelf: new fields.StringField({ initial: "" }),
+      guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      // 購入: 参加した購入でアウトフィットを改造して入手するときの改造値
+      acquisitionModification: new fields.StringField({ initial: "" }),
+      requiresVehicle: new fields.BooleanField({ initial: false }),
     };
+  }
+
+  /**
+   * @override 旧用途の「改造して入手」(acquireModified)を、技能の入手時の改造値へ移す。
+   * 用途の型の移行(UsageTemplate)の後に呼ばれるが、acquireModified はそこで保たれる。
+   */
+  static migrateData(source) {
+    if (source.acquisitionModification === undefined && source.actions?.some(a => a.acquireModified === true)) {
+      source.acquisitionModification = "@item.self.system.levelTotal";
+    }
+    return source;
   }
 
   /**

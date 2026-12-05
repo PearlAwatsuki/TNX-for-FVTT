@@ -607,6 +607,7 @@ export function renderDamageCard(message, html) {
         if (p.wetNullified) parts.push("ウェット無効");
         if (p.defence) parts.push(`防御力 −${p.defence}`);
         if (p.parry) parts.push(`受け値 −${p.parry}`);
+        if (p.reduction) parts.push(`ダメージ軽減 −${p.reduction}`);
         // 受けるダメージ軽減 AE(恒久軽減・効果名で帰属)。負=軽減・正=増加を符号つきで示す
         for (const tr of (p.takenRows ?? [])) {
             if (tr.value) parts.push(`${tr.name} ${signedDisplay("＋", tr.value)}`);
@@ -1186,9 +1187,10 @@ export function buildDamageTargets(hitTargets) {
     const out = [];
     for (const t of (hitTargets ?? [])) {
         if (t.coveredBy) {
-            out.push({ uuid: t.coveredBy.uuid, name: t.coveredBy.name, parryGuard: 0, reactionEstablished: false, coveringFor: t.name });
+            out.push({ uuid: t.coveredBy.uuid, name: t.coveredBy.name, parryGuard: 0, damageReduction: 0, reactionEstablished: false, coveringFor: t.name });
         } else {
-            out.push({ uuid: t.uuid, name: t.name, parryGuard: Number(t.parryGuard) || 0, reactionEstablished: t.reactionEstablished === true,
+            out.push({ uuid: t.uuid, name: t.name, parryGuard: Number(t.parryGuard) || 0, damageReduction: Number(t.damageReduction) || 0,
+                reactionEstablished: t.reactionEstablished === true,
                 ...(t.vehicleRoute ? { vehicleRoute: t.vehicleRoute } : {}) });
         }
     }
@@ -1245,7 +1247,7 @@ function targetPlannedPreview(f, t) {
     // 「ウェットの対象には効果がない」(用途 noEffectVsWet・2026-09-01 承認): この対象への
     // ダメージ算出全体を 0 にする(軽減・上限も通らない)。内訳は「ウェット無効」の注記一本
     if (wetNullified(f, actor)) {
-        return { final: 0, auto: 0, defence: 0, parry: 0, takenRows: [], modsSum: 0,
+        return { final: 0, auto: 0, defence: 0, parry: 0, reduction: 0, takenRows: [], modsSum: 0,
             bountySum: 0, otherModsSum: 0, capped: false, wetNullified: true, bonusRows: [] };
     }
     // 防御力・受け値は「ダメージ算出」の一部＝各キャラの最終ダメージに含めて表示する(2026-07-16 ユーザー確定)
@@ -1255,13 +1257,15 @@ function targetPlannedPreview(f, t) {
         if (dv) defence = dv;
     }
     const parry = Number(t.parryGuard) || 0;
+    // リアクションの技能によるダメージ軽減(受け値と同じ恒久軽減の段)
+    const reduction = Number(t.damageReduction) || 0;
     // 受けるダメージ軽減 AE(taken・負=軽減)は恒久軽減の成分=防御力・受け値と同じ算出時に効く。
     // 符号を反転して軽減合計へ合流(正値=増加は軽減を目減りさせる)
     const takenRows = actor ? collectDamageTakenRows(actor, f) : [];
     const takenSum = takenRows.reduce((s, r) => s + (Number(r.value) || 0), 0);
-    const auto = defence + parry - takenSum;
+    const auto = defence + parry + reduction - takenSum;
     const { final, capped } = damageRollTotals(f, { bonusRows, permanentMitigation: auto, extraPostMods: modsSum });
-    return { final, auto, defence, parry, takenRows, modsSum, bountySum, otherModsSum: modsSum - bountySum, capped, bonusRows };
+    return { final, auto, defence, parry, reduction, takenRows, modsSum, bountySum, otherModsSum: modsSum - bountySum, capped, bonusRows };
 }
 
 function resolveSync(uuid) {
@@ -1353,7 +1357,7 @@ async function openMitigationDialog(message, applyCategory = null) {
         if (!game.user.isGM && !actor.isOwner) continue;
         // t.mods=その対象の防御側 modifyDamage(per-target・2026-07-15)。攻撃側合計へ対象ごとに反映する。
         // t.bonusRows=その対象のダメージ修正(2026-09-01・対象ごと評価。旧カードは共有行へフォールバック)
-        if (actor) resolvedTargets.push({ actor, revision: damageRevision(f, srcIndex), name: t.name, parryGuard: Number(t.parryGuard) || 0, mods: t.mods ?? [],
+        if (actor) resolvedTargets.push({ actor, revision: damageRevision(f, srcIndex), name: t.name, parryGuard: Number(t.parryGuard) || 0, damageReduction: Number(t.damageReduction) || 0, mods: t.mods ?? [],
             coveringFor: t.coveringFor ?? null, bonusRows: t.bonusRows ?? f.damageBonuses ?? [], srcIndex,
             vehicleRoute: t.vehicleRoute, applyCategory: vehicleDamageCategory(t, f.category || "physical", applyCategory) });
     }
@@ -1393,6 +1397,7 @@ async function openMitigationDialog(message, applyCategory = null) {
             if (dv) { auto += dv; parts.push(`防御力(${f.damageType || "?"}) −${dv}`); }
         }
         if (r.parryGuard) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }
+        if (r.damageReduction) { auto += r.damageReduction; parts.push(`ダメージ軽減 −${r.damageReduction}`); }
         // 受けるダメージ軽減 AE(恒久軽減・2026-07-17)。値=受けるダメージへの加算(負=軽減)なので
         // 符号を反転して軽減合計へ合流。内訳は効果名で帰属(符号つき)
         for (const tr of collectDamageTakenRows(r.actor, f)) {

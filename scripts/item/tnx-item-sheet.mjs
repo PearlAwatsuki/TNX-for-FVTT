@@ -1,5 +1,4 @@
-import { ACTION_QUALIFICATION_LABELS, reactionQualifications, reactionQualificationSummary } from "../rules/action-qualifications.mjs";
-import { ListSelectionDialog } from "../ui/tnx-dialog.mjs";
+import { ACTION_QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, reactionQualifications } from "../rules/action-qualifications.mjs";
 import { isValueEntry, syncViewModeCheckboxes } from "../ui/sheet-input-state.mjs";
 import { bindListDragDrop } from "../ui/list-drag-drop.mjs";
 import { restoreEnchantmentEditValues } from "../rules/enchantment-attributes.mjs";
@@ -12,7 +11,9 @@ import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVeh
 import { resolveBunshinOwner } from "../flow/usage-consumption.mjs";
 import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
-import { styleSkillAttackType } from "../rules/style-skill-usage-defaults.mjs";
+import { styleSkillAttackType, SKILL_ATTACK_METHODS } from "../rules/style-skill-usage-defaults.mjs";
+import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
+import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -36,7 +37,6 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         form: { submitOnChange: true },
         actions: {
             ...EffectsSheetMixin.ACTIONS,
-            editActionQualifications: TokyoNovaItemSheet._onEditActionQualifications,
             toggleEditMode: TokyoNovaItemSheet._onToggleEditMode,
             incrementField: TokyoNovaItemSheet._onIncrementField,
             decrementField: TokyoNovaItemSheet._onDecrementField,
@@ -50,19 +50,24 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         },
     };
 
-    /** 一般・スタイル技能共通の行動資格編集。空配列も明示的な設定として保存する。 */
-    static async _onEditActionQualifications() {
+    /**
+     * 一般・スタイル技能共通の行動資格(設定タブの「行動」にその場で並ぶチェック・2026-12-01)。
+     * チェックを1つ変えたら、その時点の全チェックを配列として保存する。全部外したときは空配列を
+     * 保存する(空配列も明示的な設定=未設定 undefined とは別の意味)。チェックは name を持たない
+     * (フォーム送信では配列にできない)ため、フォームへの伝播を止めて明示 update する。
+     */
+    async _onActionQualificationChange(event) {
+        event.stopPropagation();
         if (!this._isEditMode || !this.item.isOwner) return;
-        const selected = reactionQualifications(this.item.system);
-        const picked = await ListSelectionDialog.prompt({ title: "リアクションの行動資格", multi: true,
-            note: "チェックなしのアクション技能は、リアクション用途がある場合に汎用リアクションを行えます。非アクションのスタイル技能は、必要な組み合わせ条件を満たして参加した判定にだけ資格を追加します。",
-            options: Object.entries(ACTION_QUALIFICATION_LABELS).map(([value, label]) => ({ value, label, checked: selected.includes(value) })) });
-        if (picked === null) return;
+        const picked = [...this.element.querySelectorAll("[data-action-qualification]")]
+            .filter(input => input.checked).map(input => input.dataset.actionQualification);
         await this.item.update({ "system.actionQualifications": picked });
     }
 
     /** 辞典のキャッシュにない既存文書を、新規作成として扱わせない。 */
     async _processSubmitData(event, form, submitData, options = {}) {
+        // 値やフラグの切り替えで非表示になる項目を初期値へ戻す(_withHiddenResets・技能シート)
+        submitData = this._withHiddenResets(submitData);
         const document = this.document;
         if (!document.pack || !document.id) return super._processSubmitData(event, form, submitData, options);
 
@@ -76,6 +81,56 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             this.render({ force: true });
         }
         return updated ? { updated } : {};
+    }
+
+    /**
+     * 値やフラグの切り替えで非表示になる項目(path と戻す値)。既定は無し。技能シートが表を返す
+     * (rules/skill-hidden-fields.mjs)。
+     * @param {object} _system 変更を反映した後の system(素の値)
+     * @returns {Array<{path: string, value?: *}>}
+     */
+    _hiddenFields(_system) {
+        return [];
+    }
+
+    /**
+     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(ユーザー指示 2026-12-01:
+     * 値やフラグの切り替えで非表示になるパラメータはリセットする)。どの項目がいつ非表示かの正本は
+     * rules/skill-hidden-fields.mjs。初期値はスキーマから引く。すでに初期値なら足さない。
+     * フラットなキー("system.x")でも入れ子でも受け、リセットが無ければ受け取った形のまま返す。
+     * @param {object} update item.update に渡す更新データ
+     * @returns {object}
+     */
+    _withHiddenResets(update) {
+        const source = this.document?._source?.system;
+        const schema = this.document?.system?.schema;
+        if (!source || !schema) return update;
+        const { deepClone, flattenObject, expandObject, setProperty, getProperty, objectsEqual } = foundry.utils;
+        const flat = flattenObject(update);
+        const after = deepClone(source);
+        for (const [key, value] of Object.entries(flat)) {
+            if (key.startsWith("system.")) setProperty(after, key.slice("system.".length), value);
+        }
+        let changed = false;
+        for (const { path, value } of this._hiddenFields(after)) {
+            const initial = value !== undefined ? value : schema.getField(path)?.getInitialValue({});
+            if (initial === undefined) continue;
+            const current = getProperty(after, path);
+            const same = (initial !== null && typeof initial === "object")
+                ? objectsEqual(current ?? null, initial) : current === initial;
+            if (same) continue;
+            // まとまりごと戻すときは、フォームから来た中の項目のキーを消して衝突させない
+            for (const key of Object.keys(flat)) if (key.startsWith(`system.${path}.`)) delete flat[key];
+            flat[`system.${path}`] = deepClone(initial);
+            changed = true;
+        }
+        if (!changed) return update;
+        return Object.keys(update).some(k => k.includes(".")) ? flat : expandObject(flat);
+    }
+
+    /** 非表示になる項目のリセットを足して更新する(シート内の各変更処理から使う)。 */
+    _update(update) {
+        return this.item.update(this._withHiddenResets(update));
     }
 
     /** @override */
@@ -119,30 +174,27 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         EffectsSheetMixin.prepareEffectsContext(this.item, context);
 
         if (this.item.type === "generalSkill" || this.item.type === "styleSkill") {
-            // 特性(2026-07-09): 散在していた真偽フラグを1セクションに集約。フラグがオンのとき
-            // 各詳細セクションが表示される(wide=ラベルが長く1行占有)。detail は元の位置に残しゲート
-            const flags = [
-                { name: "system.isAction",   label: "アクション技能",   checked: !!system.isAction },
-                { name: "system.usesBounty", label: "報酬点を使用可能", checked: !!system.usesBounty },
-            ];
-            if (this.item.type === "generalSkill") {
-                // アクト限定(14-7): アクトコネクション等の印。アクト終了時に自動削除される
-                flags.push({ name: "system.isActLimited", label: "アクト限定", checked: !!system.isActLimited });
-            }
-            if (this.item.type === "styleSkill") {
-                flags.push({ name: "system.noCombo", label: "組み合わせ不可", checked: !!system.noCombo });
-                flags.push({ name: "system.dealsDamage", label: "ダメージを発生させる", checked: !!system.dealsDamage });
-                if (system.styleSkillCategory === "special")
-                    flags.push({ name: "system.special.works.value", label: "ワークス技能", checked: !!system.special?.works?.value });
-                flags.push({ name: "system.isSubstitute", label: "代用可能", checked: !!system.isSubstitute });
-                flags.push({ name: "system.acquiresOutfit", label: "取得と同時にアウトフィットを取得する", checked: !!system.acquiresOutfit, wide: true });
-                flags.push({ name: "system.expFree", label: "経験点消費なしで取得可", checked: !!system.expFree, wide: true });
-                if (system.styleSkillCategory === "secret" || system.styleSkillCategory === "mystery")
-                    flags.push({ name: "system.excludeFromCount", label: `${system.styleSkillCategory === "secret" ? "秘技" : "奥義"}の取得数に含まない`, checked: !!system.excludeFromCount, wide: true });
-                flags.push({ name: "system.levelRef.enabled", label: "他スタイル技能のレベルを参照", checked: !!system.levelRef?.enabled, wide: true });
-            }
-            context.traitFlags = flags;
-            context.reactionQualificationSummary = reactionQualificationSummary(system);
+            // 設定タブの再構成(2026-12-01): 旧「特性」(2026-07-09 の1セクション集約)は廃止し、
+            // 各フラグはテンプレートの用途別のまとまりに直接置く。ここは行動資格のチェックだけを用意する。
+            // 行動資格: 未設定(undefined)の間は古い用途から導いた資格を表示する(reactionQualifications)
+            const selected = reactionQualifications(system);
+            // グループは「行動」の行動ごとのまとまりに置く(テンプレートは key で引く: qualificationGroups.reaction)
+            context.qualificationGroups = Object.fromEntries(ACTION_QUALIFICATION_GROUPS.map(group => [group.key, {
+                label: group.label,
+                items: group.keys.map(key => ({ key, label: ACTION_QUALIFICATION_LABELS[key], checked: selected.includes(key) })),
+            }]));
+
+            // 行動(templates/item/parts/skill-actions.hbs・一般技能とスタイル技能に共通)の攻撃の選択肢
+            context.attackMethods = SKILL_ATTACK_METHODS;
+            context.damageTypes = ATTACK_DAMAGE_TYPES;
+            context.isPhysicalDamage = system.attackMethod === "physical";
+            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
+            context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
+            const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
+            context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);
+            context.damageConditionHasMode = conditionKind !== "none";
+            context.damageConditionKeys = context.damageConditionNeedsKey
+                ? await loadSkillChoices([conditionKind === "style" ? STYLE_PACK : ORGANIZATION_PACK]) : {};
         }
 
         return context;
@@ -230,6 +282,10 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             header.prepend(btn);
         }
 
+        for (const input of el.querySelectorAll("[data-action-qualification]")) {
+            input.addEventListener("change", (event) => this._onActionQualificationChange(event));
+        }
+
         // エディタ差し替えは失敗しても他のリスナー・表示処理を巻き添えにしない(2026-07-17 隔離)
         try {
             const ProseMirrorEl = customElements.get("prose-mirror");
@@ -295,7 +351,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         // なるため、神業と同じ器(神業専用の5種)で作る
         const miracleOwnEffect = this.item.type === "styleSkill" && this.item.system?.miracleRewrite?.effect === "own";
         let type = defaultUsageTypeFor(this.item.type, { miracleOwnEffect });
-        if (this.item.type === "styleSkill" && !miracleOwnEffect) type = styleSkillAttackType(this.item.system) ?? type;
+        if ((this.item.type === "styleSkill" || this.item.type === "generalSkill") && !miracleOwnEffect) type = styleSkillAttackType(this.item.system) ?? type;
         if (!isFixedCheck) {
             // 選択肢は親の型で決まる(17-2): 神業なら神業専用の5種(宣言/即死/防御/社会戦/破壊)だけ、
             // それ以外は神業専用を除いた行動種別タイプ。NPC取得は用途の設定(効果タブ)へ移管済み

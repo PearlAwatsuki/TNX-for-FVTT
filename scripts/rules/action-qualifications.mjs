@@ -6,6 +6,15 @@ export const ACTION_QUALIFICATION_LABELS = Object.freeze({
 });
 export const REACTION_METHOD_LABELS = Object.freeze({ ...ACTION_QUALIFICATION_LABELS, reaction: "リアクション" });
 
+/**
+ * 技能シートの行動資格の並び(グループ → 資格キー)。資格を増やすときはここに足す。
+ * グループは設定タブ「行動」の行動ごとのまとまりに対応する(key でテンプレートから引く)。
+ * 表示ラベルは ACTION_QUALIFICATION_LABELS が正本。
+ */
+export const ACTION_QUALIFICATION_GROUPS = Object.freeze([
+    { key: "reaction", label: "リアクション", keys: Object.freeze(Object.keys(ACTION_QUALIFICATION_LABELS)) },
+]);
+
 /** タイプのみ変換し、用途エントリやバックアップの内容は変更しない。資格未設定時だけ抽出する。 */
 export function migrateReactionUsages(source) {
     const usages = Array.isArray(source.actions) ? source.actions : [];
@@ -33,12 +42,6 @@ export function hasReactionQualification(system, method) {
     if (!system.isAction || !hasReactionUsage(system)) return false;
     const qualifications = reactionQualifications(system);
     return qualifications.length === 0 || qualifications.includes(method);
-}
-
-export function reactionQualificationSummary(system) {
-    const labels = reactionQualifications(system).map(q => ACTION_QUALIFICATION_LABELS[q]).filter(Boolean);
-    return labels.length ? labels.join("・") : system.isAction && hasReactionUsage(system)
-        ? "汎用リアクション" : "設定なし";
 }
 
 /** UIの入口や用途タイプと独立した判定分類。能動側の行動と選択済み手段を併せて照合する。 */

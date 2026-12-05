@@ -75,7 +75,7 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     delete local.usageSettingsInput;
     const effective = copy(local);
     const diagnostics = [];
-    const contributions = { checkBonuses: [], damageBonuses: [], guardBonuses: [] };
+    const contributions = { checkBonuses: [], damageBonuses: [], guardBonuses: [], damageReductions: [] };
     effective.usageSettingsInput = copy(local);
     if (diagnoseUsageSettings(local).needsReview) {
         diagnostics.push({ code: "legacy-settings", message: "旧用途の保存値を保持しています。技能由来と用途固有の設定を確認して個別移行してください。" });
@@ -83,9 +83,11 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     }
     const ids = [...new Set([parent.id, local.baseSkillRef?.itemId,
         ...(local.skillRefs ?? []).map(ref => ref.itemId)].filter(Boolean))];
-    const skills = ids.map(id => id === parent.id ? parent : getItem(id)).filter(item => item?.type === "styleSkill");
+    // 一般技能も行動(攻撃・パリーの受け値・ヴィークル準備時)を持つ(2026-12-01)。持たない項目は未定義なので供給しない
+    const skills = ids.map(id => id === parent.id ? parent : getItem(id)).filter(item => SKILL_TYPES.has(item?.type));
     const settings = skills.map(item => ({ item, data: styleSkillUsageDefaults(item.system, local) }));
-    for (const [self, rows] of [["checkBonusSelf", "checkBonuses"], ["damageBonusSelf", "damageBonuses"], ["guardBonusSelf", "guardBonuses"]]) {
+    for (const [self, rows] of [["checkBonusSelf", "checkBonuses"], ["damageBonusSelf", "damageBonuses"], ["guardBonusSelf", "guardBonuses"],
+        ["damageReductionSelf", "damageReductions"]]) {
         for (const { item, data } of settings) {
             const formula = String(data[self] ?? "").trim();
             if (!formula) continue;
@@ -99,13 +101,16 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
                 formula: item.id === parent.id ? formula : formula.replace(/@item\.self\b/g, () => `@item.${source}`),
                 stackable: data[`${self}Stackable`] === true,
                 origin: { kind: "skill", itemId: item.id, field: self },
-                ...(rows === "damageBonuses" ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }) } : {}) });
+                ...(rows === "damageBonuses" ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }) } : {}),
+                ...(rows === "damageReductions" ? { categories: copy(data.damageReductionCategories ?? { physical: true, mental: true, social: true }) } : {}) });
         }
         // source is attribution, never ownership. Even identical manual rows are preserved.
         effective[rows] = [...(local[rows] ?? []).map((row, index) => ({ ...copy(row),
             origin: { kind: "usage", field: rows, index } })), ...contributions[rows]];
     }
     for (const key of permissions) effective[key] = local[key] === true || settings.some(s => s.data[key] === true);
+    // リアクションの効果は技能だけが持つ(用途には無い)
+    for (const key of ["reactionFailsCheck", "reactionMultiTarget"]) effective[key] = settings.some(s => s.data[key] === true);
     // All supplied requirements must be met. This flag is a requirement, not a permission.
     effective.requiresVehicle = local.requiresVehicle === true || settings.some(s => s.data.requiresVehicle === true);
     const providers = [local, ...settings.map(s => s.data)].filter(s => s.grantsInterrupt === true);

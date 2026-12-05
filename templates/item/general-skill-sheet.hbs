@@ -54,11 +54,11 @@
         </div>
 
         <div class="tab setting" data-group="primary" data-tab="setting">
+            {{!-- 設定タブの構成(2026-12-01・スタイル技能と同じ並び): 分類 → 解説(読むだけ) → 組み合わせ →
+                 行動 → 取得 → 識別キー。一般技能には記載の項目(タイミング等)が無いので記載のまとまりは無い --}}
             <div class="settings-grid">
-                {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-traits.hbs"}}
-
                 <fieldset class="tnx-fieldset">
-                    <legend>一般技能 設定</legend>
+                    <legend>分類</legend>
                     <div class="tnx-form-field">
                         <div class="form-group">
                             <label>種別</label>
@@ -118,12 +118,31 @@
                     </div>
                 </fieldset>
 
+                {{!-- 組み合わせ: この技能が判定・組み合わせにどう加わるか --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>組み合わせ</legend>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.isAction" {{checked system.isAction}}><span>アクション技能</span></label>
+                        <label class="outfit-flag"><input type="checkbox" name="system.usesBounty" {{checked system.usesBounty}}><span>報酬点</span></label>
+                    </div>
+                </fieldset>
+
+                {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs"}}
+
+                {{!-- 取得: アクト限定(14-7)=アクトコネクション等の印。アクト終了時に自動削除される所持の扱い --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>取得</legend>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.isActLimited" {{checked system.isActLimited}}><span>アクト限定</span></label>
+                    </div>
+                </fieldset>
+
                 <fieldset class="tnx-fieldset">
                     <legend>識別キー</legend>
                     <div class="tnx-form-field">
                         <div class="form-group">
                             <label>識別キー</label>
-                            <input type="text" name="system.identificationKey" value="{{system.identificationKey}}" placeholder="識別キーを入力"/>
+                            <input type="text" name="system.identificationKey" value="{{system.identificationKey}}"/>
                         </div>
                     </div>
                 </fieldset>

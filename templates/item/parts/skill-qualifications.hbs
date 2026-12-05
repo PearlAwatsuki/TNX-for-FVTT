@@ -1,0 +1,13 @@
+{{!-- リアクションの行動資格(設定タブ「行動」の「リアクション」の中・2026-12-01): その場でチェックする。
+     並びの正本は ACTION_QUALIFICATION_GROUPS(reaction)。チェックは name を持たず、変更時に全チェックを配列で保存する --}}
+<div class="skill-qualifications">
+    <div class="skill-qualifications__title">行動資格</div>
+    <div class="skill-traits-flags">
+        {{#each qualificationGroups.reaction.items as |q|}}
+        <label class="outfit-flag">
+            <input type="checkbox" data-action-qualification="{{q.key}}" {{checked q.checked}}>
+            <span>{{q.label}}</span>
+        </label>
+        {{/each}}
+    </div>
+</div>

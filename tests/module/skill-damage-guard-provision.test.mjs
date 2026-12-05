@@ -26,6 +26,23 @@ beforeAll(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Flow._context = null; });
 
+describe("一般技能も行動(攻撃・パリーの受け値)を用途へ供給する(2026-12-01)", () => {
+    const general = (extra = {}) => ({ ...skill(extra), type: "generalSkill" });
+    it("組み合わせた一般技能のダメージ修正を、攻撃の用途へ供給する", () => {
+        const result = resolveUsageSettings(usage({ type: "socialAttack" }), base, () => general());
+        expect(result.contributions.damageBonuses).toEqual([expect.objectContaining({ source: "supplier", formula: "5" })]);
+    });
+    it("組み合わせた一般技能のパリーの受け値修正を、リアクションの用途へ供給する", () => {
+        const result = resolveUsageSettings(usage({ type: "reaction" }), base, () => general());
+        expect(result.contributions.guardBonuses).toEqual([expect.objectContaining({ source: "supplier", formula: "3" })]);
+    });
+    it("一般技能が持たない判定の修正・許可は供給しない", () => {
+        const result = resolveUsageSettings(usage({ type: "check" }), base, () => general({ checkBonusSelf: undefined }));
+        expect(result.contributions.checkBonuses).toEqual([]);
+        expect(result.effective.allowRecheck).toBe(false);
+    });
+});
+
 describe("攻撃を行う系統とダメージ修正を提供する系統", () => {
     const patterns = [["壱の太刀", ["physical"]], ["†葉隠", ["physical", "mental"]],
         ["†ペンは剣よりも強し", ["mental", "social"]], ["†支配者の拳", ["physical", "mental", "social"]]];
@@ -124,4 +141,28 @@ describe("受け値の導出・保存境界・実行文脈", () => {
             { achievement: 0, fumble: false, suitMismatch: true }, { allowResolved: true });
             expect(patch.mock.calls[1][1].openReactions[0]).toMatchObject({ established: false, parryGuard: 0, achievement: 0 });
         });
+});
+
+describe("リアクションの効果(判定失敗・複数対象・ダメージ軽減)を技能から供給する", () => {
+    it("組み合わせた技能の判定失敗・複数対象を、リアクションの用途へ供給する", () => {
+        const s = skill({ reactionFailsCheck: true, reactionMultiTarget: true });
+        const result = resolveUsageSettings(usage({ type: "reaction" }), base, () => s).effective;
+        expect(result).toMatchObject({ reactionFailsCheck: true, reactionMultiTarget: true });
+        expect(resolveUsageSettings(usage({ type: "reaction" }), base, () => skill()).effective)
+            .toMatchObject({ reactionFailsCheck: false, reactionMultiTarget: false });
+    });
+    it("ダメージ軽減は適用系統つきで、識別キーへ置き換えて供給する", () => {
+        const s = skill({ damageReductionSelf: "@item.self.system.levelTotal + 2", damageReductionSelfStackable: true,
+            damageReductionCategories: categories(["physical"]) });
+        const result = resolveUsageSettings(usage({ type: "reaction" }), base, () => s);
+        expect(result.contributions.damageReductions).toEqual([expect.objectContaining({
+            source: "supplier", formula: "@item.supplier.system.levelTotal + 2", stackable: true,
+            categories: { physical: true, mental: false, social: false } })]);
+    });
+    it("リアクション以外の用途へは供給しない", () => {
+        const s = skill({ reactionFailsCheck: true, damageReductionSelf: "3" });
+        const result = resolveUsageSettings(usage({ type: "check" }), base, () => s);
+        expect(result.contributions.damageReductions).toEqual([]);
+        expect(result.effective.reactionFailsCheck).toBe(false);
+    });
 });

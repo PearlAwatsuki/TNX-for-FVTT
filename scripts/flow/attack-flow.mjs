@@ -507,6 +507,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
         const nt = { ...t, state: st.state, resolution: st.resolution, diff: st.diff };
         if (next.suitMismatch) {
             nt.parryGuard = 0;
+            nt.damageReduction = 0;
             nt.reactionEstablished = false;
             nt.reactionAchievement = null;
         }
@@ -516,6 +517,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
             nt.controlValue = actor?.system?.[ability]?.totalControl ?? t.controlValue ?? 0;
             nt.reactionAchievement = null;
             nt.parryGuard = 0;
+            nt.damageReduction = 0;
             nt.reactionEstablished = false; // リアクション自体をやり直すため成立も初期化
             nt.selfDecision = null;         // 本人の決断・併存リアクションも仕切り直す(2026-07-18)
             nt.reactions = [];
@@ -1227,9 +1229,12 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     const { hit, diff } = suitMismatch ? { hit: true, diff: f.achievement ?? 0 } : resolveOpposed(f.achievement, reactAch);
     let resolvedParryGuard = 0;
     let parryGuardBonusSources = [];
+    const reductionRows = f.isAttack === false ? []
+        : (payload.damageReductions ?? []).filter(row => row.categories?.[f.category] !== false);
+    const reactorDoc = ok && (payload.mode === "parry" || reductionRows.length) && payload.reactorUuid
+        ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
+    const reactor = reactorDoc?.actor ?? reactorDoc;
     if (payload.mode === "parry" && ok) {
-        const reactorDoc = payload.reactorUuid ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
-        const reactor = reactorDoc?.actor ?? reactorDoc;
         const bearer = reactor?.items?.get?.(payload.guardBonusSourceItemId) ?? null;
         const rows = [];
         const self = await evaluateSelfBonus(payload.guardBonusSelf, reactor, result, null, bearer, null,
@@ -1240,6 +1245,16 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         const selected = selectFormulaContributions(rows);
         parryGuardBonusSources = selected.sources;
         resolvedParryGuard = Math.max(0, (Number(payload.parryGuardBase) || 0) + selected.total);
+    }
+    // 受けるダメージの軽減(技能の設定・攻撃の系統で絞る)。受け値と同じく判定の成立で効く
+    let damageReduction = 0;
+    let damageReductionSources = [];
+    if (ok && reductionRows.length) {
+        const bearer = reactor?.items?.get?.(payload.damageReductionSourceItemId) ?? null;
+        const evaluated = await evaluateBonusRows(reductionRows, reactor, result, null, null, bearer, { withReferences: true });
+        const selected = selectFormulaContributions(evaluated.sources);
+        damageReductionSources = selected.sources;
+        damageReduction = Math.max(0, selected.total);
     }
     const entry = {
         reactorUuid: payload.reactorUuid ?? "",
@@ -1256,6 +1271,8 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         parryGuardBase: Number(payload.parryGuardBase) || 0,
         parryGuardBonusSources,
         parryGuard: resolvedParryGuard,
+        damageReductionSources,
+        damageReduction,
         messageId: payload.reactionMessageId ?? null,
     };
 
@@ -1305,9 +1322,23 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
             controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: list,
         }));
 
-        // 範囲攻撃へのリアクション / 攻撃を失敗させる(2026-07-15 ユーザー確定): **このリアクション自身の
-        // 勝利**(高い方に負けた代理の特殊効果は発火しない・2026-07-18)をトリガーに、同じ攻撃の全対象を
-        // 回避で解決する。ファンブル/スート不一致(不成立)や被弾時は発火しない
+        // 複数対象: 選んだ他の対象それぞれへのリアクションとしても扱う。勝てば回避、負けても
+        // パリーの受け値・ダメージ軽減はその対象に効く(通常のリアクションと同じ防御合成)
+        for (const uuid of entry.protectedTargetUuids) {
+            const other = targets.find((x, i) => i !== payload.targetIndex && x.uuid === uuid);
+            if (!other) continue;
+            seedLegacyTarget(other);
+            const copy = { ...entry, protectedTargetUuids: [],
+                isSelf: !!entry.reactorUuid && entry.reactorUuid === other.uuid };
+            const at = other.reactions.findIndex(r => r.messageId && r.messageId === entry.messageId);
+            if (at >= 0) other.reactions[at] = copy;
+            else if (entry.reactorUuid && other.reactions.some(r => r.reactorUuid === entry.reactorUuid)) continue;
+            else other.reactions.push(copy);
+            if (copy.isSelf) other.selfDecision = "reacted";
+            Object.assign(other, resolveTargetDefense(f.achievement, {
+                controlValue: other.controlValue, selfDecision: other.selfDecision ?? null, reactions: other.reactions,
+            }));
+        }
         const patch = { targets };
         await applyAttackPatch(attackMsg, patch);
     }

@@ -512,7 +512,7 @@
     padding: 2px 0;
 }
 
-/* 技能の特性フラグ(2026-07-09): 短いフラグは間隔を広めに横並び・ラベルが長いものは1行を占有 */
+/* 技能シート設定タブのフラグの並び(中身を持たない性質のチェック): 間隔を広めに横並び */
 .skill-traits-flags {
     display: flex;
     flex-wrap: wrap;
@@ -521,10 +521,98 @@
 }
 .skill-traits-flags .outfit-flag {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    cursor: pointer;
+}
+.skill-traits-flags .outfit-flag input {
+    flex-shrink: 0;
     margin: 0;
 }
-.skill-traits-flags .outfit-flag--wide {
-    flex: 0 0 100%;
+
+/* 技能シート設定タブ(2026-12-01 再構成)。まとまりの中の各項目を縦に区切って並べる。
+   スイッチ(skill-switch__head)はオフなら1行、オンで中身(skill-switch__body)をすぐ下に
+   左の縦線つきで展開する(スイッチと中身が隣り合う) */
+.skill-switch,
+.skill-row,
+.skill-qualifications,
+.skill-entry-block {
+    padding-block: 8px;
+}
+.tnx-fieldset > .skill-row + .skill-row,
+.tnx-fieldset > .skill-row + .skill-switch,
+.tnx-fieldset > .skill-switch + .skill-switch,
+.tnx-fieldset > .skill-traits-flags + .skill-switch,
+.tnx-fieldset > .tnx-form-field + .skill-switch,
+.tnx-fieldset > .skill-switch + .tnx-form-field,
+.tnx-fieldset > .tnx-form-field + .skill-entry-block,
+.tnx-fieldset > .skill-entry-block + .tnx-form-field {
+    border-top: 1px dashed var(--tnx2-border-subtle);
+}
+.tnx-fieldset > .skill-switch:first-of-type,
+.tnx-fieldset > .skill-row:first-of-type,
+.tnx-fieldset > .skill-entry-block:first-of-type {
+    padding-top: 0;
+}
+.skill-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+/* 行動のまとまりの中身(例: リアクション=行動資格＋パリーの受け値)も項目ごとに区切る */
+.skill-switch__body > .skill-qualifications,
+.skill-switch__body > .skill-row {
+    padding-block: 0;
+}
+.skill-switch__body > * + .skill-row,
+.skill-switch__body > * + .skill-qualifications {
+    border-top: 1px dashed var(--tnx2-border-subtle);
+    padding-top: 8px;
+}
+/* 技能シート設定タブのチェックは、スイッチ・中身(重複可など)・フラグの並び・記載の「固定」まで
+   同じ文字の大きさとボックスとの間隔にそろえる(2026-12-05) */
+.skill-switch .usage-toggle-inline,
+.skill-row .usage-toggle-inline,
+.tokyo-nova.sheet.item .form-group .skill-traits-flags .outfit-flag,
+.tokyo-nova.sheet.item .form-group .form-fields-stack > .usage-toggle-inline {
+    /* 後者2つは form-group の中にあり、項目名のラベル(.form-group label)の小さい文字に巻き込まれる */
+    font-size: 1em;
+    color: var(--tnx2-text-primary);
+}
+.form-fields-stack > .usage-toggle-inline {
+    align-self: flex-start;
+    margin-top: 6px;
+}
+.skill-switch__body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0 0 6px;
+    padding-left: 12px;
+    border-left: 2px solid var(--tnx2-accent);
+}
+.tnx-fieldset > .tnx-form-field + .skill-switch__body {
+    margin-top: 8px;
+}
+.skill-switch__title,
+.skill-entry-block__head,
+.skill-qualifications__title {
+    font-size: 0.85em;
+    font-weight: 700;
+    color: var(--tnx2-text-secondary);
+    letter-spacing: 0.05em;
+}
+.skill-switch > .skill-switch__title,
+.skill-qualifications__title {
+    margin-bottom: 6px;
+}
+.skill-entry-block__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
 }
 
 /* 技能の役割チェック(skillRoles・2026-07-09。特性セクション内) */

@@ -79,17 +79,19 @@ describe.skipIf(!process.env.FOUNDRY_APP_PATH)("Foundry実装のフォーム抽�
         H.registerHelper("eq", (a, b) => a === b);
         H.registerHelper("checked", value => value ? "checked" : "");
         H.registerHelper("selectOptions", () => "");
+        // 設定タブ(2026-12-01 再構成)の「行動」〜「使用回数」。行動(一般技能と共通)と行動資格はパーシャルで読む
+        H.registerPartial("systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs",
+            readFileSync(new URL("../../templates/item/parts/skill-actions.hbs", import.meta.url), "utf8"));
+        H.registerPartial("systems/tokyo-nova-axleration/templates/item/parts/skill-qualifications.hbs",
+            readFileSync(new URL("../../templates/item/parts/skill-qualifications.hbs", import.meta.url), "utf8"));
         const template = readFileSync(new URL("../../templates/item/style-skill-sheet.hbs", import.meta.url), "utf8");
-        const sectionStart = template.lastIndexOf("<fieldset", template.indexOf("<legend>判定</legend>"));
-        const sectionEnd = template.indexOf("{{!-- ワークス技能:");
+        const sectionStart = template.indexOf("{{> \"systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs\"}}");
+        const sectionEnd = template.indexOf("{{!-- 他の技能との関係");
         const settings = H.compile(template.slice(sectionStart, sectionEnd))({
-            system: { dealsDamage: true, checkMode: "normal", uses: { max: "", spent: 0 } },
-            isPhysicalDamage: true, options: {},
+            system: { dealsDamage: true, uses: { max: "", spent: 0 } },
+            isPhysicalDamage: true, options: {}, qualificationGroups: {},
         });
-        const traits = H.compile(readFileSync(new URL("../../templates/item/parts/skill-traits.hbs", import.meta.url), "utf8"))({
-            traitFlags: [{ name: "system.dealsDamage", checked: true }],
-        });
-        const dom = new JSDOM(`<form>${traits}${settings}</form>`);
+        const dom = new JSDOM(`<form>${settings}</form>`);
         const w = dom.window;
         vi.stubGlobal("window", w);
         const FormDataExtended = new Function("FormData", "FormDataEvent", "RadioNodeList", "foundry",
@@ -109,7 +111,7 @@ describe.skipIf(!process.env.FOUNDRY_APP_PATH)("Foundry実装のフォーム抽�
 
         const form = w.document.querySelector("form");
         const changes = [
-            [form.querySelector('[value="modify"]'), "checked", true, "system.checkMode", "modify"],
+            [form.querySelector('[name="system.allowRecheck"]'), "checked", true, "system.allowRecheck", true],
             [form.querySelector('[name="system.dealsDamage"]'), "checked", true, "system.dealsDamage", true],
             [form.querySelector('[name="system.dealsDamage"]'), "checked", false, "system.dealsDamage", false],
             [form.querySelector('[name="system.damageBonusSelf"]'), "value", "@item.self.system.levelTotal + 2", "system.damageBonusSelf", "@item.self.system.levelTotal + 2"],

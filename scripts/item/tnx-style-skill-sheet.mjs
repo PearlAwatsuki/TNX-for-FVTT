@@ -3,8 +3,7 @@ import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK, SOCIETY_CLASSES } from "../dictionary/skill-dictionary.mjs";
 import { MIRACLE_PACK } from "../dictionary/dictionary-browser-data.mjs";
 import { STAND_IN_KINDS } from "../rules/designation-response.mjs";
-import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
-import { SKILL_ATTACK_METHODS } from "../rules/style-skill-usage-defaults.mjs";
+import { hiddenStyleSkillFields } from "../rules/skill-hidden-fields.mjs";
 
 export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
@@ -38,11 +37,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         context.options = TnxSkillUtils.getSkillOptions();
         const system = TokyoNovaStyleSkillSheet._normalizeSystem(this.item);
         context.system = system;
-        context.attackMethods = SKILL_ATTACK_METHODS;
-        context.damageTypes = ATTACK_DAMAGE_TYPES;
-        context.isPhysicalDamage = system.attackMethod === "physical";
-        context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
-        context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
         context.TNX = {
             SUITS: {
                 spade:   { label: "スペード", disabled: false },
@@ -69,10 +63,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         // スタイル欄・ワークス(組織名)欄の選択肢: スタイル辞典 / オーガニゼーション辞典(identificationKey 保存)
         context.styleChoices        = await loadSkillChoices([STYLE_PACK]);
         context.organizationChoices = await loadSkillChoices([ORGANIZATION_PACK]);
-        const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
-        context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);
-        context.damageConditionHasMode = conditionKind !== "none";
-        context.damageConditionKeys = conditionKind === "style" ? context.styleChoices : context.organizationChoices;
 
         // 技能名カスケード(10-3): value=技能名 の各 comboSkill 行に依存プルダウンの段(steps)を算出。
         // 2列グリッドに種別＋各段を流し込む。種別(1)＋段数 が奇数なら最後の段を全幅(最後が単独列にならないように)。
@@ -228,13 +218,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             });
         }
 
-        // isSubstitute チェックボックス: 解除時に substituteTarget をリセット
-        this.element.querySelector('input[name="system.isSubstitute"]')
-            ?.addEventListener("change", (event) => {
-                event.stopPropagation();
-                this._onIsSubstituteChange(event);
-            });
-
         // 指定充足の判定種別チェックボックス(2026-08-26): 行の kinds 配列を組み直して保存
         for (const input of this.element.querySelectorAll("[data-standin-kind]")) {
             input.addEventListener("change", (event) => {
@@ -242,13 +225,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 this._onStandInKindChange(event);
             });
         }
-
-        // works.value チェックボックス: 解除時に organization をリセット
-        this.element.querySelector('input[name="system.special.works.value"]')
-            ?.addEventListener("change", (event) => {
-                event.stopPropagation();
-                this._onWorksChange(event);
-            });
 
         for (const btn of this.element.querySelectorAll(".tnx-row-btn")) {
             btn.addEventListener("click", (event) => {
@@ -486,18 +462,11 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         if (Object.keys(updateData).length) await this.item.update(updateData);
     }
 
-    async _onIsSubstituteChange(event) {
-        const isChecked = event.currentTarget.checked;
-        const update = { "system.isSubstitute": isChecked };
-        if (!isChecked) update["system.substituteTarget"] = [];
-        await this.item.update(update);
-    }
+    // ─── 非表示になる項目のリセット(2026-12-01) ──────────────────────────────────
 
-    async _onWorksChange(event) {
-        const isChecked = event.currentTarget.checked;
-        const update = { "system.special.works.value": isChecked };
-        if (!isChecked) update["system.special.works.organization"] = ""; // 組織名プルダウンの空(—)に合わせる
-        await this.item.update(update);
+    /** @override 非表示になる項目の表(行動＋スタイル技能固有。rules/skill-hidden-fields.mjs) */
+    _hiddenFields(system) {
+        return hiddenStyleSkillFields(system);
     }
 
     async _onSelectChange(event) {
@@ -506,38 +475,13 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const value = select.value;
 
         if (fieldName === "system.damageBonusSelfCondition.kind") {
-            await this.item.update({ [fieldName]: value,
+            await this._update({ [fieldName]: value,
                 "system.damageBonusSelfCondition.key": "", "system.damageBonusSelfCondition.mode": "exclude" });
             return;
         }
 
-        // ── スカラーフィールド ────────────────────────────────────────────
-        if (fieldName === "system.maxLevel") {
-            const d = { [fieldName]: value };
-            if (value !== "number") d["system.maxLevelNumber"] = 0;
-            if (value !== "other")  d["system.maxLevelOther"]  = "";
-            await this.item.update(d);
-            return;
-        }
-        if (fieldName === "system.targetValue") {
-            const d = { [fieldName]: value };
-            if (value !== "number") d["system.targetValueNumber"] = 0;
-            if (value !== "other")  d["system.targetValueOther"]  = "";
-            await this.item.update(d);
-            return;
-        }
-        if (fieldName === "system.target") {
-            const d = { [fieldName]: value };
-            if (value !== "other") d["system.targetOther"] = "";
-            await this.item.update(d);
-            return;
-        }
-        if (fieldName === "system.range") {
-            const d = { [fieldName]: value };
-            if (value !== "other") d["system.rangeOther"] = "";
-            await this.item.update(d);
-            return;
-        }
+        // 上限・対象・射程・目標値の「数字」「その他」の入力は、選択を変えて非表示になれば
+        // _withHiddenResets が戻す(非表示になる項目の正本は rules/skill-hidden-fields.mjs)
 
         // ── 配列フィールド（配列全体を送って index 消失を防ぐ） ──────────
         const ns = TokyoNovaStyleSkillSheet._normalizeSystem(this.item);
@@ -558,7 +502,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 // 技能名以外はカスケードのパスもクリア
                 if (value !== "skillName") { list[idx].skillDict = ""; list[idx].skillGroup = ""; list[idx].skillSub = ""; }
             }
-            await this.item.update({ "system.comboSkill": list });
+            await this._update({ "system.comboSkill": list });
             return;
         }
         if (cascadeMatch) {
@@ -572,7 +516,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 if (field === "skillGroup") { list[idx].skillSub = ""; list[idx].name = ""; }
                 if (field === "skillSub")   { list[idx].name = ""; }
             }
-            await this.item.update({ "system.comboSkill": list });
+            await this._update({ "system.comboSkill": list });
             return;
         }
         if (confrontMatch) {
@@ -586,7 +530,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 list[idx].skillGroup = "";
                 list[idx].skillSub = "";
             }
-            await this.item.update({ "system.confrontation": list });
+            await this._update({ "system.confrontation": list });
             return;
         }
         if (confrontCascadeMatch) {
@@ -600,7 +544,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 if (field === "skillGroup") { list[idx].skillSub = ""; list[idx].name = ""; }
                 if (field === "skillSub")   { list[idx].name = ""; }
             }
-            await this.item.update({ "system.confrontation": list });
+            await this._update({ "system.confrontation": list });
             return;
         }
         if (timingMatch) {
@@ -613,19 +557,19 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 else if (value === "other")    { list[idx].actionName  = "blank"; list[idx].processName = "blank"; }
                 else                           { list[idx].actionName  = "blank"; list[idx].processName = "blank"; list[idx].timingOther = ""; }
             }
-            await this.item.update({ "system.timing": list });
+            await this._update({ "system.timing": list });
             return;
         }
         if (timingSubMatch) {
             const idx = Number(timingSubMatch[1]);
             const list = foundry.utils.deepClone(ns.timing);
             if (list[idx]) list[idx][timingSubMatch[2]] = value;
-            await this.item.update({ "system.timing": list });
+            await this._update({ "system.timing": list });
             return;
         }
 
         // ── その他（styleSkillCategory / unique 等） ─────────────────────
-        await this.item.update({ [fieldName]: value });
+        await this._update({ [fieldName]: value });
     }
 
     // ─── 静的ヘルパー ──────────────────────────────────────────────────────────

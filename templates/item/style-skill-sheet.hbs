@@ -86,10 +86,14 @@
 
         {{!-- 設定タブ --}}
         <div class="tab setting" data-group="primary" data-tab="setting">
+            {{!-- 設定タブの構成(2026-12-01 ユーザー選択の案X): 用途別のまとまりに、すべての項目を出す。
+                 旧「特性」(2026-07-09 集約)は廃止し、スイッチは中身のすぐ上に置く(オフなら1行・オンで中身を
+                 すぐ下に展開)。並び: 分類 → 記載(ルールブックの記載順＝説明タブの表示順) →
+                 組み合わせ → 行動(一般技能と共通のパーシャル) → 判定(修正・許可) → 使用回数 → 他の技能との関係 → 取得 → 識別キー --}}
             <div class="settings-grid">
-                {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-traits.hbs"}}
 
-                {{!-- 分類: 技能の種別・スタイル・上限 --}}
+                {{!-- 分類: ワークス技能(どの組織の技能か)も分類。神業の書き換えは「特別なスタイル技能」の選択が
+                     出し分けるので、その選択のすぐ下に置く --}}
                 <fieldset class="tnx-fieldset">
                     <legend>分類</legend>
                     <div class="tnx-form-field">
@@ -99,7 +103,29 @@
                                 {{selectOptions options.styleSkillCategory selected=system.styleSkillCategory}}
                             </select>
                         </div>
+                    </div>
 
+                    {{#if (eq system.styleSkillCategory "special")}}
+                    <div class="skill-switch">
+                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.special.works.value" {{checked system.special.works.value}}>ワークス技能</label>
+                        {{#if system.special.works.value}}
+                        <div class="skill-switch__body tnx-form-field">
+                            <div class="form-group">
+                                <label>組織名</label>
+                                <select name="system.special.works.organization">
+                                    {{selectOptions organizationChoices selected=system.special.works.organization}}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="isDepartment-{{item._id}}">部署技能</label>
+                                <input type="checkbox" name="system.special.works.isDepartment" id="isDepartment-{{item._id}}" {{checked system.special.works.isDepartment}}>
+                            </div>
+                        </div>
+                        {{/if}}
+                    </div>
+                    {{/if}}
+
+                    <div class="tnx-form-field">
                         <div class="form-group">
                             <label>スタイル</label>
                             <select name="system.style">
@@ -113,15 +139,127 @@
                                 {{selectOptions options.unique selected=system.unique}}
                             </select>
                         </div>
+                    </div>
 
-                        {{!-- 上限 (変更なし) --}}
+                    {{!-- 神業の書き換え(unique=miracleChange のときのみ)。神業と同じタイミングで使い、
+                         その1回の使用に限り神業の効果を書き換える。効果の出どころ(別の神業／この技能の用途)と
+                         経験点の取得条件(元のまま／書き換える)の2軸で4種類を表す --}}
+                    {{#if isMiracleChange}}
+                    <div class="skill-switch__body tnx-form-field">
+                        <div class="skill-switch__title">神業の書き換え</div>
+                        {{!-- 書き換える神業は「どの神業か」の照合なので識別キーで持つ(選ぶ操作＝プルダウン) --}}
+                        <div class="form-group">
+                            <label>神業</label>
+                            <select name="system.miracleRewrite.targetKey">
+                                {{#each rewriteTargetOptions}}
+                                <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+                                {{/each}}
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>効果</label>
+                            <select name="system.miracleRewrite.effect">
+                                {{selectOptions rewriteEffectOptions selected=system.miracleRewrite.effect}}
+                            </select>
+                        </div>
+
+                        {{#if rewriteIsRef}}
+                        <div class="form-group">
+                            <label>書き換え先</label>
+                            {{#if rewriteRef}}
+                            <button type="button" class="tnx-linked-btn{{#if rewriteRef.missing}} is-missing{{/if}}"
+                                    data-action="viewRewriteRef" data-rewrite="ref" data-context-menu-type="rewrite-ref">
+                                {{#if rewriteRef.img}}<img src="{{rewriteRef.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                <span class="tnx-linked-btn__label">{{rewriteRef.name}}{{#if rewriteRef.missing}}（削除済み）{{/if}}</span>
+                            </button>
+                            {{else}}
+                            <div class="tnx-import-box tnx-import-box--inline" data-drop-area="rewrite-ref"></div>
+                            {{/if}}
+                        </div>
+                        {{/if}}
+
+                        {{#if rewriteShowDescription}}
+                        {{!-- 書き換えた後の神業の効果文(技能の解説とは別物)。
+                             効果文は必ず書き換わるので「書き換えるか」の選択は無い --}}
+                        <div class="tnx-editor-section">
+                            <div class="tnx-editor-section__header">
+                                <label>効果文</label>
+                            </div>
+                            <div class="tnx-editor-section__content">
+                                <prose-mirror name="system.miracleRewrite.description" data-document-uuid="{{document.uuid}}" value="{{system.miracleRewrite.description}}" toggled="true">{{{enrichedRewriteDescription}}}</prose-mirror>
+                            </div>
+                        </div>
+                        {{/if}}
+
+                        <div class="form-group">
+                            <label for="rewriteCondition-{{item._id}}">取得条件</label>
+                            <input type="checkbox" name="system.miracleRewrite.rewriteCondition" id="rewriteCondition-{{item._id}}" {{checked system.miracleRewrite.rewriteCondition}}>
+                        </div>
+
+                        {{#if rewriteShowCondition}}
+                        {{!-- 取得条件は他の本文欄と同じ枠付きエディタ(トグルはヘッダーへ移設される) --}}
+                        <div class="tnx-editor-section">
+                            <div class="tnx-editor-section__header"></div>
+                            <div class="tnx-editor-section__content">
+                                <prose-mirror name="system.miracleRewrite.condition" data-document-uuid="{{document.uuid}}" value="{{system.miracleRewrite.condition}}" toggled="true">{{{enrichedRewriteCondition}}}</prose-mirror>
+                            </div>
+                        </div>
+                        {{/if}}
+                    </div>
+                    {{/if}}
+                </fieldset>
+
+                {{!-- 記載: ルールブックの記載を、記載の順(説明タブの表示と同じ順)に1か所で写す --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>記載</legend>
+
+                    {{!-- 技能: 辞典カスケードで段階選択(2列グリッド・ラベルなし) --}}
+                    <div class="skill-entry-block">
+                        <div class="skill-entry-block__head">
+                            <span>技能</span>
+                            <a class="tnx-combo-add" data-target="combo" title="技能を追加"><i class="fas fa-plus"></i></a>
+                        </div>
+                        <div class="tnx-combo-cards">
+                            {{#each system.comboSkill as |skill idx|}}
+                                <div class="tnx-combo-card">
+                                    <div class="tnx-combo-grid">
+                                        <select name="system.comboSkill.{{idx}}.value"{{#if skill.typeFull}} class="tnx-combo-full"{{/if}}>
+                                            {{selectOptions ../options.comboSkill selected=skill.value}}
+                                        </select>
+                                        {{#if (eq skill.value "skillName")}}
+                                            {{#each skill.cascadeSteps}}
+                                            <select name="system.comboSkill.{{idx}}.{{this.field}}" data-cascade-key="{{this.key}}"{{#if this.full}} class="tnx-combo-full"{{/if}}>
+                                                {{selectOptions this.options selected=this.value}}
+                                            </select>
+                                            {{/each}}
+                                        {{else if (eq skill.value "other")}}
+                                            <input type="text" name="system.comboSkill.{{idx}}.name" value="{{skill.name}}"/>
+                                        {{/if}}
+                                        {{#if (or (eq skill.value "skillName") (eq skill.value "other"))}}
+                                            {{#if (gt idx 0)}}
+                                            <label class="checkbox-inline tnx-combo-full" title="直前の技能と結合 (&)">
+                                                <input type="checkbox" name="system.comboSkill.{{idx}}.isMandatory" {{checked skill.isMandatory}}>
+                                            </label>
+                                            {{/if}}
+                                        {{/if}}
+                                    </div>
+                                    {{#if (gte idx 1)}}
+                                    <a class="tnx-combo-del" data-target="combo" data-index="{{idx}}" title="削除"><i class="fas fa-trash"></i></a>
+                                    {{/if}}
+                                </div>
+                            {{/each}}
+                        </div>
+                    </div>
+
+                    <div class="tnx-form-field">
                         <div class="form-group">
                             <label>上限</label>
                             <div class="form-fields {{#if (eq system.maxLevel 'number')}}split-fields{{/if}}">
                                 <select name="system.maxLevel">
                                     {{selectOptions options.maxLevel selected=system.maxLevel}}
                                 </select>
-                                
+
                                 {{!-- 数値の場合: スピナー表示 --}}
                                 {{#if (eq system.maxLevel "number")}}
                                     <div class="number-input-spinner skill-sheet-spinner">
@@ -133,17 +271,11 @@
 
                                 {{!-- その他の場合: テキスト入力 --}}
                                 {{#if (eq system.maxLevel "other")}}
-                                    <input type="text" name="system.maxLevelOther" value="{{system.maxLevelOther}}" placeholder="上限を入力"/>
+                                    <input type="text" name="system.maxLevelOther" value="{{system.maxLevelOther}}"/>
                                 {{/if}}
                             </div>
                         </div>
-                    </div>
-                </fieldset>
 
-                {{!-- 発動: 用途の発動パラメータ --}}
-                <fieldset class="tnx-fieldset">
-                    <legend>発動</legend>
-                    <div class="tnx-form-field">
                         {{!-- タイミング (Timing) --}}
                         <div class="form-group align-start">
                             <label>タイミング</label>
@@ -156,7 +288,7 @@
 
                                     {{!-- 詳細入力 --}}
                                     {{#if (eq t.value "other")}}
-                                        <input type="text" name="system.timing.{{idx}}.timingOther" value="{{t.timingOther}}" placeholder="タイミングを入力"/>
+                                        <input type="text" name="system.timing.{{idx}}.timingOther" value="{{t.timingOther}}"/>
                                     {{/if}}
                                     {{#if (eq t.value "action")}}
                                         <select name="system.timing.{{idx}}.actionName">
@@ -198,14 +330,10 @@
                                         {{selectOptions options.target selected=system.target}}
                                     </select>
                                     {{#if (eq system.target "other")}}
-                                        <input type="text" name="system.targetOther" value="{{system.targetOther}}" placeholder="対象を入力"/>
+                                        <input type="text" name="system.targetOther" value="{{system.targetOther}}"/>
                                     {{/if}}
                                 </div>
-                                {{!-- 2行目: チェックボックス --}}
-                                <div class="checkbox-row">
-                                    <label>変更不可（※）</label>
-                                    <input type="checkbox" name="system.isFixedTarget" {{checked system.isFixedTarget}}>
-                                </div>
+                                <label class="usage-toggle-inline"><input type="checkbox" name="system.isFixedTarget" {{checked system.isFixedTarget}}>固定</label>
                             </div>
                         </div>
                         <div class="form-group align-start">
@@ -218,14 +346,10 @@
                                     </select>
                                     {{!-- その他入力 --}}
                                     {{#if (eq system.range "other")}}
-                                        <input type="text" name="system.rangeOther" value="{{system.rangeOther}}" placeholder="射程を入力"/>
+                                        <input type="text" name="system.rangeOther" value="{{system.rangeOther}}"/>
                                     {{/if}}
                                 </div>
-                                {{!-- 2行目 --}}
-                                <div class="checkbox-row">
-                                    <label>変更不可（※）</label>
-                                    <input type="checkbox" name="system.isFixedRange" {{checked system.isFixedRange}}>
-                                </div>
+                                <label class="usage-toggle-inline"><input type="checkbox" name="system.isFixedRange" {{checked system.isFixedRange}}>固定</label>
                             </div>
                         </div>
                         <div class="form-group">
@@ -234,7 +358,7 @@
                                 <select name="system.targetValue">
                                     {{selectOptions options.targetValue selected=system.targetValue}}
                                 </select>
-                                
+
                                 {{!-- 数値の場合: スピナー --}}
                                 {{#if (eq system.targetValue "number")}}
                                     <div class="number-input-spinner skill-sheet-spinner">
@@ -246,87 +370,85 @@
 
                                 {{!-- その他の場合: テキスト入力 --}}
                                 {{#if (eq system.targetValue "other")}}
-                                    <input type="text" name="system.targetValueOther" value="{{system.targetValueOther}}" placeholder="目標値を入力"/>
+                                    <input type="text" name="system.targetValueOther" value="{{system.targetValueOther}}"/>
                                 {{/if}}
                             </div>
                         </div>
+                    </div>
 
+                    {{!-- 対決: 技能と同形。「技能名」「技能名※」で辞典カスケード(技能名※は表示で ※ を付す) --}}
+                    <div class="skill-entry-block">
+                        <div class="skill-entry-block__head">
+                            <span>対決</span>
+                            <a class="tnx-combo-add" data-target="confrontation" title="対決を追加"><i class="fas fa-plus"></i></a>
+                        </div>
+                        <div class="tnx-combo-cards">
+                            {{#each system.confrontation as |c idx|}}
+                                <div class="tnx-combo-card">
+                                    <div class="tnx-combo-grid">
+                                        <select name="system.confrontation.{{idx}}.value"{{#if c.typeFull}} class="tnx-combo-full"{{/if}}>
+                                            {{selectOptions ../options.confrontation selected=c.value}}
+                                        </select>
+                                        {{#if (or (eq c.value "skillName") (eq c.value "skillNameAsterisk"))}}
+                                            {{#each c.cascadeSteps}}
+                                            <select name="system.confrontation.{{idx}}.{{this.field}}" data-cascade-key="{{this.key}}"{{#if this.full}} class="tnx-combo-full"{{/if}}>
+                                                {{selectOptions this.options selected=this.value}}
+                                            </select>
+                                            {{/each}}
+                                        {{else if (eq c.value "other")}}
+                                            <input type="text" name="system.confrontation.{{idx}}.name" value="{{c.name}}"/>
+                                        {{/if}}
+                                    </div>
+                                    {{#if (gte idx 1)}}
+                                    <a class="tnx-combo-del" data-target="confrontation" data-index="{{idx}}" title="削除"><i class="fas fa-trash"></i></a>
+                                    {{/if}}
+                                </div>
+                            {{/each}}
+                        </div>
                     </div>
                 </fieldset>
 
+                {{!-- 組み合わせ: この技能が判定・組み合わせにどう加わるか(中身を持たない性質) --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>組み合わせ</legend>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.isAction" {{checked system.isAction}}><span>アクション技能</span></label>
+                        <label class="outfit-flag"><input type="checkbox" name="system.noCombo" {{checked system.noCombo}}><span>組み合わせ不可</span></label>
+                        <label class="outfit-flag"><input type="checkbox" name="system.usesBounty" {{checked system.usesBounty}}><span>報酬点</span></label>
+                    </div>
+                </fieldset>
+
+                {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs"}}
+
+                {{!-- 判定: 参加した判定に与える修正と、許すこと(2026-12-01 ユーザー指示で「修正」を「判定」へ改名し、
+                     「許可」を同じまとまりに入れた。許可の入力欄は 2026-12-01 新設。データは用途から技能へ移設済み) --}}
                 <fieldset class="tnx-fieldset">
                     <legend>判定</legend>
+                    <div class="skill-row">
+                        <div class="form-group">
+                            <label>判定修正（式）</label>
+                            <input type="text" name="system.checkBonusSelf" value="{{system.checkBonusSelf}}">
+                        </div>
+                        <label class="usage-toggle-inline"><input type="checkbox" name="system.checkBonusSelfStackable" {{checked system.checkBonusSelfStackable}}>重複可</label>
+                    </div>
 
-                    <div class="usage-form-row usage-toggle-row">
-                        <label class="usage-toggle-inline"><input type="checkbox" name="system.requiresVehicle" {{checked system.requiresVehicle}}>ヴィークル準備時</label>
-                    </div>
-                    <div class="form-group">
-                        <label>判定修正（式）</label>
-                        <input type="text" name="system.checkBonusSelf" value="{{system.checkBonusSelf}}" placeholder="式（例: @item.self.system.levelTotal、2）">
-                    </div>
-                    <label class="usage-toggle-inline"><input type="checkbox" name="system.checkBonusSelfStackable" {{checked system.checkBonusSelfStackable}}>重複可</label>
-                </fieldset>
-
-                <details class="tnx-fieldset" {{#if system.acquisitionModification}}open{{/if}}>
-                    <summary>入手時の改造</summary>
-                    <div class="form-group">
-                        <label>改造値（式）</label>
-                        <input type="text" name="system.acquisitionModification" value="{{system.acquisitionModification}}" placeholder="@item.self.system.levelTotal">
-                    </div>
-                </details>
-
-                {{#if system.dealsDamage}}
-                <fieldset class="tnx-fieldset">
-                    <legend>ダメージ</legend>
-                    <div class="form-group">
-                        <label>攻撃方法</label>
-                        <select name="system.attackMethod">{{selectOptions attackMethods selected=system.attackMethod}}</select>
-                    </div>
-                    {{#if isPhysicalDamage}}
-                    <div class="form-group">
-                        <label>ダメージ種別</label>
-                        <select name="system.damageType">
-                            <option value="">── 武器に従う ──</option>
-                            {{selectOptions damageTypes selected=system.damageType}}
-                        </select>
-                    </div>
-                    {{/if}}
-                    <div class="form-group">
-                        <label>ダメージ修正の適用系統</label>
-                        <div class="form-fields">
-                            <label><input type="checkbox" name="system.damageBonusCategories.physical" {{checked system.damageBonusCategories.physical}}>物理</label>
-                            <label><input type="checkbox" name="system.damageBonusCategories.mental" {{checked system.damageBonusCategories.mental}}>精神</label>
-                            <label><input type="checkbox" name="system.damageBonusCategories.social" {{checked system.damageBonusCategories.social}}>社会</label>
+                    <div class="skill-switch">
+                        <div class="skill-switch__title">許可</div>
+                        <div class="skill-switch__body">
+                            <div class="skill-traits-flags">
+                                <label class="outfit-flag"><input type="checkbox" name="system.allowRecheck" {{checked system.allowRecheck}}><span>再判定</span></label>
+                                <label class="outfit-flag"><input type="checkbox" name="system.allowSuitChange" {{checked system.allowSuitChange}}><span>スート変更</span></label>
+                            </div>
+                            <div class="skill-switch">
+                                <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.grantsInterrupt" {{checked system.grantsInterrupt}}>割り込み</label>
+                                {{#if system.grantsInterrupt}}
+                                <div class="skill-switch__body">
+                                    <label class="usage-toggle-inline"><input type="checkbox" name="system.interruptConsumesAr" {{checked system.interruptConsumesAr}}>AR消費</label>
+                                </div>
+                                {{/if}}
+                            </div>
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label>ダメージ修正（式）</label>
-                        <input type="text" name="system.damageBonusSelf" value="{{system.damageBonusSelf}}" placeholder="式（例: @item.self.system.levelTotal + 2）">
-                    </div>
-                    <label class="usage-toggle-inline"><input type="checkbox" name="system.damageBonusSelfStackable" {{checked system.damageBonusSelfStackable}}>重複可</label>
-                    <div class="form-group">
-                        <label>対象条件</label>
-                        <div class="form-fields">
-                            <select name="system.damageBonusSelfCondition.kind">{{selectOptions damageConditionKinds selected=system.damageBonusSelfCondition.kind}}</select>
-                            {{#if damageConditionNeedsKey}}
-                            <select name="system.damageBonusSelfCondition.key">{{selectOptions damageConditionKeys selected=system.damageBonusSelfCondition.key}}</select>
-                            {{/if}}
-                            {{#if damageConditionHasMode}}
-                            <select name="system.damageBonusSelfCondition.mode">{{selectOptions damageConditionModes selected=system.damageBonusSelfCondition.mode}}</select>
-                            {{/if}}
-                        </div>
-                    </div>
-                </fieldset>
-                {{/if}}
-
-                <fieldset class="tnx-fieldset">
-                    <legend>パリーへの受け値修正</legend>
-                    <div class="form-group">
-                        <label>受け値修正（式）</label>
-                        <input type="text" name="system.guardBonusSelf" value="{{system.guardBonusSelf}}" placeholder="例: @outfit.weapon_key.guard.value">
-                    </div>
-                    <label class="usage-toggle-inline"><input type="checkbox" name="system.guardBonusSelfStackable" {{checked system.guardBonusSelfStackable}}>重複可</label>
-                    <p class="hint">参加したパリーに提供します。武器参照の weapon_key は使用武器の識別キーに置き換えてください。ダメージ軽減量の修正とは別です。</p>
                 </fieldset>
 
                 <fieldset class="tnx-fieldset">
@@ -343,297 +465,156 @@
                                     {{selectOptions options.usesType selected=system.uses.type}}
                                 </select>
                             </div>
-                            <div class="form-group">
-                                <label>消費済み</label>
-                                <input type="number" name="system.uses.spent" value="{{system.uses.spent}}" {{#if usesSharedWithOwner}}disabled{{/if}}>
-                            </div>
-                            <div class="form-group">
-                                <label>最大値</label>
-                                <input type="text" name="system.uses.max" value="{{system.uses.max}}"
-                                       placeholder="数値 または 式"
-                                       {{#if usesSharedWithOwner}}disabled{{/if}}>
-                            </div>
-                    </div>
-                </fieldset>
-
-                {{!-- ワークス技能: 「ワークス技能」トグルは特性へ移動。オン時のみ詳細セクションを表示(2026-07-09) --}}
-                {{#if system.special.works.value}}
-                <fieldset class="tnx-fieldset">
-                    <legend>ワークス技能</legend>
-                    <div class="tnx-form-field">
-                                <div class="form-group">
-                                    <label>組織名</label>
-                                    <select name="system.special.works.organization">
-                                        {{selectOptions organizationChoices selected=system.special.works.organization}}
-                                    </select>
-                                </div>
-                                <div class="form-group">
-                                    <label for="isDepartment-{{item._id}}">部署技能</label>
-                                    <input type="checkbox" name="system.special.works.isDepartment" id="isDepartment-{{item._id}}" {{checked system.special.works.isDepartment}}>
-                                </div>
-                    </div>
-                </fieldset>
-                {{/if}}
-
-                {{!-- 代用技能: 「代用可能」トグルは特性へ移動。オン時のみ代用対象を表示(2026-07-09) --}}
-                {{#if system.isSubstitute}}
-                <fieldset class="tnx-fieldset">
-                    <legend>代用技能</legend>
-                    <div class="tnx-form-field">
-                                <div class="form-group align-start">
-                                    <label>代用対象</label>
-                                    <div class="form-fields-column">
-                                        {{#each system.substituteTarget as |target idx|}}
-                                        <div class="array-row">
-                                            <select name="system.substituteTarget.{{idx}}">
-                                                {{selectOptions ../substituteSkillChoices selected=target}}
-                                            </select>
-                                            <div class="row-controls">
-                                                {{#if (eq idx 0)}}
-                                                <button type="button" class="tnx-row-btn" data-target="substitute" title="行を追加">
-                                                    <i class="fas fa-plus"></i>
-                                                </button>
-                                                {{/if}}
-                                                {{#if (gte idx 1)}}
-                                                <button type="button" class="tnx-row-btn--delete" data-target="substitute" data-index="{{idx}}" title="削除">
-                                                    <i class="fas fa-trash"></i>
-                                                </button>
-                                                {{/if}}
-                                            </div>
-                                        </div>
-                                        {{/each}}
+                            <div class="form-group usage-limit-group">
+                                <label>使用回数</label>
+                                <div class="usage-inputs">
+                                    <div class="usage-field">
+                                        <label>消費済み</label>
+                                        <input type="number" name="system.uses.spent" value="{{system.uses.spent}}" {{#if usesSharedWithOwner}}disabled{{/if}}>
+                                    </div>
+                                    <span class="usage-separator">/</span>
+                                    <div class="usage-field usage-field--formula">
+                                        <label>最大値</label>
+                                        <input type="text" name="system.uses.max" value="{{system.uses.max}}"
+                                              
+                                               {{#if usesSharedWithOwner}}disabled{{/if}}>
                                     </div>
                                 </div>
-                    </div>
-                </fieldset>
-                {{/if}}
-
-                {{!-- 指定技能の充足宣言(2026-08-26 裁定): 特定種別の判定で、条件を満たす指定技能
-                     として扱える(代用技能とは別系統=組み合わせ資格を与えない) --}}
-                <fieldset class="tnx-fieldset">
-                    <legend>指定技能として扱う</legend>
-                    <div class="tnx-form-field">
-                        {{#each standInRows as |row idx|}}
-                        <div class="array-row standin-row">
-                            {{#each row.kinds as |k|}}
-                            <label class="standin-kind"><input type="checkbox" data-standin-index="{{idx}}" data-standin-kind="{{k.key}}" {{checked k.checked}}>{{k.label}}</label>
-                            {{/each}}
-                            <select name="system.designationStandIn.{{idx}}.condition">
-                                {{selectOptions ../standInConditions selected=row.condition}}
-                            </select>
-                            <div class="row-controls">
-                                {{#if (eq idx 0)}}
-                                <button type="button" class="tnx-row-btn" data-target="standIn" title="行を追加">
-                                    <i class="fas fa-plus"></i>
-                                </button>
-                                {{/if}}
-                                {{#if (gte idx 1)}}
-                                <button type="button" class="tnx-row-btn--delete" data-target="standIn" data-index="{{idx}}" title="削除">
-                                    <i class="fas fa-trash"></i>
-                                </button>
-                                {{/if}}
                             </div>
-                        </div>
-                        {{/each}}
                     </div>
                 </fieldset>
 
-                {{!-- 神業の書き換え(unique=miracleChange のときのみ)。神業と同じタイミングで使い、
-                     その1回の使用に限り神業の効果を書き換える。効果の出どころ(別の神業／この技能の用途)と
-                     経験点の取得条件(元のまま／書き換える)の2軸で4種類を表す --}}
-                {{#if isMiracleChange}}
+                {{!-- 他の技能との関係: 代用・指定技能・レベル参照 --}}
                 <fieldset class="tnx-fieldset">
-                    <legend>神業の書き換え</legend>
-                    <div class="tnx-form-field">
-                            {{!-- 書き換える神業は「どの神業か」の照合なので識別キーで持つ(選ぶ操作＝プルダウン) --}}
-                            <div class="form-group">
-                                <label>書き換える神業</label>
-                                <select name="system.miracleRewrite.targetKey">
-                                    {{#each rewriteTargetOptions}}
-                                    <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
-                                    {{/each}}
-                                </select>
-                            </div>
+                    <legend>他の技能との関係</legend>
 
-                            <div class="form-group">
-                                <label>効果</label>
-                                <select name="system.miracleRewrite.effect">
-                                    {{selectOptions rewriteEffectOptions selected=system.miracleRewrite.effect}}
-                                </select>
-                            </div>
-
-                            {{#if rewriteIsRef}}
-                            <div class="form-group">
-                                <label>書き換え先の神業</label>
-                                {{#if rewriteRef}}
-                                <button type="button" class="tnx-linked-btn{{#if rewriteRef.missing}} is-missing{{/if}}"
-                                        data-action="viewRewriteRef" data-rewrite="ref" data-context-menu-type="rewrite-ref">
-                                    {{#if rewriteRef.img}}<img src="{{rewriteRef.img}}" class="tnx-linked-btn__icon"/>{{/if}}
-                                    <span class="tnx-linked-btn__label">{{rewriteRef.name}}{{#if rewriteRef.missing}}（削除済み）{{/if}}</span>
-                                </button>
-                                {{else}}
-                                <div class="tnx-import-box tnx-import-box--inline" data-drop-area="rewrite-ref">
-                                    <span>神業をここにドロップ</span>
-                                </div>
-                                {{/if}}
-                            </div>
-                            {{/if}}
-
-                            {{#if rewriteShowDescription}}
-                            {{!-- 書き換えた後の神業の効果文(技能の解説とは別物)。
-                                 効果文は必ず書き換わるので「書き換えるか」の選択は無い --}}
-                            <div class="tnx-editor-section">
-                                <div class="tnx-editor-section__header">
-                                    <label>効果文</label>
-                                </div>
-                                <div class="tnx-editor-section__content">
-                                    <prose-mirror name="system.miracleRewrite.description" data-document-uuid="{{document.uuid}}" value="{{system.miracleRewrite.description}}" toggled="true">{{{enrichedRewriteDescription}}}</prose-mirror>
-                                </div>
-                            </div>
-                            {{/if}}
-
-                            <div class="form-group">
-                                <label for="rewriteCondition-{{item._id}}">取得条件も書き換える</label>
-                                <input type="checkbox" name="system.miracleRewrite.rewriteCondition" id="rewriteCondition-{{item._id}}" {{checked system.miracleRewrite.rewriteCondition}}>
-                            </div>
-
-                            {{#if rewriteShowCondition}}
-                            {{!-- 取得条件は他の本文欄と同じ枠付きエディタ(トグルはヘッダーへ移設される) --}}
-                            <div class="tnx-editor-section">
-                                <div class="tnx-editor-section__header">
-                                    <label>取得条件</label>
-                                </div>
-                                <div class="tnx-editor-section__content">
-                                    <prose-mirror name="system.miracleRewrite.condition" data-document-uuid="{{document.uuid}}" value="{{system.miracleRewrite.condition}}" toggled="true">{{{enrichedRewriteCondition}}}</prose-mirror>
-                                </div>
-                            </div>
-                            {{/if}}
-                    </div>
-                </fieldset>
-                {{/if}}
-
-                {{!-- 取得・経験点のフラグ(取得と同時にアウトフィット取得・経験点消費なし・取得数に含まない・
-                     他技能レベル参照)は特性へ移動(2026-07-09)。参照先の詳細は参照オン時のみ表示 --}}
-                {{#if system.levelRef.enabled}}
-                <fieldset class="tnx-fieldset">
-                    <legend>レベル参照</legend>
-                    <div class="tnx-form-field">
-                        <div class="form-group">
-                            <label>参照先の技能</label>
-                            {{#if isOnActor}}
-                                <select name="system.levelRef.key">
-                                    {{selectOptions levelRefChoices selected=system.levelRef.key}}
-                                </select>
-                            {{else}}
-                                <input type="text" name="system.levelRef.key" value="{{system.levelRef.key}}" placeholder="参照先の識別キーを入力"/>
-                            {{/if}}
-                        </div>
-                    </div>
-                </fieldset>
-                {{/if}}
-
-                {{!-- 技能: 辞典カスケードで段階選択(2列グリッド・ラベルなし) --}}
-                <fieldset class="tnx-fieldset">
-                    <legend>技能 <a class="tnx-combo-add" data-target="combo" title="技能を追加"><i class="fas fa-plus"></i></a></legend>
-                    <div class="tnx-form-field">
-                        <div class="tnx-combo-cards">
-                            {{#each system.comboSkill as |skill idx|}}
-                                <div class="tnx-combo-card">
-                                    <div class="tnx-combo-grid">
-                                        <select name="system.comboSkill.{{idx}}.value"{{#if skill.typeFull}} class="tnx-combo-full"{{/if}}>
-                                            {{selectOptions ../options.comboSkill selected=skill.value}}
+                    <div class="skill-switch">
+                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.isSubstitute" {{checked system.isSubstitute}}>代用</label>
+                        {{#if system.isSubstitute}}
+                        <div class="skill-switch__body tnx-form-field">
+                            <div class="form-group align-start">
+                                <label>代用対象</label>
+                                <div class="form-fields-column">
+                                    {{#each system.substituteTarget as |target idx|}}
+                                    <div class="array-row">
+                                        <select name="system.substituteTarget.{{idx}}">
+                                            {{selectOptions ../substituteSkillChoices selected=target}}
                                         </select>
-                                        {{#if (eq skill.value "skillName")}}
-                                            {{#each skill.cascadeSteps}}
-                                            <select name="system.comboSkill.{{idx}}.{{this.field}}" data-cascade-key="{{this.key}}"{{#if this.full}} class="tnx-combo-full"{{/if}}>
-                                                {{selectOptions this.options selected=this.value}}
-                                            </select>
-                                            {{/each}}
-                                        {{else if (eq skill.value "other")}}
-                                            <input type="text" name="system.comboSkill.{{idx}}.name" value="{{skill.name}}" placeholder="内容を入力"/>
-                                        {{/if}}
-                                        {{#if (or (eq skill.value "skillName") (eq skill.value "other"))}}
-                                            {{#if (gt idx 0)}}
-                                            <label class="checkbox-inline tnx-combo-full" title="直前の技能と結合 (&)">
-                                                <input type="checkbox" name="system.comboSkill.{{idx}}.isMandatory" {{checked skill.isMandatory}}>
-                                            </label>
+                                        <div class="row-controls">
+                                            {{#if (eq idx 0)}}
+                                            <button type="button" class="tnx-row-btn" data-target="substitute" title="行を追加">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
                                             {{/if}}
-                                        {{/if}}
+                                            {{#if (gte idx 1)}}
+                                            <button type="button" class="tnx-row-btn--delete" data-target="substitute" data-index="{{idx}}" title="削除">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                            {{/if}}
+                                        </div>
                                     </div>
-                                    {{#if (gte idx 1)}}
-                                    <a class="tnx-combo-del" data-target="combo" data-index="{{idx}}" title="削除"><i class="fas fa-trash"></i></a>
-                                    {{/if}}
+                                    {{/each}}
                                 </div>
-                            {{/each}}
-                        </div>
-                    </div>
-                </fieldset>
-
-                {{!-- 対決: 技能セクションと同形。「技能名」「技能名※」で辞典カスケード(技能名※は表示で ※ を付す) --}}
-                <fieldset class="tnx-fieldset">
-                    <legend>対決 <a class="tnx-combo-add" data-target="confrontation" title="対決を追加"><i class="fas fa-plus"></i></a></legend>
-                    <div class="tnx-form-field">
-                        <div class="tnx-combo-cards">
-                            {{#each system.confrontation as |c idx|}}
-                                <div class="tnx-combo-card">
-                                    <div class="tnx-combo-grid">
-                                        <select name="system.confrontation.{{idx}}.value"{{#if c.typeFull}} class="tnx-combo-full"{{/if}}>
-                                            {{selectOptions ../options.confrontation selected=c.value}}
-                                        </select>
-                                        {{#if (or (eq c.value "skillName") (eq c.value "skillNameAsterisk"))}}
-                                            {{#each c.cascadeSteps}}
-                                            <select name="system.confrontation.{{idx}}.{{this.field}}" data-cascade-key="{{this.key}}"{{#if this.full}} class="tnx-combo-full"{{/if}}>
-                                                {{selectOptions this.options selected=this.value}}
-                                            </select>
-                                            {{/each}}
-                                        {{else if (eq c.value "other")}}
-                                            <input type="text" name="system.confrontation.{{idx}}.name" value="{{c.name}}" placeholder="内容を入力"/>
-                                        {{/if}}
-                                    </div>
-                                    {{#if (gte idx 1)}}
-                                    <a class="tnx-combo-del" data-target="confrontation" data-index="{{idx}}" title="削除"><i class="fas fa-trash"></i></a>
-                                    {{/if}}
-                                </div>
-                            {{/each}}
-                        </div>
-                    </div>
-                </fieldset>
-
-                {{!-- 自動取得: acquiresOutfit のとき表示(武器取得技能の習得時自動取得)。
-                     旧「取得アクター」欄は 2026-07-08 廃止——トループ級の取得対象は
-                     NPC取得用途側で設定する(Troops.md「NPC取得」) --}}
-                {{#if showAutoAcquire}}
-                <fieldset class="tnx-fieldset">
-                    <legend>自動取得（取得時）</legend>
-
-                    <div class="form-group">
-                        <label>武器使用義務</label>
-                        <input type="checkbox" name="system.weaponUseMandatory" {{checked system.weaponUseMandatory}}>
-                    </div>
-
-                    <div class="form-group align-start">
-                        <label>取得アイテム</label>
-                        <div class="style-acquire-list">
-                            {{#each autoAcquireItems}}
-                            <button type="button" class="tnx-linked-btn{{#if this.missing}} is-missing{{/if}}" data-action="viewAcquireRef" data-acquire="items" data-index="{{@index}}" data-context-menu="acquire-ref">
-                                {{#if this.img}}<img src="{{this.img}}" class="tnx-linked-btn__icon"/>{{/if}}
-                                <span class="tnx-linked-btn__label">{{this.name}}{{#if this.missing}}（削除済み）{{/if}}</span>
-                            </button>
-                            {{/each}}
-                            <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="acquire-items">
-                                <span>アイテムをここにドロップ</span>
                             </div>
                         </div>
+                        {{/if}}
+                    </div>
+
+                    {{!-- 指定技能の充足宣言(2026-08-26 裁定): 特定種別の判定で、条件を満たす指定技能
+                         として扱える(代用技能とは別系統=組み合わせ資格を与えない)。保存するスイッチを
+                         持たないので、行が空でも1行(空の行)を出し、「＋」で行を足す --}}
+                    <div class="skill-switch">
+                        <div class="skill-switch__title">指定技能</div>
+                        <div class="tnx-form-field">
+                            {{#each standInRows as |row idx|}}
+                            <div class="array-row standin-row">
+                                {{#each row.kinds as |k|}}
+                                <label class="standin-kind"><input type="checkbox" data-standin-index="{{idx}}" data-standin-kind="{{k.key}}" {{checked k.checked}}>{{k.label}}</label>
+                                {{/each}}
+                                <select name="system.designationStandIn.{{idx}}.condition">
+                                    {{selectOptions ../standInConditions selected=row.condition}}
+                                </select>
+                                <div class="row-controls">
+                                    {{#if (eq idx 0)}}
+                                    <button type="button" class="tnx-row-btn" data-target="standIn" title="行を追加">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+                                    {{/if}}
+                                    {{#if (gte idx 1)}}
+                                    <button type="button" class="tnx-row-btn--delete" data-target="standIn" data-index="{{idx}}" title="削除">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                    {{/if}}
+                                </div>
+                            </div>
+                            {{/each}}
+                        </div>
+                    </div>
+
+                    <div class="skill-switch">
+                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.levelRef.enabled" {{checked system.levelRef.enabled}}>レベル参照</label>
+                        {{#if system.levelRef.enabled}}
+                        <div class="skill-switch__body tnx-form-field">
+                            <div class="form-group">
+                                <label>参照先</label>
+                                {{#if isOnActor}}
+                                    <select name="system.levelRef.key">
+                                        {{selectOptions levelRefChoices selected=system.levelRef.key}}
+                                    </select>
+                                {{else}}
+                                    <input type="text" name="system.levelRef.key" value="{{system.levelRef.key}}"/>
+                                {{/if}}
+                            </div>
+                        </div>
+                        {{/if}}
                     </div>
                 </fieldset>
-                {{/if}}
+
+                {{!-- 取得: 取得・成長の扱い --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>取得</legend>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.expFree" {{checked system.expFree}}><span>経験点不要</span></label>
+                        {{#if (eq system.styleSkillCategory "secret")}}
+                        <label class="outfit-flag"><input type="checkbox" name="system.excludeFromCount" {{checked system.excludeFromCount}}><span>取得数対象外</span></label>
+                        {{else if (eq system.styleSkillCategory "mystery")}}
+                        <label class="outfit-flag"><input type="checkbox" name="system.excludeFromCount" {{checked system.excludeFromCount}}><span>取得数対象外</span></label>
+                        {{/if}}
+                    </div>
+
+                    {{!-- 自動取得(武器取得技能の習得時自動取得)。旧「取得アクター」欄は 2026-07-08 廃止——
+                         トループ級の取得対象は NPC取得用途側で設定する(Troops.md「NPC取得」) --}}
+                    <div class="skill-switch">
+                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.acquiresOutfit" {{checked system.acquiresOutfit}}>アウトフィット取得</label>
+                        {{#if showAutoAcquire}}
+                        <div class="skill-switch__body tnx-form-field">
+                            <div class="form-group">
+                                <label>武器使用義務</label>
+                                <input type="checkbox" name="system.weaponUseMandatory" {{checked system.weaponUseMandatory}}>
+                            </div>
+                            <div class="form-group align-start">
+                                <label>取得アイテム</label>
+                                <div class="style-acquire-list">
+                                    {{#each autoAcquireItems}}
+                                    <button type="button" class="tnx-linked-btn{{#if this.missing}} is-missing{{/if}}" data-action="viewAcquireRef" data-acquire="items" data-index="{{@index}}" data-context-menu="acquire-ref">
+                                        {{#if this.img}}<img src="{{this.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                        <span class="tnx-linked-btn__label">{{this.name}}{{#if this.missing}}（削除済み）{{/if}}</span>
+                                    </button>
+                                    {{/each}}
+                                    <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="acquire-items"></div>
+                                </div>
+                            </div>
+                        </div>
+                        {{/if}}
+                    </div>
+                </fieldset>
 
                 <fieldset class="tnx-fieldset">
                     <legend>識別キー</legend>
                     <div class="tnx-form-field">
                         <div class="form-group">
                             <label>識別キー</label>
-                            <input type="text" name="system.identificationKey" value="{{system.identificationKey}}" placeholder="識別キーを入力"/>
+                            <input type="text" name="system.identificationKey" value="{{system.identificationKey}}"/>
                         </div>
                     </div>
                 </fieldset>

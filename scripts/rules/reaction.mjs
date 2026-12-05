@@ -21,6 +21,7 @@ import { confrontationReactionTypes, confrontationSkillRows, confrontationHasCan
  * @property {number} achievement リアクション判定の達成値
  * @property {boolean} established 判定の成立(ファンブル/スート不一致でなければ成立・勝敗不問)
  * @property {number} [parryGuard] パリー受け値(パリー時のみ)
+ * @property {number} [damageReduction] 受けるダメージの軽減(技能の設定)
  * @property {string} [reactorName] リアクター名
  * @property {boolean} [isSelf] 攻撃対象本人のリアクションか
  */
@@ -38,7 +39,7 @@ const effAch = (r) => (r.established ? (Number(r.achievement) || 0) : 0);
  * @param {"reacted"|"skipped"|null} [p.selfDecision] 本人の決断(null=未決断)
  * @param {ReactionEntry[]} [p.reactions] 本人＋代理のリアクション
  * @returns {{state:"pending"|"hit"|"miss", resolution:string|null, reactionAchievement:number|null,
- *   diff:number|null, parryGuard:number, reactionEstablished:boolean}}
+ *   diff:number|null, parryGuard:number, damageReduction:number, reactionEstablished:boolean}}
  */
 export function resolveTargetDefense(attackAchievement, { controlValue = 0, selfDecision = null, reactions = [] } = {}) {
     const atk = Number(attackAchievement) || 0;
@@ -56,6 +57,10 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
     const parryGuard = reactions
         .filter(r => r.mode === "parry" && r.established)
         .reduce((max, r) => Math.max(max, Number(r.parryGuard) || 0), 0);
+    // ダメージ軽減も受け値と同じく、成立したリアクションの最大1つ
+    const damageReduction = reactions
+        .filter(r => r.established)
+        .reduce((max, r) => Math.max(max, Number(r.damageReduction) || 0), 0);
 
     // 成立ゲート(社会軽減)=代理でも成立していれば開く(2026-07-18 裁定)
     const reactionEstablished = reactions.some(r => r.established === true);
@@ -77,6 +82,7 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
         reactionAchievement: effective ? effAch(effective) : null,
         diff: Number.isFinite(diff) ? diff : null,
         parryGuard,
+        damageReduction,
         reactionEstablished,
     };
 }

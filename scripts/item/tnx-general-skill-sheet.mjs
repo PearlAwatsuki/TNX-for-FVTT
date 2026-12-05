@@ -4,6 +4,7 @@ import {
     ONOMASTIC_TYPES, SOCIETY_CLASSES, onomasticTypeOf, composeOnomasticName, stripSkillCategory,
 } from "../dictionary/skill-dictionary.mjs";
 import { buildCategoryKeyGroups } from "../data/item/outfit-categories.mjs";
+import { hiddenGeneralSkillFields } from "../rules/skill-hidden-fields.mjs";
 
 export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
 
@@ -115,11 +116,22 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
         }
     }
 
+    /** @override 非表示になる項目の表(行動。rules/skill-hidden-fields.mjs) */
+    _hiddenFields(system) {
+        return hiddenGeneralSkillFields(system);
+    }
+
     async _onSelectChange(event) {
         const select = event.currentTarget;
         const fieldName = select.name;
         const value = select.value;
         const updateData = { [fieldName]: value };
+
+        // 攻撃の対象条件: 種類を変えたら、前の種類の指定(スタイル/組織)と有効・無効を戻す
+        if (fieldName === "system.damageBonusSelfCondition.kind") {
+            updateData["system.damageBonusSelfCondition.key"] = "";
+            updateData["system.damageBonusSelfCondition.mode"] = "exclude";
+        }
 
         if (fieldName === "system.initialSkill.initialSuit") {
             const validSuits = ["spade", "club", "heart", "diamond"];
@@ -186,7 +198,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
             }
         }
 
-        await this.item.update(updateData);
+        await this._update(updateData);
     }
 
     async _onInitialSkillChange(event) {

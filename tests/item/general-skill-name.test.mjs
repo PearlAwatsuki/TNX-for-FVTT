@@ -23,7 +23,8 @@ describe("固有名詞技能の区分選択と保存名", () => {
         item.system.onomasticType = changes["system.onomasticType"];
       }),
     };
-    await TokyoNovaGeneralSkillSheet.prototype._onSelectChange.call({ item }, {
+    // 保存は基底の _update(非表示になる項目のリセットを足して item.update)を通る。基底は代替なので素通しにする
+    await TokyoNovaGeneralSkillSheet.prototype._onSelectChange.call({ item, _update: changes => item.update(changes) }, {
       currentTarget: { name: "system.onomasticType", value: newType },
     });
     expect(item.update).toHaveBeenCalledOnce();
