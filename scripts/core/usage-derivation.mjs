@@ -168,9 +168,21 @@ export function normalizeSkillItemDoc(it) {
  */
 export async function enforceUsageChainDefaultsOnImport(item) {
     const actor = item?.actor;
-    if (!actor) return;
-    const actions = foundry.utils.deepClone(item.system.actions ?? []);
-    if (!actions.length) return;
+    if (!actor || !(item.system.actions ?? []).length) return;
+    // 直列キューの中で**その時点の最新の用途**から計算する(2026-12-05 修正)。作成直後に写し取った
+    // 用途を書き戻すと、その間に入った用途の更新(作成直後に用途を書き換えるコード等)を上書きして消していた
+    await updateUsageActions(item, current => (applyChainDefaults(item, actor, current) ? current : null));
+}
+
+/**
+ * enforceUsageChainDefaultsOnImport の本体。actions をその場で書き換え、変更があれば true を返す。
+ * @param {Item} item
+ * @param {Actor} actor
+ * @param {Array<object>} actions 用途(ディープコピー)
+ * @returns {boolean}
+ */
+function applyChainDefaults(item, actor, actions) {
+    if (!actions.length) return false;
 
     // 用途に保存済みの「解説参照」→「その他」の冪等正規化(KI-033・2026-07-19 裁定: 用途において
     // 解説参照は不自然=自己参照。辞典/ワールドで設定済みのデータもアクターへのインポート時に揃える)
@@ -181,8 +193,7 @@ export async function enforceUsageChainDefaultsOnImport(item) {
     // (2026-07-18 ユーザー確定: ベース技能の連鎖も自動解決)。持たなければ正規化分のみ書き込む
     if (!CHAIN_SKILL_TYPES.includes(item.type)
         && !actions.some(a => a.baseSkillRef?.itemId)) {
-        if (changed) await updateUsageActions(item, () => actions);
-        return;
+        return changed;
     }
 
     const skillItems = actor.items
@@ -254,8 +265,7 @@ export async function enforceUsageChainDefaultsOnImport(item) {
     // 用途の設定(タイミング・対象・射程・目標値・対決)はここでは導き直さない。導出の契機は
     // 用途シートの更新・技能の更新・判定中の組み合わせの追加(2026-11-29 ユーザー裁定)と使用武器の
     // 変更で、インポートは含まれない(辞典で導いた値をそのまま持ち込む)
-    // 直列キュー経由(2026-07-17): シート側の書き込みと競合しないよう actions 書き込みを一元化
-    if (changed) await updateUsageActions(item, () => actions);
+    return changed;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { effectiveBaseSkillId } from "../../scripts/rules/usage-types.mjs";
-import { enforceUsageChainDefaultsOnImport } from "../../scripts/core/usage-derivation.mjs";
+import { enforceUsageChainDefaultsOnImport, updateUsageActions } from "../../scripts/core/usage-derivation.mjs";
 import { submitUsageForm } from "../../scripts/app/usage-sheet-submit.mjs";
 
 let Sheet;
@@ -84,6 +84,23 @@ describe("editing an action base", () => {
         const constraints = sheet._resolveComboChain({ includeBase: false });
         expect(constraints.baseLocked).toBe(true);
         expect(constraints.baseCandidateItemIds).toEqual(["a"]);
+    });
+    it("import enforcement keeps a usage update that lands while it waits", async () => {
+        const { parent } = fixture();
+        parent.uuid = "Actor.x.Item.parent";
+        parent.system.actions[0].skillRefs = [{ itemId: "ghost" }];
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        const pending = updateUsageActions(parent, async current => {
+            await gate;
+            current[0].target = "single";
+            return current;
+        });
+        const enforcing = enforceUsageChainDefaultsOnImport(parent);
+        release();
+        await Promise.all([pending, enforcing]);
+        expect(parent.system.actions[0].target).toBe("single");
+        expect(parent.system.actions[0].skillRefs).toEqual([]);
     });
     it("keeps action parents as their own base", async () => {
         const { sheet, parent } = fixture();
