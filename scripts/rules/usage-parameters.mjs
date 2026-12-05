@@ -66,6 +66,48 @@ export function deriveTiming(skills) {
     return uniqueOf(lists.filter(list => list.length === 1).map(list => normalizeTiming(list[0]))) ?? blank("timing");
 }
 
+const OPEN_TIMING = new Set(["blank", "other", "explanation"]);
+const REACTION_TIMING = "action|reaction";
+/** 技能のタイミング1行の照合キー。決まっていない(「-」・その他・解説参照)なら null。 */
+function timingKey(t) {
+    if (!t?.value || OPEN_TIMING.has(t.value)) return null;
+    const sub = t.value === "action" ? t.actionName : t.value === "process" ? t.processName : "";
+    if (t.value === "action" || t.value === "process") return OPEN_TIMING.has(sub || "blank") ? null : `${t.value}|${sub}`;
+    return t.value;
+}
+
+/**
+ * 組み合わせの条件「全技能のタイミングが同じ」(Check_Rules)を確かめ、合わない技能の名前を返す
+ * (合えば null)。一般技能と、タイミングが決まっていない(「-」・その他・解説参照)技能は加わらない。
+ * タイミングを複数持つ技能は、その判定のタイミングを含めば合う。リアクションの判定はタイミングが
+ * リアクションに決まる。それ以外はタイプからタイミングが決まらない(メジャーはリアクション以外の
+ * すべての用途で行われうる・2026-11-29 裁定)ので、技能どうしに共通のタイミングがあるかだけを見る。
+ * @param {Array<{type:string, name?:string, system?:object}>} skills 参加技能
+ * @param {{reaction?: boolean}} [opts] reaction=リアクションの判定
+ * @returns {?Array<string>}
+ */
+export function timingConflict(skills, { reaction = false } = {}) {
+    const constrained = [];
+    for (const skill of skills) {
+        if (skill?.type !== "styleSkill") continue;
+        const keys = (skill.system?.timing ?? []).map(timingKey);
+        if (!keys.length || keys.some(key => key === null)) continue;
+        if (!constrained.some(e => e.skill === skill)) constrained.push({ skill, keys: new Set(keys) });
+    }
+    if (!constrained.length) return null;
+    const names = list => list.map(e => e.skill.name ?? "");
+    if (reaction) {
+        const off = constrained.filter(e => !e.keys.has(REACTION_TIMING));
+        return off.length ? names(off) : null;
+    }
+    const common = [...constrained[0].keys].filter(key => constrained.every(e => e.keys.has(key)));
+    return common.length ? null : names(constrained);
+}
+
+/** timingConflict の結果を知らせる文。 */
+export const timingConflictMessage = names =>
+    `タイミングが合わない技能は組み合わせられません（${names.map(n => `〈${n}〉`).join("")}）。`;
+
 /** 対象: 優先度の最上位が一つの値に決まるときだけ導く。 */
 export function deriveTarget(skills) {
     const entries = skills.map(s => ({ target: s.system?.target, isFixed: !!s.system?.isFixedTarget, otherText: s.system?.targetOther ?? "" }));

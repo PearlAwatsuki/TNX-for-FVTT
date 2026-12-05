@@ -450,6 +450,14 @@
     height: 100%;
 }
 
+/* 用途シート先頭の「技能由来の修正と実効設定」と設定の誤り。ヘッダーと同じ左右の余白にそろえる */
+.usage-settings-resolution {
+    padding: 6px 12px 0;
+}
+.usage-settings-resolution > .notification {
+    margin: 6px 0;
+}
+
 /* ── ヘッダー（種別バッジ + 名前入力） ── */
 .usage-sheet-header {
     display: flex;

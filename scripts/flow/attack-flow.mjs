@@ -1064,8 +1064,8 @@ function seedLegacyTarget(t) {
 
 /** 選択済みの手段を実行できるアクション技能を、成立し得る組み合わせまで含めて提示する。
  * 実参加の資格はカード実行前に同じ純粋関数で再検証する。用途・技能は変更しない。
- * 技能の組み合わせ(アクター内用途)のうちタイミングがリアクションのものも、同じダイアログで
- * 選べる(2026-11-30 ユーザー指示)。押した手段で使えない組み合わせは、技能の候補と同じ規則で外す。
+ * 技能の組み合わせ(アクター内用途)も同じダイアログで選べる(2026-11-30 ユーザー指示)。押した手段で
+ * 使えない組み合わせは、技能の候補と同じ規則で外す。
  */
 async function selectReactionSkill(reactor, confrontationRows, mode) {
     const vehicle = preparedVehicle(reactor);
@@ -1079,8 +1079,10 @@ async function selectReactionSkill(reactor, confrontationRows, mode) {
         !usage.hideFromUsageSelection && usageEligible(skill, usage));
     const candidates = skills.filter(s => s.system.isAction && eligibleUsages(s).length)
         .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    // 技能の組み合わせもアイテムの用途と同じ規則(タイプ・資格・タイミングの条件)で拾う(2026-12-05。
+    // 以前は保存されたタイミングがリアクションのものだけを拾い、タイミング「-」の組み合わせが落ちていた)
     const combos = (reactor.system.actions ?? []).filter(usage => {
-        if (usage.timing?.value !== "action" || usage.timing?.actionName !== "reaction") return false;
+        if (usage.hideFromUsageSelection) return false;
         const base = skills.find(s => s.id === usage.baseSkillRef?.itemId);
         return !!base?.system.isAction && usageEligible(base, usage);
     });
@@ -1098,7 +1100,8 @@ async function selectReactionSkill(reactor, confrontationRows, mode) {
         label: usageDisplayName(usage, usageParentName(reactor, usage)), selected: false }));
     const picked = await TargetSelectionDialog.prompt({
         title: `${MODE_LABELS[mode] ?? "リアクション"}: 使用技能の選択`,
-        label: `${MODE_LABELS[mode] ?? "リアクション"}に使用する技能を選択`,
+        // 何を選ぶかはタイトル(「…: 使用技能の選択」)が示すので、欄の名前だけにする(文で書くと折り返していた)
+        label: "技能",
         ...(comboOptions.length
             ? { groups: [
                 ...(skillOptions.length ? [{ label: "技能", options: skillOptions }] : []),

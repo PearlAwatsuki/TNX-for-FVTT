@@ -19,7 +19,7 @@
             <p>ダメージ種別候補：{{#each effectiveSettings.damageTypeOptions}}{{this}} {{/each}}</p>
         </details>
         {{/if}}
-        {{#each settingsDiagnostics}}{{#if error}}<p role="alert">{{message}}</p>{{/if}}{{/each}}
+        {{#each settingsDiagnostics}}{{#if error}}<p class="notification error" role="alert">{{message}}</p>{{/if}}{{/each}}
         {{#if settingsCanRestore}}{{#if editable}}<button type="button" data-action="restoreSettings">移行前の用途全体を復元</button>{{/if}}{{/if}}
     </section>
 

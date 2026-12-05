@@ -1,6 +1,6 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
-import { effectiveBaseSkillId, isMiracleType } from "./usage-types.mjs";
-import { deriveUsageParameters, applyUsageParameters } from "./usage-parameters.mjs";
+import { effectiveBaseSkillId, isMiracleType, isReactionType } from "./usage-types.mjs";
+import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
 const permissions = ["allowRecheck", "allowSuitChange", "canStun", "grantsInterrupt"];
@@ -86,6 +86,9 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     // 一般技能も行動(攻撃・パリーの受け値・ヴィークル準備時)を持つ(2026-12-01)。持たない項目は未定義なので供給しない
     const skills = ids.map(id => id === parent.id ? parent : getItem(id)).filter(item => SKILL_TYPES.has(item?.type));
     const settings = skills.map(item => ({ item, data: styleSkillUsageDefaults(item.system, local) }));
+    // 組み合わせの条件「全技能のタイミングが同じ」(用途シートに出し、判定の起動を止める)
+    const conflict = timingConflict(skills, { reaction: isReactionType(local.type) });
+    if (conflict) diagnostics.push({ code: "timing-conflict", error: true, message: timingConflictMessage(conflict) });
     for (const [self, rows] of [["checkBonusSelf", "checkBonuses"], ["damageBonusSelf", "damageBonuses"], ["guardBonusSelf", "guardBonuses"],
         ["damageReductionSelf", "damageReductions"]]) {
         for (const { item, data } of settings) {

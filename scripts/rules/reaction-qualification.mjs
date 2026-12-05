@@ -1,6 +1,7 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
 import { hasReactionQualification, qualifiesForReaction, reactionQualifications } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames } from "./skill-chain-resolution.mjs";
+import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
 
 const levelOk = item => Number(item.system.levelTotal ?? item.system.level) >= 1;
@@ -20,6 +21,9 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     if (!base?.system.isAction) return fail("リアクションのベースにはアクション技能が必要です。");
     const skills = [...new Map([base, ...participants].map(s => [s.id, s])).values()];
     if (skills.some(s => !levelOk(s))) return fail("参加技能はレベル1以上である必要があります。");
+    // リアクションの判定はタイミングがリアクション。参加技能のタイミングがそれを含まなければ組み合わせられない
+    const conflict = timingConflict(skills, { reaction: true });
+    if (conflict) return fail(timingConflictMessage(conflict));
     if (mode !== "other" && usage?.type !== "reaction") return fail("リアクション用途を選択してください。");
     // 対決不可へのリアクション: 用途か、参加した技能のどれかが許していればよい(2026-12-05 技能の許可へ)
     if (confrontationHasCannot(rows) && !usage?.ignoresUnopposable && !skills.some(s => s.system.ignoresUnopposable === true))
