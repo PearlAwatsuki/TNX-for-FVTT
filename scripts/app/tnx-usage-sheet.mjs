@@ -30,7 +30,7 @@ import { prepareUsageContext, ACQUIRE_MODES } from "./usage-sheet-context.mjs";
 
 import { submitUsageForm } from "./usage-sheet-submit.mjs";
 import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
-import { USAGE_OVERRIDE_FIELDS, planAutoConsumeTargets } from "../rules/usage-parameters.mjs";
+import { USAGE_OVERRIDE_FIELDS, planAutoConsumeTargets, consumeParticipant } from "../rules/usage-parameters.mjs";
 
 import { UsageSettingsMigrationDialog } from "../ui/tnx-dialog.mjs";
 
@@ -1027,10 +1027,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             .map(id => id === this._item.id ? this._item
                 : (this._ownerActor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)))
             .filter(Boolean);
-        const plan = planAutoConsumeTargets(usage, participants.map(it => ({
-            key: it.id === this._item.id ? "" : it.id,
-            isLimit: it.system?.uses?.isLimit === true,
-        })));
+        const plan = planAutoConsumeTargets(usage, participants.map(it => consumeParticipant(it, this._item.id)));
         if (!plan.changed) return false;
         await this._patchUsage({ consumeTargets: plan.consumeTargets, autoConsumeItemIds: plan.autoConsumeItemIds });
         this.render({ force: true });

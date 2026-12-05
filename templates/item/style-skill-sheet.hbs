@@ -485,6 +485,21 @@
                     </div>
                 </fieldset>
 
+                {{!-- 消費(2026-12-06): 組み合わせに合わせて用途の消費行へ書き入れる。量が式・任意の報酬点は用途に手で入れる --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>消費</legend>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.consumesAr" {{checked system.consumesAr}}><span>AR を消費する</span></label>
+                        <label class="outfit-flag"><input type="checkbox" name="system.waivesAr" {{checked system.waivesAr}}><span>組み合わせた技能の AR を消費しない</span></label>
+                    </div>
+                    <div class="skill-row">
+                        <div class="form-group">
+                            <label>報酬点</label>
+                            <input type="number" name="system.bountyCost" value="{{system.bountyCost}}" min="0" step="1">
+                        </div>
+                    </div>
+                </fieldset>
+
                 {{!-- 他の技能との関係: 代用・指定技能・レベル参照 --}}
                 <fieldset class="tnx-fieldset">
                     <legend>他の技能との関係</legend>

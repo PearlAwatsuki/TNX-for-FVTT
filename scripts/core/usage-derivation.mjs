@@ -10,7 +10,7 @@ import { hasReactionQualification } from "../rules/action-qualifications.mjs";
 import { runSerial } from "./serial-queue.mjs";
 
 import { resolveUsageSkills } from "../rules/skill-chain-resolution.mjs";
-import { planAutoConsumeTargets } from "../rules/usage-parameters.mjs";
+import { planAutoConsumeTargets, consumeParticipant } from "../rules/usage-parameters.mjs";
 import { resolveAttackWeapons, resolveAttackRangeSpan, resolvePhysicalAttackWeapons } from "../rules/attack-weapons.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { loadDictionarySkillItems } from "../dictionary/skill-dictionary.mjs";
@@ -308,9 +308,7 @@ export async function deriveUsageAutoFill(item, usage) {
     const baseId = effectiveBaseSkillId(usage, item);
     const ids = new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean));
     const skills = [...ids].map(id => (id === item.id ? item : getItem(id))).filter(Boolean);
-    const consumePlan = planAutoConsumeTargets(usage, skills.map(s => ({
-        key: s.id === item.id ? "" : s.id, isLimit: s.system?.uses?.isLimit === true,
-    })));
+    const consumePlan = planAutoConsumeTargets(usage, skills.map(s => consumeParticipant(s, item.id)));
     patch.consumeTargets = consumePlan.consumeTargets;
     patch.autoConsumeItemIds = consumePlan.autoConsumeItemIds;
 
@@ -368,9 +366,7 @@ function planConsumptionInto(usage, item, getItem) {
     const baseId = effectiveBaseSkillId(usage, item);
     const ids = [...new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
     const participants = ids.map(id => (id === item.id ? item : getItem(id))).filter(Boolean);
-    const plan = planAutoConsumeTargets(usage, participants.map(it => ({
-        key: it.id === item.id ? "" : it.id, isLimit: it.system?.uses?.isLimit === true,
-    })));
+    const plan = planAutoConsumeTargets(usage, participants.map(it => consumeParticipant(it, item.id)));
     if (!plan.changed) return false;
     usage.consumeTargets = plan.consumeTargets;
     usage.autoConsumeItemIds = plan.autoConsumeItemIds;

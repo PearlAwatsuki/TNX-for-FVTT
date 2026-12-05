@@ -129,6 +129,12 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // 「技能：〈白兵〉」のスタイル技能を組み合わせ可能」など)。用途の一覧と参加した技能の一覧を合わせて効く
       // (skill-chain-resolution.mjs の comboIgnoreKeys)
       ignoreComboSkills: new fields.ArrayField(new fields.StringField({ initial: "" })),
+      // 消費(2026-12-06): 技能の記載「【AR】を消費する」「N 点の報酬点を消費する」「組み合わせて行なう判定では
+      // 【AR】を消費せず」。組み合わせに合わせて用途の消費行へ書き入れる(usage-parameters.mjs の planAutoConsumeTargets)。
+      // 量が式・任意の報酬点は用途に手で入れる
+      consumesAr:  new fields.BooleanField({ initial: false }),
+      waivesAr:    new fields.BooleanField({ initial: false }),
+      bountyCost:  new fields.NumberField({ initial: 0, integer: true, min: 0 }),
       isEssentialSkill: new fields.BooleanField({ initial: false }),
       isSubstitute:     new fields.BooleanField({ initial: false }),
       // 報酬点を使用可能(一般技能の usesBounty と同一。代用時も含め一貫してこの技能自身の値を使う)
