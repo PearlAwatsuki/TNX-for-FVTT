@@ -49,6 +49,8 @@ export class SkillBaseTemplate extends SystemDataModel {
       // リアクション: 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへのリアクションとしても扱う)
       reactionFailsCheck: new fields.BooleanField({ initial: false }),
       reactionMultiTarget: new fields.BooleanField({ initial: false }),
+      // リアクション: 対決不可の判定にもリアクションできる(2026-12-05 用途の設定から技能の許可へ)
+      ignoresUnopposable: new fields.BooleanField({ initial: false }),
       // リアクション: 受けるダメージの軽減(適用系統=攻撃の系統)
       damageReductionCategories: new fields.SchemaField({
         physical: new fields.BooleanField({ initial: true }),

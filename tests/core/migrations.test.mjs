@@ -139,6 +139,46 @@ describe("inferAppliedVersion()（版番号を持たない既存ワールドの�
   });
 });
 
+describe("v10 行動資格: 空の資格＋リアクション用途のアクション技能", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const item = (system, type = "generalSkill") => {
+    const it = { type, system, toObject: () => ({ system: structuredClone(it.system) }),
+      update: vi.fn(async changes => { it.system.actionQualifications = changes["system.actionQualifications"]; }) };
+    return it;
+  };
+  const packs = entries => ({ get: name => name === "tokyo-nova-axleration.general-skills" ? {
+    getIndex: async () => entries.map((e, i) => ({ _id: `d${i}`, system: { identificationKey: e.system.identificationKey } })),
+    getDocument: async id => ({ toObject: () => structuredClone(entries[Number(id.slice(1))]) }),
+  } : undefined });
+  it("辞典に同じ識別キーの技能があって資格を持てばその資格へ戻す", async () => {
+    const dodge = item({ identificationKey: "dodge", isAction: true, actionQualifications: [], actions: [{ type: "reaction" }] });
+    const emptyInDict = item({ identificationKey: "blank", isAction: true, actionQualifications: [], actions: [{ type: "reaction" }] });
+    vi.stubGlobal("game", { items: { contents: [dodge, emptyInDict] }, actors: { contents: [] },
+      packs: packs([{ system: { identificationKey: "dodge", actionQualifications: ["dodge"] } },
+        { system: { identificationKey: "blank", actionQualifications: [] } }]) });
+    await MIGRATIONS.find(m => m.version === 10).run();
+    expect(dodge.system.actionQualifications).toEqual(["dodge"]);
+    expect(emptyInDict.system.actionQualifications).toEqual(["reaction"]);
+  });
+  it("該当する技能だけを「リアクション（すべて）」にし、再実行では変えない", async () => {
+    const legacy = item({ isAction: true, actionQualifications: [], actions: [{ type: "reaction" }] });
+    const explicit = item({ isAction: true, actionQualifications: ["dodge"], actions: [{ type: "reaction" }] });
+    const noUsage = item({ isAction: true, actionQualifications: [], actions: [] });
+    const nonAction = item({ isAction: false, actionQualifications: [], actions: [{ type: "reaction" }] }, "styleSkill");
+    const owned = item({ isAction: true, actionQualifications: [], actions: [{ type: "reaction" }] });
+    const outfit = item({ isAction: true, actionQualifications: [], actions: [{ type: "reaction" }] }, "weapon");
+    vi.stubGlobal("game", { items: { contents: [legacy, explicit, noUsage, nonAction, outfit] },
+      actors: { contents: [{ items: { contents: [owned] } }] }, packs: packs([]) });
+    const migration = MIGRATIONS.find(m => m.version === 10);
+    await migration.run();
+    expect(legacy.system.actionQualifications).toEqual(["reaction"]);
+    expect(owned.system.actionQualifications).toEqual(["reaction"]);
+    for (const it of [explicit, noUsage, nonAction, outfit]) expect(it.update).not.toHaveBeenCalled();
+    await migration.run();
+    expect(legacy.update).toHaveBeenCalledOnce();
+  });
+});
+
 describe("MIGRATIONS 表の形", () => {
   it("version は 1 から始まる連番（途中に挿し込むと既存ワールドで飛ばされる）", () => {
     expect(MIGRATIONS.map(m => m.version)).toEqual(MIGRATIONS.map((_, i) => i + 1));

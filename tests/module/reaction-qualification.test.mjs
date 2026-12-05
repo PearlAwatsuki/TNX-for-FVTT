@@ -1,7 +1,7 @@
 import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
-import { migrateReactionUsages, hasReactionQualification } from "../../scripts/rules/action-qualifications.mjs";
+import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications } from "../../scripts/rules/action-qualifications.mjs";
 import { resolveReactionQualification, findReactionCombination, reactionConfrontation } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
 import { StyleSkillDataModel } from "../../scripts/data/item/style-skill.mjs";
@@ -69,14 +69,26 @@ describe("選択済みの手段と技能構成の資格", () => {
     it("他のアクション技能の資格を組み合わせから借用しない", () => {
         expect(resolve(base, [skill("otherAction", ["dodge"])]).ok).toBe(false);
     });
-    it("空の資格とリアクション用途は汎用を表し、技能名には依存しない", () => {
-        const generic = skill("任意の名前");
+    it("「リアクション（すべて）」はすべての手段の資格で、技能名には依存しない", () => {
+        const generic = skill("任意の名前", ["reaction"]);
         expect(resolve(generic).ok).toBe(true);
         expect(resolve(generic, [], { mode: "socialReaction", rows: [row("socialReaction")] }).ok).toBe(true);
     });
-    it("用途のない空資格と非アクションの空資格は汎用でない", () => {
-        expect(hasReactionQualification(skill("a", [], { actions: [] }).system, "dodge")).toBe(false);
+    it("空の資格はリアクション用途があっても資格にならない", () => {
+        expect(resolve(skill("a", [])).ok).toBe(false);
+        expect(hasReactionQualification(skill("a", []).system, "dodge")).toBe(false);
         expect(resolve(base, [skill("a", [], { isAction: false }, "styleSkill")]).ok).toBe(false);
+    });
+    it("資格は行動資格だけで決まり、リアクション用途の有無は見ない", () => {
+        const noUsage = skill("a", ["dodge"], { actions: [] });
+        expect(hasReactionQualification(noUsage.system, "dodge")).toBe(true);
+        expect(resolve(noUsage).ok).toBe(true);
+    });
+    it("非アクションの技能の「リアクション（すべて）」はどの手段の資格も与える", () => {
+        const all = skill("all", ["reaction"], { isAction: false, actions: [] }, "styleSkill");
+        expect(resolve(base, [all]).ok).toBe(true);
+        expect(find(base, [base, all])).toEqual(["base", "all"]);
+        expect(resolve(base, [all], { mode: "socialReaction", rows: [row("socialReaction")] }).ok).toBe(true);
     });
     it("その他は資格ゲートだけを外し、他種用途も許可する", () => {
         const other = skill("x", [], { actions: [{ type: "check" }] });
@@ -99,7 +111,7 @@ describe("選択済みの手段と技能構成の資格", () => {
         expect(resolve(base, [a, b], options).ok).toBe(true);
     });
     it("汎用技能でも選択手段は対決欄の下地に従う", () => {
-        expect(resolve(skill("generic"), [], { rows: [row("mentalReaction")] }).ok).toBe(false);
+        expect(resolve(skill("generic", ["reaction"]), [], { rows: [row("mentalReaction")] }).ok).toBe(false);
     });
     it("不可を無視しても下地の資格を満たさなければ実行できない", () => {
         const options = { rows: [row("cannot"), row("dodge")] };
@@ -107,6 +119,17 @@ describe("選択済みの手段と技能構成の資格", () => {
         options.usage = { ...usage, ignoresUnopposable: true };
         expect(resolve(base, [], options).ok).toBe(false);
         expect(resolve(base, [grant], options).ok).toBe(true);
+    });
+    it("対決不可へのリアクションは、参加した技能のどれかが許していればよい", () => {
+        const options = { rows: [row("cannot"), row("dodge")] };
+        const shingan = skill("shingan", [], { isAction: false, actions: [], ignoresUnopposable: true }, "styleSkill");
+        const dodge = skill("dodge", ["dodge"]);
+        expect(resolve(dodge, [], options).ok).toBe(false);
+        expect(resolve(dodge, [shingan], options).ok).toBe(true);
+        expect(find(dodge, [dodge, shingan], options)).toEqual(["dodge", "shingan"]);
+        // 資格を与える技能と、対決不可を許す技能の両方を足した構成も探す
+        expect(find(base, [base, grant, shingan], options)).toEqual(["base", "shingan", "grant"]);
+        expect(find(base, [base, grant], options)).toBeNull();
     });
     it("オープン入口はドッジを含む全手段の和集合", () => {
         expect(resolve(skill("a", ["dodge"]), [], { mode: "open" }).ok).toBe(true);
@@ -181,10 +204,29 @@ describe("旧用途の移行", () => {
         const once = structuredClone(source);
         expect(migrateReactionUsages(source)).toEqual(once);
     });
-    it("汎用と個別の混在は空資格となり、技能名による補完をしない", () => {
-        const src = { name: "回避", actions: [{ type: "parry" }, { type: "reaction" }] };
+    it("汎用と個別の混在は、アクション技能なら「リアクション（すべて）」で、技能名による補完をしない", () => {
+        const src = { name: "回避", isAction: true, actions: [{ type: "parry" }, { type: "reaction" }] };
+        expect(reactionQualifications(structuredClone(src))).toEqual(["reaction"]);
+        expect(migrateReactionUsages(src).actionQualifications).toEqual(["reaction"]);
+        expect(migrateReactionUsages(src).actionQualifications).toEqual(["reaction"]);
+    });
+    it("用途だけの更新の差分には資格を補わない(用途を書き換えるたびに資格が消えていた)", () => {
+        const diff = { actions: [{ _id: "a", type: "check" }, { _id: "b", type: "reaction" }] };
+        expect(migrateReactionUsages(diff)).not.toHaveProperty("actionQualifications");
+        expect(GeneralSkillDataModel.migrateData(structuredClone(diff))).not.toHaveProperty("actionQualifications");
+        // 旧タイプ(手段)を持つ差分は旧データなので取り出す
+        expect(migrateReactionUsages({ actions: [{ type: "dodge" }] }).actionQualifications).toEqual(["dodge"]);
+    });
+    it("非アクション技能の旧汎用用途は資格を与えない(以前と同じ)", () => {
+        const src = { isAction: false, actions: [{ type: "reaction" }] };
         expect(migrateReactionUsages(src).actionQualifications).toEqual([]);
-        expect(migrateReactionUsages(src).actionQualifications).toEqual([]);
+    });
+    it("ワールドの移行の対象は、空の資格とリアクション用途を持つアクション技能だけ", () => {
+        expect(hasLegacyGenericQualification({ isAction: true, actionQualifications: [], actions: [{ type: "reaction" }] })).toBe(true);
+        expect(hasLegacyGenericQualification({ isAction: true, actionQualifications: [], actions: [{ type: "check" }] })).toBe(false);
+        expect(hasLegacyGenericQualification({ isAction: false, actionQualifications: [], actions: [{ type: "reaction" }] })).toBe(false);
+        expect(hasLegacyGenericQualification({ isAction: true, actionQualifications: ["dodge"], actions: [{ type: "reaction" }] })).toBe(false);
+        expect(hasLegacyGenericQualification({ isAction: true, actions: [{ type: "reaction" }] })).toBe(false);
     });
     it.each([GeneralSkillDataModel, StyleSkillDataModel])("DataModelの実際のmixin順序でも変換前の資格を読める (%s)", Model => {
         const source = { actions: [{ _id: "a", type: "dodge", confrontation: [row("parry")] }] };

@@ -1088,7 +1088,7 @@ async function selectReactionSkill(reactor, confrontationRows, mode) {
     if (!candidates.length && !combos.length) {
         ui.notifications.warn(cannot
             ? "この判定は対決不可のため、リアクションできません。"
-            : "リアクションに使用できる技能がありません（該当する用途をレベル1以上の技能で所持している必要があります）。");
+            : "リアクションに使用できる技能・技能の組み合わせがありません。");
         return null;
     }
 

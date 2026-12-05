@@ -117,6 +117,52 @@ export const MIGRATIONS = Object.freeze([
             }
         },
     },
+    {
+        version: 8,
+        name: "欠番（記録の無い移行で使われた番号）",
+        // 開発用のワールドの版番号が、このリポジトリの履歴に無い移行で 9 まで進んでいた(2026-12-05 確認)。
+        // その番号を再利用すると、そのワールドで新しい移行が実行されないため飛ばす
+        run: async () => {},
+    },
+    {
+        version: 9,
+        name: "欠番（記録の無い移行で使われた番号）",
+        run: async () => {},
+    },
+    {
+        version: 10,
+        name: "行動資格: 空の資格＋リアクション用途のアクション技能の資格を埋める",
+        // 資格は技能の行動資格だけで決まるようになった(2026-12-05)。以前は空の資格とリアクション用途を
+        // 持つアクション技能が汎用の資格だった。ただし、用途を書き換えると資格が空になる不具合でもこの形に
+        // なっていた(辞典から取得した〈回避〉など)。辞典に同じ識別キーの技能があって資格を持つならその資格へ
+        // 戻し、無ければ以前の意味のとおり「リアクション（すべて）」にする
+        run: async () => {
+            const { hasLegacyGenericQualification, ALL_REACTIONS } = await import("../rules/action-qualifications.mjs");
+            const { SKILL_PACKS } = await import("../dictionary/skill-dictionary.mjs");
+            const targets = [...game.items.contents, ...game.actors.contents.flatMap(actor => actor.items.contents)]
+                .filter(item => ["generalSkill", "styleSkill"].includes(item.type)
+                    && hasLegacyGenericQualification(item.toObject().system ?? {}));
+            if (!targets.length) return;
+            // 辞典の資格: 索引は資格(配列)を返さないため、対象の識別キーの技能だけを個別に読む
+            // (getDocument はキャッシュ優先で文書を差し替えない=KI-026)
+            const keys = new Set(targets.map(item => item.system.identificationKey).filter(Boolean));
+            const dictionary = new Map();
+            for (const packName of Object.values(SKILL_PACKS)) {
+                const pack = game.packs?.get(packName);
+                if (!pack) continue;
+                const index = await pack.getIndex({ fields: ["system.identificationKey"] });
+                for (const entry of index) {
+                    const key = entry.system?.identificationKey;
+                    if (!keys.has(key) || dictionary.has(key)) continue;
+                    const qualifications = (await pack.getDocument(entry._id))?.toObject().system?.actionQualifications;
+                    if (Array.isArray(qualifications) && qualifications.length) dictionary.set(key, [...qualifications]);
+                }
+            }
+            for (const item of targets) {
+                await item.update({ "system.actionQualifications": dictionary.get(item.system.identificationKey) ?? [ALL_REACTIONS] });
+            }
+        },
+    },
 ]);
 
 /** 未登録の設定を読んでも落ちないようにする(旧ゲートは将来削除されうる)。 */

@@ -1,4 +1,4 @@
-import { ACTION_QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, reactionQualifications } from "../rules/action-qualifications.mjs";
+import { QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, reactionQualifications } from "../rules/action-qualifications.mjs";
 import { isValueEntry, syncViewModeCheckboxes } from "../ui/sheet-input-state.mjs";
 import { bindListDragDrop } from "../ui/list-drag-drop.mjs";
 import { restoreEnchantmentEditValues } from "../rules/enchantment-attributes.mjs";
@@ -181,7 +181,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             // グループは「行動」の行動ごとのまとまりに置く(テンプレートは key で引く: qualificationGroups.reaction)
             context.qualificationGroups = Object.fromEntries(ACTION_QUALIFICATION_GROUPS.map(group => [group.key, {
                 label: group.label,
-                items: group.keys.map(key => ({ key, label: ACTION_QUALIFICATION_LABELS[key], checked: selected.includes(key) })),
+                items: group.keys.map(key => ({ key, label: QUALIFICATION_LABELS[key], checked: selected.includes(key) })),
             }]));
 
             // 行動(templates/item/parts/skill-actions.hbs・一般技能とスタイル技能に共通)の攻撃の選択肢

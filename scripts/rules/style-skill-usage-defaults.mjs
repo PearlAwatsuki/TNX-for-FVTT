@@ -28,7 +28,7 @@ export function styleSkillUsageDefaults(system, usage) {
         if (system.requiresVehicle) patch.requiresVehicle = true;
     }
     if (usage.type === "reaction") {
-        for (const key of ["guardBonusSelf", "guardBonusSelfStackable", "reactionFailsCheck", "reactionMultiTarget",
+        for (const key of ["guardBonusSelf", "guardBonusSelfStackable", "reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable",
             "damageReductionSelf", "damageReductionSelfStackable"])
             if (system[key] !== undefined) patch[key] = system[key];
         if (system.damageReductionCategories) patch.damageReductionCategories = { ...system.damageReductionCategories };

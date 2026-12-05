@@ -1,5 +1,5 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
-import { hasReactionQualification, reactionQualifications } from "./action-qualifications.mjs";
+import { hasReactionQualification, qualifiesForReaction, reactionQualifications } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames } from "./skill-chain-resolution.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
 
@@ -21,7 +21,9 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     const skills = [...new Map([base, ...participants].map(s => [s.id, s])).values()];
     if (skills.some(s => !levelOk(s))) return fail("参加技能はレベル1以上である必要があります。");
     if (mode !== "other" && usage?.type !== "reaction") return fail("リアクション用途を選択してください。");
-    if (confrontationHasCannot(rows) && !usage?.ignoresUnopposable) return fail("この判定は対決不可です。");
+    // 対決不可へのリアクション: 用途か、参加した技能のどれかが許していればよい(2026-12-05 技能の許可へ)
+    if (confrontationHasCannot(rows) && !usage?.ignoresUnopposable && !skills.some(s => s.system.ignoresUnopposable === true))
+        return fail("この判定は対決不可です。");
     const pool = skills.map(normalize);
     for (const skill of skills) {
         const root = normalize(skill);
@@ -52,7 +54,7 @@ export function resolveReactionQualification({ base, participants = [], usage, m
         : mode === "reaction" ? confrontationReactionTypes(rows).filter(t => !["dodge", "parry"].includes(t)) : [mode];
     // ※は従来どおり指定技能による入口。統合ボタンの無印技能も独立の対決条件。
     const qualifiedMethods = methods.filter(method => hasReactionQualification(base.system, method)
-        || skills.some(s => s.type === "styleSkill" && !s.system.isAction && reactionQualifications(s.system).includes(method)));
+        || skills.some(s => s.type === "styleSkill" && !s.system.isAction && qualifiesForReaction(s.system, method)));
     const qualified = required.length > 0 || named || qualifiedMethods.length > 0
         || hasReactionQualification(base.system, "reaction");
     if (!qualified) return fail("選択したリアクション手段に対応する技能の組み合わせが必要です。");
@@ -72,7 +74,11 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
     const named = ["reaction", "open"].includes(mode) ? confrontationSkillRows(rows).map(r => r.key) : [];
     const providers = owned.filter(s => (s.type === "styleSkill" && !s.system.isAction && reactionQualifications(s.system).length)
         || named.some(key => matchesKey(s, key)));
-    const queue = [initial, ...providers.map(s => [...initial, s.id])];
+    // 対決不可の判定では、対決不可へのリアクションを許す技能を足した構成も探す(資格を与える技能と併せて)
+    const unopposable = confrontationHasCannot(rows) && !usage.ignoresUnopposable
+        ? owned.filter(s => s.system.ignoresUnopposable === true) : [];
+    const starts = [initial, ...unopposable.map(s => [...initial, s.id])];
+    const queue = starts.flatMap(start => [start, ...providers.map(s => [...start, s.id])]);
     const seen = new Set();
     while (queue.length) {
         const ids = new Set(queue.shift());

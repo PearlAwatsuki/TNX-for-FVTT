@@ -159,6 +159,13 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
             source: "supplier", formula: "@item.supplier.system.levelTotal + 2", stackable: true,
             categories: { physical: true, mental: false, social: false } })]);
     });
+    it("対決不可へのリアクションは許可: 用途か、組み合わせた技能のどれかが持っていれば有効", () => {
+        const allows = skill({ ignoresUnopposable: true });
+        expect(resolveUsageSettings(usage({ type: "reaction" }), base, () => allows).effective.ignoresUnopposable).toBe(true);
+        expect(resolveUsageSettings(usage({ type: "reaction" }), base, () => skill()).effective.ignoresUnopposable).toBe(false);
+        expect(resolveUsageSettings(usage({ type: "reaction", ignoresUnopposable: true }), base, () => skill()).effective.ignoresUnopposable).toBe(true);
+        expect(resolveUsageSettings(usage({ type: "check" }), base, () => allows).effective.ignoresUnopposable).toBe(false);
+    });
     it("リアクション以外の用途へは供給しない", () => {
         const s = skill({ reactionFailsCheck: true, damageReductionSelf: "3" });
         const result = resolveUsageSettings(usage({ type: "check" }), base, () => s);
