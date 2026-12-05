@@ -175,13 +175,27 @@ function buildResolver(rootItem, skillItems) {
   return { byKey, byId, idOf, candidatesFor, chainOf, chainIds };
 }
 
+/**
+ * 無視する指定技能の実効の集合(2026-12-06): 用途の一覧と、参加した技能の一覧を合わせたもの。
+ * 技能は正規化済み({ignoreComboSkills})でも、アイテム({system.ignoreComboSkills})でもよい。
+ * @param {Iterable<string>} usageKeys 用途の ignoreComboSkills
+ * @param {Array<object>} skills 参加技能
+ * @returns {Set<string>}
+ */
+export function comboIgnoreKeys(usageKeys = [], skills = []) {
+  const keys = [...(usageKeys ?? [])];
+  for (const s of skills ?? []) keys.push(...(s?.ignoreComboSkills ?? s?.system?.ignoreComboSkills ?? []));
+  return new Set(keys.filter(Boolean));
+}
+
 export function resolveUsageSkills(rootItem, skillItems, seedComboIds = [], ignoreComboKeys = []) {
   const { byKey, byId, idOf, candidatesFor, chainOf } = buildResolver(rootItem, skillItems);
   const r = chainOf(rootItem);
-  // 用途の「無視する指定技能」(識別キー・2026-07-10): ここにある技能は seed 連鎖の必須へ引き込まない
+  // 「無視する指定技能」(識別キー・2026-07-10): ここにある技能は seed 連鎖の必須へ引き込まない
   // ＝その技能を指定「技能」とするスタイル技能が**単体で**参加できる(指定技能がアクションでも
   // 弾かれない)。〈技能AⅡ〉系の効果の表現。起点(用途の親)自身の連鎖には適用しない(ベース決定の根幹)。
-  const ignoreSet = ignoreComboKeys instanceof Set ? ignoreComboKeys : new Set(ignoreComboKeys);
+  // 用途の一覧に、起点と組み合わせた技能が持つ一覧を合わせる(2026-12-06 技能へ)
+  const ignoreSet = comboIgnoreKeys(ignoreComboKeys, [rootItem, ...seedComboIds.map(id => byId.get(id))]);
 
   // 必須クロージャ: 起点の連鎖に加え、現在の組み合わせ技能(seed)それぞれの連鎖も推移的に含める
   // (例: 技能:白兵 の用途に 技能:電脳 の技能を組み合わせたら、電脳も必須コンボに入る)

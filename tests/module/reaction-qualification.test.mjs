@@ -238,3 +238,19 @@ describe("旧用途の移行", () => {
         expect(Model.defineSchema()).toHaveProperty("actionQualifications");
     });
 });
+
+describe("無視する指定技能を技能が持つ(2026-12-06)", () => {
+    // ベース〈回避〉に、技能:白兵 のスタイル技能 X を組み合わせる。白兵(アクション)は所持していない
+    const dodgeBase = skill("evasion", ["dodge"]);
+    const x = skill("x", [], { isAction: false, comboSkill: [row("skillName", "melee")] }, "styleSkill");
+    it("どの参加技能も持たなければ、指定技能が足りずに成り立たない", () => {
+        expect(resolve(dodgeBase, [x]).ok).toBe(false);
+    });
+    it("参加技能のどれかが一覧に持てば、指定技能を連れずに加わる", () => {
+        const allows = skill("allows", [], { isAction: false, ignoreComboSkills: ["melee"] }, "styleSkill");
+        expect(resolve(dodgeBase, [x, allows])).toEqual({ ok: true, reason: null });
+        expect(resolve(dodgeBase, [x], { usage: { ...usage, ignoreComboSkills: ["melee"] } }).ok).toBe(true);
+        expect(find(dodgeBase, [dodgeBase, x, allows], { usage: { ...usage, skillRefs: [{ itemId: "x" }, { itemId: "allows" }] } }))
+            .toEqual(expect.arrayContaining(["evasion", "x", "allows"]));
+    });
+});

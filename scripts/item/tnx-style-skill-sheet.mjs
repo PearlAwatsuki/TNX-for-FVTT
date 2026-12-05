@@ -431,6 +431,10 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             const list = [...normalizedSs.substituteTarget];
             list.push("");
             updateData["system.substituteTarget"] = list;
+        } else if (target === "ignoreCombo") {
+            const list = [...normalizedSs.ignoreComboSkills];
+            list.push("");
+            updateData["system.ignoreComboSkills"] = list;
         } else if (target === "standIn") {
             const list = [...normalizedSs.designationStandIn];
             list.push({ kinds: [], condition: "society" });
@@ -458,6 +462,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         else if (target === "timing")    spliceList([...normalizedSs.timing],            "system.timing");
         else if (target === "substitute") spliceList([...normalizedSs.substituteTarget], "system.substituteTarget");
         else if (target === "standIn")    spliceList([...normalizedSs.designationStandIn], "system.designationStandIn");
+        else if (target === "ignoreCombo") spliceList([...normalizedSs.ignoreComboSkills], "system.ignoreComboSkills");
 
         if (Object.keys(updateData).length) await this.item.update(updateData);
     }
@@ -492,6 +497,14 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const confrontCascadeMatch = fieldName.match(/^system\.confrontation\.(\d+)\.(skillDict|skillGroup|skillSub|name)$/);
         const timingMatch   = fieldName.match(/^system\.timing\.(\d+)\.value$/);
         const timingSubMatch = fieldName.match(/^system\.timing\.(\d+)\.(actionName|processName)$/);
+        // 識別キーの行(代用対象・無視する指定技能): 1行だけ送ると他の行が空になるため、配列全体を送る
+        const keyListMatch  = fieldName.match(/^system\.(substituteTarget|ignoreComboSkills)\.(\d+)$/);
+        if (keyListMatch) {
+            const list = [...ns[keyListMatch[1]]];
+            list[Number(keyListMatch[2])] = value;
+            await this._update({ [`system.${keyListMatch[1]}`]: list });
+            return;
+        }
 
         if (comboMatch) {
             const idx = Number(comboMatch[1]);
@@ -604,6 +617,11 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             }
         }
         if (!system.substituteTarget.length) system.substituteTarget = [""];
+
+        // 無視する指定技能(2026-12-06): 代用対象と同じく、空でも1行(空の行)を出す
+        system.ignoreComboSkills = Array.isArray(system.ignoreComboSkills) ? system.ignoreComboSkills
+            : Object.values(system.ignoreComboSkills ?? {});
+        if (!system.ignoreComboSkills.length) system.ignoreComboSkills = [""];
 
         // 指定充足宣言(2026-08-26): 行の配列 {kinds, condition}。空配列のまま(フィラー行なし)
         system.designationStandIn = ensureArray(system.designationStandIn)

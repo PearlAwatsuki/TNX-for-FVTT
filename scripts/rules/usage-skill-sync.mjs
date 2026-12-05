@@ -116,6 +116,8 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     for (const key of ["reactionFailsCheck", "reactionMultiTarget"]) effective[key] = settings.some(s => s.data[key] === true);
     // 対決不可へのリアクションは許可: 用途か、参加した技能のどれかが持っていれば有効
     effective.ignoresUnopposable = local.ignoresUnopposable === true || settings.some(s => s.data.ignoresUnopposable === true);
+    // 自身に適用できない: 対象の制限なので、タイプによらず用途か参加した技能のどれかが持っていれば有効
+    effective.cannotTargetSelf = local.cannotTargetSelf === true || skills.some(item => item.system?.cannotTargetSelf === true);
     // All supplied requirements must be met. This flag is a requirement, not a permission.
     effective.requiresVehicle = local.requiresVehicle === true || settings.some(s => s.data.requiresVehicle === true);
     const providers = [local, ...settings.map(s => s.data)].filter(s => s.grantsInterrupt === true);

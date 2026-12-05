@@ -10,7 +10,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings, diagnoseUsageSettings, usageDerivationApplies } from "../rules/usage-skill-sync.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
-import { comboLockAnalysis, isComboRequired } from "../rules/skill-chain-resolution.mjs";
+import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/skill-chain-resolution.mjs";
 import { CONDITION_KINDS, conditionDisplayName } from "../rules/conditions.mjs";
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
@@ -518,7 +518,14 @@ export async function prepareUsageContext(sheet, context) {
         // 保存は辞典の識別キー・表示は逆引きした技能名(未収載キーはそのまま)
         const ignoreKeys = sheet._ignoreComboKeys();
         context.ignoreComboRows = ignoreKeys.map(key => ({ key, name: formatSkillName(nameOf(key)) || key }));
+        // 参加した技能が持つ一覧(2026-12-06 技能へ)も並べる。用途からは外せないので削除ボタンを出さない
+        const participantSkills = [sheet._item, baseItem, ...usage.skillRefs.map(r => skillById.get(r.itemId))];
         const usedIgnore = new Set(ignoreKeys);
+        for (const key of comboIgnoreKeys([], participantSkills)) {
+            if (usedIgnore.has(key)) continue;
+            usedIgnore.add(key);
+            context.ignoreComboRows.push({ key, name: formatSkillName(nameOf(key)) || key, isLocked: true });
+        }
         context.ignoreComboChoices = Object.entries(skillNames)
             .filter(([key]) => key && !usedIgnore.has(key))
             .sort((a, b) => a[1].localeCompare(b[1], "ja"))

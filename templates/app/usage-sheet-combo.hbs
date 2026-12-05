@@ -53,10 +53,10 @@
         {{#each ignoreComboRows}}
         <div class="usage-skill-ref-row">
             <span class="usage-skill-ref-name">{{this.name}}</span>
-            {{#if ../editable}}
+            {{#if ../editable}}{{#unless this.isLocked}}
             <a class="usage-icon-btn" data-action="ignoreComboDelete" data-key="{{this.key}}"
                title="削除"><i class="fas fa-times"></i></a>
-            {{/if}}
+            {{/unless}}{{/if}}
         </div>
         {{else}}
         <p class="usage-empty-hint">（なし）</p>

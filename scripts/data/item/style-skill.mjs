@@ -122,6 +122,13 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // フラグ
       isFixedRange:     new fields.BooleanField({ initial: false }),
       isFixedTarget:    new fields.BooleanField({ initial: false }),
+      // 自身に適用できない(「あなた以外の対象」「あなたは対象にできない」・2026-12-06): 用途の同名の欄と同じ意味。
+      // 用途か、参加した技能のどれかが持っていれば有効(usage-skill-sync.mjs)
+      cannotTargetSelf: new fields.BooleanField({ initial: false }),
+      // 無視する指定技能(識別キー・2026-12-06): 用途の同名の欄と同じ意味(〈ガンフー〉「この〈射撃〉判定には
+      // 「技能：〈白兵〉」のスタイル技能を組み合わせ可能」など)。用途の一覧と参加した技能の一覧を合わせて効く
+      // (skill-chain-resolution.mjs の comboIgnoreKeys)
+      ignoreComboSkills: new fields.ArrayField(new fields.StringField({ initial: "" })),
       isEssentialSkill: new fields.BooleanField({ initial: false }),
       isSubstitute:     new fields.BooleanField({ initial: false }),
       // 報酬点を使用可能(一般技能の usesBounty と同一。代用時も含め一貫してこの技能自身の値を使う)

@@ -166,6 +166,15 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         expect(resolveUsageSettings(usage({ type: "reaction", ignoresUnopposable: true }), base, () => skill()).effective.ignoresUnopposable).toBe(true);
         expect(resolveUsageSettings(usage({ type: "check" }), base, () => allows).effective.ignoresUnopposable).toBe(false);
     });
+    it("自身に適用できない: タイプによらず、用途か、組み合わせた技能のどれかが持っていれば有効", () => {
+        const denies = skill({ cannotTargetSelf: true });
+        for (const type of ["check", "declaration", "physicalAttack", "treatment"]) {
+            expect(resolveUsageSettings(usage({ type }), base, () => denies).effective.cannotTargetSelf).toBe(true);
+            expect(resolveUsageSettings(usage({ type }), base, () => skill()).effective.cannotTargetSelf).toBe(false);
+            expect(resolveUsageSettings(usage({ type, cannotTargetSelf: true }), base, () => skill()).effective.cannotTargetSelf).toBe(true);
+        }
+        expect(StyleSkillDataModel.defineSchema().cannotTargetSelf.options.initial).toBe(false);
+    });
     it("リアクション以外の用途へは供給しない", () => {
         const s = skill({ reactionFailsCheck: true, damageReductionSelf: "3" });
         const result = resolveUsageSettings(usage({ type: "check" }), base, () => s);

@@ -7,6 +7,7 @@ import {
   resolveUsageSkills,
   comboLockAnalysis,
   isComboRequired,
+  comboIgnoreKeys,
 } from "../../scripts/rules/skill-chain-resolution.mjs";
 
 describe("mandatoryComboNames()", () => {
@@ -247,6 +248,33 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     expect(r.baseItemId).toBe("i2");                 // ベースは親の指定技能(白兵)のまま
     expect(r.mandatoryItemIds).not.toContain("i4");  // 射撃は入らない
     expect(r.mandatoryItemIds).toContain("i3");      // B は単体参加
+  });
+
+  it("技能が持つ無視する指定技能も効く: 起点か組み合わせた技能のどれかが持てばよい(2026-12-06)", () => {
+    // 〈ガンフー〉(技能:射撃・無視:白兵) に 技能:白兵 の B を足しても、白兵は入らない
+    const shooting = item("i2", "shooting", [{ value: "none" }], { isAction: true });
+    const melee = item("i4", "melee", [{ value: "none" }], { isAction: true });
+    const b = item("i3", "B", [{ value: "skillName", name: "melee" }]);
+    const gunFu = item("i1", "gun_fu", [{ value: "skillName", name: "shooting" }], { ignoreComboSkills: ["melee"] });
+    const fromRoot = resolveUsageSkills(gunFu, [gunFu, shooting, b, melee], ["i3"]);
+    expect(fromRoot.baseItemId).toBe("i2");
+    expect(fromRoot.mandatoryItemIds).not.toContain("i4");
+    expect(fromRoot.mandatoryItemIds).toContain("i3");
+    // 起点ではなく組み合わせた技能が持つとき(〈守護天使Ⅱ〉を組み合わせた攻撃に 技能:射撃 の技能を足す)
+    const root = item("i5", "A", [{ value: "skillName", name: "melee" }]);
+    const angel = item("i6", "angel2", [{ value: "none" }], { ignoreComboSkills: ["shooting"] });
+    const c = item("i7", "C", [{ value: "skillName", name: "shooting" }]);
+    const fromSeed = resolveUsageSkills(root, [root, melee, angel, c, shooting], ["i6", "i7"]);
+    expect(fromSeed.mandatoryItemIds).not.toContain("i2");
+    expect(fromSeed.mandatoryItemIds).toEqual(expect.arrayContaining(["i4", "i6", "i7"]));
+    // どちらも持たなければ従来どおり指定技能を連れてくる
+    const plain = resolveUsageSkills(root, [root, melee, c, shooting], ["i7"]);
+    expect(plain.mandatoryItemIds).toContain("i2");
+  });
+
+  it("comboIgnoreKeys: 用途の一覧と、技能(正規化済み・アイテム)の一覧を合わせる", () => {
+    expect([...comboIgnoreKeys(["a", ""], [{ ignoreComboSkills: ["b"] }, { system: { ignoreComboSkills: ["c", "a"] } }, null])])
+      .toEqual(["a", "b", "c"]);
   });
 
   it("組み合わせに足した技能がアクション技能を連れ込むと、ベースがそのアクションに入れ替わる", () => {

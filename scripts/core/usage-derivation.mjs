@@ -155,6 +155,7 @@ export function normalizeSkillItemDoc(it) {
         isSubstitute: it.system?.isSubstitute === true,
         substituteTarget: Array.isArray(it.system?.substituteTarget) ? it.system.substituteTarget : [],
         comboSkill: it.system?.comboSkill ?? [],
+        ignoreComboSkills: (it.system?.ignoreComboSkills ?? []).filter(Boolean),
     };
 }
 

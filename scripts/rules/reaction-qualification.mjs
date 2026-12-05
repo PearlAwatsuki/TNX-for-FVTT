@@ -1,6 +1,6 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
 import { hasReactionQualification, qualifiesForReaction, reactionQualifications } from "./action-qualifications.mjs";
-import { resolveUsageSkills, alternativeComboNames } from "./skill-chain-resolution.mjs";
+import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
 
@@ -29,11 +29,12 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     if (confrontationHasCannot(rows) && !usage?.ignoresUnopposable && !skills.some(s => s.system.ignoresUnopposable === true))
         return fail("この判定は対決不可です。");
     const pool = skills.map(normalize);
+    // 無視する指定技能: 用途の一覧と参加技能の一覧を合わせ、組み合わせ側だけに適用する
+    const ignore = comboIgnoreKeys(usage?.ignoreComboSkills, skills);
     for (const skill of skills) {
         const root = normalize(skill);
-        // 用途の指定技能無視は組み合わせ側だけに適用する。
-        if (skill.id !== base.id && usage?.ignoreComboSkills?.length)
-            root.comboSkill = (root.comboSkill ?? []).filter(row => !usage.ignoreComboSkills.includes(row.name));
+        if (skill.id !== base.id && ignore.size)
+            root.comboSkill = (root.comboSkill ?? []).filter(row => !ignore.has(row.name));
         const chain = resolveUsageSkills(root, pool);
         if (chain.defect) return fail(`必要な組み合わせ技能「${chain.defect}」が不足しています。`);
         if (chain.alternativeItemIds.length && !chain.alternativeItemIds.some(id => skills.some(s => s.id === id)))
@@ -94,12 +95,13 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
                 break;
             }
         }
+        const ignore = comboIgnoreKeys(usage.ignoreComboSkills, [...ids].map(id => pool.find(s => s.id === id)));
         if (!missingChoices) for (const id of ids) {
             const skill = pool.find(s => s.id === id);
             if (!skill) { invalid = true; break; }
             const root = { ...skill };
-            if (id !== base.id && usage.ignoreComboSkills?.length)
-                root.comboSkill = (root.comboSkill ?? []).filter(r => !usage.ignoreComboSkills.includes(r.name));
+            if (id !== base.id && ignore.size)
+                root.comboSkill = (root.comboSkill ?? []).filter(r => !ignore.has(r.name));
             const chain = resolveUsageSkills(root, pool);
             if (chain.defect) { invalid = true; break; }
             for (const member of chain.mandatoryItemIds) ids.add(member);
