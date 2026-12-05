@@ -435,7 +435,8 @@ export class TnxCheckFlow {
             if (TnxCheckFlow.suitMismatchLocked(attackMessage)) return "スート不一致で不成立の攻撃にはリアクションできません。";
             const active = attackMessage?.getFlag(SYSTEM_ID, "attackCheck");
             const parent = actor.items.get(ctx.sourceItemId);
-            const usage = (parent?.system.actions ?? []).find(u => u._id === ctx.sourceUsageId);
+            // 技能の組み合わせ(アクター内用途)はアクターの側にある
+            const usage = findUsageById(parent, ctx.sourceUsageId);
             const vehicle = preparedVehicle(actor);
             const skills = (ctx.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
             const result = resolveReactionQualification({ base: actor.items.get(ctx.skillIds?.[0]), participants: skills, usage,
