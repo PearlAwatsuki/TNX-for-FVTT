@@ -24,6 +24,7 @@ import {
 import { normalizeAppearanceActors, groupCharacterChoices, DEFAULT_APPEARANCE_TARGET } from '../rules/appearance.mjs';
 import { listSubScenes } from '../session/subscenes.mjs';
 import { attachEditorSectionToggles } from '../ui/editor-sections.mjs';
+import { resetHandoutRow, resetSceneRow, resetDamageGrantRow } from "../rules/scenario-hidden-fields.mjs";
 
 const { HandlebarsApplicationMixin, DocumentSheetV2 } = foundry.applications.api;
 
@@ -390,7 +391,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     _setupChangeListeners() {
         const el = this.element;
         el.querySelector('[name="useKeyHandouts"]')?.addEventListener("change", event => {
-            if (game.user.isGM) this.document.setFlag(SYSTEM_ID, "useKeyHandouts", event.currentTarget.checked);
+            if (game.user.isGM) this._setFlag("useKeyHandouts", event.currentTarget.checked);
         });
 
         // prose-mirror はフォーム要素(name/value)。保存確定は save イベントでも通知されるため
@@ -471,6 +472,32 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         this._onScenarioInfoChange.bind(this));
     }
 
+    // ─── 非表示になる項目のリセット ────────────────────────────────────────────
+
+    /**
+     * アクトのフラグを書く。切り替えで非表示になった欄は初期値へ戻してから書く(2026-12-06 ユーザー方針
+     * 「非表示になる項目はリセットしてください。例外はありません」・rules/scenario-hidden-fields.mjs)。
+     * キーハンドアウトを使わなくしたときは、ハンドアウトの行からキーハンドアウトの中身も外す。
+     * @param {string} key フラグのキー
+     * @param {*} value 値
+     * @returns {Promise}
+     */
+    _setFlag(key, value) {
+        const update = { [`flags.${SYSTEM_ID}.${key}`]: value };
+        const useKeyHandouts = key === "useKeyHandouts" ? value === true : this.document.getFlag(SYSTEM_ID, "useKeyHandouts") === true;
+        if (key === "handouts" || key === "useKeyHandouts") {
+            const rows = key === "handouts" ? value : (this.document.getFlag(SYSTEM_ID, "handouts") ?? []);
+            const next = Array.isArray(rows) ? rows.map(row => resetHandoutRow(row, { useKeyHandouts })) : rows;
+            if (key === "handouts" || next.some((row, i) => row !== rows[i])) update[`flags.${SYSTEM_ID}.handouts`] = next;
+        }
+        if (key === "scenes" && value && typeof value === "object") {
+            update[`flags.${SYSTEM_ID}.scenes`] = Object.fromEntries(Object.entries(value)
+                .map(([phase, rows]) => [phase, Array.isArray(rows) ? rows.map(resetSceneRow) : rows]));
+        }
+        if (key === "damageGrants" && Array.isArray(value)) update[`flags.${SYSTEM_ID}.damageGrants`] = value.map(resetDamageGrantRow);
+        return this.document.update(update);
+    }
+
     // ─── インスタンス変更ハンドラ ─────────────────────────────────────────────
 
     async _onScenarioInfoChange(event) {
@@ -486,10 +513,10 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
                 if (handoutItem.dataset.keyHandout === "true") {
                     handout.keyHandout = keyHandoutFields({ ...handout.keyHandout, [name]: value });
                 } else handout[name] = value;
-                await this.document.setFlag(SYSTEM_ID, "handouts", handouts);
+                await this._setFlag("handouts", handouts);
             }
         } else if (name === "trailer") {
-            await this.document.setFlag(SYSTEM_ID, "trailer", value);
+            await this._setFlag("trailer", value);
         } else if (name === "documentName") {
             // アクトシート名の編集(14-7)。空にはしない
             if (value.trim()) await this.document.update({ name: value.trim() });
@@ -513,7 +540,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         const keys = Array.isArray(scene.appearanceSkills) ? scene.appearanceSkills : [];
         if (keys.includes(key)) return;
         scene.appearanceSkills = [...keys, key];
-        await this.document.setFlag(SYSTEM_ID, "scenes", scenes);
+        await this._setFlag("scenes", scenes);
     }
 
     /**
@@ -563,7 +590,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             scene.isMasterScene = false;
             scene.player = "";
         }
-        await this.document.setFlag(SYSTEM_ID, "scenes", scenes);
+        await this._setFlag("scenes", scenes);
     }
 
     async _onInfoItemChange(event) {
@@ -628,7 +655,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         const next = mutate(normalizeAppearanceActors(scene.appearanceActors));
         if (!next) return;
         scene.appearanceActors = next;
-        await this.document.setFlag(SYSTEM_ID, "scenes", scenes);
+        await this._setFlag("scenes", scenes);
     }
 
     /** 登場キャラクターを追加する(指定技能と同じタグ入力=選ぶこと自体が追加操作)。 */
@@ -665,7 +692,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         const scene = scenes?.[phase]?.find(s => s.id === sceneId);
         if (!scene) return;
         scene.appearanceSkills = (scene.appearanceSkills ?? []).filter(k => k !== key);
-        await this.document.setFlag(SYSTEM_ID, "scenes", scenes);
+        await this._setFlag("scenes", scenes);
     }
 
     // コネ(アクトコネクション)は必ず一つ(2026-08-09 裁定)＝name="actConnection" の単一セレクト。
@@ -676,7 +703,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         const scenes = foundry.utils.deepClone(this.document.getFlag(SYSTEM_ID, "scenes") || { opening: [], research: [], climax: [], ending: [] });
         if (!Array.isArray(scenes[phase])) scenes[phase] = [];
         scenes[phase].push(normalizeSceneRow({ id: foundry.utils.randomID(), name: "新規シーン" }));
-        this.document.setFlag(SYSTEM_ID, "scenes", scenes);
+        this._setFlag("scenes", scenes);
     }
 
     static async _onDeleteScene(_event, target) {
@@ -689,7 +716,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         if (!confirmed) return;
         const scenes = foundry.utils.deepClone(this.document.getFlag(SYSTEM_ID, "scenes"));
         if (scenes[phase]) scenes[phase] = scenes[phase].filter(s => s.id !== sceneId);
-        this.document.setFlag(SYSTEM_ID, "scenes", scenes);
+        this._setFlag("scenes", scenes);
     }
 
     // シーン切替はシナリオコントロールパネル(14-3)へ完全移行した。旧「切替」ボタンは
@@ -868,7 +895,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         if (!row) return;
         if (isKey) row.keyHandout = keyHandoutFields({ ...row.keyHandout, ...patch });
         else Object.assign(row, patch);
-        await this.document.setFlag(SYSTEM_ID, "handouts", handouts);
+        await this._setFlag("handouts", handouts);
     }
 
     /** 判定要求プリセットの行を取り出す。 */
@@ -888,7 +915,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         if (!next) return;
         preset.identificationKeys = next;
         delete preset.identificationKey;   // 配列へ移った行に旧単数を残さない
-        await this.document.setFlag(SYSTEM_ID, "checkRequests", presets);
+        await this._setFlag("checkRequests", presets);
     }
 
     /** 判定要求プリセットの指定技能をプルダウンから足す(一般技能)。 */
@@ -971,7 +998,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             userId: "",
             actConnection: "",
         });
-        await this.document.setFlag(SYSTEM_ID, "handouts", handouts);
+        await this._setFlag("handouts", handouts);
     }
 
     static async _onDeleteHandout(_event, target) {
@@ -983,7 +1010,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         if (!confirmed) return;
         let handouts = foundry.utils.deepClone(this.document.getFlag(SYSTEM_ID, "handouts") || []);
         handouts = handouts.filter(h => h.id !== id);
-        await this.document.setFlag(SYSTEM_ID, "handouts", handouts);
+        await this._setFlag("handouts", handouts);
     }
 
     // ─── RL プリセット(フェーズ12-5。14-8 でシナリオテキストも合流) ─────────────
@@ -996,7 +1023,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     static async _onAddTextPreset(_event, _target) {
         const rows = this._presets("scenarioTexts");
         rows.push(newScenarioTextPreset());
-        await this.document.setFlag(SYSTEM_ID, "scenarioTexts", rows);
+        await this._setFlag("scenarioTexts", rows);
     }
 
     /**
@@ -1010,31 +1037,31 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         });
         if (!confirmed) return;
         const rows = this._presets("scenarioTexts").filter(p => p.id !== target.dataset.presetId);
-        await this.document.setFlag(SYSTEM_ID, "scenarioTexts", rows);
+        await this._setFlag("scenarioTexts", rows);
     }
 
     static async _onAddCheckRequestPreset(_event, _target) {
         const rows = this._presets("checkRequests");
         rows.push(newCheckRequestPreset());
-        await this.document.setFlag(SYSTEM_ID, "checkRequests", rows);
+        await this._setFlag("checkRequests", rows);
     }
 
     static async _onAddBountyPreset(_event, _target) {
         const rows = this._presets("bountyGrants");
         rows.push(newBountyPreset());
-        await this.document.setFlag(SYSTEM_ID, "bountyGrants", rows);
+        await this._setFlag("bountyGrants", rows);
     }
 
     static async _onAddDamageGrantPreset(_event, _target) {
         const rows = this._presets("damageGrants");
         rows.push(newDamageGrantPreset());
-        await this.document.setFlag(SYSTEM_ID, "damageGrants", rows);
+        await this._setFlag("damageGrants", rows);
     }
 
     static async _onAddEffectGrantPreset(_event, _target) {
         const rows = this._presets("effectGrants");
         rows.push(newEffectGrantPreset());
-        await this.document.setFlag(SYSTEM_ID, "effectGrants", rows);
+        await this._setFlag("effectGrants", rows);
     }
 
     /**
@@ -1048,13 +1075,13 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         const effect = await promptEffectData(row.effect);
         if (!effect) return;   // 送信せずに閉じた＝取り消し
         row.effect = effect;
-        await this.document.setFlag(SYSTEM_ID, "effectGrants", rows);
+        await this._setFlag("effectGrants", rows);
     }
 
     static async _onDeletePreset(_event, target) {
         const { presetKind, presetId } = target.dataset;
         const rows = this._presets(presetKind).filter(p => p.id !== presetId);
-        await this.document.setFlag(SYSTEM_ID, presetKind, rows);
+        await this._setFlag(presetKind, rows);
     }
 
     static async _onPresetUp(_event, target)   { await TnxScenarioSheet._movePreset.call(this, target, -1); }
@@ -1068,7 +1095,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         const j = i + delta;
         if (i < 0 || !rows[j]) return;
         [rows[i], rows[j]] = [rows[j], rows[i]];
-        await this.document.setFlag(SYSTEM_ID, presetKind, rows);
+        await this._setFlag(presetKind, rows);
     }
 
     /** プリセットの入力欄の変更を保存する。 */
@@ -1082,6 +1109,6 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         row[el.name] = el.type === "checkbox" ? el.checked
             : el.type === "number" ? (Number(el.value) || 0)
             : el.value;
-        await this.document.setFlag(SYSTEM_ID, presetKind, rows);
+        await this._setFlag(presetKind, rows);
     }
 }
