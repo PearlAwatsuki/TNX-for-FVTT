@@ -213,7 +213,7 @@
                 {{else}}
                 <div class="usage-form-row">
                     <label class="usage-field-label">目標値</label>
-                    <span class="usage-info-line">{{#if isAcquireExtraMode}}なし（判定を行いません）{{else if (eq usage.acquireMode "bunshin")}}10 固定（達成値10以上で呼び出し成功）{{else}}なし（達成値がそのまま人数/エニグマポイント）{{/if}}</span>
+                    <span class="usage-info-line">{{#if isAcquireExtraMode}}なし（判定を行いません）{{else if (eq npcAcquireMode "bunshin")}}10 固定（達成値10以上で呼び出し成功）{{else}}なし（達成値がそのまま人数/エニグマポイント）{{/if}}</span>
                 </div>
                 {{/unless}}
 
@@ -532,21 +532,12 @@
             {{/if}}
             {{/if}}
 
-            {{!-- NPC取得(Troops.md・2026-07-13 タイプ→設定へ移管): check/declaration の
-                 どちらの用途にも設定できる(エキストラ=判定なし・トループ/エニグマ/分身=判定。
-                 実行はモード駆動で従来どおり)。用途で設定するのはアウトフィット。トループ取得技能の
-                 取得先は技能が持つ(2026-12-06・技能シートの「NPC取得」) --}}
+            {{!-- NPC取得タイプ(Troops.md・2026-12-06 タイプへ再分離)。取得先を用途で設定するのは
+                 アウトフィット(エキストラ=判定なし・トループ/エニグマ/分身=判定。実行はモード駆動)。
+                 技能・組み合わせの取得先はトループ取得技能が持つ(技能シートの「NPC取得」) --}}
             {{#if canNpcAcquire}}
             <fieldset class="tnx-fieldset">
                 <legend>NPC取得</legend>
-                <div class="usage-form-row usage-toggle-row">
-                    <label class="usage-toggle-inline">
-                        <input type="checkbox" name="npcAcquire" {{checked usage.npcAcquire}}
-                               {{#unless editable}}disabled{{/unless}}>
-                        <span>NPC取得を行う</span>
-                    </label>
-                </div>
-                {{#if isNpcAcquireType}}
                 <div class="usage-form-grid">
                 {{!-- NPC取得のモード(取得類型・明示選択=2026-07-04 裁定)。判定・目標値はモードで決まる:
                      エキストラ=判定なし / トループ・エニグマ=判定(目標値なし・達成値=人数/ポイント) /
@@ -597,13 +588,14 @@
                     {{#each acquireItemRows as |row|}}
                     <div class="usage-skill-ref-row">
                         <span class="usage-skill-ref-name{{#if row.missing}} usage-ref-missing{{/if}}">{{row.name}}</span>
-                        {{#if @root.editable}}
+                        {{#if @root.editable}}{{#unless row.fixed}}
                         <a class="tnx-row-btn tnx-row-btn--delete" data-action="acquireRefDelete" data-index="{{row.idx}}" title="削除"><i class="fas fa-trash"></i></a>
-                        {{/if}}
+                        {{/unless}}{{/if}}
                     </div>
                     {{/each}}
                 </div>
-                {{#if editable}}
+                {{#if acquireSelfExtra}}
+                {{else if editable}}
                 <div class="usage-acquire-dropzone">
                     <i class="fas fa-download"></i> ここに小分類「エキストラ」のアウトフィットをドロップ
                 </div>
@@ -614,7 +606,6 @@
                 {{/if}}
             </div>
             {{/if}}
-                {{/if}}
             </fieldset>
             {{/if}}
 

@@ -9,11 +9,11 @@
  * actions[].type の値域: **行動種別の16タイプ**(2026-07-17 ユーザー確定・正本は
  * scripts/module/usage-types.mjs の USAGE_TYPE_DEFS と Check_Rules.md「用途タイプ」)。
  *   判定(check)・宣言(declaration)／物理攻撃・精神攻撃・社会攻撃／ドッジ・パリー・
- *   リアクション（精神攻撃）（社会攻撃）（移動妨害）（離脱妨害）／移動・離脱・治療・改造・カバー。
+ *   リアクション（精神攻撃）（社会攻撃）（移動妨害）（離脱妨害）／移動・離脱・治療・改造・カバー・NPC取得。
  *   「技能クリック以外から起動し、可能な技能を識別する必要がある行動」だけをタイプにする。
  *   - 攻撃は damageCategory フラグから攻撃タイプへ移行(系統はタイプが持つ)。
  *   - カバー(covering)・回復(recovery)のフラグはタイプへ移行(治療は executionForm で判定/宣言を選ぶ)。
- *   - NPC取得は用途内で機能が完結する(識別不要)ためタイプにせずフラグのまま。
+ *   - NPC取得のフラグ(2026-07-13〜)もタイプへ移行(2026-12-06。実行形式は executionForm)。
  *   - 2026-07-13 の check/declaration 一本化で排除したのは「メカニクスのタイプ化」であり、
  *     行動種別タイプは組み合わせと衝突しない(行動は常に1つの用途から起動される)。
  *
@@ -143,6 +143,7 @@ export class UsageTemplate extends SystemDataModel {
 
                     // 治療タイプ: 実行形式("check"=判定 / "declaration"=宣言)。1つのタイプで両形式を
                     // カバーし、どちらで動くかは用途の設定で固定する(2026-07-17 ユーザー確定)。
+                    // NPC取得タイプも持つ(アウトフィットは取得類型で決まる・2026-12-06)。
                     // 他タイプはタイプ自体が形式を決めるためこの欄を読まない(executionFormOf)。
                     executionForm: new fields.StringField({ initial: "check" }),
 
@@ -470,10 +471,9 @@ export class UsageTemplate extends SystemDataModel {
                     ),
 
                     // ─── NPC取得(フェーズ11-6・Troops.md「NPC取得」) ───
-                    // npcAcquire: NPC取得を行う(2026-07-13 タイプ→フラグへ移管)。check/declaration の
-                    // どちらにも設定できる(設定 UI は効果タブ・アウトフィットのみ。トループ取得技能の取得先は
-                    // 2026-12-06 から技能の npcAcquisition が持ち、実効値として届く=usage-skill-sync)。
-                    npcAcquire: new fields.BooleanField({ initial: false }),
+                    // NPC取得はタイプ(2026-12-06 再分離。旧フラグ npcAcquire は migrateData でタイプへ)。
+                    // 下の取得設定を用途が持つのはアウトフィット。技能・組み合わせの取得先は参加した
+                    // トループ取得技能の npcAcquisition が持ち、実効値として届く(usage-skill-sync)。
 
                     // ─── 改造して入手(16-4・購入タイプの任意属性) ───
                     // 「購入判定を行い、改造されたアウトフィットを入手する」変則効果の受け皿
@@ -537,14 +537,20 @@ export class UsageTemplate extends SystemDataModel {
                 if (migrated.boostDamage || migrated.modifyDamage) migrated = { ...migrated, modifyDamage: false, boostDamage: false };
                 // 用途タイプの一本化(2026-07-13)のうち、旧 modification→check の変換は削除
                 // (2026-07-17 行動種別再編で「改造」タイプが復活したため。残しておくと新規作成した
-                // 改造用途がロードのたびに判定へ化ける)。旧 npcAcquire のフラグ化は継続:
-                // エキストラ(判定なし)=宣言・トループ/エニグマ/分身=判定
-                if (migrated.type === "npcAcquire") {
+                // 改造用途がロードのたびに判定へ化ける)。
+                // NPC取得のタイプ化(2026-12-06 ユーザー合意・07-13 のフラグ化を戻す): フラグ → タイプ。
+                // 実行形式はフラグを載せていたタイプを引き継ぐ(エキストラ=宣言・トループ/エニグマ/分身=判定)
+                if (migrated.npcAcquire === true && (migrated.type === "check" || migrated.type === "declaration")) {
                     migrated = {
                         ...migrated,
-                        npcAcquire: true,
-                        type: (migrated.acquireMode ?? "extra") === "extra" ? "declaration" : "check",
+                        npcAcquire: false,
+                        executionForm: migrated.type === "declaration" ? "declaration" : "check",
+                        type: "npcAcquire",
                     };
+                } else if (migrated.type === "npcAcquire" && migrated.executionForm === undefined) {
+                    // 07-13 より前のタイプ(実行形式を持たない)は取得類型から
+                    migrated = { ...migrated,
+                        executionForm: (migrated.acquireMode ?? "extra") === "extra" ? "declaration" : "check" };
                 }
                 // 回復専用の目標値式(recoveryTargetFormula)は発動タブの目標値へ一本化(2026-07-13)。
                 // 設定済みの式は目標値「その他」の自由記入欄へ移送する(既存値があれば触らない)

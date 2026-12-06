@@ -93,9 +93,8 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields).not.toHaveProperty("modifiableParams");
     });
 
-    it("NPC取得（npcAcquire・2026-07-13 タイプ→フラグ化）は BooleanField で initial false", () => {
-      expect(entryFields.npcAcquire).toBeInstanceOf(MockBooleanField);
-      expect(entryFields.npcAcquire.options.initial).toBe(false);
+    it("NPC取得のフラグ（npcAcquire）は撤去されている(2026-12-06 タイプへ再分離)", () => {
+      expect(entryFields).not.toHaveProperty("npcAcquire");
     });
 
     it("無視する指定技能（ignoreComboSkills・2026-07-10）は StringField の ArrayField", () => {
@@ -267,19 +266,28 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[0].type).toBe("modification");
   });
 
-  it("旧 npcAcquire タイプはフラグ化: エキストラ=宣言・判定系モード=判定", () => {
+  it("NPC取得のフラグはタイプへ移す(2026-12-06): 実行形式はフラグを載せていたタイプを引き継ぐ", () => {
+    const source = { actions: [
+      { _id: "a", type: "declaration", npcAcquire: true, acquireMode: "extra" },
+      { _id: "b", type: "check", npcAcquire: true, acquireMode: "troop" },
+      { _id: "c", type: "check", npcAcquire: false },
+    ] };
+    const result = UsageTemplate.migrateData(source);
+    expect(result.actions[0]).toMatchObject({ type: "npcAcquire", executionForm: "declaration" });
+    expect(result.actions[1]).toMatchObject({ type: "npcAcquire", executionForm: "check" });
+    expect(result.actions[2].type).toBe("check");
+  });
+
+  it("07-13 より前の NPC取得タイプ(実行形式なし)は取得類型から実行形式を決める", () => {
     const source = { actions: [
       { _id: "a", type: "npcAcquire", acquireMode: "extra" },
       { _id: "b", type: "npcAcquire", acquireMode: "troop" },
-      { _id: "c", type: "npcAcquire", acquireMode: "bunshin" },
-      { _id: "d", type: "npcAcquire" },
+      { _id: "c", type: "npcAcquire" },
+      { _id: "d", type: "npcAcquire", acquireMode: "extra", executionForm: "check" },
     ] };
     const result = UsageTemplate.migrateData(source);
-    expect(result.actions[0].type).toBe("declaration");
-    expect(result.actions[1].type).toBe("check");
-    expect(result.actions[2].type).toBe("check");
-    expect(result.actions[3].type).toBe("declaration"); // モード未設定はエキストラ既定
-    for (const a of result.actions) expect(a.npcAcquire).toBe(true);
+    expect(result.actions.map(a => a.type)).toEqual(["npcAcquire", "npcAcquire", "npcAcquire", "npcAcquire"]);
+    expect(result.actions.map(a => a.executionForm)).toEqual(["declaration", "check", "declaration", "check"]);
   });
 
   it("旧 recoveryTargetFormula は目標値「その他」へ移送される(2026-07-13 一本化)", () => {

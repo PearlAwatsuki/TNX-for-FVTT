@@ -7,7 +7,7 @@ import { EffectsSheetMixin } from "../ui/effects-sheet-mixin.mjs";
 import { TnxUsageSheet, USAGE_TYPES } from "../app/tnx-usage-sheet.mjs";
 import { deriveUsageAutoFill, updateUsageActions, resolveUsageSiblingSkills } from "../core/usage-derivation.mjs";
 import { usageTypeLabelsFor, defaultUsageTypeFor } from "../rules/usage-types.mjs";
-import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVehicle } from "../rules/usage-types.mjs";
+import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVehicle, npcAcquireUsageDefaults } from "../rules/usage-types.mjs";
 import { resolveBunshinOwner } from "../flow/usage-consumption.mjs";
 import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
@@ -354,7 +354,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         if ((this.item.type === "styleSkill" || this.item.type === "generalSkill") && !miracleOwnEffect) type = styleSkillAttackType(this.item.system) ?? type;
         if (!isFixedCheck) {
             // 選択肢は親の型で決まる(17-2): 神業なら神業専用の5種(宣言/即死/防御/社会戦/破壊)だけ、
-            // それ以外は神業専用を除いた行動種別タイプ。NPC取得は用途の設定(効果タブ)へ移管済み
+            // それ以外は神業専用を除いた行動種別タイプ
             const choice = await TokyoNovaItemSheet._promptUsageType(usageTypeLabelsFor(this.item.type, { miracleOwnEffect }), type);
             if (!choice) return;
             type = choice;
@@ -384,6 +384,8 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             // 使用回数制限つきの参加技能の行は自動入力 deriveConsumeTargets が敷く)
             consumeTargets: [],
             ...(isFixedCheck ? { fixedResult: 10 } : {}),
+            // NPC取得: アウトフィットはエキストラ(宣言)から・技能は判定(取得先はトループ取得技能から)
+            ...(type === "npcAcquire" ? npcAcquireUsageDefaults(this.item.type) : {}),
         };
 
 

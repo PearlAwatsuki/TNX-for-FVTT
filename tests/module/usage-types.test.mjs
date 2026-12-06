@@ -20,12 +20,16 @@ describe("executionFormOf()（用途の実行形式＝アイテムロールの�
     it("宣言は declaration（フラグの有無で形式は変わらない＝どちらも実行経路を持つ）", () => {
         expect(executionFormOf({ type: "declaration" })).toBe("declaration");
         expect(executionFormOf({ type: "declaration", grantRecheck: true })).toBe("declaration");
-        expect(executionFormOf({ type: "declaration", npcAcquire: true })).toBe("declaration");
     });
 
     it("治療は用途の executionForm で判定形/宣言形が固定される", () => {
         expect(executionFormOf({ type: "treatment" })).toBe("check");
         expect(executionFormOf({ type: "treatment", executionForm: "declaration" })).toBe("declaration");
+    });
+
+    it("NPC取得も用途の executionForm に持つ(2026-12-06 タイプへ再分離)", () => {
+        expect(executionFormOf({ type: "npcAcquire" })).toBe("check");
+        expect(executionFormOf({ type: "npcAcquire", executionForm: "declaration" })).toBe("declaration");
     });
 });
 

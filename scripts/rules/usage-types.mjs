@@ -4,16 +4,18 @@
  *
  * タイプ＝行動種別。「技能クリック以外の場所から起動し、可能な技能を識別する必要がある
  * 行動」だけをタイプにする(リアクション・治療・カバー・移動・離脱など)。判定要求の延長
- * (情報収集・登場判定=可能技能が毎回明示される)や、用途内で機能が完結するもの(NPC取得)は
- * タイプにせずフラグのまま。旧 check/declaration の2タイプ+damageCategory 等のフラグ構成からの
+ * (情報収集・登場判定=可能技能が毎回明示される)はタイプにしない。NPC取得は 2026-12-06 に
+ * タイプへ戻した(判定カード1枚で終わらない行動)。旧 check/declaration の2タイプ+damageCategory 等のフラグ構成からの
  * 移行は usage.mjs の migrateData が行う。
  *
  * kind:
  * - generic:  判定/宣言(汎用)
  * - attack:   攻撃(attackCategory=系統。対決判定カードに攻撃項目を出す)
  * - reaction: リアクションの設定。手段・技能資格は action-qualifications.mjs で独立管理
- * - action:   その他の行動(移動・離脱・治療・改造・カバー)
+ * - action:   その他の行動(移動・離脱・治療・改造・カバー・NPC取得)
  */
+
+import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
 /** タイプキー → 定義。キーは保存値(migrateData・シート・起動ディスパッチの正本)。 */
 export const USAGE_TYPE_DEFS = Object.freeze({
@@ -35,6 +37,12 @@ export const USAGE_TYPE_DEFS = Object.freeze({
     // を開いて対象選択→同じ判定へ合流・16-3 追補)
     purchase:            { label: "購入",                     kind: "action" },
     covering:            { label: "カバー",                   kind: "action" },
+    // NPC取得(2026-12-06 ユーザー合意で再分離=07-13 のフラグ化・07-17「タイプにしない」を改める。
+    // 基準「判定カード1枚で終わらないものは別の用途」)。トループ取得技能のトループ・エニグマ・分身と、
+    // アウトフィットのエキストラを扱う(名前が「トループ取得」でないのはエキストラを含むため)。
+    // 実行形式は executionForm に持つ: アウトフィットは取得類型で決まり(エキストラ=宣言)、
+    // 技能・組み合わせは判定だけ(取得先はトループ取得技能から導く=usage-skill-sync)
+    npcAcquire:          { label: "NPC取得",                  kind: "action", selectableForm: true },
     // 神業専用(フェーズ17-2・2026-09-03 ユーザー提案「神業アイテムにしか表示されず、神業アイテムでは
     // これ以外表示されない用途」)。神業は判定を行わないため実行形式はすべて宣言(executionFormOf)。
     // 宣言=神業カード＋適用効果 / 即死=終端状態か任意ダメージ / 防御=打ち消し・防ぐ・回避・受けた後に
@@ -109,9 +117,22 @@ export function usesVehicle(type) {
 }
 
 /**
+ * NPC取得の用途を作るときの既定値。アウトフィットは取得先を用途に持つ(既定はエキストラ=宣言)。
+ * 技能・組み合わせは取得先を参加したトループ取得技能から導き、判定で行う。
+ * @param {string} parentType 親の type(アクターの組み合わせはアクターの type)
+ * @returns {{executionForm: string, acquireMode?: string}}
+ */
+export function npcAcquireUsageDefaults(parentType) {
+    return OUTFIT_ITEM_TYPES.has(parentType)
+        ? { acquireMode: "extra", executionForm: "declaration" }
+        : { executionForm: "check" };
+}
+
+/**
  * 用途の実行形式("check"=判定 / "declaration"=宣言)。
- * 宣言タイプ=宣言。治療タイプのみ用途の設定(executionForm)で判定/宣言を選ぶ
- * (「1つのタイプで両形式をカバーする」2026-07-17 ユーザー裁定)。他は全て判定。
+ * 宣言タイプ=宣言。治療タイプは用途の設定(executionForm)で判定/宣言を選ぶ
+ * (「1つのタイプで両形式をカバーする」2026-07-17 ユーザー裁定)。NPC取得も executionForm に持つ
+ * (アウトフィットの取得類型で決まる=npcAcquireUsageDefaults・用途シートの保存)。他は全て判定。
  * @param {{type?: string, executionForm?: string}} usage
  * @returns {"check"|"declaration"}
  */

@@ -27,6 +27,7 @@ import { RANGE_SPAN_CAPABLE, normalizeUsageExplanation } from "../rules/usage-au
 import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from "../core/usage-derivation.mjs";
 import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-parameters.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
+import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 
 // ─── ダメージ修正の対象条件(2026-09-01 承認・照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
@@ -378,34 +379,39 @@ export async function prepareUsageContext(sheet, context) {
             ? null : { value: ALL_CATEGORIES_KEY, label: categoryKeyLabel(ALL_CATEGORIES_KEY) };
     }
 
-    // NPC取得(11-6・Troops.md/2026-07-13 タイプ→フラグへ移管): check/declaration のどちらにも
-    // 設定できる。設定 UI は効果タブ・設定できるのはトループ取得技能とアウトフィット
-    // (旧タイプの作成ゲートを移管)。モードは明示選択・実行はモード駆動で従来どおり
-    // (エキストラ=判定なし・トループ/エニグマ/分身=判定。目標値はモードで決まるため入力欄を出さない)
-    // 2026-12-06(4-1): トループ取得技能の取得先は技能が持つ(技能シートの「NPC取得」)。取得先を持つ
-    // 技能が参加した用途は、技能から NPC取得になり、ここでは設定しない(実効設定に内容を出す)。
-    // 用途で設定するのはアウトフィット(エキストラの取得)と、以前に用途で設定したもの(外せるように)
-    const acquirer = resolution.effective.acquireSourceId ? resolution.effective : null;
-    context.canNpcAcquire = !acquirer && (OUTFIT_ITEM_TYPES.has(sheet._item.type) || usage.npcAcquire === true);
-    context.isNpcAcquireType = usage.npcAcquire === true || !!acquirer;
+    // NPC取得(11-6・Troops.md。2026-12-06 タイプへ再分離)。取得先を用途で設定するのはアウトフィット
+    // (取得類型は明示選択・実行形式は取得類型で決まる=エキストラ=判定なし)。技能・組み合わせの
+    // 取得先は参加したトループ取得技能が持ち(技能シートの「NPC取得」)、実効設定に内容を出す。
+    // 小分類「エキストラ」のアウトフィット自身の用途は、エキストラモードの取得先が自分自身
+    context.isNpcAcquireType = usage.type === "npcAcquire";
     context.isAcquireExtraMode = false;
-    if (acquirer) {
-        const source = getSibling(acquirer.acquireSourceId) ?? (sheet._item.id === acquirer.acquireSourceId ? sheet._item : null);
-        const ref = acquirer.acquireActorRef ?? {};
-        const doc = ref.uuid ? await fromUuid(ref.uuid).catch(() => null) : null;
-        const target = acquirer.acquireMode === "bunshin" ? `召喚数 ${acquirer.acquireCount}`
-            : `取得するアクター：${doc?.name ?? (ref.name ? `${ref.name}（削除済み）` : "未設定")}`;
-        context.npcAcquireLabel = `${ACQUIRE_MODES[acquirer.acquireMode] ?? ""}（${source?.name ?? ""}）・${target}`;
+    if (context.isNpcAcquireType && !OUTFIT_ITEM_TYPES.has(sheet._item.type)) {
+        const acquirer = resolution.effective.acquireSourceId ? resolution.effective : null;
+        context.npcAcquireMode = acquirer?.acquireMode ?? "";
+        if (acquirer) {
+            const source = getSibling(acquirer.acquireSourceId) ?? (sheet._item.id === acquirer.acquireSourceId ? sheet._item : null);
+            const ref = acquirer.acquireActorRef ?? {};
+            const doc = ref.uuid ? await fromUuid(ref.uuid).catch(() => null) : null;
+            const target = acquirer.acquireMode === "bunshin" ? `召喚数 ${acquirer.acquireCount}`
+                : `取得するアクター：${doc?.name ?? (ref.name ? `${ref.name}（削除済み）` : "未設定")}`;
+            context.npcAcquireLabel = `${ACQUIRE_MODES[acquirer.acquireMode] ?? ""}（${source?.name ?? ""}）・${target}`;
+        }
     } else if (context.isNpcAcquireType) {
+        context.canNpcAcquire = true;
         const mode = usage.acquireMode || "extra";
+        context.npcAcquireMode = mode;
         context.isAcquireExtraMode = mode === "extra";
         context.acquireModeOptions = Object.entries(ACQUIRE_MODES)
             .map(([value, label]) => ({ value, label, selected: value === mode }));
-        // 取得アイテム参照(エキストラモード)は fromUuid でライブ解決(削除済みは name フォールバック)
-        context.acquireItemRows = await Promise.all((usage.acquireItemRefs ?? []).map(async (r, idx) => {
-            const doc = r.uuid ? await fromUuid(r.uuid).catch(() => null) : null;
-            return { idx, uuid: r.uuid, name: doc?.name ?? (r.name ? `${r.name}（削除済み）` : "(不明)"), missing: !doc };
-        }));
+        // 取得アイテム参照(エキストラモード)は fromUuid でライブ解決(削除済みは name フォールバック)。
+        // エキストラのアウトフィット自身の用途は、自分自身だけ(ドロップでは変えない)
+        context.acquireSelfExtra = isExtraOutfit(sheet._item);
+        context.acquireItemRows = context.acquireSelfExtra
+            ? [{ idx: 0, uuid: sheet._item.uuid, name: sheet._item.name, missing: false, fixed: true }]
+            : await Promise.all((usage.acquireItemRefs ?? []).map(async (r, idx) => {
+                const doc = r.uuid ? await fromUuid(r.uuid).catch(() => null) : null;
+                return { idx, uuid: r.uuid, name: doc?.name ?? (r.name ? `${r.name}（削除済み）` : "(不明)"), missing: !doc };
+            }));
         // 取得アクター参照(トループ/エニグマのみ・2026-07-07 裁定=対象は用途側で設定)。ライブ解決。
         // 分身は対象を設定せずそのまま召喚(2026-07-08 裁定)＝参照欄の代わりに召喚数を設定する
         context.isAcquireBunshinMode = mode === "bunshin";
@@ -417,10 +423,9 @@ export async function prepareUsageContext(sheet, context) {
         context.acquireModeLabel = ACQUIRE_MODES[mode] ?? "";
         context.acquireCount = Math.max(1, usage.acquireCount ?? 1);
     }
-    context.isAcquireCheckMode = context.isNpcAcquireType && !context.isAcquireExtraMode;
 
-    // 技能ベースの用途（コンボの設定対象）。攻撃は check なのでここに含まれる
-    context.showSkillParams    = context.isCheckType || context.isAcquireCheckMode;
+    // 技能ベースの用途（コンボの設定対象）。攻撃・NPC取得(判定形)もここに含まれる
+    context.showSkillParams    = context.isCheckType;
 
     // ベース技能・組み合わせ技能候補（check / attack）
     if (context.showSkillParams) {

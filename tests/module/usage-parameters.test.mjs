@@ -167,7 +167,7 @@ describe("deriveTargetValue(最も高い目標値)", () => {
 
     it("NPC取得は目標値を導かない(モードで確定する)", () => {
         const a = style("a", { targetValue: "number", targetValueNumber: 12 });
-        expect(deriveUsageParameters(usage({ npcAcquire: true }), { skills: [a] }).targetValue).toBeNull();
+        expect(deriveUsageParameters(usage({ type: "npcAcquire" }), { skills: [a] }).targetValue).toBeNull();
     });
 });
 

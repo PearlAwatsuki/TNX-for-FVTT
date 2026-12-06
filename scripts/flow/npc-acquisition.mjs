@@ -13,7 +13,8 @@
  * 対象解決は**取得アクター参照(acquireActorRef)**(2026-07-07 ユーザー裁定。当初の所有者逆引きは
  * 廃止——所有者参照は経験点計上・分身名・使用回数共有の紐づけとして残る)。トループ取得技能の
  * 取得先は 2026-12-06 から技能が持ち(npcAcquisition)、参加した用途の実効値として届く
- * (rules/usage-skill-sync.mjs)。アウトフィットのエキストラ取得は用途が持つ。
+ * (rules/usage-skill-sync.mjs)。アウトフィットの取得先は用途が持つ。小分類「エキストラ」の
+ * アウトフィット自身の用途では、取得先はそのアウトフィット(所持済みなので場に出すだけ)。
  * レベル転記: 取得技能のレベルがそのままトループ/エニグマのレベルになる(起動時に転記)。
  *
  * 判定はキャストの技能判定と完全に同一(カード・報酬点・判定バフ・消費先設定)。判定完了後の
@@ -24,7 +25,7 @@ import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { buildUsageCheckContext } from "./usage-check-context.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { placeActorTokens } from "./tnx-token-placement.mjs";
-import { computeAcquisitionOutcome, buildBunshinAbilityMods } from "../rules/npc-acquisition.mjs";
+import { computeAcquisitionOutcome, buildBunshinAbilityMods, isExtraOutfit } from "../rules/npc-acquisition.mjs";
 
 const MODE_LABELS = { extra: "エキストラ", troop: "トループ", enigma: "エニグマ", bunshin: "分身" };
 const RESOURCE_LABELS = { troop: "人数", enigma: "エニグマポイント" };
@@ -32,7 +33,7 @@ const RESOURCE_LABELS = { troop: "人数", enigma: "エニグマポイント" };
 /**
  * NPC取得用途の使用(エントリポイント。usage-list の「使用」ボタンから)。
  * @param {Item} item 用途を持つアイテム
- * @param {object} usage npcAcquire=true の用途エントリ(取得設定・実行はモード駆動)
+ * @param {object} usage NPC取得タイプの実効の用途(取得設定・実行はモード駆動)
  */
 export async function useNpcAcquire(item, usage) {
     const actor = item.actor;
@@ -47,8 +48,17 @@ export async function useNpcAcquire(item, usage) {
 
 /**
  * エキストラモード: 判定なし。消費 → 派生取得 → トークン配置(同時)。
+ * エキストラのアウトフィット自身の用途は、所持済みなので消費 → 配置だけ(2026-12-06 ユーザー指示)。
  */
 async function useExtraAcquire(actor, item, usage) {
+    if (isExtraOutfit(item)) {
+        const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+        const plan = await promptConsumption(actor, rows, { title: `使用回数の消費: ${usage.name || item.name}` });
+        if (plan === null) return;
+        await applyConsumptionPlan(plan);
+        await placeExtraActorOf(item);
+        return;
+    }
     const refs = usage.acquireItemRefs ?? [];
     if (!refs.length) {
         ui.notifications.warn("取得するエキストラ(小分類「エキストラ」のアウトフィット)が設定されていません。");
@@ -91,12 +101,11 @@ async function useExtraAcquire(actor, item, usage) {
 
 /**
  * 小分類「エキストラ」のアウトフィットが持つエキストラアクター(extraActorRef)を場に出す。
- * 所有しているエキストラを使ったとき(2026-12-06 ユーザー指示「エキストラ自身から場に出す」)と、
- * エキストラ取得で取得したとき(上)に使う。
+ * エキストラ自身の NPC取得の用途と、エキストラ取得で取得したとき(上)に使う。
  * @param {Item} outfit 小分類「エキストラ」のアウトフィット
  * @returns {Promise<boolean>} 配置まで進んだか
  */
-export async function placeExtraActorOf(outfit) {
+async function placeExtraActorOf(outfit) {
     const uuid = outfit.system?.extraActorRef?.uuid ?? "";
     const extraActor = uuid ? await fromUuid(uuid).catch(() => null) : null;
     if (!extraActor) {

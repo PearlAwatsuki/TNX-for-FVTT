@@ -21,7 +21,7 @@ const row = (value, name = "") => ({ value, name, skillDict: "", skillGroup: "",
 
 describe("用途タイプ(行動種別・2026-07-17 確定)", () => {
     it("リアクション用途は1種、対決手段は独立した7種を維持", () => {
-        expect(Object.keys(USAGE_TYPE_DEFS)).toHaveLength(18);
+        expect(Object.keys(USAGE_TYPE_DEFS)).toHaveLength(19);
         expect(USAGE_TYPE_DEFS.repair).toEqual({ label: "修理", kind: "action" });
         // 購入(16-3・2026-08-31 ユーザー裁定): デフォルト技能が決まっている性格=タイプで表現
         expect(USAGE_TYPE_DEFS.purchase).toEqual({ label: "購入", kind: "action" });

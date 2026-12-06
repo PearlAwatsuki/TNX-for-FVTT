@@ -145,7 +145,7 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
             { _id: "a", type: "physicalAttack", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "b", type: "check", fixedResult: 10, baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "c", type: "check", grantRecheck: true, baseSkillRef: { itemId: "p1" }, skillRefs: [] },
-            { _id: "d", type: "check", npcAcquire: true, baseSkillRef: { itemId: "p1" }, skillRefs: [] },
+            { _id: "d", type: "npcAcquire", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "e", type: "treatment", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "f", type: "repair", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "g", type: "covering", baseSkillRef: { itemId: "p1" }, skillRefs: [] },

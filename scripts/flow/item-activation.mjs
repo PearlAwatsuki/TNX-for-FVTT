@@ -16,7 +16,7 @@ import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { isOutfitUnusable, isOutfitDestroyed } from "../data/item/helpers.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
-import { useNpcAcquire, placeExtraActorOf } from "./npc-acquisition.mjs";
+import { useNpcAcquire } from "./npc-acquisition.mjs";
 import { useRecovery } from "./recovery-flow.mjs";
 import { useRepair } from "./repair-flow.mjs";
 import { buildUsageCheckContext, resolveUsageSkillSet } from "./usage-check-context.mjs";
@@ -118,11 +118,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         selectedUsage = allUsages.find(a => a._id === openExtra.covering.usageId) ?? comboUsage(openExtra.covering.usageId);
         if (!selectedUsage) return;
     } else {
-        // 小分類「エキストラ」のアウトフィットは、使うとエキストラアクターを場に出せる(2026-12-06
-        // ユーザー指示)。用途があれば、用途と並ぶ選択肢「場に出す」になる
-        const placeExtra = !reaction && item.type === "general" && item.system.minorCategory === "extra"
-            ? [{ _id: "", name: "場に出す", placeExtra: true }] : [];
-        const selectableUsages = [...placeExtra, ...reactionUsages.filter(u => !u.hideFromUsageSelection)];
+        const selectableUsages = reactionUsages.filter(u => !u.hideFromUsageSelection);
         if (!selectableUsages.length) {
             if (reaction) { ui.notifications.warn("実行可能なリアクション用途がありません。"); return; }
             // 神業(17-1)は用途が無くても機能する: 残回数ゲート→使用回数の消費→神業カード。
@@ -134,16 +130,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         } else if (selectableUsages.length === 1) {
             selectedUsage = selectableUsages[0];
         } else {
-            // 表示(アイコン)は実効の用途で決める(組み合わせた技能から NPC取得になる用途がある)
-            const shown = selectableUsages.map(u => u.placeExtra ? u
-                : resolveUsageSettings(u, item, id => actor.items.get(id)).effective);
-            selectedUsage = await promptCheckUsage(selectableUsages, item.name, shown);
+            selectedUsage = await promptCheckUsage(selectableUsages, item.name);
             if (!selectedUsage) return;
         }
-    }
-    if (selectedUsage.placeExtra) {
-        await placeExtraActorOf(item);
-        return;
     }
 
     // 神業(17-1): 消費先が空の用途は自身の使用回数×1を既定消費する(使用＝回数消費が定義に
@@ -196,8 +185,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
-    // NPC取得(2026-07-13 フラグ化)は専用フローへ(消費・対象解決・判定・転記・配置を一貫して扱う)
-    if (selectedUsage.npcAcquire === true) {
+    // NPC取得(2026-12-06 タイプへ再分離)は専用フローへ(消費・対象解決・判定・転記・配置を一貫して扱う)
+    if (selectedUsage.type === "npcAcquire") {
         try {
             await useNpcAcquire(item, selectedUsage);
         } catch (err) {
@@ -516,16 +505,10 @@ export async function postFixedCheckResult(actor, item, usage) {
     return result;
 }
 
-/**
- * 複数の用途を D&D スタイルの縦ボタンダイアログで選択させる。
- * @param {object[]} usages 選択肢(返すのはこの要素)
- * @param {string} skillName 親の名前(題名・実効名)
- * @param {object[]} [shown] アイコンを決める用途(実効の用途。usages と同じ並び)
- */
-export async function promptCheckUsage(usages, skillName, shown = usages) {
-    // NPC取得は 2026-07-13 のフラグ化で type でなく usage.npcAcquire に載る(旧 type 参照は死に分岐)。
+/** 複数の用途を D&D スタイルの縦ボタンダイアログで選択させる */
+export async function promptCheckUsage(usages, skillName) {
     // 宣言(判定を行わない用途)は判定と並ぶため別アイコンで区別する(2026-07-19 に候補へ復帰)
-    const iconFor = (u) => u.placeExtra ? "fas fa-user-plus" : u.npcAcquire === true ? "fas fa-users"
+    const iconFor = (u) => u.type === "npcAcquire" ? "fas fa-users"
         : isAttackUsage(u) ? "fas fa-burst"
             : isReactionType(u.type) ? "fas fa-shield-halved"
                 : executionFormOf(u) === "declaration" ? "fas fa-bullhorn" : "fas fa-diamond";
@@ -536,7 +519,7 @@ export async function promptCheckUsage(usages, skillName, shown = usages) {
     const buttons = [
         ...usages.map((u, i) => ({
             action:   String(i),
-            icon:     iconFor(shown[i] ?? u),
+            icon:     iconFor(u),
             label:    labelFor(u),
             callback: () => i,
         })),

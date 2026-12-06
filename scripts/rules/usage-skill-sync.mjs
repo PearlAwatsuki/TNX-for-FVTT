@@ -1,7 +1,8 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
 import { effectiveBaseSkillId, isMiracleType, isReactionType } from "./usage-types.mjs";
 import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
-import { npcAcquireProvider, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
+import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
+import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
 const permissions = ["allowRecheck", "allowSuitChange", "canStun", "grantsInterrupt"];
@@ -123,15 +124,23 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     // カバーできる系統: 参加技能すべてで可の系統だけ(技能の初期値は3系統とも可)
     effective.coverCategories = Object.fromEntries(COVER_CATEGORIES.map(key =>
         [key, skills.every(item => item.system?.coverCategories?.[key] !== false)]));
-    // NPC取得(2026-12-06・4-1): 取得先を持つトループ取得技能が参加していれば、その技能の取得類型・
-    // 取得するアクター・召喚数で行う(判定と宣言の用途だけ)。acquireSourceId=レベルを写す技能
-    const acquirer = npcAcquireProvider(skills);
-    if (acquirer && ((local.type === "check" && !Number.isFinite(local.fixedResult)) || local.type === "declaration")) {
-        const own = acquirer.system.npcAcquisition ?? {};
-        const mode = SKILL_ACQUIRE_MODES.includes(own.mode) ? own.mode : "troop";
-        Object.assign(effective, { npcAcquire: true, acquireMode: mode, acquireItemRefs: [],
-            acquireActorRef: mode === "bunshin" ? { uuid: "", name: "" } : copy(own.actorRef ?? { uuid: "", name: "" }),
-            acquireCount: mode === "bunshin" ? Math.max(1, Number(own.count) || 1) : 1, acquireSourceId: acquirer.id });
+    // NPC取得(2026-12-06): 行動はタイプで使う側が選ぶ。技能・組み合わせの用途では、取得先を
+    // 参加したトループ取得技能から導く(取得類型・取得するアクター・召喚数)。アウトフィットは用途が持つ。
+    // acquireSourceId=レベルを写す技能
+    if (local.type === "npcAcquire" && !OUTFIT_ITEM_TYPES.has(parent.type)) {
+        const acquirers = npcAcquireProviders(skills);
+        if (acquirers.length === 1) {
+            const [acquirer] = acquirers;
+            const own = acquirer.system.npcAcquisition ?? {};
+            const mode = SKILL_ACQUIRE_MODES.includes(own.mode) ? own.mode : "troop";
+            Object.assign(effective, { executionForm: "check", acquireMode: mode, acquireItemRefs: [],
+                acquireActorRef: mode === "bunshin" ? { uuid: "", name: "" } : copy(own.actorRef ?? { uuid: "", name: "" }),
+                acquireCount: mode === "bunshin" ? Math.max(1, Number(own.count) || 1) : 1, acquireSourceId: acquirer.id });
+        } else {
+            diagnostics.push({ code: "npc-acquire-source", error: true, message: acquirers.length
+                ? "トループ取得技能が2つ以上参加しているため、取得先が決まりません。"
+                : "トループ取得技能が参加していないため、取得先が決まりません。" });
+        }
     }
     // All supplied requirements must be met. This flag is a requirement, not a permission.
     effective.requiresVehicle = local.requiresVehicle === true || settings.some(s => s.data.requiresVehicle === true);

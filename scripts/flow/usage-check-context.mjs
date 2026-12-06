@@ -19,7 +19,6 @@ import { formatSkillName } from "../core/identification.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { isMajorActionTiming } from "../rules/combat-turn-order.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
-import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 
 /**
  * 技能ベース用途(check)の参加技能を解決する。ベース技能(用途の baseSkillRef 優先・未設定は親アイテム)＋
@@ -48,15 +47,13 @@ export function resolveUsageSkillSet(item, usage, actor) {
  * **「判定」タイプの用途に限定**(2026-07-19 ユーザー裁定。当初の Code 設計「通常判定へ流れない
  * フローだけ除外」を置き換え——リアクション・移動等の行動種別タイプは各自のフローから起動する
  * ものであり、判定要求への応答は素の判定用途)。判定タイプ内でも通常判定へ流れないもの
- * (固定値判定・NPC取得・クリック待ち系のバフ宣言フラグ)は要求カードに結果を返せないため除外。
+ * (固定値判定・クリック待ち系のバフ宣言フラグ)は要求カードに結果を返せないため除外
+ * (NPC取得は 2026-12-06 からタイプなので、判定タイプの用途には含まれない)。
  * 指定技能自身の用途とコンボ候補の両方にこの規則を適用する。
  */
-function canAnswerCheckRequest(usage, parent, actor) {
+function canAnswerCheckRequest(usage) {
     if (usage?.type !== "check") return false;
     if (Number.isFinite(usage.fixedResult)) return false;
-    if (usage.npcAcquire === true) return false;
-    // 取得先を持つトループ取得技能が参加した用途も NPC取得になる(2026-12-06・4-1)
-    if (parent && resolveUsageSettings(usage, parent, id => actor?.items?.get(id) ?? null).effective.npcAcquire === true) return false;
     return true;
 }
 
@@ -78,7 +75,7 @@ export function enumerateRequestComboCandidates(actor, identificationKey, { excl
         if (!item?.system?.actions?.length) continue;
         if (excludeItemId && item.id === excludeItemId) continue;
         for (const usage of item.system.actions) {
-            if (!canAnswerCheckRequest(usage, item, actor)) continue;
+            if (!canAnswerCheckRequest(usage)) continue;
             if (detectUsageDefect(item, usage, actor)) continue;
             const { allSkillIds } = resolveUsageSkillSet(item, usage, actor);
             const matches = allSkillIds.some(id =>
@@ -124,7 +121,7 @@ export function buildRequestUsageChoices(matchedItem, comboCandidates = []) {
     // 指定技能自身の用途: 名前つきは名前のみ(技能名はダイアログ題名「〈技能名〉で判定」が担う)。
     // 上限超過は末尾を「…」省略。未命名は「判定（親名）」=タイプ名が短いため親名を削らずそのまま
     const own = matchedItem
-        ? (matchedItem.system?.actions ?? []).filter(usage => canAnswerCheckRequest(usage, matchedItem, matchedItem.actor)).map(usage => {
+        ? (matchedItem.system?.actions ?? []).filter(canAnswerCheckRequest).map(usage => {
             const name = (usage.name ?? "").trim();
             const label = name
                 ? (name.length > REQUEST_USAGE_LABEL_MAX

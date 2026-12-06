@@ -8,6 +8,7 @@
 
 import { isAttackType, isReactionType, executionFormOf } from "../rules/usage-types.mjs";
 import { RANGE_SPAN_CAPABLE } from "../rules/usage-autofill.mjs";
+import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 
 export async function submitUsageForm(sheet, event, form, formData) {
@@ -253,26 +254,22 @@ export async function submitUsageForm(sheet, event, form, formData) {
     if (update["timing.value"] !== "process") update["timing.processName"] = "blank";
     if (update["timing.value"] !== "other")   update["timing.timingOther"] = "";
 
-    // NPC取得(2026-07-13 フラグ化): check/declaration 共通。OFF はモード・参照・召喚数を
-    // リセットする(再 ON でまっさらから=回復と同じ意味論)。モード変更は表示項目が変わるため再描画。
-    // 召喚数は分身モードでのみ描画されるため、入力が無いときは既存値を保持する
-    if ((usage.type === "check" && !Number.isFinite(usage.fixedResult)) || usage.type === "declaration") {
-        const prevNA = usage.npcAcquire === true;
-        update.npcAcquire = raw["npcAcquire"] ?? prevNA;
-        if (update.npcAcquire) {
-            const defMode = sheet._item.type === "styleSkill" ? "troop" : "extra";
-            update.acquireMode = raw["acquireMode"] ?? (prevNA ? (usage.acquireMode || defMode) : defMode);
-            update.acquireCount = raw["acquireCount"] !== undefined
-                ? Math.max(1, Number(raw["acquireCount"]) || 1)
-                : (usage.acquireCount ?? 1);
-            recoveryUiChanged ||= update.acquireMode !== usage.acquireMode;
-        } else if (prevNA) {
-            update.acquireMode = "extra";
+    // NPC取得(2026-12-06 タイプへ再分離): 取得先を用途で設定するのはアウトフィット。実行形式は取得類型で
+    // 決まる(エキストラ=宣言・ほか=判定)。取得類型を変えたら、隠れる取得先(取得するエキストラ・
+    // 取得するアクター・召喚数)を戻す。表示項目が変わるため再描画。召喚数は分身モードでのみ描画される
+    if (usage.type === "npcAcquire" && OUTFIT_ITEM_TYPES.has(sheet._item.type)) {
+        const prevMode = usage.acquireMode || "extra";
+        const mode = raw["acquireMode"] ?? prevMode;
+        update.acquireMode = mode;
+        update.executionForm = mode === "extra" ? "declaration" : "check";
+        update.acquireCount = mode === "bunshin" && raw["acquireCount"] !== undefined
+            ? Math.max(1, Number(raw["acquireCount"]) || 1)
+            : (mode === "bunshin" ? (usage.acquireCount ?? 1) : 1);
+        if (mode !== prevMode) {
             update.acquireItemRefs = [];
             update.acquireActorRef = { uuid: "", name: "" };
-            update.acquireCount = 1;
+            recoveryUiChanged = true;
         }
-        recoveryUiChanged ||= update.npcAcquire !== prevNA;
     }
 
     // 改造して入手(16-4): 購入タイプの任意属性

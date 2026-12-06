@@ -9,14 +9,21 @@ export const SKILL_ACQUIRE_MODES = Object.freeze(["troop", "enigma", "bunshin"])
 
 /**
  * 参加技能のうち、NPC取得の取得先を持つトループ取得技能(2026-12-06・4-1)。取得先は技能を取得する
- * ときに決まる(「取得時に選択したスタイルのトループ」)ので、技能が持つ。持つ参加技能がちょうど
- * 1つのときだけ返す(2つ以上では、どれを呼び出すか決まらない)。
+ * ときに決まる(「取得時に選択したスタイルのトループ」)ので、技能が持つ。NPC取得の用途は、
+ * これがちょうど1つのときだけ取得先が決まる(2つ以上では、どれを呼び出すか決まらない)。
  * @param {Array<{type?:string, system?:object}>} skills 参加技能(親・ベース・組み合わせ)
- * @returns {object|null}
+ * @returns {object[]}
  */
-export function npcAcquireProvider(skills) {
-    const list = (skills ?? []).filter(s => s?.type === "styleSkill" && s.system?.unique === "troopAcquire");
-    return list.length === 1 ? list[0] : null;
+export function npcAcquireProviders(skills) {
+    return (skills ?? []).filter(s => s?.type === "styleSkill" && s.system?.unique === "troopAcquire");
+}
+
+/**
+ * 小分類「エキストラ」のアウトフィットか(エキストラモードの取得先が自分自身になる)。
+ * @param {{type?: string, system?: {minorCategory?: string}}} item
+ */
+export function isExtraOutfit(item) {
+    return item?.type === "general" && item.system?.minorCategory === "extra";
 }
 
 // 旧 findOwnedTroops(所有者逆引きによる対象解決)は 2026-07-07 のユーザー裁定で廃止——
