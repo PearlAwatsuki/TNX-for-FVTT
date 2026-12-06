@@ -1378,6 +1378,8 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
 
 // ─── カバー(ダメージ算出の直前に、他者への予定ダメージを自身へ付け替える・2026-07-16 ユーザー確定) ──
 
+const COVER_CATEGORY_LABELS = { physical: "物理", mental: "精神", social: "社会" };
+
 /**
  * カバー待ち受け中に、攻撃カードの命中対象がクリックされたときの処理。ダメージ算出の直前=ダメージ
  * カードを出す前(!damageRolled)のみ。その対象を文脈にカバーの判定(唯一の起動関数 `activateItemCheck`・
@@ -1393,6 +1395,12 @@ export async function handleCoveringClick(attackMessage, targetIndex) {
     if (!f || f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
     const t = (f.targets ?? [])[targetIndex];
     if (!t || t.state !== "hit" || t.coveredBy) return; // 命中していない/カバー済みは対象にしない
+    // カバーできる系統(2026-12-06・技能の記載): 合わない攻撃はカバーせず、待ち受けを続ける(別の攻撃を選べる)
+    const category = f.category || "physical";
+    if (state.usage?.coverCategories?.[category] === false) {
+        ui.notifications.warn(`「${state.skillName}」では${COVER_CATEGORY_LABELS[category] ?? ""}攻撃をカバーできません。`);
+        return;
+    }
     const actor = game.actors.get(state.actorId);
     const skill = actor?.items.get(state.skillItemId);
     if (!skill) { TnxCheckFlow.cancelAchievementAction(); return; }

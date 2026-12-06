@@ -147,6 +147,10 @@ export async function prepareUsageContext(sheet, context) {
             ? `${TARGET_COND_KIND_LABELS[row.targetCondition.kind] ?? row.targetCondition.kind}${row.targetCondition.key ? `: ${row.targetCondition.key}` : ""} ${TARGET_COND_MODE_LABELS[row.targetCondition.mode] ?? ""}` : "条件なし",
     }));
     context.effectiveSettings = resolution.effective;
+    // カバー(2026-12-06): 参加技能の記載から決まるカバーできる系統
+    context.isCoveringUsage = usage.type === "covering";
+    context.coverCategoryLabel = [["physical", "物理"], ["mental", "精神"], ["social", "社会"]]
+        .filter(([key]) => resolution.effective.coverCategories?.[key] !== false).map(([, label]) => label).join("・") || "なし";
     // Inputs remain the saved local settings; effective output is read-only.
     context.usage      = foundry.utils.deepClone(usage);
     context.item       = sheet._item;

@@ -157,7 +157,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // ダメージカードのカバーする対象クリックで判定を起動する(covering 文脈つきで本関数へ再入=下の
     // 通常判定へ合流)。再入時(openExtra.covering)はこの分岐を通さず通常判定を行う。
     if (selectedUsage.type === "covering" && !openExtra.covering) {
-        TnxCheckFlow.startAchievementAction("covering", actor, item, { usageId: selectedUsage._id });
+        // 実効の用途(カバーできる系統を含む)を待ち受けへ渡す
+        TnxCheckFlow.startAchievementAction("covering", actor, item, { usageId: selectedUsage._id, usage: selectedUsage });
         return;
     }
 

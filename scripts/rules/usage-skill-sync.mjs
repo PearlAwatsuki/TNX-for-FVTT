@@ -4,6 +4,7 @@ import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConf
 
 export const USAGE_SETTINGS_VERSION = 1;
 const permissions = ["allowRecheck", "allowSuitChange", "canStun", "grantsInterrupt"];
+const COVER_CATEGORIES = ["physical", "mental", "social"];
 export const USAGE_SKILL_FIELDS = ["checkBonusSelf", "checkBonusSelfStackable", "checkBonuses",
     "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition", "damageBonuses",
     "guardBonusSelf", "guardBonusSelfStackable", "guardBonuses",
@@ -118,6 +119,9 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     effective.ignoresUnopposable = local.ignoresUnopposable === true || settings.some(s => s.data.ignoresUnopposable === true);
     // 自身に適用できない: 対象の制限なので、タイプによらず用途か参加した技能のどれかが持っていれば有効
     effective.cannotTargetSelf = local.cannotTargetSelf === true || skills.some(item => item.system?.cannotTargetSelf === true);
+    // カバーできる系統: 参加技能すべてで可の系統だけ(技能の初期値は3系統とも可)
+    effective.coverCategories = Object.fromEntries(COVER_CATEGORIES.map(key =>
+        [key, skills.every(item => item.system?.coverCategories?.[key] !== false)]));
     // All supplied requirements must be met. This flag is a requirement, not a permission.
     effective.requiresVehicle = local.requiresVehicle === true || settings.some(s => s.data.requiresVehicle === true);
     const providers = [local, ...settings.map(s => s.data)].filter(s => s.grantsInterrupt === true);

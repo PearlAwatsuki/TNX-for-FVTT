@@ -15,6 +15,7 @@
             <p>再判定：{{#if effectiveSettings.allowRecheck}}可{{else}}なし{{/if}} ／ スート変更：{{#if effectiveSettings.allowSuitChange}}可{{else}}なし{{/if}}</p>
             <p>ヴィークル準備：{{#if effectiveSettings.requiresVehicle}}必要{{else}}不要{{/if}}</p>
             <p>自身への適用：{{#if effectiveSettings.cannotTargetSelf}}できない{{else}}できる{{/if}}</p>
+            {{#if isCoveringUsage}}<p>カバーできる系統：{{coverCategoryLabel}}</p>{{/if}}
             {{#if isReactionUsage}}<p>対決不可へのリアクション：{{#if effectiveSettings.ignoresUnopposable}}可{{else}}なし{{/if}}</p>{{/if}}
             <p>割り込み：{{#if effectiveSettings.grantsInterrupt}}可（AR消費：{{#if effectiveSettings.interruptConsumesAr}}あり{{else}}なし{{/if}}）{{else}}なし{{/if}}</p>
             <p>ダメージ種別候補：{{#each effectiveSettings.damageTypeOptions}}{{this}} {{/each}}</p>

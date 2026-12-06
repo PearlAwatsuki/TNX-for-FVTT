@@ -1,4 +1,4 @@
-{{!-- 行動(一般技能・スタイル技能に共通・2026-12-01): 行動ごとのまとまり。攻撃 → リアクション(行動資格・パリーの受け値) → 購入(入手時の改造値) → ヴィークル準備時。
+{{!-- 行動(一般技能・スタイル技能に共通・2026-12-01): 行動ごとのまとまり。攻撃 → リアクション(行動資格・パリーの受け値) → カバー(適用系統) → 購入(入手時の改造値) → ヴィークル準備時。
      その行動でだけ効く設定は、その行動のまとまりに置く(2026-12-01 ユーザー指示) --}}
 <fieldset class="tnx-fieldset">
     <legend>行動</legend>
@@ -81,6 +81,20 @@
                     <input type="text" name="system.guardBonusSelf" value="{{system.guardBonusSelf}}">
                 </div>
                 <label class="usage-toggle-inline"><input type="checkbox" name="system.guardBonusSelfStackable" {{checked system.guardBonusSelfStackable}}>重複可</label>
+            </div>
+        </div>
+    </div>
+
+    <div class="skill-switch">
+        <div class="skill-switch__title">カバー</div>
+        <div class="skill-switch__body">
+            <div class="form-group">
+                <label>適用系統</label>
+                <div class="skill-traits-flags">
+                    <label class="outfit-flag"><input type="checkbox" name="system.coverCategories.physical" {{checked system.coverCategories.physical}}><span>物理</span></label>
+                    <label class="outfit-flag"><input type="checkbox" name="system.coverCategories.mental" {{checked system.coverCategories.mental}}><span>精神</span></label>
+                    <label class="outfit-flag"><input type="checkbox" name="system.coverCategories.social" {{checked system.coverCategories.social}}><span>社会</span></label>
+                </div>
             </div>
         </div>
     </div>

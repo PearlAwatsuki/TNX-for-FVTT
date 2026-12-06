@@ -58,6 +58,13 @@ export class SkillBaseTemplate extends SystemDataModel {
         social: new fields.BooleanField({ initial: true }),
       }),
       damageReductionSelf: new fields.StringField({ initial: "" }),
+      // カバー: 代わりに受けられる攻撃の系統(2026-12-06・〈カバーリング〉=肉体・〈見えざる盾〉=精神・〈替え玉〉=社会)。
+      // 参加技能すべてで可の系統だけ有効(usage-skill-sync.mjs)
+      coverCategories: new fields.SchemaField({
+        physical: new fields.BooleanField({ initial: true }),
+        mental: new fields.BooleanField({ initial: true }),
+        social: new fields.BooleanField({ initial: true }),
+      }),
       damageReductionSelfStackable: new fields.BooleanField({ initial: false }),
       // リアクション: 参加したパリーへの受け値修正
       guardBonusSelf: new fields.StringField({ initial: "" }),
