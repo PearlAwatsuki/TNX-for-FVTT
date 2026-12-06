@@ -141,6 +141,39 @@
                         </div>
                     </div>
 
+                    {{!-- NPC取得(unique=troopAcquire のときのみ・2026-12-06)。取得時に選んだトループ・エニグマ、
+                         または分身。組み合わせた判定の用途へ導く(取得先を持つ参加技能が1つのとき) --}}
+                    {{#if isTroopAcquire}}
+                    <div class="skill-switch__body tnx-form-field">
+                        <div class="skill-switch__title">NPC取得</div>
+                        <div class="form-group">
+                            <label>取得類型</label>
+                            <select name="system.npcAcquisition.mode">
+                                {{selectOptions npcAcquireModeOptions selected=system.npcAcquisition.mode}}
+                            </select>
+                        </div>
+                        {{#if npcAcquireIsBunshin}}
+                        <div class="form-group">
+                            <label>召喚数</label>
+                            <input type="number" name="system.npcAcquisition.count" value="{{system.npcAcquisition.count}}" min="1" step="1">
+                        </div>
+                        {{else}}
+                        <div class="form-group">
+                            <label>取得するアクター</label>
+                            {{#if npcAcquireActor}}
+                            <button type="button" class="tnx-linked-btn{{#if npcAcquireActor.missing}} is-missing{{/if}}"
+                                    data-action="viewNpcAcquireActor" data-context-menu-type="npc-acquire-actor">
+                                {{#if npcAcquireActor.img}}<img src="{{npcAcquireActor.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                <span class="tnx-linked-btn__label">{{npcAcquireActor.name}}{{#if npcAcquireActor.missing}}（削除済み）{{/if}}</span>
+                            </button>
+                            {{else}}
+                            <div class="tnx-import-box tnx-import-box--inline" data-drop-area="npc-acquire-actor"></div>
+                            {{/if}}
+                        </div>
+                        {{/if}}
+                    </div>
+                    {{/if}}
+
                     {{!-- 神業の書き換え(unique=miracleChange のときのみ)。神業と同じタイミングで使い、
                          その1回の使用に限り神業の効果を書き換える。効果の出どころ(別の神業／この技能の用途)と
                          経験点の取得条件(元のまま／書き換える)の2軸で4種類を表す --}}
@@ -627,7 +660,7 @@
                     </div>
 
                     {{!-- 自動取得(武器取得技能の習得時自動取得)。旧「取得アクター」欄は 2026-07-08 廃止——
-                         トループ級の取得対象は NPC取得用途側で設定する(Troops.md「NPC取得」) --}}
+                         トループ級の取得対象は分類の「NPC取得」で設定する(2026-12-06・Troops.md「NPC取得」) --}}
                     <div class="skill-switch">
                         <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.acquiresOutfit" {{checked system.acquiresOutfit}}>アウトフィット取得</label>
                         {{#if showAutoAcquire}}

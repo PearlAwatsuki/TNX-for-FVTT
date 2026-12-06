@@ -192,6 +192,19 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
         condition:          new fields.StringField({ initial: "" }),
       }),
 
+      // NPC取得(unique="troopAcquire"・2026-12-06 4-1): 取得時に選んだトループ・エニグマ、または分身。
+      // 取得先は技能を取得するときに決まるので技能が持ち、組み合わせた用途へ導く(持つ参加技能が
+      // 1つのとき)。mode=取得類型(troop/enigma/bunshin)・actorRef=取得するアクター(トループ/
+      // エニグマ)・count=召喚数(分身)。name は参照先削除時の表示フォールバックのみ
+      npcAcquisition: new fields.SchemaField({
+        mode:     new fields.StringField({ initial: "troop" }),
+        actorRef: new fields.SchemaField({
+          uuid: new fields.StringField({ initial: "" }),
+          name: new fields.StringField({ initial: "" }),
+        }),
+        count:    new fields.NumberField({ initial: 1, integer: true, min: 1 }),
+      }),
+
       // 使用回数(outfitBase.uses と同型だが styleSkill 固有の別フィールド)
       // spent = 消費済み回数(D&D 方式)。残り = max - spent
       // max は**数値も式も受け入れる**(2026-08-09「1シーンにレベル回」等)。実効値は派生 uses.maxTotal(uses.mjs)
@@ -209,8 +222,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // - acquiresOutfit: 「取得と同時にアウトフィットを取得する」トグル。ON で取得アイテム欄を表示・自動取得。
       // - autoAcquireItems: 武器取得技能の対象アイテム(UUID)。取得時に複製生成。
       // name は元が削除された場合の表示フォールバック(UUID 解決失敗時)。
-      // ※旧 autoAcquireActors(トループ取得技能の対象アクター)は 2026-07-08 廃止——
-      //   取得対象は NPC取得用途側(usage.acquireActorRef)で設定する(migrateData で除去)。
+      // ※旧 autoAcquireActors(トループ取得技能の対象アクター)は 2026-07-08 廃止(migrateData で除去)。
+      //   取得対象は 2026-12-06 から npcAcquisition(上)で設定する。
       acquiresOutfit: new fields.BooleanField({ initial: false }),
       autoAcquireItems: new fields.ArrayField(
         new fields.SchemaField({
@@ -273,7 +286,7 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
     migrateUsesValueToSpent(source);
     // uses.max の NumberField → StringField(2026-08-09)。**spent 移行の後に**呼ぶ(前者が max を数値で読む)
     migrateUsesMaxToString(source);
-    // 旧 autoAcquireActors(2026-07-08 廃止): 取得対象は NPC取得用途側で設定するため除去する
+    // 旧 autoAcquireActors(2026-07-08 廃止): 取得対象は npcAcquisition で設定するため除去する
     delete source.autoAcquireActors;
     return super.migrateData(source);
   }

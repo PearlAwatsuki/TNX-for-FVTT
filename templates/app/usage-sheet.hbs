@@ -16,6 +16,7 @@
             <p>ヴィークル準備：{{#if effectiveSettings.requiresVehicle}}必要{{else}}不要{{/if}}</p>
             <p>自身への適用：{{#if effectiveSettings.cannotTargetSelf}}できない{{else}}できる{{/if}}</p>
             {{#if isCoveringUsage}}<p>カバーできる系統：{{coverCategoryLabel}}</p>{{/if}}
+            {{#if npcAcquireLabel}}<p>NPC取得：{{npcAcquireLabel}}</p>{{/if}}
             {{#if isReactionUsage}}<p>対決不可へのリアクション：{{#if effectiveSettings.ignoresUnopposable}}可{{else}}なし{{/if}}</p>{{/if}}
             <p>割り込み：{{#if effectiveSettings.grantsInterrupt}}可（AR消費：{{#if effectiveSettings.interruptConsumesAr}}あり{{else}}なし{{/if}}）{{else}}なし{{/if}}</p>
             <p>ダメージ種別候補：{{#each effectiveSettings.damageTypeOptions}}{{this}} {{/each}}</p>
@@ -533,7 +534,8 @@
 
             {{!-- NPC取得(Troops.md・2026-07-13 タイプ→設定へ移管): check/declaration の
                  どちらの用途にも設定できる(エキストラ=判定なし・トループ/エニグマ/分身=判定。
-                 実行はモード駆動で従来どおり)。設定できるのはトループ取得技能とアウトフィット --}}
+                 実行はモード駆動で従来どおり)。用途で設定するのはアウトフィット。トループ取得技能の
+                 取得先は技能が持つ(2026-12-06・技能シートの「NPC取得」) --}}
             {{#if canNpcAcquire}}
             <fieldset class="tnx-fieldset">
                 <legend>NPC取得</legend>

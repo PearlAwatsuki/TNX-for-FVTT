@@ -382,11 +382,21 @@ export async function prepareUsageContext(sheet, context) {
     // 設定できる。設定 UI は効果タブ・設定できるのはトループ取得技能とアウトフィット
     // (旧タイプの作成ゲートを移管)。モードは明示選択・実行はモード駆動で従来どおり
     // (エキストラ=判定なし・トループ/エニグマ/分身=判定。目標値はモードで決まるため入力欄を出さない)
-    context.canNpcAcquire = (sheet._item.type === "styleSkill" && sheet._item.system.unique === "troopAcquire")
-        || OUTFIT_ITEM_TYPES.has(sheet._item.type);
-    context.isNpcAcquireType = usage.npcAcquire === true;
+    // 2026-12-06(4-1): トループ取得技能の取得先は技能が持つ(技能シートの「NPC取得」)。取得先を持つ
+    // 技能が参加した用途は、技能から NPC取得になり、ここでは設定しない(実効設定に内容を出す)。
+    // 用途で設定するのはアウトフィット(エキストラの取得)と、以前に用途で設定したもの(外せるように)
+    const acquirer = resolution.effective.acquireSourceId ? resolution.effective : null;
+    context.canNpcAcquire = !acquirer && (OUTFIT_ITEM_TYPES.has(sheet._item.type) || usage.npcAcquire === true);
+    context.isNpcAcquireType = usage.npcAcquire === true || !!acquirer;
     context.isAcquireExtraMode = false;
-    if (context.isNpcAcquireType) {
+    if (acquirer) {
+        const source = getSibling(acquirer.acquireSourceId) ?? (sheet._item.id === acquirer.acquireSourceId ? sheet._item : null);
+        const ref = acquirer.acquireActorRef ?? {};
+        const doc = ref.uuid ? await fromUuid(ref.uuid).catch(() => null) : null;
+        const target = acquirer.acquireMode === "bunshin" ? `召喚数 ${acquirer.acquireCount}`
+            : `取得するアクター：${doc?.name ?? (ref.name ? `${ref.name}（削除済み）` : "未設定")}`;
+        context.npcAcquireLabel = `${ACQUIRE_MODES[acquirer.acquireMode] ?? ""}（${source?.name ?? ""}）・${target}`;
+    } else if (context.isNpcAcquireType) {
         const mode = usage.acquireMode || "extra";
         context.isAcquireExtraMode = mode === "extra";
         context.acquireModeOptions = Object.entries(ACQUIRE_MODES)

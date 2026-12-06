@@ -471,7 +471,8 @@ export class UsageTemplate extends SystemDataModel {
 
                     // ─── NPC取得(フェーズ11-6・Troops.md「NPC取得」) ───
                     // npcAcquire: NPC取得を行う(2026-07-13 タイプ→フラグへ移管)。check/declaration の
-                    // どちらにも設定できる(設定 UI は効果タブ・トループ取得技能とアウトフィットのみ)。
+                    // どちらにも設定できる(設定 UI は効果タブ・アウトフィットのみ。トループ取得技能の取得先は
+                    // 2026-12-06 から技能の npcAcquisition が持ち、実効値として届く=usage-skill-sync)。
                     npcAcquire: new fields.BooleanField({ initial: false }),
 
                     // ─── 改造して入手(16-4・購入タイプの任意属性) ───

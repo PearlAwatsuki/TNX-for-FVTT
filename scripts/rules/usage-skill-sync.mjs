@@ -1,6 +1,7 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
 import { effectiveBaseSkillId, isMiracleType, isReactionType } from "./usage-types.mjs";
 import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
+import { npcAcquireProvider, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
 const permissions = ["allowRecheck", "allowSuitChange", "canStun", "grantsInterrupt"];
@@ -122,6 +123,16 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     // カバーできる系統: 参加技能すべてで可の系統だけ(技能の初期値は3系統とも可)
     effective.coverCategories = Object.fromEntries(COVER_CATEGORIES.map(key =>
         [key, skills.every(item => item.system?.coverCategories?.[key] !== false)]));
+    // NPC取得(2026-12-06・4-1): 取得先を持つトループ取得技能が参加していれば、その技能の取得類型・
+    // 取得するアクター・召喚数で行う(判定と宣言の用途だけ)。acquireSourceId=レベルを写す技能
+    const acquirer = npcAcquireProvider(skills);
+    if (acquirer && ((local.type === "check" && !Number.isFinite(local.fixedResult)) || local.type === "declaration")) {
+        const own = acquirer.system.npcAcquisition ?? {};
+        const mode = SKILL_ACQUIRE_MODES.includes(own.mode) ? own.mode : "troop";
+        Object.assign(effective, { npcAcquire: true, acquireMode: mode, acquireItemRefs: [],
+            acquireActorRef: mode === "bunshin" ? { uuid: "", name: "" } : copy(own.actorRef ?? { uuid: "", name: "" }),
+            acquireCount: mode === "bunshin" ? Math.max(1, Number(own.count) || 1) : 1, acquireSourceId: acquirer.id });
+    }
     // All supplied requirements must be met. This flag is a requirement, not a permission.
     effective.requiresVehicle = local.requiresVehicle === true || settings.some(s => s.data.requiresVehicle === true);
     const providers = [local, ...settings.map(s => s.data)].filter(s => s.grantsInterrupt === true);

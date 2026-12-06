@@ -10,9 +10,10 @@
  * - bunshin: 通常判定・目標値10(達成値10以上で成功=目標値の一般規約)。成功時のみ配置。
  *            分身名は所有者参照(ownerActorRef)のライブ解決名から syncTroopName が導出する。
  *
- * 対象解決は**用途側の取得アクター参照(acquireActorRef)**(2026-07-07 ユーザー裁定。
- * 当初の所有者逆引きは廃止——所有者参照は経験点計上・分身名・使用回数共有の紐づけとして残る)。
- * 旧・技能側 autoAcquireActors は廃止済み(2026-07-08 ユーザー裁定=用途側一本化)。
+ * 対象解決は**取得アクター参照(acquireActorRef)**(2026-07-07 ユーザー裁定。当初の所有者逆引きは
+ * 廃止——所有者参照は経験点計上・分身名・使用回数共有の紐づけとして残る)。トループ取得技能の
+ * 取得先は 2026-12-06 から技能が持ち(npcAcquisition)、参加した用途の実効値として届く
+ * (rules/usage-skill-sync.mjs)。アウトフィットのエキストラ取得は用途が持つ。
  * レベル転記: 取得技能のレベルがそのままトループ/エニグマのレベルになる(起動時に転記)。
  *
  * 判定はキャストの技能判定と完全に同一(カード・報酬点・判定バフ・消費先設定)。判定完了後の
@@ -85,15 +86,25 @@ async function useExtraAcquire(actor, item, usage) {
     ui.notifications.info(`${created.map(i => `「${i.name}」`).join("・")}を取得しました。`);
 
     // 同時に場に出す: 取得アウトフィットの extraActorRef(共有エキストラアクター)のトークン配置
-    for (const src of sources) {
-        const uuid = src.system?.extraActorRef?.uuid ?? "";
-        const extraActor = uuid ? await fromUuid(uuid).catch(() => null) : null;
-        if (!extraActor) {
-            ui.notifications.warn(`「${src.name}」にエキストラアクターが関連付けられていません(アウトフィットのシートで設定してください)。`);
-            continue;
-        }
-        await placeActorTokens(extraActor, 1);
+    for (const src of sources) await placeExtraActorOf(src);
+}
+
+/**
+ * 小分類「エキストラ」のアウトフィットが持つエキストラアクター(extraActorRef)を場に出す。
+ * 所有しているエキストラを使ったとき(2026-12-06 ユーザー指示「エキストラ自身から場に出す」)と、
+ * エキストラ取得で取得したとき(上)に使う。
+ * @param {Item} outfit 小分類「エキストラ」のアウトフィット
+ * @returns {Promise<boolean>} 配置まで進んだか
+ */
+export async function placeExtraActorOf(outfit) {
+    const uuid = outfit.system?.extraActorRef?.uuid ?? "";
+    const extraActor = uuid ? await fromUuid(uuid).catch(() => null) : null;
+    if (!extraActor) {
+        ui.notifications.warn(`「${outfit.name}」にエキストラアクターが関連付けられていません(アウトフィットのシートで設定してください)。`);
+        return false;
     }
+    await placeActorTokens(extraActor, 1);
+    return true;
 }
 
 /**
@@ -110,18 +121,20 @@ async function useCheckAcquire(actor, item, usage, mode) {
         if (!target) {
             ui.notifications.warn(
                 `呼び出す${MODE_LABELS[mode]}が設定されていません。事前に作成した${MODE_LABELS[mode]}のアクターを、`
-                + `用途シートの「取得するアクター」にドロップしてください。`);
+                + `${usage.acquireSourceId ? "トループ取得技能のシート" : "用途シート"}の「取得するアクター」にドロップしてください。`);
             return;
         }
         if (target.type !== "troop" || target.system.troopMode !== mode) {
-            ui.notifications.warn(`「${target.name}」は${MODE_LABELS[mode]}のアクターではありません（用途の取得類型と一致させてください）。`);
+            ui.notifications.warn(`「${target.name}」は${MODE_LABELS[mode]}のアクターではありません（${usage.acquireSourceId ? "技能" : "用途"}の取得類型と一致させてください）。`);
             return;
         }
     }
 
-    // レベル転記(2026-07-04 確定: 取得技能のレベルがそのままトループ/エニグマのレベル。分身は対象外)
+    // レベル転記(2026-07-04 確定: 取得技能のレベルがそのままトループ/エニグマのレベル。分身は対象外)。
+    // 取得技能は、取得先を持つ参加技能(acquireSourceId・組み合わせではベース技能と別)。無ければ用途の親
     if (mode !== "bunshin") {
-        const level = Number(item.system.level) || 0;
+        const source = (usage.acquireSourceId && actor.items.get(usage.acquireSourceId)) || item;
+        const level = Number(source.system.level) || 0;
         if ((target.system.troopLevel ?? 0) !== level) {
             await target.update({ "system.troopLevel": level }).catch(() =>
                 ui.notifications.warn(`「${target.name}」のレベルを転記できませんでした（権限を確認してください）。`));

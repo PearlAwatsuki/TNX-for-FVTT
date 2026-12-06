@@ -17,6 +17,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             decrementTargetValue: TokyoNovaStyleSkillSheet._onDecrementTargetValue,
             viewAcquireRef:       TokyoNovaStyleSkillSheet._onViewAcquireRef,
             viewRewriteRef:       TokyoNovaStyleSkillSheet._onViewRewriteRef,
+            viewNpcAcquireActor:  TokyoNovaStyleSkillSheet._onViewNpcAcquireActor,
         },
     };
 
@@ -122,6 +123,16 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 rw.description ?? "", { relativeTo: this.item, editable: context.editable });
             context.enrichedRewriteCondition = await TE.enrichHTML(
                 rw.condition ?? "", { relativeTo: this.item, editable: context.editable });
+        }
+
+        // NPC取得(unique=troopAcquire・2026-12-06): 取得するアクター(トループ/エニグマ)はライブ解決
+        context.isTroopAcquire = system.unique === "troopAcquire";
+        if (context.isTroopAcquire) {
+            const na = system.npcAcquisition ?? {};
+            context.npcAcquireModeOptions = TokyoNovaStyleSkillSheet.NPC_ACQUIRE_MODES;
+            context.npcAcquireIsBunshin = na.mode === "bunshin";
+            context.npcAcquireActor = context.npcAcquireIsBunshin ? null
+                : await TokyoNovaStyleSkillSheet._resolveRewriteRef(na.actorRef?.uuid ?? "", na.actorRef?.name ?? "");
         }
 
         context.isOnActor = this.item.parent?.documentName === "Actor";
@@ -267,6 +278,19 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             zone.addEventListener("dragover", (event) => event.preventDefault());
             zone.addEventListener("drop", (event) => this._onDropRewriteRef(event));
         }
+        // NPC取得: 取得するアクターはドロップで結線し、右クリックで解除する
+        for (const zone of this.element.querySelectorAll('[data-drop-area="npc-acquire-actor"]')) {
+            zone.addEventListener("dragover", (event) => event.preventDefault());
+            zone.addEventListener("drop", (event) => this._onDropNpcAcquireActor(event));
+        }
+        if (this.element.querySelector('[data-context-menu-type="npc-acquire-actor"]')) {
+            const CM = foundry.applications.ux.ContextMenu.implementation;
+            new CM(this.element, '[data-context-menu-type="npc-acquire-actor"]', [{
+                label: "リンク解除",
+                icon: '<i class="fas fa-unlink"></i>',
+                onClick: () => this.item.update({ "system.npcAcquisition.actorRef": { uuid: "", name: "" } }),
+            }], { jQuery: false, fixed: true });
+        }
         if (this.element.querySelector('[data-context-menu-type="rewrite-ref"]')) {
             const CM = foundry.applications.ux.ContextMenu.implementation;
             new CM(this.element, '[data-context-menu-type="rewrite-ref"]', [{
@@ -275,6 +299,40 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 onClick: () => this.item.update({ "system.miracleRewrite.refUuid": "" }),
             }], { jQuery: false, fixed: true });
         }
+    }
+
+    // ─── NPC取得(unique=troopAcquire) ────────────────────────────────────────────
+
+    /** 取得類型(技能が持つもの。エキストラはアウトフィットの用途で取得する) */
+    static NPC_ACQUIRE_MODES = Object.freeze({ troop: "トループ", enigma: "エニグマ", bunshin: "分身" });
+
+    /**
+     * 取得するアクターのドロップ: 取得類型と同じ種別のトループ級アクターだけを受け付ける
+     * (用途シートの「取得するアクター」と同じ規則)。
+     * @param {DragEvent} event
+     */
+    async _onDropNpcAcquireActor(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        let data;
+        try { data = JSON.parse(event.dataTransfer.getData("text/plain")); } catch { return; }
+        if (data?.type !== "Actor" || !data.uuid) return;
+        const doc = await fromUuid(data.uuid).catch(() => null);
+        const mode = this.item.system.npcAcquisition?.mode ?? "troop";
+        const label = TokyoNovaStyleSkillSheet.NPC_ACQUIRE_MODES[mode] ?? "";
+        if (doc?.documentName !== "Actor" || doc.type !== "troop" || doc.system.troopMode !== mode) {
+            ui.notifications?.warn(`${label}のアクターをドロップしてください。`);
+            return;
+        }
+        await this.item.update({ "system.npcAcquisition.actorRef": { uuid: doc.uuid, name: doc.name } });
+    }
+
+    /** 取得するアクターのシートを開く。 */
+    static async _onViewNpcAcquireActor() {
+        const uuid = this.item.system.npcAcquisition?.actorRef?.uuid ?? "";
+        if (!uuid) return;
+        const doc = await fromUuid(uuid).catch(() => null);
+        doc?.sheet?.render({ force: true });
     }
 
     // ─── 神業の書き換え(unique=miracleChange) ──────────────────────────────────
@@ -478,6 +536,13 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const select = event.currentTarget;
         const fieldName = select.name;
         const value = select.value;
+
+        // NPC取得の取得類型を変えたら、取得するアクター(種別が類型と一致するもの)と召喚数を戻す
+        if (fieldName === "system.npcAcquisition.mode") {
+            await this._update({ [fieldName]: value,
+                "system.npcAcquisition.actorRef": { uuid: "", name: "" }, "system.npcAcquisition.count": 1 });
+            return;
+        }
 
         if (fieldName === "system.damageBonusSelfCondition.kind") {
             await this._update({ [fieldName]: value,

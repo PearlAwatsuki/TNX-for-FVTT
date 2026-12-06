@@ -17,7 +17,7 @@ const paths = system => hiddenStyleSkillFields(system).map(e => e.path);
 
 describe("非表示になる項目の表", () => {
     it("全部のスイッチがオンなら、選択で出し分ける欄のほかは何も隠れない", () => {
-        expect(paths(base())).toEqual(["miracleRewrite", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
+        expect(paths(base())).toEqual(["miracleRewrite", "npcAcquisition", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
     });
     it("攻撃を切ると、ダメージの中身がすべて隠れる", () => {
         expect(paths(base({ dealsDamage: false }))).toEqual(expect.arrayContaining(["attackMethod", "damageType", "canStun",
@@ -49,7 +49,7 @@ describe("非表示になる項目の表", () => {
         const rw = miracleRewrite => paths(base({ unique: "miracleChange", miracleRewrite }));
         expect(rw({ effect: "ref" })).toEqual(expect.arrayContaining(["miracleRewrite.description", "miracleRewrite.condition"]));
         expect(rw({ effect: "own", rewriteCondition: false })).toEqual(expect.arrayContaining(["miracleRewrite.refUuid", "miracleRewrite.condition"]));
-        expect(rw({ effect: "own", rewriteCondition: true })).toEqual(["miracleRewrite.refUuid", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
+        expect(rw({ effect: "own", rewriteCondition: true })).toEqual(["miracleRewrite.refUuid", "npcAcquisition", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
     });
     it("割り込み・代用・レベル参照・自動取得のスイッチを切ると中身が隠れる", () => {
         expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false }, acquiresOutfit: false })))

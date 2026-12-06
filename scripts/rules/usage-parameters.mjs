@@ -27,6 +27,7 @@
 import { targetRank, rangeRank, RANGE_PHYSICAL } from "./usage-autofill.mjs";
 import { isAttackType, attackCategoryOf, isReactionType, defaultConfrontationForType } from "./usage-types.mjs";
 import { mergeConfrontationRows } from "./confrontation.mjs";
+import { npcAcquireProvider } from "./npc-acquisition.mjs";
 
 /** 上書きのフラグを持つ項目(usage.overrides のキー)。 */
 export const USAGE_OVERRIDE_FIELDS = Object.freeze(["timing", "target", "range", "targetValue", "confrontation"]);
@@ -223,8 +224,9 @@ export function deriveUsageParameters(usage, { skills = [], resolveWeaponRange =
         timing:        deriveTiming(skillItems),
         target:        deriveTarget(skillItems),
         range:         deriveRange(usage, skillItems, resolveWeaponRange),
-        // NPC取得の目標値はモードで確定する(トループ/エニグマ=なし・分身=10固定)ため導出しない
-        targetValue:   usage.npcAcquire === true ? null : deriveTargetValue(skillItems),
+        // NPC取得の目標値はモードで確定する(トループ/エニグマ=なし・分身=10固定)ため導出しない。
+        // 取得先を持つトループ取得技能が参加した用途も NPC取得になる(usage-skill-sync)
+        targetValue:   usage.npcAcquire === true || npcAcquireProvider(skillItems) ? null : deriveTargetValue(skillItems),
         confrontation: deriveConfrontation(usage, skillItems, skillHasReactionQualification),
     };
 }

@@ -45,6 +45,10 @@ const STYLE_SKILL_RULES = [
     { hidden: s => s.unique === "miracleChange"
         && !(s.miracleRewrite?.effect === "own" && s.miracleRewrite?.rewriteCondition === true),
         fields: ["miracleRewrite.condition"] },
+    // 分類: NPC取得はトループ取得技能のときだけ。取得するアクターはトループ/エニグマ、召喚数は分身のときだけ
+    { hidden: s => s.unique !== "troopAcquire", fields: ["npcAcquisition"] },
+    { hidden: s => s.unique === "troopAcquire" && s.npcAcquisition?.mode === "bunshin", fields: ["npcAcquisition.actorRef"] },
+    { hidden: s => s.unique === "troopAcquire" && s.npcAcquisition?.mode !== "bunshin", fields: ["npcAcquisition.count"] },
     // 記載: 「数字」「その他」を選んだときだけ出る入力
     { hidden: s => s.maxLevel !== "number", fields: ["maxLevelNumber"] },
     { hidden: s => s.maxLevel !== "other", fields: ["maxLevelOther"] },
