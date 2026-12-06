@@ -1,4 +1,5 @@
 import { TokyoNovaItemSheet } from "./tnx-item-sheet.mjs";
+import { hiddenMiracleFields } from "../rules/miracle-hidden-fields.mjs";
 
 /** 区分に指定できる技能アイテム(〈フォルム〉〈属性〉等)。 */
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
@@ -39,6 +40,11 @@ export class TokyoNovaMiracleSheet extends TokyoNovaItemSheet {
             initial: "description",
         },
     };
+
+    /** @override 非表示になる項目の表(rules/miracle-hidden-fields.mjs) */
+    _hiddenFields(system) {
+        return hiddenMiracleFields(system);
+    }
 
     /** 選び方の選択肢。見聞きした神業のコピー(《突然変異》)は宣言の効果へ移した(2026-09-06)。 */
     static AS_OTHER_MODES = Object.freeze({
@@ -127,7 +133,7 @@ export class TokyoNovaMiracleSheet extends TokyoNovaItemSheet {
         const selected = this.item.system.asOther?.selected ?? "";
         const update = { "system.asOther.choices": list };
         if (selected && !list.some(c => c.uuid === selected)) update["system.asOther.selected"] = "";
-        await this.item.update(update);
+        await this._update(update);
     }
 
     async _patchAsOtherChoice(idx, patch) {

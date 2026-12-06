@@ -63,7 +63,7 @@ export class TokyoNovaStyleSheet extends TokyoNovaItemSheet {
             icon: '<i class="fas fa-unlink"></i>',
             visible: () => !!this.item.system.miracle?.id,
             onClick: async () => {
-                await this.item.update({ "system.miracle.id": "", "system.miracle.name": "" });
+                await this._update({ "system.miracle.id": "", "system.miracle.name": "" });
                 ui.notifications.info("神業とのリンクを解除しました。");
             },
         }], { jQuery: false, fixed: true });
@@ -83,12 +83,12 @@ export class TokyoNovaStyleSheet extends TokyoNovaItemSheet {
 
     static async _onIncrementLevel(_event, _target) {
         const newLevel = Math.clamp(this.item.system.level + 1, 1, 3);
-        if (this.item.system.level !== newLevel) await this.item.update({ "system.level": newLevel });
+        if (this.item.system.level !== newLevel) await this._update({ "system.level": newLevel });
     }
 
     static async _onDecrementLevel(_event, _target) {
         const newLevel = Math.clamp(this.item.system.level - 1, 1, 3);
-        if (this.item.system.level !== newLevel) await this.item.update({ "system.level": newLevel });
+        if (this.item.system.level !== newLevel) await this._update({ "system.level": newLevel });
     }
 
     static async _onOpenLinkedSheet(_event, _target) {
@@ -109,7 +109,7 @@ export class TokyoNovaStyleSheet extends TokyoNovaItemSheet {
         };
         const newMiracle = await Item.create(miracleData, { parent: this.item.parent });
         if (newMiracle) {
-            await this.item.update({
+            await this._update({
                 "system.miracle.id":   newMiracle.uuid,
                 "system.miracle.name": newMiracle.name,
             });
@@ -124,6 +124,6 @@ export class TokyoNovaStyleSheet extends TokyoNovaItemSheet {
         if (data.type !== "Item") return false;
         const item = await Item.fromDropData(data);
         if (item?.type !== "miracle") return ui.notifications.warn("リンクできるのは「神業」タイプのアイテムのみです。");
-        await this.item.update({ "system.miracle.id": item.uuid, "system.miracle.name": item.name });
+        await this._update({ "system.miracle.id": item.uuid, "system.miracle.name": item.name });
     }
 }
