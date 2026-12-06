@@ -23,6 +23,7 @@ import { registerAppearanceTokenSync } from "../session/appearance-state.mjs";
 import { registerTimeBoundaries, registerForcedExitWounds } from "../session/time-boundary.mjs";
 import { openSubScenePanel } from "../app/tnx-subscene-panel.mjs";
 import { TnxSkillUtils } from "./tnx-skill-utils.mjs";
+import { KAGEMUSHA_STYLE_KEY, hasKagemushaStyle } from "../rules/actor-hidden-fields.mjs";
 
 async function setupDefaultSkills(actor) {
     try {
@@ -239,6 +240,18 @@ export function registerDocumentHooks() {
             }
             return true;
         }
+    });
+
+    // 宿主(17-6)はカゲムシャのスタイルを持つときだけ表示する。そのスタイルを外して隠れたら初期値へ戻す
+    // (2026-12-06 ユーザー方針「非表示になる項目はリセットしてください」・rules/actor-hidden-fields.mjs)。
+    // 削除した本人のクライアントだけが書く
+    Hooks.on("deleteItem", (item, _options, userId) => {
+        if (userId !== game.user.id || item.type !== "style" || !item.actor) return;
+        if (item.system?.identificationKey !== KAGEMUSHA_STYLE_KEY) return;
+        const actor = item.actor;
+        const host = actor.system?.host;
+        if (!host || (!host.uuid && !host.name) || hasKagemushaStyle(actor.items)) return;
+        actor.update({ "system.host": { uuid: "", name: "" } });
     });
 
     // pre 系は同期(理由は preDeleteItem のコメント)。非同期の連動は中の IIFE で流す

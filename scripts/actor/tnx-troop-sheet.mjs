@@ -105,11 +105,11 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
             ui.notifications.warn("所有者にはキャストまたはゲストのアクターをドロップしてください。");
             return;
         }
-        await this.actor.update({ "system.ownerActorRef": { uuid: doc.uuid, name: doc.name } });
+        await this._update({ "system.ownerActorRef": { uuid: doc.uuid, name: doc.name } });
     }
 
     static async _onClearOwnerRef(_event, _target) {
-        await this.actor.update({ "system.ownerActorRef": { uuid: "", name: "" } });
+        await this._update({ "system.ownerActorRef": { uuid: "", name: "" } });
     }
 
     /**

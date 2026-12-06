@@ -8,6 +8,7 @@ import { TnxUsageSheet, USAGE_TYPES } from "../app/tnx-usage-sheet.mjs";
 import { deriveUsageAutoFill, updateUsageActions, resolveUsageSiblingSkills } from "../core/usage-derivation.mjs";
 import { usageTypeLabelsFor, defaultUsageTypeFor } from "../rules/usage-types.mjs";
 import { withUsageHiddenResets, usageEnvOf } from "../rules/usage-hidden-fields.mjs";
+import { withHiddenResets } from "../core/hidden-resets.mjs";
 import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVehicle, npcAcquireUsageDefaults } from "../rules/usage-types.mjs";
 import { resolveBunshinOwner } from "../flow/usage-consumption.mjs";
 import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
@@ -104,40 +105,16 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
      * @returns {object}
      */
     _withHiddenResets(update) {
-        const source = this.document?._source?.system;
-        const schema = this.document?.system?.schema;
-        if (!source || !schema) return update;
-        const { deepClone, flattenObject, expandObject, setProperty, getProperty, objectsEqual } = foundry.utils;
-        const flat = flattenObject(update);
-        const after = deepClone(source);
-        for (const [key, value] of Object.entries(flat)) {
-            if (key.startsWith("system.")) setProperty(after, key.slice("system.".length), value);
-        }
-        let changed = false;
-        // 用途: 親の切り替え(組み合わせ不可・小分類)で隠れる項目と、用途自身の切り替えで隠れる項目
-        if (Array.isArray(after.actions)) {
+        return withHiddenResets(update, this.document, after => this._hiddenFields(after), (after, flat) => {
+            // 用途: 親の切り替え(組み合わせ不可・小分類)で隠れる項目と、用途自身の切り替えで隠れる項目
+            if (!Array.isArray(after.actions)) return false;
             const env = usageEnvOf({ documentName: "Item", type: this.document.type, system: after });
             const actions = after.actions.map(usage => withUsageHiddenResets(usage, env));
-            if (actions.some((usage, i) => usage !== after.actions[i])) {
-                for (const key of Object.keys(flat)) if (key.startsWith("system.actions.")) delete flat[key];
-                flat["system.actions"] = actions;
-                changed = true;
-            }
-        }
-        for (const { path, value } of this._hiddenFields(after)) {
-            const initial = value !== undefined ? value : schema.getField(path)?.getInitialValue({});
-            if (initial === undefined) continue;
-            const current = getProperty(after, path);
-            const same = (initial !== null && typeof initial === "object")
-                ? objectsEqual(current ?? null, initial) : current === initial;
-            if (same) continue;
-            // まとまりごと戻すときは、フォームから来た中の項目のキーを消して衝突させない
-            for (const key of Object.keys(flat)) if (key.startsWith(`system.${path}.`)) delete flat[key];
-            flat[`system.${path}`] = deepClone(initial);
-            changed = true;
-        }
-        if (!changed) return update;
-        return Object.keys(update).some(k => k.includes(".")) ? flat : expandObject(flat);
+            if (!actions.some((usage, i) => usage !== after.actions[i])) return false;
+            for (const key of Object.keys(flat)) if (key.startsWith("system.actions.")) delete flat[key];
+            flat["system.actions"] = actions;
+            return true;
+        });
     }
 
     /** 非表示になる項目のリセットを足して更新する(シート内の各変更処理から使う)。 */

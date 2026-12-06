@@ -38,6 +38,8 @@ import { baseLevelFromEffectiveInput, baseLevelAfterSuitChange, temporarySuitSta
 import { activateItemCheck } from "../flow/item-activation.mjs";
 import { prepareOutfitGroups, preparePartOccupancy } from "./outfit-tab.mjs";
 import { onDropItem, onSortItem, DROP_FALLBACK } from "./sheet-drop.mjs";
+import { withHiddenResets } from "../core/hidden-resets.mjs";
+import { hiddenActorFields, hasKagemushaStyle } from "../rules/actor-hidden-fields.mjs";
 import { activateContextMenus } from "./sheet-context-menus.mjs";
 import { prepareCombatData, prepareMiraclesForDisplay, prepareComboList } from "./combat-tab.mjs";
 import { createComboUsage } from "./combo-usages.mjs";
@@ -137,6 +139,30 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         return { ...TnxCharacterSheetBase.SHEET_FEATURES, ...this.constructor.SHEET_FEATURES };
     }
 
+    // ─── 非表示になる項目のリセット ────────────────────────────────────────────
+
+    /**
+     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(2026-12-06 ユーザー方針
+     * 「非表示になる項目はリセットしてください。例外はありません」「このシステム全体の方針です」)。
+     * どの項目がいつ非表示かの正本は rules/actor-hidden-fields.mjs。
+     * @param {object} update actor.update に渡す更新データ
+     * @returns {object}
+     */
+    _withHiddenResets(update) {
+        return withHiddenResets(update, this.actor,
+            after => hiddenActorFields(this.actor.type, after, { hasKagemusha: hasKagemushaStyle(this.actor.items) }));
+    }
+
+    /** 非表示になる項目のリセットを足して更新する(シート内の各変更処理から使う)。 */
+    _update(update, options) {
+        return this.actor.update(this._withHiddenResets(update), options);
+    }
+
+    /** @override フォームの送信にも、非表示になる項目のリセットを足す */
+    async _processSubmitData(event, form, submitData, options = {}) {
+        return super._processSubmitData(event, form, this._withHiddenResets(submitData), options);
+    }
+
     // ─── コンテキスト準備 ──────────────────────────────────────────────────────
 
     async _prepareContext(options) {
@@ -161,7 +187,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         context.showStyleRoles = true;
         // 宿主(17-6): カゲムシャのスタイル(識別キー kagemusha)を持つキャラクターにだけ出す。RL がアクトごとに
         // 設定(ドロップ)。名前はライブ解決(削除済みは name フォールバック=ライブ解決原則)
-        context.showHost = this.actor.items.some(i => i.type === "style" && i.system?.identificationKey === "kagemusha");
+        context.showHost = hasKagemushaStyle(this.actor.items);
         context.canEditHost = game.user.isGM;
         const hostRef = this.actor.system.host ?? {};
         let hostName = "";
@@ -352,7 +378,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             });
             if (!ok) return;
         }
-        await this.actor.update({ "system.partSlots": foundry.utils.deepClone(preset) });
+        await this._update({ "system.partSlots": foundry.utils.deepClone(preset) });
         ui.notifications.info("部位プリセットを読み込みました。");
     }
 
@@ -402,12 +428,12 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             return;
         }
         if (doc.id === this.actor.id) { ui.notifications.warn("自分自身を宿主にはできません。"); return; }
-        await this.actor.update({ "system.host": { uuid: doc.uuid, name: doc.name } });
+        await this._update({ "system.host": { uuid: doc.uuid, name: doc.name } });
     }
 
     static async _onClearHostRef(_event, _target) {
         if (!game.user.isGM) return;
-        await this.actor.update({ "system.host": { uuid: "", name: "" } });
+        await this._update({ "system.host": { uuid: "", name: "" } });
     }
 
     _onRender(context, _options) {
@@ -501,7 +527,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
                 );
                 if (currentEffective + delta < 0) return;
                 const currentBounty = this.actor.system.bounty ?? 0;
-                this.actor.update({ "system.bounty": currentBounty + delta });
+                this._update({ "system.bounty": currentBounty + delta });
             });
         }
 
@@ -947,7 +973,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             }
             if (!foundry.utils.isEmpty(updates)) {
                 this._isEditMode = false;
-                await this.actor.update(updates);
+                await this._update(updates);
                 this.render();
                 return;
             }
@@ -976,7 +1002,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         event.preventDefault();
         const key = target.dataset.lifepathKey;
         if (!key) return;
-        await this.actor.update({
+        await this._update({
             [`system.lifePath.${key}.itemUuid`]: "",
             [`system.lifePath.${key}.name`]:     "",
         });
@@ -1252,7 +1278,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     static async _onRecalculateBounty(event, _target) {
         event.preventDefault();
-        await this.actor.update({ "system.bountyBase": TnxCharacterSheetBase._computeMundaneTotalValue(this.actor) });
+        await this._update({ "system.bountyBase": TnxCharacterSheetBase._computeMundaneTotalValue(this.actor) });
     }
 
     /**
@@ -1399,7 +1425,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const field = target.dataset.field;
         if (!field) return;
         const current = foundry.utils.getProperty(this.actor, field) ?? 0;
-        await this.actor.update({ [field]: current + 1 });
+        await this._update({ [field]: current + 1 });
     }
 
     /** number-input-spinner の－。data-min があればそこで止める。 */
@@ -1409,7 +1435,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const current = foundry.utils.getProperty(this.actor, field) ?? 0;
         let next = current - 1;
         if (target.dataset.min !== undefined) next = Math.max(next, Number(target.dataset.min));
-        await this.actor.update({ [field]: next });
+        await this._update({ [field]: next });
     }
 
     /**
@@ -1420,7 +1446,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
      */
     static async _onInitCombatSpeed(_event, _target) {
         const patch = buildCombatSpeedInit(this.actor.system);
-        await this.actor.update(patch);
+        await this._update(patch);
         ui.notifications?.info(`CS を決定しました（CS ${patch["system.combatSpeed.value"]}）。`);
     }
 
