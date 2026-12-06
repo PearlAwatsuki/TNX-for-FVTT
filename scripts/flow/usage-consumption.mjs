@@ -358,7 +358,8 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
             label: r.kind === "ar"
                 ? `AR を消費${amountLabel || "×1"}`
                 : r.kind === "bounty"
-                    ? `報酬点を消費${amountLabel || "×1"}`
+                    // 負の量は報酬点の獲得(確定で報酬点へ足す・2026-12-07)
+                    ? (r.amount < 0 ? `報酬点を獲得×${-r.amount}` : `報酬点を消費${amountLabel || "×1"}`)
                     : r.amount < 0
                         ? `「${r.label}」の${resLabel}を回復${r.amount < -1 ? `×${-r.amount}` : ""}${sharedLabel}`
                         : `「${r.label}」の${resLabel}を消費${amountLabel}${sharedLabel}`,
