@@ -93,29 +93,36 @@ function val(root, name, fallback = "") {
  * @returns {object} FS判定の設定
  */
 export function readFocusSystemForm(root) {
-    const rows = [...(root?.querySelectorAll(".fs-row") ?? [])].map(el => ({
-        id:          el.dataset.rowId || newProgressRow().id,
-        threshold:   Number(el.querySelector('[name="threshold"]')?.value) || 0,
-        // 技能はチップの並び(複数)。プルダウンではなく行から集める
-        skillKeys:   [...el.querySelectorAll(".tnx-tag")].map(c => c.dataset.key).filter(Boolean),
-        targetValue: Number(el.querySelector('[name="targetValue"]')?.value) || 0,
-        progressMod: {
-            source:  el.querySelector('[name="modSource"]')?.value ?? "none",
-            param:   el.querySelector('[name="modParam"]')?.value ?? "",
-            formula: el.querySelector('[name="modFormula"]')?.value ?? "",
-        },
-        note:        el.querySelector('[name="note"]')?.value ?? "",
-    }));
+    const rows = [...(root?.querySelectorAll(".fs-row") ?? [])].map(el => {
+        const source = el.querySelector('[name="modSource"]')?.value ?? "none";
+        return {
+            id:          el.dataset.rowId || newProgressRow().id,
+            threshold:   Number(el.querySelector('[name="threshold"]')?.value) || 0,
+            // 技能はチップの並び(複数)。プルダウンではなく行から集める
+            skillKeys:   [...el.querySelectorAll(".tnx-tag")].map(c => c.dataset.key).filter(Boolean),
+            targetValue: Number(el.querySelector('[name="targetValue"]')?.value) || 0,
+            progressMod: {
+                source,
+                // 参照する値は参照元が「なし」以外のときだけ出る(隠れたら初期値へ戻す)
+                param:   source === "none" ? "" : (el.querySelector('[name="modParam"]')?.value ?? ""),
+                formula: el.querySelector('[name="modFormula"]')?.value ?? "",
+            },
+            note:        el.querySelector('[name="note"]')?.value ?? "",
+        };
+    });
 
     const supportSkillKeys = [...(root?.querySelectorAll(".fs-support-row") ?? [])]
         .map(el => el.dataset.key).filter(Boolean);
+    const defeatType = val(root, "defeatType", "cut");
 
     return {
         restriction: val(root, "restriction").trim(),
+        // 敗北条件はカット数か内容のどちらかだけが出る(隠れたほうは初期値へ戻す・2026-12-06 ユーザー方針
+        // 「非表示になる項目はリセット」。初期値は defaultFocusSystemData)
         defeatCondition: {
-            type:     val(root, "defeatType", "cut"),
-            text:     val(root, "defeatText").trim(),
-            cutLimit: Number(val(root, "cutLimit", 0)) || 0,
+            type:     defeatType,
+            text:     defeatType === "cut" ? "" : val(root, "defeatText").trim(),
+            cutLimit: defeatType === "cut" ? (Number(val(root, "cutLimit", 0)) || 0) : 0,
         },
         defeatEffect:   val(root, "defeatEffect").trim(),
         targetProgress: Number(val(root, "targetProgress", 0)) || 0,
