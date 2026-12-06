@@ -32,7 +32,7 @@ import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
 import { TargetSelectionDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
-import { resolveTargetDefense, resolveOpenReactions, reactionButtonPlan } from "../rules/reaction.mjs";
+import { resolveTargetDefense, resolveOpenReactions, reactionButtonPlan, applyManualTargetState, naturalTargetState } from "../rules/reaction.mjs";
 import { evaluateBonusRows, evaluateSelfBonus } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
@@ -490,13 +490,15 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
         const t = restoreReactionDefense(original);
         // 新形式(複数リアクション併存・2026-07-18): 解決の進んだ対象(決断済み or リアクションあり)は
         // リアクションをやり直さず、保存済みの防御要素で新しい攻撃値に対して再合成する
+        // 手で決めた勝敗(6-3)は再判定でも残す。判定全体が失敗(ファンブル/スート不一致)したら外す
+        if (wholeFail) delete t.manualState;
         const hasComposite = Array.isArray(t.reactions) && (t.reactions.length || t.selfDecision);
         if (!wholeFail && hasComposite) {
             const nt = { ...t };
             Object.assign(nt, resolveTargetDefense(next.achievement, {
                 controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: t.reactions,
             }));
-            out.push(nt);
+            out.push(applyManualTargetState(nt));
             continue;
         }
         const st = resolveAttackRecheckState(
@@ -523,7 +525,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
             nt.reactions = [];
             if (next.controlOnly) Object.assign(nt, noReactionOutcome(next.achievement, nt.controlValue, next.isAttack));
         }
-        out.push(nt);
+        out.push(applyManualTargetState(nt));
     }
     return out;
 }
@@ -653,8 +655,10 @@ export function renderAttackCard(message, html) {
             }
             row.className = `tnx-attack-target tnx-attack-target--${t.state}`;
             const icon = t.state === "hit" ? "fa-burst" : (t.state === "miss" ? "fa-shield-halved" : "fa-hourglass-half");
-            const verdict = t.state === "hit" ? (isAttack ? "命中" : "成功")
+            const verdictBase = t.state === "hit" ? (isAttack ? "命中" : "成功")
                 : (t.state === "miss" ? (isAttack ? "回避/失敗" : "失敗") : "リアクション待ち");
+            // 手で決めた勝敗(6-3)は判定の結果と分けて示す
+            const verdict = t.manualState && (t.state === "hit" || t.state === "miss") ? `${verdictBase}（裁定）` : verdictBase;
             // 制御値は出さない(結果が出れば自明・2026-09-06 ユーザー指示)
             const noneText = (isRl || isAttack) ? "" : "リアクションなし";
             const valueText = t.state === "pending"
@@ -1441,7 +1445,78 @@ export async function applyAttackPatch(message, patch) {
     if (TnxCheckFlow.suitMismatchLocked(message)) return;
     const current = message.getFlag(SYSTEM_ID, "attackCheck") ?? {};
     const resolved = reactionEffectPatch(current, patch);
+    // 手で決めた勝敗(6-3)は、リアクションで計算し直した後も残す
+    if (Array.isArray(resolved.targets)) resolved.targets = resolved.targets.map(applyManualTargetState);
     await TnxSocketHandler.applyMessagePatch(message, resolved, "attackCheck");
+}
+
+/**
+ * 手で勝敗を決められる対象の添字(6-3)。解決済み(命中/回避)で、カバーされておらず、判定全体の
+ * 失敗(ファンブル/スート不一致)でないもの。ダメージを算出した後は変えない(先に「ダメージ算出
+ * ボタンを再表示」で戻す)。
+ * @param {object} f attackCheck フラグ
+ * @returns {number[]}
+ */
+export function manualOutcomeTargetIndexes(f) {
+    if (!f || f.damageRolled === true || f.state === "fumble") return [];
+    return (f.targets ?? []).flatMap((t, i) =>
+        (t && !t.coveredBy && (t.state === "hit" || t.state === "miss")
+            && t.resolution !== "mismatch" && t.resolution !== "fumble") ? [i] : []);
+}
+
+/**
+ * 対象ごとの勝敗を手で決める(2026-12-07・ロードマップ 6-3・RL の右クリックメニュー)。
+ * 対象ごとに「判定どおり／命中／回避」を選ぶ。リアクションの受け値と軽減はそのまま残る。
+ * @param {ChatMessage} message 攻撃カード
+ */
+export async function editTargetOutcomes(message) {
+    const f = message?.getFlag(SYSTEM_ID, "attackCheck");
+    const indexes = manualOutcomeTargetIndexes(f);
+    if (!indexes.length) return;
+    const esc = foundry.utils.escapeHTML;
+    const isAttack = f.isAttack !== false;
+    const label = { hit: isAttack ? "命中" : "成功", miss: isAttack ? "回避" : "失敗" };
+    const rows = indexes.map(i => {
+        const t = f.targets[i];
+        const natural = naturalTargetState(t, Number(f.achievement) || 0);
+        const cur = t.manualState === "hit" || t.manualState === "miss" ? t.manualState : "";
+        const opts = [
+            ["", `判定どおり（${label[natural] ?? "リアクション待ち"}）`],
+            ["hit", label.hit], ["miss", label.miss],
+        ].map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+        return `<div class="form-group"><label>${esc(t.name || "?")}</label>`
+            + `<div class="form-fields"><select name="outcome-${i}">${opts}</select></div></div>`;
+    }).join("");
+    const picked = await foundry.applications.api.DialogV2.wait({
+        window: { title: "対象ごとの勝敗を修正" },
+        classes: ["tokyo-nova", "tnx-dialog"],
+        position: { width: 380 },
+        content: rows,
+        buttons: [
+            { action: "ok", icon: "fas fa-check", label: "決定", default: true,
+              callback: (_e, _b, dialog) => ({ values: Object.fromEntries(indexes.map(i =>
+                  [i, dialog.element.querySelector(`[name="outcome-${i}"]`)?.value ?? ""])) }) },
+            { action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => null },
+        ],
+        close: () => null,
+    });
+    if (!picked || typeof picked !== "object" || !picked.values) return;
+    const latest = message.getFlag(SYSTEM_ID, "attackCheck");
+    const targets = foundry.utils.deepClone(latest?.targets ?? []);
+    for (const i of indexes) {
+        const t = targets[i];
+        if (!t || (t.state !== "hit" && t.state !== "miss")) continue;
+        const v = picked.values[i];
+        if (v === "hit" || v === "miss") {
+            t.manualState = v;
+            t.state = v;
+        } else {
+            delete t.manualState;
+            const natural = naturalTargetState(t, Number(latest.achievement) || 0);
+            if (natural === "hit" || natural === "miss") t.state = natural;
+        }
+    }
+    await applyAttackPatch(message, { targets });
 }
 
 /** 攻撃カードの特定対象(targets[index])を更新する(配列ごと差し替え・権限委譲は applyAttackPatch)。 */
