@@ -1496,9 +1496,9 @@ export async function editTargetOutcomes(message) {
             { action: "ok", icon: "fas fa-check", label: "決定", default: true,
               callback: (_e, _b, dialog) => ({ values: Object.fromEntries(indexes.map(i =>
                   [i, dialog.element.querySelector(`[name="outcome-${i}"]`)?.value ?? ""])) }) },
-            { action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => null },
+            { action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => false },
         ],
-        close: () => null,
+        close: () => false,
     });
     if (!picked || typeof picked !== "object" || !picked.values) return;
     const latest = message.getFlag(SYSTEM_ID, "attackCheck");
