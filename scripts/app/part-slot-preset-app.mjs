@@ -359,7 +359,8 @@ export class PartSlotPresetApp extends HandlebarsApplicationMixin(ApplicationV2)
   }
 
   /**
-   * 行を整形して保存(空 value 行は捨てる。非エイリアス行は target* を捨てる)。
+   * 行を整形して保存(空 value 行は捨てる)。切り替えで隠れる欄は初期値へ戻す(2026-12-06 ユーザー方針
+   * 「非表示になる項目はリセット」): 非エイリアス行は target*、エイリアス行は保有数(新しい行の 1)。
    * 部位キー: 空キーは自動付与(既定ラベル=対応表・カスタム=生成)。重複キーは後行を自動で振り直して警告。
    * キーに "." は使えない(AE キー文法のセグメント区切り)ため除去する。
    */
@@ -372,7 +373,7 @@ export class PartSlotPresetApp extends HandlebarsApplicationMixin(ApplicationV2)
         return {
           key:           String(r?.key ?? "").trim().replaceAll(".", ""),
           value:         String(r?.value ?? "").trim(),
-          count:         Math.max(0, Number(r?.count) || 0),
+          count:         occupiesOther ? 1 : Math.max(0, Number(r?.count) || 0),
           occupiesOther,
           targetPart:    occupiesOther ? String(r?.targetPart ?? "").trim() : "",
           targetKey:     occupiesOther ? String(r?.targetKey ?? "").trim() : "",
