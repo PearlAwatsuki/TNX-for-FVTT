@@ -607,11 +607,13 @@ export function getCheckBlock(conditions, ctx) {
  * 照合キーは固定型=def.skillBlock.skillKey(知覚以外の信用等)、選択型(社会/コネ)=付与時に確定した
  * インスタンスの `targetSkill`。技能の識別は名前でなく識別キーで行う。判定参加技能(組み合わせ含む)の
  * いずれかが対象キーに一致すれば警告する。同 kind は重複して警告しない。
+ * 効果に持たせた使用不可(gatherEffectUseBlocks の結果)も同じく照合し、効果名を返す。
  * @param {Array<object>} conditions readConditions 済み(effectIgnored 除外前提)の配列
  * @param {string[]} skillKeys 判定に参加する技能の識別キー
- * @returns {string[]} 警告すべきコンディションの表示名
+ * @param {Array<{name:string, skills:string[]}>} [effectBlocks] 効果に持たせた使用不可
+ * @returns {string[]} 警告すべきコンディション・効果の表示名
  */
-export function gatherSkillUseWarnings(conditions, skillKeys) {
+export function gatherSkillUseWarnings(conditions, skillKeys, effectBlocks = []) {
   const keys = new Set(skillKeys ?? []);
   const seen = new Set();
   const out = [];
@@ -625,15 +627,42 @@ export function gatherSkillUseWarnings(conditions, skillKeys) {
       out.push(c.name);
     }
   }
+  for (const b of (effectBlocks ?? [])) {
+    if ((b.skills ?? []).some(k => keys.has(k)) && !out.includes(b.name)) out.push(b.name);
+  }
+  return out;
+}
+
+/**
+ * 効果に持たせた使用不可(2026-12-07・ロードマップ 6-2)。負傷に限らない効果(〈記憶隠し〉〈封じ手〉
+ * 〈信念剥奪〉〈レイオフ〉〈アタッチメント〉の付与コピー等)が、付与時に選んだ技能(識別キー・
+ * flags.blockedSkills)と報酬点(flags.bountyBlock)を使えなくする。アクター自身の効果だけを見る
+ * (付与コピーはアクターに乗る。アイテム上の供給元は使用時付与のペイロードで、それ自体は効かない)。
+ * 無効化(disabled)・抑止された効果は数えない(純関数)。
+ * @param {Iterable<object>} effects アクターの効果
+ * @returns {Array<{name:string, skills:string[], bounty:boolean}>}
+ */
+export function gatherEffectUseBlocks(effects) {
+  const out = [];
+  for (const e of (effects ?? [])) {
+    if (!e || e.disabled || e.active === false) continue;
+    const f = e.flags?.[SYSTEM_ID] ?? {};
+    const skills = Array.isArray(f.blockedSkills) ? f.blockedSkills.filter(Boolean) : [];
+    const bounty = f.bountyBlock === true;
+    if (skills.length || bounty) out.push({ name: e.name || "(無名効果)", skills, bounty });
+  }
   return out;
 }
 
 /**
  * 報酬点の使用不可(負傷の `bountyBlock`)なコンディションがあるか。技能判定時の使用可能報酬点を
  * 0 に落とし、消費ダイアログ自体をスキップする判断に使う(ユーザー裁定 2026-07-16)。
+ * 効果に持たせた報酬点の使用不可(gatherEffectUseBlocks の bounty)も含める。
  * @param {Array<object>} conditions readConditions 済み(effectIgnored 除外前提)の配列
+ * @param {Array<{bounty:boolean}>} [effectBlocks] 効果に持たせた使用不可
  * @returns {boolean}
  */
-export function hasBountyBlock(conditions) {
-  return (conditions ?? []).some(c => c?.active && !c.pendingScene && c.def?.bountyBlock === true);
+export function hasBountyBlock(conditions, effectBlocks = []) {
+  return (conditions ?? []).some(c => c?.active && !c.pendingScene && c.def?.bountyBlock === true)
+    || (effectBlocks ?? []).some(b => b.bounty === true);
 }

@@ -18,6 +18,9 @@ import { cardField, cardResult } from '../chat/chat-card.mjs';
 import { getDamageChartKind } from '../data/damage-chart.mjs';
 import { conditionNeedsDraw, drawResultFlags, negateOutcome } from '../rules/condition-resolution.mjs';
 import { idKeyPrefix, ONOMASTIC_TYPES } from '../dictionary/skill-dictionary.mjs';
+import { ListSelectionDialog } from '../ui/tnx-dialog.mjs';
+import { orderSkills } from '../ui/skill-select.mjs';
+import { itemDisplayName } from '../core/identification.mjs';
 
 
 // 純粋ロジックは core 側(Foundry 非依存・テスト可)。利便のため re-export する。
@@ -117,6 +120,32 @@ async function promptSelectRestrictedSkill(actor, category, woundLabel) {
     ],
     close: () => null,
   });
+}
+
+/**
+ * 効果に持たせた「付与するときに使用不可にする技能を選ぶ」(2026-12-07・ロードマップ 6-2)。
+ * アクターに乗った効果がこの印を持ち、技能がまだ決まっていなければ、付与したユーザーの画面で
+ * 対象の技能(一般技能・スタイル技能)から選ばせ、識別キーを flags.blockedSkills に保存する。
+ * createActiveEffect フックから呼ぶ(付与経路を問わない)。候補は絞らない(どの技能かは卓が決める)。
+ * 選ばずに閉じたら効果だけが残り、効果の設定でいつでも選び直せる。
+ * @param {Actor} actor
+ * @param {ActiveEffect} effect
+ */
+export async function promptEffectSkillBlock(actor, effect) {
+  const f = effect.flags?.[SYSTEM_ID] ?? {};
+  if (f.pickBlockedSkills !== true || (f.blockedSkills ?? []).length) return;
+  const skills = orderSkills((actor.items?.contents ?? [...(actor.items ?? [])])
+    .filter(i => (i.type === "generalSkill" || i.type === "styleSkill") && i.system?.identificationKey));
+  if (!skills.length) {
+    ui.notifications.info(`「${effect.name}」: 「${actor.name}」は技能を持たないため、使用不可にする技能がありません。`);
+    return;
+  }
+  const picked = await ListSelectionDialog.prompt({
+    title: `${effect.name}: ${actor.name}の使用不可にする技能を選択`,
+    options: skills.map(i => ({ value: i.system.identificationKey, label: itemDisplayName(i), checked: false })),
+    multi: true,
+  });
+  if (picked?.length) await effect.setFlag(SYSTEM_ID, "blockedSkills", [...new Set(picked)]);
 }
 
 // ───────── Foundry 連携 ─────────

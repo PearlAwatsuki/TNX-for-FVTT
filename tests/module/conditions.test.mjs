@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, blocksMainProcess, actorCannotMainProcess }
+import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, gatherEffectUseBlocks, blocksMainProcess, actorCannotMainProcess }
   from "../../scripts/rules/conditions.mjs";
 
 /** 準備アウトフィット記述子の略記 */
@@ -236,6 +236,45 @@ describe("hasBountyBlock()：報酬点の使用不可(bountyBlock)", () => {
 
   it("休眠(pendingScene)は数えない", () => {
     expect(hasBountyBlock([{ ...frozen(), pendingScene: true }])).toBe(false);
+  });
+});
+
+describe("効果に持たせた使用不可（gatherEffectUseBlocks・6-2）", () => {
+  const eff = (name, flags, extra = {}) => ({ name, flags: { [SCOPE]: flags }, ...extra });
+
+  it("付与時に選んだ技能と報酬点の使用不可を拾う", () => {
+    expect(gatherEffectUseBlocks([
+      eff("記憶隠し", { blockedSkills: ["perception", ""] }),
+      eff("アタッチメント", { bountyBlock: true }),
+      eff("ただの効果", {}),
+    ])).toEqual([
+      { name: "記憶隠し", skills: ["perception"], bounty: false },
+      { name: "アタッチメント", skills: [], bounty: true },
+    ]);
+  });
+
+  it("無効化・抑止された効果は数えない", () => {
+    expect(gatherEffectUseBlocks([
+      eff("記憶隠し", { blockedSkills: ["perception"] }, { disabled: true }),
+      eff("封じ手", { blockedSkills: ["assault"] }, { active: false }),
+    ])).toEqual([]);
+  });
+
+  it("技能を選ぶ印だけで、まだ選んでいない効果は何も止めない", () => {
+    expect(gatherEffectUseBlocks([eff("封じ手", { pickBlockedSkills: true })])).toEqual([]);
+  });
+
+  it("判定の参加技能に選んだ技能があれば効果名を返す（負傷と並べる・重ねない）", () => {
+    const blocks = gatherEffectUseBlocks([eff("記憶隠し", { blockedSkills: ["perception"] })]);
+    const credit = condRow({ kind: "soc-13", name: "口座凍結", def: { skillBlock: { skillKey: "credit" } } });
+    expect(gatherSkillUseWarnings([credit], ["credit", "perception"], blocks)).toEqual(["口座凍結", "記憶隠し"]);
+    expect(gatherSkillUseWarnings([], ["assault"], blocks)).toEqual([]);
+    expect(gatherSkillUseWarnings([], ["perception"], [...blocks, ...blocks])).toEqual(["記憶隠し"]);
+  });
+
+  it("報酬点の使用不可は hasBountyBlock に合流する", () => {
+    expect(hasBountyBlock([], gatherEffectUseBlocks([eff("アタッチメント", { bountyBlock: true })]))).toBe(true);
+    expect(hasBountyBlock([], gatherEffectUseBlocks([eff("記憶隠し", { blockedSkills: ["perception"] })]))).toBe(false);
   });
 });
 

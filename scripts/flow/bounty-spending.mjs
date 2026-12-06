@@ -2,7 +2,7 @@ import { recheckBlockReason } from "./recheck-eligibility.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { commitToMessage, withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
-import { getEffectiveConditions, hasBountyBlock } from "../rules/conditions.mjs";
+import { getEffectiveConditions, hasBountyBlock, gatherEffectUseBlocks } from "../rules/conditions.mjs";
 import { comboUsesBounty } from "../rules/tnx-check-engine.mjs";
 
 export function checkAllowsBounty(actor, ctx) {
@@ -11,7 +11,7 @@ export function checkAllowsBounty(actor, ctx) {
 }
 
 export function availableBounty(actor) {
-    if (hasBountyBlock(getEffectiveConditions(actor).filter(c => !c.effectIgnored))) return 0;
+    if (hasBountyBlock(getEffectiveConditions(actor).filter(c => !c.effectIgnored), gatherEffectUseBlocks(actor.effects))) return 0;
     return Math.max(0, (actor.system.bountyBase ?? 0) + (actor.system.bounty ?? 0));
 }
 

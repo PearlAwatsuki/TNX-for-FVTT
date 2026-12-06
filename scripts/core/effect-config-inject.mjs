@@ -21,6 +21,8 @@ import { isEnchantment } from "../rules/ae-kind.mjs";
 import { GRANT_REPLACEMENTS } from "../rules/grant-replacement.mjs";
 import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey, parseEnchantmentAttribute } from "../rules/enchantment-attributes.mjs";
 import { syncEnchantmentRowEditor } from "../ui/enchantment-rows.mjs";
+import { orderSkills } from "../ui/skill-select.mjs";
+import { itemDisplayName } from "./identification.mjs";
 
 /** AE 設定シートへの注入を登録する(init から呼ぶ)。 */
 export function registerEffectConfigInjection() {
@@ -421,6 +423,52 @@ export function registerEffectConfigInjection() {
             grantGroup.after(replacementGroup);
             // ※適用タイミング(命中時/ダメージ時)は AE 側に持たせない(2026-07-18 ユーザー確定)——
             //   攻撃用途の「適用される効果（ダメージ時）」リスト所属で決まる(usage.damageEffects)
+        }
+
+        // 効果に持たせた使用不可(2026-12-07・ロードマップ 6-2)。付与AE(アウトフィット)はアイテムに
+        // 乗るため関係しない(種類は作成時に決まり切り替わらない)。
+        // - アイテム上の効果(付与する側): 付与するときに使用不可にする技能を選ぶ印。選ぶのは付与されたとき
+        //   (promptEffectSkillBlock・付与経路を問わない)。
+        // - アクター上の効果(付与された側): 使用不可の技能そのもの(付与時の選択の確認・選び直し)。
+        // 報酬点を使用できない(〈アタッチメント〉)はどちらにも出す。
+        if (!isEnchmnt && !root.querySelector(".tnx-use-block-field")) {
+            const onItem = app.document?.parent?.documentName === "Item";
+            const onActor = app.document?.parent?.documentName === "Actor";
+            const flagsNow = app.document?.flags?.[SYSTEM_ID] ?? {};
+            const checkboxGroup = (cls, label, flag) => {
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-use-block-field", cls);
+                g.innerHTML = `<label>${label}</label><div class="form-fields">
+                    <input type="checkbox" name="flags.${SYSTEM_ID}.${flag}" ${flagsNow[flag] === true ? "checked" : ""}></div>`;
+                return g;
+            };
+            const blockGroups = [];
+            if (onItem) blockGroups.push(checkboxGroup("tnx-pick-blocked-skills-field", "使用不可の技能を選ぶ", "pickBlockedSkills"));
+            if (onActor) {
+                const ordered = orderSkills((app.document.parent.items?.contents ?? [])
+                    .filter(i => (i.type === "generalSkill" || i.type === "styleSkill") && i.system?.identificationKey));
+                const current = Array.isArray(flagsNow.blockedSkills) ? flagsNow.blockedSkills : [];
+                const options = ordered.map(i => ({ value: i.system.identificationKey, label: itemDisplayName(i) }));
+                for (const key of current) if (!options.some(o => o.value === key)) options.push({ value: key, label: `未所持: ${key}` });
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-use-block-field", "tnx-blocked-skills-field");
+                g.innerHTML = `<label>使用不可の技能</label><div class="form-fields"></div>`;
+                try {
+                    g.querySelector(".form-fields").appendChild(foundry.applications.fields.createMultiSelectInput({
+                        name: `flags.${SYSTEM_ID}.blockedSkills`, type: "multi", options, value: current,
+                    }));
+                    blockGroups.push(g);
+                } catch (e) {
+                    console.warn("Tokyo NOVA: 使用不可の技能の欄を作れませんでした。", e);
+                }
+            }
+            if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-bounty-block-field", "報酬点を使用できない", "bountyBlock"));
+            const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-stackable-field");
+            let prev = after;
+            for (const g of blockGroups) {
+                if (prev) prev.after(g); else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(g);
+                prev = g;
+            }
         }
 
         const parentInput = parentGroup?.querySelector("input");

@@ -24,7 +24,7 @@ import { TnxCheckFlow } from '../flow/tnx-check-flow.mjs';
 import { ALL_SUITS } from '../rules/tnx-check-engine.mjs';
 import { loadSkillChoices, SKILL_PACKS } from '../dictionary/skill-dictionary.mjs';
 import { groupStyleSkillsByStyle } from '../core/style-skill-acquisition.mjs';
-import { CONDITION_KINDS, readConditions, getConditionKinds, getEffectiveConditions, getCheckBlock, gatherSkillUseWarnings, woundChartValue } from '../rules/conditions.mjs';
+import { CONDITION_KINDS, readConditions, getConditionKinds, getEffectiveConditions, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, woundChartValue } from '../rules/conditions.mjs';
 import { actionRecoveryPrompt, MAJOR_PAYMENTS } from '../rules/time-boundary.mjs';
 import { applyTriggerDisable } from '../ui/ui-trigger-disable.mjs';
 import { applyItemCardTooltips, applyContentLinkCardTooltips } from '../chat/item-card-tooltips.mjs';
@@ -479,13 +479,15 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         }
 
         // 使用不可の判定トリガーをグレーアウト＋クリック不能に(再利用: applyTriggerDisable)。
-        // ・技能: 負傷の使用不可(skillBlock)に該当する技能(造反/人脈消失/口座凍結 等)。
+        // ・技能: 負傷の使用不可(skillBlock)に該当する技能(造反/人脈消失/口座凍結 等)と、
+        //   効果に持たせた使用不可(付与時に選んだ技能・6-2)。
         // ・能力値判定: 重圧の対象能力値(制御判定トリガーは対象外=重圧でも制御は可)。
         const blockConds = TnxCheckFlow._gatherConditions(this.actor);
+        const effectBlocks = gatherEffectUseBlocks(this.actor.effects);
         applyTriggerDisable(el, '[data-action="startSkillCheck"][data-item-id]', (t) => {
             const key = this.actor.items.get(t.dataset.itemId)?.system?.identificationKey;
             if (!key) return null;
-            const names = gatherSkillUseWarnings(blockConds, [key]);
+            const names = gatherSkillUseWarnings(blockConds, [key], effectBlocks);
             return names.length ? { reason: `「${names.join("」「")}」により使用不可` } : null;
         });
         applyTriggerDisable(el, '[data-action="startAbilityCheck"][data-ability-key]', (t) => {

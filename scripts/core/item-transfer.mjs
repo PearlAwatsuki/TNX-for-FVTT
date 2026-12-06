@@ -14,7 +14,7 @@ import { gatherDamageTagMods, parseEffectTargetKey, buildTransferredEffectData, 
 import { runSerial } from "./serial-queue.mjs";
 import { isActorInStartedCombat } from "../data/helpers.mjs";
 import { registerOutfitPreparationHooks } from "./outfit-preparation.mjs";
-import { conditionNeedsDraw, postDrawPrompt, postControlNegatePrompt, promptWoundSkillSelection } from "../flow/condition-resolution.mjs";
+import { conditionNeedsDraw, postDrawPrompt, postControlNegatePrompt, promptWoundSkillSelection, promptEffectSkillBlock } from "../flow/condition-resolution.mjs";
 import { applyAsOtherEffectCopy } from "../flow/miracle-flow.mjs";
 
 // アイテム狙いの AE の物理転送(2026-07-13 再設計)+片方向同期(2026-07-12 ユーザー指摘=
@@ -206,6 +206,8 @@ export function registerItemTransferHooks() {
         // 3. 選択型負傷(造反/人脈消失/スキャンダル/信頼喪失=社会/コネ「ひとつ」)の使用不可対象を、
         //    付与ユーザーに選ばせて targetSkill を確定する(付与経路を問わない=2026-07-16 是正)。
         await promptWoundSkillSelection(actor, effect);
+        // 3b. 効果に持たせた使用不可(6-2): 使用不可にする技能を付与ユーザーに選ばせる
+        await promptEffectSkillBlock(actor, effect);
 
         // 4. メインプロセス不可の戦闘不能(気絶/失神/仮死/昏睡/完全死亡/精神崩壊=blocksMainProcess。
         //    抹殺・支配は除く)が付いたら、カット進行の脱落マーク(combatant.defeated)を自動でオンにする

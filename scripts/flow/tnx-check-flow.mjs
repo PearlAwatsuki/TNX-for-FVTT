@@ -33,7 +33,7 @@ import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spendi
 import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag } from '../data/item/helpers.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions, appendFormulaContribution } from '../rules/formula-duplicates.mjs';
-import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, computeJammingPenalty } from '../rules/conditions.mjs';
+import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty } from '../rules/conditions.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
 import { getUserFlagData } from '../core/user-flag-schema.mjs';
@@ -179,7 +179,7 @@ export class TnxCheckFlow {
             const skillKeys = context.skillIds
                 .map(id => actor.items.get(id)?.system?.identificationKey)
                 .filter(Boolean);
-            const warns = gatherSkillUseWarnings(conds, skillKeys);
+            const warns = gatherSkillUseWarnings(conds, skillKeys, gatherEffectUseBlocks(actor.effects));
             if (warns.length) return `「${warns.join("」「")}」により、この判定に使う技能は使用不可です。`;
         }
         if (context?.type === "abilityCheck") {
