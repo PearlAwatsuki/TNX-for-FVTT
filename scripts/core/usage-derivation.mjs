@@ -6,6 +6,7 @@
  * インポート時の正規化はシステム起動側(tnx.mjs)から、自動入力はアイテムシートから呼ばれており、
  * データの導出を得るために 2,328 行のシートを読み込む形になっていた。
  */
+import { withUsageHiddenResets, usageEnvOf } from "../rules/usage-hidden-fields.mjs";
 import { hasReactionQualification } from "../rules/action-qualifications.mjs";
 import { runSerial } from "./serial-queue.mjs";
 
@@ -69,7 +70,9 @@ export async function updateUsageActions(item, mutate) {
         const actions = foundry.utils.deepClone(doc.system.actions ?? []);
         const result = await mutate(actions);
         if (result) {
-            await doc.update({ "system.actions": result });
+            // 切り替えで非表示になった項目は初期値へ戻す(ユーザー方針・rules/usage-hidden-fields.mjs)
+            const env = usageEnvOf(doc);
+            await doc.update({ "system.actions": result.map(usage => withUsageHiddenResets(usage, env)) });
         }
     });
 }

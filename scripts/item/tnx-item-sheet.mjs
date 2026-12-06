@@ -7,6 +7,7 @@ import { EffectsSheetMixin } from "../ui/effects-sheet-mixin.mjs";
 import { TnxUsageSheet, USAGE_TYPES } from "../app/tnx-usage-sheet.mjs";
 import { deriveUsageAutoFill, updateUsageActions, resolveUsageSiblingSkills } from "../core/usage-derivation.mjs";
 import { usageTypeLabelsFor, defaultUsageTypeFor } from "../rules/usage-types.mjs";
+import { withUsageHiddenResets, usageEnvOf } from "../rules/usage-hidden-fields.mjs";
 import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVehicle, npcAcquireUsageDefaults } from "../rules/usage-types.mjs";
 import { resolveBunshinOwner } from "../flow/usage-consumption.mjs";
 import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
@@ -94,9 +95,10 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
     }
 
     /**
-     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(ユーザー指示 2026-12-01:
-     * 値やフラグの切り替えで非表示になるパラメータはリセットする)。どの項目がいつ非表示かの正本は
-     * rules/skill-hidden-fields.mjs。初期値はスキーマから引く。すでに初期値なら足さない。
+     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(ユーザー指示 2026-12-01・
+     * 2026-12-06 システム全体の方針: 値やフラグの切り替えで非表示になるパラメータはリセットする)。
+     * どの項目がいつ非表示かの正本は _hiddenFields の表(技能=rules/skill-hidden-fields.mjs)と、
+     * 用途の表(rules/usage-hidden-fields.mjs)。初期値はスキーマから引く。すでに初期値なら足さない。
      * フラットなキー("system.x")でも入れ子でも受け、リセットが無ければ受け取った形のまま返す。
      * @param {object} update item.update に渡す更新データ
      * @returns {object}
@@ -112,6 +114,16 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             if (key.startsWith("system.")) setProperty(after, key.slice("system.".length), value);
         }
         let changed = false;
+        // 用途: 親の切り替え(組み合わせ不可・小分類)で隠れる項目と、用途自身の切り替えで隠れる項目
+        if (Array.isArray(after.actions)) {
+            const env = usageEnvOf({ documentName: "Item", type: this.document.type, system: after });
+            const actions = after.actions.map(usage => withUsageHiddenResets(usage, env));
+            if (actions.some((usage, i) => usage !== after.actions[i])) {
+                for (const key of Object.keys(flat)) if (key.startsWith("system.actions.")) delete flat[key];
+                flat["system.actions"] = actions;
+                changed = true;
+            }
+        }
         for (const { path, value } of this._hiddenFields(after)) {
             const initial = value !== undefined ? value : schema.getField(path)?.getInitialValue({});
             if (initial === undefined) continue;

@@ -220,11 +220,8 @@ export async function submitUsageForm(sheet, event, form, formData) {
             const isItem = type === "item";
             const rawAmount = Number(raw[`consumeAmount-${i}`]);
             // 資源セレクトは2択以上のときだけ描画される(使用回数のみのアイテムでは出ない)。
-            // 未描画のときは保存済みの値を維持する(勝手に書き換えない)
-            const rawResource = raw[`consumeResource-${i}`];
-            const resource = isItem
-                ? (rawResource ?? usage.consumeTargets?.[i]?.resource ?? "uses")
-                : "uses";
+            // 未描画=非表示なので使用回数へ戻す(非表示になる項目は戻す・2026-12-06 ユーザー方針)
+            const resource = isItem ? (raw[`consumeResource-${i}`] ?? "uses") : "uses";
             return {
                 type,
                 // AR は対象アイテムを持たない。item は空="このアイテム自身"
