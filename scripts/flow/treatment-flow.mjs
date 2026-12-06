@@ -7,6 +7,7 @@ import { CONDITION_KINDS, getConditionKinds } from "../rules/conditions.mjs";
 import { TargetSelectionDialog } from "../ui/tnx-dialog.mjs";
 import { itemDisplayName } from "../core/identification.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
+import { usageParentName } from "../core/usage-derivation.mjs";
 import { buildIncapableEffectData } from "../rules/time-boundary.mjs";
 import { getSessionState } from "../session/session-state.mjs";
 
@@ -60,8 +61,16 @@ export async function startTreatment(patient, effectId) {
     const treater = await pickTreater();
     if (!treater) return;
 
-    // 治療用途の全数収集(アイテム型は不問=アイテムロール経路と同じ資格)
+    // 治療用途の全数収集(アイテム型は不問=アイテムロール経路と同じ資格)。技能の組み合わせ(アクター内用途)も
+    // 含める(技能タブの並びと同じく先頭)。組み合わせはベース技能をアイテムとして起動するため、ベース技能を
+    // 持たないものは起動できず並べない
     const matches = [];
+    for (const usage of (treater.system.actions ?? [])) {
+        if (usage.type !== "treatment") continue;
+        const base = treater.items.get(usage.baseSkillRef?.itemId ?? "");
+        if (!base) continue;
+        matches.push({ item: base, usage, label: usageDisplayName(usage, usageParentName(treater, usage)) });
+    }
     for (const item of [...treater.items].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))) {
         for (const usage of (item.system.actions ?? [])) {
             if (usage.type !== "treatment") continue;
@@ -78,7 +87,7 @@ export async function startTreatment(patient, effectId) {
     if (matches.length > 1) {
         const options = matches.map((m, i) => ({
             value: String(i),
-            label: `${itemDisplayName(m.item)}: ${usageDisplayName(m.usage, m.item.name)}`,
+            label: m.label ?? `${itemDisplayName(m.item)}: ${usageDisplayName(m.usage, m.item.name)}`,
         }));
         const idx = await TargetSelectionDialog.prompt({
             title: "治療に使用する用途の選択",
