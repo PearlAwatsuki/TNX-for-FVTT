@@ -288,7 +288,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             new CM(this.element, '[data-context-menu-type="npc-acquire-actor"]', [{
                 label: "リンク解除",
                 icon: '<i class="fas fa-unlink"></i>',
-                onClick: () => this.item.update({ "system.npcAcquisition.actorRef": { uuid: "", name: "" } }),
+                onClick: () => this._update({ "system.npcAcquisition.actorRef": { uuid: "", name: "" } }),
             }], { jQuery: false, fixed: true });
         }
         if (this.element.querySelector('[data-context-menu-type="rewrite-ref"]')) {
@@ -296,7 +296,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             new CM(this.element, '[data-context-menu-type="rewrite-ref"]', [{
                 label: "リンク解除",
                 icon: '<i class="fas fa-unlink"></i>',
-                onClick: () => this.item.update({ "system.miracleRewrite.refUuid": "" }),
+                onClick: () => this._update({ "system.miracleRewrite.refUuid": "" }),
             }], { jQuery: false, fixed: true });
         }
     }
@@ -324,7 +324,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             ui.notifications?.warn(`${label}のアクターをドロップしてください。`);
             return;
         }
-        await this.item.update({ "system.npcAcquisition.actorRef": { uuid: doc.uuid, name: doc.name } });
+        await this._update({ "system.npcAcquisition.actorRef": { uuid: doc.uuid, name: doc.name } });
     }
 
     /** 取得するアクターのシートを開く。 */
@@ -352,7 +352,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             ui.notifications?.warn("神業アイテムをドロップしてください。");
             return;
         }
-        await this.item.update({ "system.miracleRewrite.refUuid": doc.uuid });
+        await this._update({ "system.miracleRewrite.refUuid": doc.uuid });
     }
 
     /** 書き換え先の神業のシートを開く。 */
@@ -385,7 +385,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const cur = [...(this.item.system.autoAcquireItems ?? [])];
         if (cur.some((r) => r.uuid === doc.uuid)) return; // 同じものは重複追加しない
         cur.push({ uuid: doc.uuid, name: doc.name });
-        await this.item.update({ "system.autoAcquireItems": cur });
+        await this._update({ "system.autoAcquireItems": cur });
     }
 
     /** data-acquire(items)+data-index から取得対象の配列・参照を解決する。 */
@@ -410,7 +410,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         if (!list || kind !== "items" || index < 0 || index >= list.length) return;
         const cur = [...list];
         cur.splice(index, 1);
-        await this.item.update({ "system.autoAcquireItems": cur });
+        await this._update({ "system.autoAcquireItems": cur });
     }
 
     /** 取得対象ボタンの左クリック: 閲覧。 */
@@ -435,19 +435,19 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     // ─── スピナーハンドラ ──────────────────────────────────────────────────────
 
     static async _onIncrementMaxLevel(_event, _target) {
-        await this.item.update({ "system.maxLevelNumber": (this.item.system.maxLevelNumber || 0) + 1 });
+        await this._update({ "system.maxLevelNumber": (this.item.system.maxLevelNumber || 0) + 1 });
     }
 
     static async _onDecrementMaxLevel(_event, _target) {
-        await this.item.update({ "system.maxLevelNumber": (this.item.system.maxLevelNumber || 0) - 1 });
+        await this._update({ "system.maxLevelNumber": (this.item.system.maxLevelNumber || 0) - 1 });
     }
 
     static async _onIncrementTargetValue(_event, _target) {
-        await this.item.update({ "system.targetValueNumber": (this.item.system.targetValueNumber || 0) + 1 });
+        await this._update({ "system.targetValueNumber": (this.item.system.targetValueNumber || 0) + 1 });
     }
 
     static async _onDecrementTargetValue(_event, _target) {
-        await this.item.update({ "system.targetValueNumber": (this.item.system.targetValueNumber || 0) - 1 });
+        await this._update({ "system.targetValueNumber": (this.item.system.targetValueNumber || 0) - 1 });
     }
 
     // ─── 配列操作ハンドラ ──────────────────────────────────────────────────────
@@ -465,7 +465,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const kinds = new Set(rows[index].kinds);
         if (input.checked) kinds.add(kind); else kinds.delete(kind);
         rows[index] = { ...rows[index], kinds: [...kinds] };
-        await this.item.update({ "system.designationStandIn": rows });
+        await this._update({ "system.designationStandIn": rows });
     }
 
     async _onAddArrayItem(event) {
@@ -499,7 +499,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             updateData["system.designationStandIn"] = list;
         }
 
-        if (Object.keys(updateData).length) await this.item.update(updateData);
+        if (Object.keys(updateData).length) await this._update(updateData);
     }
 
     async _onDeleteArrayItem(event) {
@@ -522,7 +522,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         else if (target === "standIn")    spliceList([...normalizedSs.designationStandIn], "system.designationStandIn");
         else if (target === "ignoreCombo") spliceList([...normalizedSs.ignoreComboSkills], "system.ignoreComboSkills");
 
-        if (Object.keys(updateData).length) await this.item.update(updateData);
+        if (Object.keys(updateData).length) await this._update(updateData);
     }
 
     // ─── 非表示になる項目のリセット(2026-12-01) ──────────────────────────────────
@@ -576,7 +576,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             const list = foundry.utils.deepClone(ns.comboSkill);
             if (list[idx]) {
                 list[idx].value = value;
-                if (value !== "skillName" && value !== "other") list[idx].name = "";
+                // 「必須」は技能名・その他の行だけに出る
+                if (value !== "skillName" && value !== "other") { list[idx].name = ""; list[idx].isMandatory = false; }
                 // 技能名以外はカスケードのパスもクリア
                 if (value !== "skillName") { list[idx].skillDict = ""; list[idx].skillGroup = ""; list[idx].skillSub = ""; }
             }

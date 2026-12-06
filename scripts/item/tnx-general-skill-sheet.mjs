@@ -95,7 +95,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
             const suffix = String(event.currentTarget.value ?? "").trim();
             if (!suffix) return void this.render();
             const composed = composeOnomasticName(onomasticTypeOf(this.item.system), suffix);
-            this.item.update({ name: composed || suffix });
+            this._update({ name: composed || suffix });
         });
 
         // 初期取得レベル: 0以上の整数。旧 isInitial は互換印として同期する。
@@ -116,9 +116,9 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
         }
     }
 
-    /** @override 非表示になる項目の表(行動。rules/skill-hidden-fields.mjs) */
+    /** @override 非表示になる項目の表(行動＋一般技能固有。rules/skill-hidden-fields.mjs) */
     _hiddenFields(system) {
-        return hiddenGeneralSkillFields(system);
+        return hiddenGeneralSkillFields(system, { onomasticType: onomasticTypeOf(system) });
     }
 
     async _onSelectChange(event) {
@@ -213,7 +213,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
             "system.onomasticSkill.isInitial": initialLevels > 0,
         };
         if (initialLevels > Number(this.item.system.level ?? 0)) updateData["system.level"] = initialLevels;
-        await this.item.update(updateData);
+        await this._update(updateData);
     }
 
     static async _onIncrementInitialLevels(_event, _target) {

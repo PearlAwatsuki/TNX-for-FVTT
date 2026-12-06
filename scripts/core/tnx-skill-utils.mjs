@@ -315,7 +315,8 @@ export class TnxSkillUtils {
 
         // レベルが変更されていれば更新を実行
         if (sheet.item.system.level !== newLevel) {
-            await sheet.item.update({"system.level": newLevel});
+            // 非表示になる項目のリセットを通す(アイテムシートの _update)
+            await sheet._update({"system.level": newLevel});
         }
     }
 }

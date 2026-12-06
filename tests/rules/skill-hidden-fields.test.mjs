@@ -60,15 +60,25 @@ describe("非表示になる項目の表", () => {
     });
 });
 
-describe("一般技能は行動(攻撃)の項目だけを表で扱う", () => {
+describe("一般技能: 行動(攻撃)と一般技能固有の項目", () => {
+    const ONOMASTIC = ["onomasticType", "societyClass", "craftCategory", "onomasticSkill.initialLevels", "onomasticSkill.isInitial"];
+    const gpaths = (system, env) => hiddenGeneralSkillFields(system, env).map(e => e.path);
     it("攻撃を切るとダメージの中身が隠れ、スタイル技能固有の項目は扱わない", () => {
-        const hidden = hiddenGeneralSkillFields({ dealsDamage: false, maxLevel: "none", grantsInterrupt: false });
-        expect(hidden.map(e => e.path)).toEqual(["attackMethod", "damageType", "canStun", "damageBonusCategories",
+        const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: false, maxLevel: "none", grantsInterrupt: false });
+        expect(hidden).toEqual([...ONOMASTIC, "attackMethod", "damageType", "canStun", "damageBonusCategories",
             "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition"]);
     });
     it("物理以外ではダメージ種別とスタンが隠れる", () => {
-        const hidden = hiddenGeneralSkillFields({ dealsDamage: true, attackMethod: "social", damageBonusSelfCondition: { kind: "style" } });
-        expect(hidden.map(e => e.path)).toEqual(["damageType", "canStun"]);
+        const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: true, attackMethod: "social", damageBonusSelfCondition: { kind: "style" } });
+        expect(hidden).toEqual([...ONOMASTIC, "damageType", "canStun"]);
+    });
+    it("初期技能は初期スートだけ、固有名詞技能は区分ごとの欄だけが出る", () => {
+        const onom = env => gpaths({ generalSkillCategory: "onomasticSkill", dealsDamage: true, attackMethod: "physical",
+            damageBonusSelfCondition: { kind: "style" } }, env);
+        expect(onom({ onomasticType: "society" })).toEqual(["initialSkill.initialSuit", "craftCategory"]);
+        expect(onom({ onomasticType: "craft" })).toEqual(["initialSkill.initialSuit", "societyClass", "onomasticSkill.initialLevels", "onomasticSkill.isInitial"]);
+        expect(onom({ onomasticType: "contact" })).toEqual(["initialSkill.initialSuit", "societyClass", "craftCategory"]);
+        expect(onom({ onomasticType: "art" })).toEqual(["initialSkill.initialSuit", "societyClass", "craftCategory", "onomasticSkill.initialLevels", "onomasticSkill.isInitial"]);
     });
 });
 

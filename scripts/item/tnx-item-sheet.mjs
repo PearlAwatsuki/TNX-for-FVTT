@@ -62,7 +62,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         if (!this._isEditMode || !this.item.isOwner) return;
         const picked = [...this.element.querySelectorAll("[data-action-qualification]")]
             .filter(input => input.checked).map(input => input.dataset.actionQualification);
-        await this.item.update({ "system.actionQualifications": picked });
+        await this._update({ "system.actionQualifications": picked });
     }
 
     /** 辞典のキャッシュにない既存文書を、新規作成として扱わせない。 */
@@ -337,7 +337,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         const field = target.dataset.field;
         if (!field) return;
         const current = foundry.utils.getProperty(this.item, field) ?? 0;
-        await this.item.update({ [field]: current + 1 });
+        await this._update({ [field]: current + 1 });
     }
 
     /**
@@ -349,7 +349,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         const current = foundry.utils.getProperty(this.item, field) ?? 0;
         let next = current - 1;
         if (target.dataset.min !== undefined) next = Math.max(next, Number(target.dataset.min));
-        await this.item.update({ [field]: next });
+        await this._update({ [field]: next });
     }
 
     /** 用途追加: 種別選択ダイアログ → エントリ作成 → TnxUsageSheet を開く */

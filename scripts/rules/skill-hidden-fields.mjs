@@ -18,7 +18,7 @@ const PHYSICAL_ONLY = ["damageType", "canStun"];
 const DAMAGE_FIELDS = ["attackMethod", ...PHYSICAL_ONLY, "damageBonusCategories", "damageBonusSelf",
     "damageBonusSelfStackable", "damageBonusSelfCondition"];
 
-/** @typedef {Array<{hidden: (s: object) => boolean, fields: Array<string|{path: string, value: *}>}>} HiddenRules */
+/** @typedef {Array<{hidden: (s: object, env: object) => boolean, fields: Array<string|{path: string, value: *}>}>} HiddenRules */
 
 /** 行動(一般技能・スタイル技能に共通。templates/item/parts/skill-actions.hbs) @type {HiddenRules} */
 const SKILL_ACTION_RULES = [
@@ -29,6 +29,22 @@ const SKILL_ACTION_RULES = [
         fields: ["damageBonusSelfCondition.key"] },
     { hidden: s => !!s.dealsDamage && (s.damageBonusSelfCondition?.kind ?? "none") === "none",
         fields: ["damageBonusSelfCondition.mode"] },
+];
+
+/**
+ * 一般技能だけが持つ項目(templates/item/general-skill-sheet.hbs)。区分(env.onomasticType)は
+ * フィールド優先・識別キーのプレフィックス導出(onomasticTypeOf)の結果をシートから受け取る。
+ * @type {HiddenRules}
+ */
+const GENERAL_SKILL_RULES = [
+    // 種別: 初期技能は初期スート、固有名詞技能は区分と区分ごとの欄
+    { hidden: s => s.generalSkillCategory !== "initialSkill", fields: ["initialSkill.initialSuit"] },
+    { hidden: s => s.generalSkillCategory === "initialSkill", fields: ["onomasticType"] },
+    { hidden: (s, env) => s.generalSkillCategory === "initialSkill" || env.onomasticType !== "society", fields: ["societyClass"] },
+    { hidden: (s, env) => s.generalSkillCategory === "initialSkill" || env.onomasticType !== "craft", fields: ["craftCategory"] },
+    // 初期取得レベルは社会・コネのときだけ(旧 isInitial は互換印なので一緒に戻す)
+    { hidden: (s, env) => s.generalSkillCategory === "initialSkill" || !["society", "contact"].includes(env.onomasticType),
+        fields: ["onomasticSkill.initialLevels", "onomasticSkill.isInitial"] },
 ];
 
 /** スタイル技能だけが持つ項目 @type {HiddenRules} */
@@ -66,10 +82,10 @@ const STYLE_SKILL_RULES = [
     { hidden: s => !s.acquiresOutfit, fields: ["autoAcquireItems", "weaponUseMandatory"] },
 ];
 
-function hiddenFields(rules, system) {
+function hiddenFields(rules, system, env = {}) {
     const out = new Map();
     for (const rule of rules) {
-        if (!rule.hidden(system)) continue;
+        if (!rule.hidden(system, env)) continue;
         for (const f of rule.fields) {
             const entry = typeof f === "string" ? { path: f } : f;
             out.set(entry.path, entry);
@@ -80,12 +96,13 @@ function hiddenFields(rules, system) {
 }
 
 /**
- * 変更後の一般技能の system で、非表示になっている項目を返す(行動の項目だけ)。
+ * 変更後の一般技能の system で、非表示になっている項目を返す(行動＋一般技能固有)。
  * @param {object} system 変更を反映した後の system(素の値)
+ * @param {{onomasticType?: string}} [env] 固有名詞技能の区分(onomasticTypeOf の結果)
  * @returns {Array<{path: string, value?: *}>} path は system からの相対パス。value が無い項目はスキーマの初期値へ戻す
  */
-export function hiddenGeneralSkillFields(system) {
-    return hiddenFields(SKILL_ACTION_RULES, system);
+export function hiddenGeneralSkillFields(system, env = {}) {
+    return hiddenFields([...GENERAL_SKILL_RULES, ...SKILL_ACTION_RULES], system, env);
 }
 
 /**
