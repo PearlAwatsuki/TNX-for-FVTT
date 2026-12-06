@@ -127,8 +127,11 @@ export class TnxRlGrantDamageApp extends HandlebarsApplicationMixin(ApplicationV
         }
         const category   = form.querySelector("[name=category]")?.value ?? "physical";
         const mode       = form.querySelector("[name=mode]")?.value ?? "fixed";
-        const damageType = form.querySelector("[name=damageType]")?.value ?? "";
-        const value      = Number(form.querySelector("[name=value]")?.value) || 0;
+        // 種別は物理のときだけ、カード×精神・社会はダメージ欄ごと出ない(隠れた欄は初期値で送る・
+        // 2026-12-06 ユーザー方針「非表示になる項目はリセット」)
+        const isPhysical = category === "physical";
+        const damageType = isPhysical ? (form.querySelector("[name=damageType]")?.value ?? "") : "";
+        const value      = (mode === "card" && !isPhysical) ? 0 : (Number(form.querySelector("[name=value]")?.value) || 0);
         const note       = form.querySelector("[name=note]")?.value?.trim() ?? "";
 
         // 命中確定・ダメージ算出前の中間カード(攻撃カードの器)。ここでカバー等の「算出直前」効果が
