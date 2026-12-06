@@ -105,6 +105,18 @@ const COMBINE_PARAM_DEFS = Object.freeze([
 ]);
 
 /**
+ * 食い違うパラメータ(外見の選択欄を出すパラメータ)のキー。両方に定義があり値が違うものだけ。
+ * @param {object} system1 コンバイン元1の system
+ * @param {object} system2 コンバイン元2の system
+ * @returns {Set<string>}
+ */
+export function combineParamRowKeys(system1, system2) {
+    return new Set(COMBINE_PARAM_DEFS
+        .filter(def => def.exists(system1) && def.exists(system2) && !def.eq(def.get(system1), def.get(system2)))
+        .map(def => def.key));
+}
+
+/**
  * コンバイン元二つを解決し、確定的な合成結果(部位/分類/電制/隠/常備化経験点)を組み立てる。
  * 食い違うパラメータは paramRows として返し、テンプレート側でラジオ選択 UI を表示する。
  * @param {Object} system コンバイナーの system データ
@@ -139,11 +151,10 @@ export async function prepareCombinePreview(sheet, system) {
         // 食い違うパラメータのラジオ選択行を生成する
         const params = system.combine.params ?? {};
         const paramRows = [];
+        const shownKeys = combineParamRowKeys(s1.system, s2.system);
         for (const def of COMBINE_PARAM_DEFS) {
-            const sy1 = s1.system, sy2 = s2.system;
-            if (!def.exists(sy1) || !def.exists(sy2)) continue;
-            const v1 = def.get(sy1), v2 = def.get(sy2);
-            if (def.eq(v1, v2)) continue; // 同値なら選択不要
+            if (!shownKeys.has(def.key)) continue;
+            const v1 = def.get(s1.system), v2 = def.get(s2.system);
             paramRows.push({
                 key:    def.key,
                 label:  def.label,

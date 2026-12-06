@@ -22,7 +22,8 @@ import { loadSkillChoices, loadOnomasticChoices, STYLE_PACK, ORGANIZATION_PACK }
 import { loadOutfitHostChoices, loadOutfitDictNames } from "../dictionary/outfit-dictionary.mjs";
 import { buildOutfitSummaryRows } from "../ui/outfit-view.mjs";
 import { MODIFICATION_PARAMS } from "../data/item/modification-params.mjs";
-import { prepareCombinePreview, deactivateCombine, setupCombineSourceMenu }
+import { hiddenOutfitFields } from "../rules/outfit-hidden-fields.mjs";
+import { prepareCombinePreview, deactivateCombine, setupCombineSourceMenu, combineParamRowKeys }
     from "./outfit-combine.mjs";
 
 /** 住宅エリア compendium の pack ID */
@@ -160,6 +161,21 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
     }
 
     /**
+     * @override 非表示になる項目の表(rules/outfit-hidden-fields.mjs)。合成元の中身は同期で引ける
+     * ときだけ使う(引けなければ合成元の有無だけで判断する)。
+     */
+    _hiddenFields(system) {
+        let combineParamKeys = null;
+        const { source1, source2 } = system.combine ?? {};
+        if (source1 && source2) {
+            const s1 = fromUuidSync(source1)?.system;
+            const s2 = fromUuidSync(source2)?.system;
+            if (s1?.schema && s2?.schema) combineParamKeys = combineParamRowKeys(s1, s2);
+        }
+        return hiddenOutfitFields(system, { type: this.item.type, combineParamKeys });
+    }
+
+    /**
      * 保存済み slots を型の既定プール構成に正規化して返す(表示・更新共用)。
      * 既存プールの count({mode,value})は kind で引き継ぐ。
      * @returns {Array<{kind: string, count: {mode: string, value: number}}>}
@@ -192,11 +208,11 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             ui.notifications.warn("ここにはエキストラのアクターをドロップしてください。");
             return;
         }
-        await this.item.update({ "system.extraActorRef": { uuid: doc.uuid, name: doc.name } });
+        await this._update({ "system.extraActorRef": { uuid: doc.uuid, name: doc.name } });
     }
 
     static async _onClearExtraActorRef(_event, _target) {
-        await this.item.update({ "system.extraActorRef": { uuid: "", name: "" } });
+        await this._update({ "system.extraActorRef": { uuid: "", name: "" } });
     }
 
     /** @override */
@@ -561,7 +577,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         this.element.querySelector('select[name="system.majorCategory"]')
             ?.addEventListener("change", (event) => {
                 event.stopPropagation();
-                this.item.update({
+                this._update({
                     "system.majorCategory": event.currentTarget.value,
                     "system.minorCategory": "",
                 });
@@ -578,7 +594,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                     const mode = event.currentTarget.value;
                     const update = { [`system.${key}.mode`]: mode };
                     if (mode !== "value") update[`system.${key}.value`] = 0;
-                    this.item.update(update);
+                    this._update(update);
                 });
         }
 
@@ -593,7 +609,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                     update["system.defence.P_defence"] = 0;
                     update["system.defence.I_defence"] = 0;
                 }
-                this.item.update(update);
+                this._update(update);
             });
 
         // スロットの mode 変更(kind ベース)
@@ -619,7 +635,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                     update["system.uses.max"]   = "";  // StringField(式可・2026-08-09)
                     update["system.uses.type"]  = "";
                 }
-                this.item.update(update);
+                this._update(update);
             });
 
         // フルオート: チェック解除時に FA 値をリセットする
@@ -629,7 +645,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 const isChecked = event.currentTarget.checked;
                 const update = { "system.isFullAuto": isChecked };
                 if (!isChecked) update["system.FAValue"] = 0;
-                this.item.update(update);
+                this._update(update);
             });
 
         // スロット数の直接入力(配列フィールドのため全体更新で保存する)
@@ -725,7 +741,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         this.element.querySelector("[data-additional-category-toggle]")?.addEventListener("change", (event) => {
             event.stopPropagation();
             const rows = event.currentTarget.checked ? [{ rowId: newOutfitRowId(), major: "", minor: "" }] : [];
-            this.item.update({ "system.additionalCategories": rows });
+            this._update({ "system.additionalCategories": rows });
         });
         for (const el of this.element.querySelectorAll("[data-additional-category-field]")) {
             el.addEventListener("change", (event) => {
@@ -761,7 +777,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 const host = hostId ? this.item.parent?.items?.get(hostId) : null;
                 const hostSlots = Array.isArray(host?.system?.slots) ? host.system.slots : [];
                 const hasRealSlots = hostSlots.some((s) => s?.count?.mode === "value" && Number(s.count.total ?? s.count.value) > 0);
-                this.item.update({
+                this._update({
                     "system.parentItemId":   hostId,
                     "system.parentSlotKind": (hostId && !hasRealSlots) ? OUTFIT_NAME_SLOT_KIND : "",
                 });
@@ -774,7 +790,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 const isChecked = event.currentTarget.checked;
                 const update = { "system.useHousingAreaDrop": isChecked };
                 if (!isChecked) update["system.housingArea"] = "";
-                this.item.update(update);
+                this._update(update);
             });
 
         // 住宅施設: 住宅エリアアイテムのドロップを受ける(V2 は dragDrop を自動処理しない)
@@ -807,7 +823,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 ui.notifications.warn("住宅エリアアイテムをドロップしてください。");
                 return;
             }
-            await this.item.update({ "system.housingArea": dropped.uuid });
+            await this._update({ "system.housingArea": dropped.uuid });
             return;
         }
 
@@ -818,7 +834,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 return;
             }
             const key = area === "combine-1" ? "source1" : "source2";
-            await this.item.update({ [`system.combine.${key}`]: dropped.uuid });
+            await this._update({ [`system.combine.${key}`]: dropped.uuid });
 
             // 両方のソースが同一アクター内の埋め込みアイテムになった場合、自動活性化する
             if (!this.item.system.isCombineActive
@@ -841,7 +857,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             const cur = [...(this.item.system.derivedDataRefs ?? [])];
             if (cur.some((r) => r.uuid === dropped.uuid)) return;
             cur.push({ uuid: dropped.uuid, name: dropped.name });
-            await this.item.update({ "system.derivedDataRefs": cur });
+            await this._update({ "system.derivedDataRefs": cur });
         }
     }
 
@@ -871,7 +887,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         if (index < 0 || index >= list.length) return;
         const cur = [...list];
         cur.splice(index, 1);
-        await this.item.update({ "system.derivedDataRefs": cur });
+        await this._update({ "system.derivedDataRefs": cur });
     }
     static async _onViewDerivedRef(_event, target) { await this._openDerivedRef(target); }
     /** 派生データ参照ボタンの右クリックメニュー(閲覧/編集/削除)。 */
@@ -908,19 +924,19 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         const stored = this.item._source.system.exclusive ?? [];
         const arr = foundry.utils.deepClone(stored.length ? stored : [{ type: "", key: "" }]);
         mutator(arr);
-        return this.item.update({ "system.exclusive": arr });
+        return this._update({ "system.exclusive": arr });
     }
 
     /** 副分類(additionalCategories)の全体更新(フェーズ16-1)。配列フィールドのため丸ごと保存する。 */
     _updateAdditionalCategories(mutator) {
         const arr = ensureOutfitRowIds(foundry.utils.deepClone(this.item._source.system.additionalCategories ?? []), "category");
         mutator(arr);
-        return this.item.update({ "system.additionalCategories": arr });
+        return this._update({ "system.additionalCategories": arr });
     }
 
     /** 住宅エリアの紐づけを解除する */
     static async _onClearHousingArea(_event, _target) {
-        await this.item.update({ "system.housingArea": "" });
+        await this._update({ "system.housingArea": "" });
     }
 
     /** 住宅エリアを閲覧モードで開く(左クリックアクション) */
@@ -961,7 +977,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 icon: '<i class="fas fa-unlink"></i>',
                 condition: () => this.isEditable,
                 callback: (_target) => {
-                    this.item.update({ "system.housingArea": "" });
+                    this._update({ "system.housingArea": "" });
                 },
             },
         ], { jQuery: false, fixed: true });
@@ -973,7 +989,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             await deactivateCombine(this.item);
         } else {
             const key = _target.dataset.source === "2" ? "source2" : "source1";
-            await this.item.update({ [`system.combine.${key}`]: "" });
+            await this._update({ [`system.combine.${key}`]: "" });
         }
     }
 
@@ -1014,7 +1030,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             return;                                  // 適用済み、または不変条件で断られた
         }
         const current = foundry.utils.getProperty(this.item.system, flag) === true;
-        await this.item.update({ [`system.${flag}`]: !current });
+        await this._update({ [`system.${flag}`]: !current });
     }
 
     /** 改造行の削除(16-4): 説明タブの「改造」セクションのゴミ箱から。 */
@@ -1022,7 +1038,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         const index = Number(target.dataset.index);
         const rows = Array.isArray(this.item.system.modifications) ? this.item.system.modifications : [];
         if (!Number.isInteger(index) || index < 0 || index >= rows.length) return;
-        await this.item.update({ "system.modifications": rows.filter((_, i) => i !== index) });
+        await this._update({ "system.modifications": rows.filter((_, i) => i !== index) });
     }
 
     // ─── スロットプール操作 ─────────────────────────────────────────────────
@@ -1049,7 +1065,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         const pool = slots.find((s) => s.kind === kind);
         if (!pool) return;
         pool.count = mutate(pool.count ?? { mode: "none", value: 0 });
-        await this.item.update({ "system.slots": slots });
+        await this._update({ "system.slots": slots });
     }
 
     // ─── 部位エディタ(フェーズ10) ───────────────────────────────────────────
@@ -1196,7 +1212,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 row.partKey = "";
             }
         }
-        await this.item.update({ "system.part": list });
+        await this._update({ "system.part": list });
     }
 
     static async _onIncrementPart(_event, target) {
@@ -1214,7 +1230,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
     async _onAddPartRow() {
         const list = this._normalizedPart();
         list.push(this.constructor.blankPartRow);
-        await this.item.update({ "system.part": list });
+        await this._update({ "system.part": list });
     }
 
     async _onDeletePartRow(index) {
@@ -1223,7 +1239,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             list.splice(index, 1);
             const previous = Number(this.item.system.partOrChoice);
             const choice = previous > index ? previous - 1 : previous === index ? Math.max(0, list.findIndex(row => row.requirement === "or")) : previous;
-            await this.item.update({ "system.part": list, "system.partOrChoice": choice });
+            await this._update({ "system.part": list, "system.partOrChoice": choice });
         }
     }
 }

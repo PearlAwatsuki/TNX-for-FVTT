@@ -1,4 +1,6 @@
 import { ensureOutfitRowIds } from "../../../rules/outfit-row-operations.mjs";
+// 部位「-」・オプションの判定はシートの出し分け(rules/outfit-hidden-fields.mjs)と共有する
+import { isPartlessSystem, isOptionSystem } from "../../../rules/outfit-hidden-fields.mjs";
 /**
  * @fileoverview OutfitBaseTemplate - 装備品共通フィールドを定義する template クラス
  *
@@ -42,7 +44,7 @@ import { ensureOutfitRowIds } from "../../../rules/outfit-row-operations.mjs";
 
 import { SystemDataModel } from "../../abstract.mjs";
 import { applyEnchantmentAttributes } from "../../../rules/enchantment-attributes.mjs";
-import { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS, selectedPartRows, partIsOptional } from "../part-helpers.mjs";
+import { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS } from "../part-helpers.mjs";
 export { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS } from "../part-helpers.mjs";
 import { getMajorCategoryChoices, getMinorCategoryChoices, LEGACY_CATEGORY_MAP, hasClassification, outfitClassifications } from "../outfit-categories.mjs";
 import { modeValueField, migrateUsesValueToSpent, computeItemEffectiveValues } from "../helpers.mjs";
@@ -297,15 +299,13 @@ export class OutfitBaseTemplate extends SystemDataModel {
     this.partAdded = [];
     // オプション判定は部位行から派生する(フェーズ10。旧 isOption チェックは廃止し kind=option へ吸収)。
     // 部位に kind=option(または解説参照の実部位 option)があれば、このアウトフィットはオプション。
-    const rows = selectedPartRows(this);
-    this.isOption = rows.some((r) =>
-      r?.kind === "option" || (r?.kind === "reference" && r?.refSubKind === "option"));
+    this.isOption = isOptionSystem(this);
 
     // 部位「-」(**種別ドロップダウンで「-」= kind:none を選択**)のアウトフィットは**準備できない**
     // (2026-07-09 ユーザー・ルール反映)。※身体部位を選んで値が未選択なだけの状態は「-」ではないので
     // 対象外(kind で判定する。formatPartDesignation は空 bodyPart も「-」にするため使わない)。
     // 準備フラグはオフに強制(派生)しトグル非表示。未準備でもデータ/効果を適用するため noPrepareRequired。
-    this.isPartless = !rows.some(r => partIsOptional(r, this.partOptional)) && !(this.partOptional && !rows.length) && !rows.some(r => r?.kind && r.kind !== "none");
+    this.isPartless = isPartlessSystem(this);
     if (this.isPartless) {
       this.noPrepareRequired = true;
       this.noPrepareRequiredTotal = true; // 実効フラグも同期(computeItemEffectiveValues 後の強制のため)
