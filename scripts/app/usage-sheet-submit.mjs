@@ -139,13 +139,10 @@ export async function submitUsageForm(sheet, event, form, formData) {
         declModifyChanged = update.modifyCheck !== prevMC || update.modifyDamage !== prevMD;
     }
 
-    // 治療(2026-07-17 再編): 実行形式(判定/宣言)は用途の設定で固定・回復範囲の行
-    // (recoveryGroup-N/recoveryKind-N)は indexed 入力から再構成(consumeTargets 同型)。
-    // 実行形式・該当すべて・グループ変更は表示項目が変わるため再描画する
+    // 治療: 実行形式(判定/宣言)は用途の設定で固定。実行形式の変更は表示項目が変わるため再描画する
     let recoveryUiChanged = false;
-    // 防御タイプ(17-2): 動作の切替は治療設定・範囲・系統の出し入れを伴うため再描画する。
+    // 防御タイプ(17-2): 動作の切替は欄の出し入れを伴うため再描画する。
     // 系統チェックはフォームに描画されているときだけ再構成する(未描画の送信で全消しにしない)
-    const isCureDefence = usage.type === "miracleDefence" && (usage.defenceAction || "prevent") === "cure";
     // 即死・社会戦(17-3)の設定
     if (usage.type === "miracleKill") update.killCategory = raw["killCategory"] ?? usage.killCategory ?? "physical";
     if (usage.type === "miracleSocial") update.socialDecide = raw["socialDecide"] ?? usage.socialDecide ?? "choose";
@@ -159,35 +156,13 @@ export async function submitUsageForm(sheet, event, form, formData) {
             update.defenceCategories = ["physical", "mental", "social"]
                 .filter(c => raw[`defenceCategory-${c}`] === true);
         }
-        update.recoveryEffects    = raw["recoveryEffects"] ?? (usage.recoveryEffects === true);
-        update.recoverySceneLimit = raw["recoverySceneLimit"] ?? usage.recoverySceneLimit ?? "none";
         recoveryUiChanged ||= update.defenceAction !== prevAct;
     }
-    if (usage.type === "treatment" || isCureDefence) {
-        if (usage.type === "treatment") {
-            const prevForm = executionFormOf(usage);
-            update.executionForm = (raw["executionForm"] ?? usage.executionForm) === "declaration"
-                ? "declaration" : "check";
-            recoveryUiChanged ||= update.executionForm !== prevForm;
-        }
-        const prevAll = usage.recoveryAll === true;
-        const recIdxs = Object.keys(raw)
-            .map(k => k.match(/^recoveryGroup-(\d+)$/)?.[1])
-            .filter(v => v !== undefined)
-            .map(Number)
-            .sort((a, b) => a - b);
-        if (recIdxs.length || sheet.element?.querySelector(".usage-recovery-rows")) {
-            update.recoveryTargets = recIdxs.map(i => ({
-                group: raw[`recoveryGroup-${i}`] || "bs",
-                kind:  raw[`recoveryKind-${i}`] ?? "",
-            }));
-            const prevGroups = (usage.recoveryTargets ?? []).map(t => t.group);
-            recoveryUiChanged ||= update.recoveryTargets.length === prevGroups.length
-                && update.recoveryTargets.some((t, i) => t.group !== prevGroups[i]);
-        }
-        update.recoveryAll = raw["recoveryAll"] ?? prevAll;
-        update.recoveryCount = Math.max(1, Number(raw["recoveryCount"]) || (usage.recoveryCount ?? 1));
-        recoveryUiChanged ||= update.recoveryAll !== prevAll;
+    if (usage.type === "treatment") {
+        const prevForm = executionFormOf(usage);
+        update.executionForm = (raw["executionForm"] ?? usage.executionForm) === "declaration"
+            ? "declaration" : "check";
+        recoveryUiChanged ||= update.executionForm !== prevForm;
     }
 
     // 割り込み許可(13-5): 宣言/判定用途のトグル。オンにすると、この用途を使ったとき対象の

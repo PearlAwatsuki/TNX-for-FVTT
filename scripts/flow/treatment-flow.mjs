@@ -13,7 +13,7 @@ import { getSessionState } from "../session/session-state.mjs";
 
 /**
  * クリックされた状態をダメージインスタンス(負傷＋紐づき戦闘不能/支配)の kind 集合へ展開する。
- * 用途照合(usageCanTreatKinds)に使う。治療メニューの対象でない状態(BS 等)は null
+ * 治療メニューの対象かどうかの判定に使う。対象でない状態(BS 等)は null
  * (BS の回復はアイテムロール経路=recovery-flow の対象選択で行う)。
  * @param {Actor} patient
  * @param {ActiveEffect} effect クリックされた状態(負傷 or 戦闘不能)
@@ -43,7 +43,7 @@ function woundInstanceKinds(patient, wound) {
 }
 
 /**
- * 治療を開始する(負傷/戦闘不能のクリックから)。範囲適合する治療用途を照合し、判定システムへ渡す。
+ * 治療を開始する(負傷/戦闘不能のクリックから)。治療者の治療用途を集め、判定システムへ渡す。
  * @param {Actor} patient 負傷したアクター
  * @param {string} effectId クリックされた状態の AE id
  */
@@ -60,8 +60,7 @@ export async function startTreatment(patient, effectId) {
     const treater = await pickTreater();
     if (!treater) return;
 
-    // 範囲適合する治療用途の全数収集(アイテム型は不問=アイテムロール経路と同じ資格)。
-    // 通常は除外設定の規約(通常ダメージ用途=戦闘不能系タグ全除外)でちょうど1つに決まる
+    // 治療用途の全数収集(アイテム型は不問=アイテムロール経路と同じ資格)
     const matches = [];
     for (const item of [...treater.items].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))) {
         for (const usage of (item.system.actions ?? [])) {

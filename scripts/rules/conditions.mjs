@@ -357,55 +357,6 @@ export function buildInflictedEffectsData(kind, { hidden = true } = {}) {
 }
 
 /**
- * 回復対象範囲(用途の recoveryTargets 行 {group, kind})にタグが合致するか(純関数)。
- * group=CONDITION_KINDS の group 値(bs/incapacitation/physical/mental/social)・
- * kind 空=そのグループ全体。複数行は OR。
- * @param {string} kind
- * @param {Array<{group?:string, kind?:string}>} rows
- * @returns {boolean}
- */
-export function recoveryKindMatches(kind, rows) {
-  const def = CONDITION_KINDS[kind];
-  if (!def) return false;
-  return (rows ?? []).some(r => r?.group === def.group && (!r.kind || r.kind === kind));
-}
-
-/**
- * タグが回復の除外指定(用途の recoveryExcludes・ダメージ効果タグのキー配列)に当たるか(純関数)。
- * 「指定したタグを含むもの以外すべて」(2026-07-13 ユーザー確定)の表現:
- * 除外タグ自身に加え、**そのタグを与える負傷**(inflicts に含む。例: 除外=完全死亡なら斬首・
- * 頭部損傷も)を除外する。ルール上の通例は「完全死亡」「精神崩壊」を除外に設定する
- * (これらはダメージ全回復系でも治療不可=神業のみ。「抹殺」は未確定のため技能ごとの設定に委ねる)。
- * システムはハードコードで強制しない=技能を強制しない方針・除外は用途の設定が担う。
- * @param {string} kind
- * @param {string[]} excludes
- * @returns {boolean}
- */
-export function recoveryKindExcluded(kind, excludes) {
-  const ex = excludes ?? [];
-  if (!ex.length) return false;
-  if (ex.includes(kind)) return true;
-  const def = CONDITION_KINDS[kind];
-  return def?.type === "wound" && (def.inflicts ?? []).some(i => ex.includes(i.kind));
-}
-
-/**
- * ダメージインスタンスの kind 集合(負傷＋紐づき戦闘不能/支配)を、治療用途の回復範囲が治療できるか
- * (純関数・2026-07-18 治療の用途一本化)。いずれかの kind が範囲(recoveryTargets)に合致し、かつ
- * 除外(recoveryExcludes)に当たらなければ可。通常ダメージ用の治療用途は戦闘不能系タグを全て除外に
- * 入れる設定規約(2026-07-18 ユーザー確定)により、戦闘不能を伴うダメージは負傷 kind の除外展開
- * (recoveryKindExcluded の inflicts 展開)で自動的に脱落し、タグ側 kind に合致する用途だけが残る。
- * @param {{recoveryTargets?: Array<{group?:string, kind?:string}>, recoveryExcludes?: string[]}} usage
- * @param {string[]} kinds ダメージインスタンスの kind 集合
- * @returns {boolean}
- */
-export function usageCanTreatKinds(usage, kinds) {
-  return (kinds ?? []).some(k =>
-    recoveryKindMatches(k, usage?.recoveryTargets)
-    && !recoveryKindExcluded(k, usage?.recoveryExcludes));
-}
-
-/**
  * 負傷のチャート値(治療目標値式 @condition.woundValue に載せる値)を返す(純関数)。
  * 保存された woundValue(発生時の最終ダメージ値・21 超もあり得る=保存値のみが知る)を優先し、
  * 無ければ kind のチャート行番号から導出する——ダメージ適用フロー(applyDamageChartResult)を

@@ -11,7 +11,6 @@ import { resolveUsageSettings, diagnoseUsageSettings, usageDerivationApplies } f
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
 import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/skill-chain-resolution.mjs";
-import { CONDITION_KINDS, conditionDisplayName } from "../rules/conditions.mjs";
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { buildCategoryKeyGroups, categoryKeyLabel, ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
@@ -79,15 +78,6 @@ export const ACQUIRE_MODES = Object.freeze({
     troop:   "トループ",
     enigma:  "エニグマ",
     bunshin: "分身",
-});
-
-/** 回復範囲の大分類ラベル(group=CONDITION_KINDS の group 値・2026-07-13)。 */
-const RECOVERY_GROUP_LABELS = Object.freeze({
-    bs:             "BS",
-    incapacitation: "戦闘不能",
-    physical:       "負傷（肉体）",
-    mental:         "負傷（精神）",
-    social:         "負傷（社会）",
 });
 
 // ─── 発動パラメータ優先度（自動入力で使用） ───────────────────────────────────
@@ -287,7 +277,6 @@ export async function prepareUsageContext(sheet, context) {
             { value: "cure",    label: "受けた後に消す" },
         ].map(o => ({ ...o, selected: o.value === act }));
         context.isDefencePrevent = act === "prevent";
-        context.isDefenceCure    = act === "cure";
         context.isDefenceNegate  = act === "negate";
         // 打ち消せる神業の限定(《真実に対する不可触》等)。相手は神業ごとに変わる＝選ぶ操作なので
         // 辞典の神業を並べたプルダウンにする(2026-09-06 ユーザーの基準)
@@ -315,43 +304,6 @@ export async function prepareUsageContext(sheet, context) {
         context.defenceCategoryRows = [
             { key: "physical", label: "肉体" }, { key: "mental", label: "精神" }, { key: "social", label: "社会" },
         ].map(r => ({ ...r, checked: cats.has(r.key) }));
-        const limit = usage.recoverySceneLimit || "none";
-        context.recoverySceneLimitOptions = [
-            { value: "none",     label: "なし" },
-            { value: "terminal", label: "完全死亡・精神崩壊はそのシーンで受けたものだけ" },
-            { value: "all",      label: "すべてそのシーンで受けたものだけ" },
-        ].map(o => ({ ...o, selected: o.value === limit }));
-        context.recoveryEffects = usage.recoveryEffects === true;
-    }
-
-    // 回復範囲(2026-07-13→2026-07-17): 治療タイプの設定(旧 recovery トグルはタイプへ移行)。
-    // 範囲=大分類(グループ)→小分類(タグ)の行(OR)・
-    // 除外=タグ(タグ自身+そのタグを与える負傷を除く=「指定タグを含むもの以外すべて」)。
-    // 防御タイプの「受けた後に消す」も同じ設定を使う(17-2)
-    context.isRecoveryCapable = context.isTreatment || context.isDefenceCure === true;
-    if (context.isRecoveryCapable) {
-        context.isRecovery      = true;
-        context.recoveryAll     = usage.recoveryAll === true;
-        context.recoveryCountValue   = Math.max(1, usage.recoveryCount ?? 1);
-        const kindOptionsFor = (group) => Object.entries(CONDITION_KINDS)
-            .filter(([, def]) => def.group === group)
-            .map(([value, def]) => ({ value, label: def.label }));
-        context.recoveryRows = (usage.recoveryTargets ?? []).map((r, idx) => ({
-            idx,
-            groupOptions: Object.entries(RECOVERY_GROUP_LABELS)
-                .map(([value, label]) => ({ value, label, selected: value === r.group })),
-            kindOptions: [
-                { value: "", label: "（グループ全体）", selected: !r.kind },
-                ...kindOptionsFor(r.group).map(o => ({ ...o, selected: o.value === r.kind })),
-            ],
-        }));
-        // 除外タグ: 負傷以外(BS/戦闘不能)のタグから選ぶ(負傷は「そのタグを与える」経由で除外される)
-        const excludeSet = new Set(usage.recoveryExcludes ?? []);
-        context.recoveryExcludeRows = [...excludeSet]
-            .map(k => ({ key: k, label: conditionDisplayName(k) }));
-        context.recoveryExcludeChoices = Object.entries(CONDITION_KINDS)
-            .filter(([k, def]) => def.type !== "wound" && !excludeSet.has(k))
-            .map(([value, def]) => ({ value, label: def.label }));
     }
 
     // 修理(2026-07-18): この用途で修理できるアウトフィットの分類ホワイトリスト

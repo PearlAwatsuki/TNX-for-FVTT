@@ -80,14 +80,9 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             consumeRowDelete:      TnxUsageSheet._onConsumeRowDelete,
             confrontRowAdd:        TnxUsageSheet._onConfrontRowAdd,
             confrontRowDelete:     TnxUsageSheet._onConfrontRowDelete,
-            recoveryRowAdd:        TnxUsageSheet._onRecoveryRowAdd,
-            recoveryRowDelete:     TnxUsageSheet._onRecoveryRowDelete,
-            recoveryExcludeDelete: TnxUsageSheet._onRecoveryExcludeDelete,
             repairCategoryDelete:  TnxUsageSheet._onRepairCategoryDelete,
             destroyCategoryDelete: TnxUsageSheet._onDestroyCategoryDelete,
             negateMiracleDelete: TnxUsageSheet._onNegateMiracleDelete,
-            incrementRecoveryCount: TnxUsageSheet._onRecoveryCountInc,
-            decrementRecoveryCount: TnxUsageSheet._onRecoveryCountDec,
             incrementConsumeAmount: TnxUsageSheet._onConsumeAmountInc,
             decrementConsumeAmount: TnxUsageSheet._onConsumeAmountDec,
             acquireRefDelete:      TnxUsageSheet._onAcquireRefDelete,
@@ -236,19 +231,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                     }
                     await this._patchUsage({ skillRefs: [...usage.skillRefs, { itemId }] });
                     await this._enforceComboRequirements();
-                    this.render({ force: true });
-                });
-            }
-
-            // 回復の除外タグ: ドロップダウン選択で即時追加(2026-07-13)
-            for (const select of this.element.querySelectorAll("select.recovery-exclude-select")) {
-                select.addEventListener("change", async (ev) => {
-                    ev.stopPropagation(); // フォームの submitOnChange を発火させない(actions 全配列書き込みの競合防止)
-                    const key = ev.target.value;
-                    if (!key) return;
-                    const usage = this.usage;
-                    if (!usage || (usage.recoveryExcludes ?? []).includes(key)) { ev.target.value = ""; return; }
-                    await this._patchUsage({ recoveryExcludes: [...(usage.recoveryExcludes ?? []), key] });
                     this.render({ force: true });
                 });
             }
@@ -615,34 +597,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── 回復設定(2026-07-13) ───────────────────────────────────────────────
-
-    static async _onRecoveryRowAdd(_event, _target) {
-        const usage = this.usage;
-        if (!usage) return;
-        await this._patchUsage({ recoveryTargets: [...(usage.recoveryTargets ?? []), { group: "bs", kind: "" }] });
-        this.render({ force: true });
-    }
-
-    static async _onRecoveryRowDelete(_event, target) {
-        const idx = Number(target.dataset.rowIndex);
-        const usage = this.usage;
-        if (!usage) return;
-        const rows = [...(usage.recoveryTargets ?? [])];
-        if (idx < 0 || idx >= rows.length) return;
-        rows.splice(idx, 1);
-        await this._patchUsage({ recoveryTargets: rows });
-        this.render({ force: true });
-    }
-
-    static async _onRecoveryExcludeDelete(_event, target) {
-        const key = target.dataset.key;
-        const usage = this.usage;
-        if (!usage || !key) return;
-        await this._patchUsage({ recoveryExcludes: (usage.recoveryExcludes ?? []).filter(k => k !== key) });
-        this.render({ force: true });
-    }
-
     static async _onRepairCategoryDelete(_event, target) {
         const key = target.dataset.key;
         const usage = this.usage;
@@ -662,20 +616,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const rest = (usage.destroyableCategories ?? []).filter(k => k !== key);
         if (!rest.length) return;
         await this._patchUsage({ destroyableCategories: rest });
-        this.render({ force: true });
-    }
-
-    static async _onRecoveryCountInc(_event, _target) {
-        const usage = this.usage;
-        if (!usage) return;
-        await this._patchUsage({ recoveryCount: Math.max(1, (usage.recoveryCount ?? 1) + 1) });
-        this.render({ force: true });
-    }
-
-    static async _onRecoveryCountDec(_event, _target) {
-        const usage = this.usage;
-        if (!usage) return;
-        await this._patchUsage({ recoveryCount: Math.max(1, (usage.recoveryCount ?? 1) - 1) });
         this.render({ force: true });
     }
 
