@@ -533,6 +533,42 @@
                     </div>
                 </fieldset>
 
+                {{!-- 効果(2026-12-07・ロードマップ 4-2): この技能のエフェクトのうち、組み合わせた用途で付与するもの。
+                     用途の同名の一覧へ導く(タイミングは一覧の所属で決まる)。ダメージ時は攻撃の用途だけに入る --}}
+                <fieldset class="tnx-fieldset">
+                    <legend>効果</legend>
+                    <div class="skill-traits-flags">
+                        <label class="outfit-flag"><input type="checkbox" name="system.noEffectVsWet" {{checked system.noEffectVsWet}}><span>ウェットの対象には効果がない</span></label>
+                    </div>
+                    {{#each grantEffectLists as |list|}}
+                    <div class="skill-switch">
+                        <div class="skill-switch__title">{{list.title}}</div>
+                        <div class="tnx-form-field">
+                            {{#each list.rows as |effectId idx|}}
+                            <div class="array-row">
+                                <select name="system.{{list.field}}.{{idx}}">
+                                    <option value="">-</option>
+                                    {{selectOptions @root.ownEffectChoices selected=effectId}}
+                                </select>
+                                <div class="row-controls">
+                                    {{#if (eq idx 0)}}
+                                    <button type="button" class="tnx-row-btn" data-target="{{list.target}}" title="行を追加">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
+                                    {{/if}}
+                                    {{#if (gte idx 1)}}
+                                    <button type="button" class="tnx-row-btn--delete" data-target="{{list.target}}" data-index="{{idx}}" title="削除">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                    {{/if}}
+                                </div>
+                            </div>
+                            {{/each}}
+                        </div>
+                    </div>
+                    {{/each}}
+                </fieldset>
+
                 {{!-- 他の技能との関係: 代用・指定技能・レベル参照 --}}
                 <fieldset class="tnx-fieldset">
                     <legend>他の技能との関係</legend>

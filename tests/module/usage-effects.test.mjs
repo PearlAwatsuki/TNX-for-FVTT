@@ -124,6 +124,18 @@ describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-0
     expect(payload.sourceActorUuid).toBe("Actor.abc");
   });
 
+  it("技能の「ウェットの対象には効果がない」は、その技能の効果のエントリにだけ載る（2026-12-07）", async () => {
+    const parent = { id: "p", effects: { get: () => mkEffect("e1", "毒") } };
+    const skill = { id: "s", type: "styleSkill", system: { noEffectVsWet: true },
+      effects: { get: () => mkEffect("e2", "酸") } };
+    const actor = { uuid: "Actor.abc", items: { get: (id) => (id === "s" ? skill : null) } };
+    const payload = await prepareUsageEffectPayload(actor, parent,
+      { effects: [{ itemId: "", effectId: "e1" }, { itemId: "s", effectId: "e2" }] },
+      { targetOverride: [] });
+    expect(payload.effects.map(e => [e.name, e.noEffectVsWet === true])).toEqual([["毒", false], ["酸", true]]);
+    expect(payload.noEffectVsWet).toBeUndefined();
+  });
+
   it("代償のみの構成はターゲットを読まない（targets=[]・game 非依存で解決できる）", async () => {
     const parent = { id: "p", effects: { get: () => mkSelfEffect("e3", "代償") } };
     const payload = await prepareUsageEffectPayload(null, parent,

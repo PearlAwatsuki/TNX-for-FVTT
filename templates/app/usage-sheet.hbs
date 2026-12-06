@@ -772,7 +772,7 @@
                     {{#each addedEffects}}
                     <div class="usage-skill-ref-row">
                         <span class="usage-skill-ref-name">{{this.name}}{{#if this.sourceName}} <small>（{{this.sourceName}}）</small>{{/if}}{{#if this.grantSelf}} <small>（代償）</small>{{/if}}</span>
-                        {{#if ../editable}}
+                        {{#if (and ../editable (not this.auto))}}
                         <a class="usage-icon-btn" data-action="effectRemove" data-item-id="{{this.itemId}}" data-effect-id="{{this.effectId}}"
                            title="解除"><i class="fas fa-times"></i></a>
                         {{/if}}
@@ -810,7 +810,7 @@
                     {{#each addedDamageEffects}}
                     <div class="usage-skill-ref-row">
                         <span class="usage-skill-ref-name">{{this.name}}{{#if this.sourceName}} <small>（{{this.sourceName}}）</small>{{/if}}{{#if this.grantSelf}} <small>（代償）</small>{{/if}}</span>
-                        {{#if ../editable}}
+                        {{#if (and ../editable (not this.auto))}}
                         <a class="usage-icon-btn" data-action="effectRemove" data-effect-list="damageEffects" data-item-id="{{this.itemId}}" data-effect-id="{{this.effectId}}"
                            title="解除"><i class="fas fa-times"></i></a>
                         {{/if}}

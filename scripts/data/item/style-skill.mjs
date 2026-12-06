@@ -135,6 +135,15 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       consumesAr:  new fields.BooleanField({ initial: false }),
       waivesAr:    new fields.BooleanField({ initial: false }),
       bountyCost:  new fields.NumberField({ initial: 0, integer: true, min: 0 }),
+      // 適用される効果(2026-12-07・ロードマップ 4-2): この技能のエフェクトのうち、組み合わせた用途で付与するもの
+      // (エフェクトの ID)。用途の「適用される効果」(一般・攻撃では命中時)と「（ダメージ時）」へ、自動で入れた
+      // 印を付けて導く(usage-parameters.mjs の deriveGrantEffects)。タイミングは一覧の所属で決まる(AE には持たせない)
+      grantEffects:       new fields.ArrayField(new fields.StringField({ initial: "" })),
+      grantDamageEffects: new fields.ArrayField(new fields.StringField({ initial: "" })),
+      // ウェットの対象には効果がない(2026-12-07): この技能のエフェクトをウェットの対象へ付与しない。
+      // 用途の同名の欄(用途のダメージ全体と効果をすべて無効にする)と違い、この技能の効果だけに効く。
+      // この技能のダメージ修正は「対象条件」(ウェット・には無効)で表す
+      noEffectVsWet: new fields.BooleanField({ initial: false }),
       isEssentialSkill: new fields.BooleanField({ initial: false }),
       isSubstitute:     new fields.BooleanField({ initial: false }),
       // 報酬点を使用可能(一般技能の usesBounty と同一。代用時も含め一貫してこの技能自身の値を使う)

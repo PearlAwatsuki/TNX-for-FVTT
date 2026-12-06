@@ -792,12 +792,15 @@ export async function prepareUsageContext(sheet, context) {
     const addedKey = (itemId, effectId) => `${itemId || parentId}:${effectId}`;
     // 追加済みリストの行(保存値=itemId 空=親をそのまま remove ハンドラへ渡す)。
     // 一般=effects と攻撃専用のダメージ時=damageEffects で共用(2026-07-18)
-    const buildAdded = (list) => (list ?? []).map(e => {
+    // 参加技能の「適用される効果」から導出が入れた行(autoEffects・2026-12-07)は、技能が持つ効果なので
+    // 用途では外せない(削除ボタンを出さない。外すのは技能の一覧か組み合わせ)
+    const buildAdded = (list, autoKeys) => (list ?? []).map(e => {
         const host = getEffItem(e.itemId);
         const eff = host?.effects.get(e.effectId);
         const fromParent = !e.itemId || e.itemId === parentId;
         return {
             itemId: e.itemId ?? "", effectId: e.effectId,
+            auto: (autoKeys ?? []).includes(`${fromParent ? "" : e.itemId}:${e.effectId}`),
             name: eff?.name ?? `(削除済み: ${e.effectId})`,
             sourceName: fromParent ? "" : (host?.name ?? ""),   // 親由来は帰属表示を省く
             // 効果種別(AE 設定・2026-08-30 改名=旧「付与先」)。既定の通常効果は表示せず
@@ -805,8 +808,8 @@ export async function prepareUsageContext(sheet, context) {
             grantSelf: eff?.flags?.[SYSTEM_ID]?.grantTarget === "self",
         };
     });
-    context.addedEffects = buildAdded(usage.effects);
-    context.addedDamageEffects = buildAdded(usage.damageEffects);
+    context.addedEffects = buildAdded(usage.effects, usage.autoEffects);
+    context.addedDamageEffects = buildAdded(usage.damageEffects, usage.autoDamageEffects);
     // 未追加の効果を供給元アイテムごとにグループ化(選択値=`itemId|effectId`・親は itemId 空)。
     // 除外はリストごと(同じ効果を一般とダメージ時の両方へ入れることは妨げない)
     const buildGroups = (list) => {

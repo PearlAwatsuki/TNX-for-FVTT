@@ -254,6 +254,19 @@ export function registerDocumentHooks() {
         actor.update({ "system.host": { uuid: "", name: "" } });
     });
 
+    // スタイル技能の「適用される効果」(2026-12-07): 一覧に入れたエフェクトを削除したら一覧からも外す。
+    // 技能の更新で、組み合わせた用途の自動の行も外れる(usage-derivation.mjs)。削除した本人のクライアントだけが書く
+    Hooks.on("deleteActiveEffect", (effect, _options, userId) => {
+        const item = effect.parent;
+        if (userId !== game.user.id || item?.documentName !== "Item" || item.type !== "styleSkill") return;
+        const update = {};
+        for (const key of ["grantEffects", "grantDamageEffects"]) {
+            const list = item.system?.[key] ?? [];
+            if (list.includes(effect.id)) update[`system.${key}`] = list.filter(id => id !== effect.id);
+        }
+        if (Object.keys(update).length) item.update(update);
+    });
+
     // pre 系は同期(理由は preDeleteItem のコメント)。非同期の連動は中の IIFE で流す
     Hooks.on("preUpdateItem", (item, changes) => {
         // スタイルアイテム以外の更新は無視 (既存の処理)

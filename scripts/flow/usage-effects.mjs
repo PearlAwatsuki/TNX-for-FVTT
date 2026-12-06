@@ -145,6 +145,8 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
                 data,
                 grantTarget: eff.flags?.[SYSTEM_ID]?.grantTarget === "self" ? "self" : "target",
                 timing,
+                // 技能の「ウェットの対象には効果がない」(2026-12-07): その技能のエフェクトだけをウェットの対象へ付与しない
+                ...(host?.type === "styleSkill" && host.system?.noEffectVsWet === true ? { noEffectVsWet: true } : {}),
                 landing: isEnchantment(data) ? "item" : analyzeGrantLanding(data.system?.changes ?? data.changes),
                 ...(isEnchantment(data) ? { enchantment: {
                     mode: eff.flags?.[SYSTEM_ID]?.applyToParent === true ? "parent"
@@ -360,6 +362,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
         // 見なし、命中時効果がダメージ適用時に付与される)。self=代償効果の印
         effects: entries.map(e => ({ name: e.name, data: e.data, timing: e.timing,
             ...(e.enchantment ? { enchantment: e.enchantment } : {}),
+            ...(e.noEffectVsWet ? { noEffectVsWet: true } : {}),
             ...(e.grantTarget === "self" ? { self: true } : {}) })),
         targets,
         sourceActorUuid: actor?.uuid ?? null, // 代償効果の適用先=使用者
@@ -410,12 +413,20 @@ function usageEffectTrayContext(message) {
     }
     if (!entries.some(e => e?.data)) return null;
     // 「ウェットの対象には効果がない」(noEffectVsWet・2026-09-01): ウェットの対象行に印を付ける
-    // (トレイでグレーアウト+注記・適用からも除外。判定時点でなく描画/押下時点の状態で判定)
-    const wetGate = payload.noEffectVsWet === true;
+    // (トレイでグレーアウト+注記・適用からも除外。判定時点でなく描画/押下時点の状態で判定)。
+    // 技能の同名の設定(2026-12-07)はその技能の効果だけに効く: 付与する効果がすべてそうなら行ごと外し、
+    // 一部なら行は残して、その効果だけをウェットの対象へ付与しない(wet の印)
+    const targetEntries = entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
+    const allGated = payload.noEffectVsWet === true
+        || (targetEntries.length > 0 && targetEntries.every(e => e.noEffectVsWet === true));
+    const anyGated = allGated || entries.some(e => e?.noEffectVsWet === true);
     return {
         entries,
-        refs: refs.map(t => ({ uuid: t.uuid, name: t.name,
-            ...(wetGate && isWetTargetRef(t.uuid) ? { wetBlocked: true } : {}) })),
+        refs: refs.map(t => {
+            const wet = anyGated && isWetTargetRef(t.uuid);
+            return { uuid: t.uuid, name: t.name, ...(wet ? { wet: true } : {}), ...(wet && allGated ? { wetBlocked: true } : {}) };
+        }),
+        allGated,
         sourceActorUuid: payload.sourceActorUuid ?? null,
     };
 }
@@ -461,7 +472,9 @@ export async function renderUsageEffectButton(message, html) {
         {
             targets: ctx.entries.some(e => !isEnchantment(e.data)) ? ctx.refs : [],
             effects: ctx.entries.filter(e => e?.data)
-                .map(e => ({ name: e.name, self: !isEnchantment(e.data) && e.self === true })),
+                .map(e => ({ name: e.name, self: !isEnchantment(e.data) && e.self === true,
+                    // 技能の「ウェットの対象には効果がない」で、行は残るウェットの対象へ付与しない効果
+                    wetBlocked: e.noEffectVsWet === true && !ctx.allGated && ctx.refs.some(r => r.wet) })),
             hasEnchantmentDrop: ctx.entries.some(e => e.enchantment?.mode === "drop"),
             enchantmentTargetName: message.getFlag(SYSTEM_ID, "enchantmentTarget")?.name ?? "",
             hasApplyButton: ctx.entries.some(e => !isEnchantment(e.data) || e.enchantment?.mode !== "drop"),
@@ -511,6 +524,11 @@ async function applyUsageEffectsFromTray(message, block) {
     const checked = [...block.querySelectorAll(".tnx-effect-target-row input:checked")]
         .map(cb => ({ uuid: cb.dataset.uuid, name: cb.dataset.name }))
         .filter(r => !blocked.has(r.uuid));
+    // 技能の「ウェットの対象には効果がない」(2026-12-07): ウェットの対象へはその技能の効果を付与しない
+    const wetRefs = new Set(ctx.refs.filter(r => r.wet).map(r => r.uuid));
+    const dryChecked = checked.filter(r => !wetRefs.has(r.uuid));
+    const wetChecked = checked.filter(r => wetRefs.has(r.uuid));
+    const wetEntries = targetEntries.filter(e => e.noEffectVsWet !== true);
 
     let cancelled = false;
     if (ctx.entries.some(e => isEnchantment(e.data) && e.enchantment?.mode !== "drop")) {
@@ -518,8 +536,11 @@ async function applyUsageEffectsFromTray(message, block) {
     }
     const sourceDoc = ctx.sourceActorUuid ? await fromUuid(ctx.sourceActorUuid).catch(() => null) : null;
     const src = sourceDoc?.actor ?? sourceDoc;
-    if (targetEntries.length && checked.length) {
-        cancelled = (await grantEffectsToRefs(checked, targetEntries, { sourceActor: src, message })).cancelled || cancelled;
+    if (targetEntries.length && dryChecked.length) {
+        cancelled = (await grantEffectsToRefs(dryChecked, targetEntries, { sourceActor: src, message })).cancelled || cancelled;
+    }
+    if (wetEntries.length && wetChecked.length) {
+        cancelled = (await grantEffectsToRefs(wetChecked, wetEntries, { sourceActor: src, message })).cancelled || cancelled;
     }
     if (selfEntries.length && src) {
         cancelled = (await grantEffectsToRefs([{ uuid: src.uuid, name: src.name }], selfEntries, { sourceActor: src, message })).cancelled || cancelled;
@@ -568,6 +589,8 @@ export async function applyEnchantmentGrant(messageId, targetUuid, userId) {
             }
             if (!game.user.isGM && (!item.isOwner || !message.isOwner)) return false;
             if (message.getFlag(SYSTEM_ID, "usageEffects")?.noEffectVsWet && isWetActor(item.parent)) return false;
+            // 技能の「ウェットの対象には効果がない」(2026-12-07): その技能の効果だけを付与しない
+            if (entry.noEffectVsWet === true && isWetActor(item.parent)) continue;
             if (!targetUuid) {
                 const identity = entry.data.flags?.[SYSTEM_ID]?.effectId ?? entry.enchantment.sourceItemUuid;
                 if (fixedTargets[identity] && fixedTargets[identity] !== item.uuid) return false;

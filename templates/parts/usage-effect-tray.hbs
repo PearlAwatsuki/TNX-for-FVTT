@@ -24,6 +24,7 @@
     <div class="tnx-effect-row">
         <span>{{this.name}}</span>
         {{#if this.self}}<span class="tnx-effect-self-tag">→ 自分</span>{{/if}}
+        {{#if this.wetBlocked}}<span class="tnx-effect-self-tag">ウェット無効</span>{{/if}}
     </div>
     {{/each}}
     {{#if hasEnchantmentDrop}}

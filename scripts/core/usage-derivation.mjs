@@ -320,11 +320,12 @@ export async function deriveUsageAutoFill(item, usage) {
 
 /** 導出が書き入れる用途のフィールド(applyUsageParameters が触れうるもの)。 */
 const DERIVED_USAGE_KEYS = ["timing", "target", "isFixedTarget", "targetOther", "range", "rangeMax", "isFixedRange",
-    "rangeOther", "targetValue", "targetValueNumber", "targetValueOther", "confrontation", "autoConfrontationRows"];
+    "rangeOther", "targetValue", "targetValueNumber", "targetValueOther", "confrontation", "autoConfrontationRows",
+    "effects", "autoEffects", "damageEffects", "autoDamageEffects"];
 
 const DERIVATION_SKILL_PATHS = ["system.timing", "system.target", "system.isFixedTarget", "system.targetOther",
     "system.range", "system.isFixedRange", "system.rangeOther", "system.targetValue", "system.targetValueNumber",
-    "system.targetValueOther", "system.confrontation"];
+    "system.targetValueOther", "system.confrontation", "system.grantEffects", "system.grantDamageEffects"];
 // 使用武器の実射程(resolveWeaponRangeSpan)が読むもの: 射程・準備(準備不要を含む)・白兵/射撃の区分
 const WEAPON_PATHS = ["system.range", "system.isPrepared", "system.noPrepareRequired", "system.isRangedWeapon", "system.isMeleeWeapon"];
 const changedAny = (diff, paths) => {

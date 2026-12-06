@@ -208,6 +208,53 @@ export function deriveConfrontation(usage, skills, skillHasReactionQualification
     return { confrontation: rows, autoConfrontationRows: autoKeys };
 }
 
+/** 効果の行の同一性(親の効果は itemId 空で表す=アクターへ取り込んで親の ID が変わっても保たれる)。 */
+const effectRowKey = (ref, parentId) =>
+    `${ref?.itemId && ref.itemId !== parentId ? ref.itemId : ""}:${ref?.effectId ?? ""}`;
+
+/** 導出する効果の一覧: 用途の一覧・自動の印・技能の一覧。ダメージ時は攻撃だけが持つ。 */
+const GRANT_EFFECT_LISTS = Object.freeze([
+    { list: "effects", auto: "autoEffects", skillField: "grantEffects", attackOnly: false },
+    { list: "damageEffects", auto: "autoDamageEffects", skillField: "grantDamageEffects", attackOnly: true },
+]);
+
+/**
+ * 適用される効果(2026-12-07・ロードマップ 4-2): 参加スタイル技能の「適用される効果」を、用途の
+ * 効果の一覧(一般・ダメージ時)へ導く。用途に手で入れた行は残し、自動で入れた行に印
+ * (autoEffects・autoDamageEffects)を付けて、外した技能の行だけを入れ替える(対決行と同じ形)。
+ * 手で入れた行と同じ効果は二重に入れない。ダメージ時の一覧は攻撃の用途だけが持つ。
+ * 技能の効果は技能が持つので、上書きのフラグは持たない(2026-11-28 ユーザー裁定)。
+ * @param {object} usage 用途(平データ)
+ * @param {Array<{id:string, type:string, system:object}>} skills 参加技能
+ * @param {string} parentId 用途の親の ID(親の効果は itemId 空で入れる)
+ * @returns {object} 用途へ入れる値(effects・autoEffects・damageEffects・autoDamageEffects)
+ */
+export function deriveGrantEffects(usage, skills, parentId) {
+    const out = {};
+    for (const { list, auto, skillField, attackOnly } of GRANT_EFFECT_LISTS) {
+        const autoCounts = countKeys(usage[auto] ?? []);
+        const manual = (usage[list] ?? []).filter(ref => !takeKey(autoCounts, effectRowKey(ref, parentId)));
+        const rows = manual.map(ref => structuredClone(ref));
+        const have = new Set(rows.map(ref => effectRowKey(ref, parentId)));
+        const autoKeys = [];
+        if (!attackOnly || isAttackType(usage.type)) {
+            for (const skill of skills.filter(s => s?.type === "styleSkill")) {
+                for (const effectId of (skill.system?.[skillField] ?? []).filter(Boolean)) {
+                    const ref = { itemId: skill.id === parentId ? "" : skill.id, effectId };
+                    const key = effectRowKey(ref, parentId);
+                    if (have.has(key)) continue;
+                    have.add(key);
+                    rows.push(ref);
+                    autoKeys.push(key);
+                }
+            }
+        }
+        out[list] = rows;
+        out[auto] = autoKeys;
+    }
+    return out;
+}
+
 /**
  * 参加技能から、上書きのフラグを持つ各項目の導出値を求める(導出しない項目は null)。
  * @param {object} usage 用途(平データ)
@@ -215,11 +262,14 @@ export function deriveConfrontation(usage, skills, skillHasReactionQualification
  * @param {Array<{id:string, type:string, system:object}>} args.skills 参加技能(親・ベース・組み合わせ。技能以外は無視)
  * @param {(usage: object) => ({range:string, rangeMax:string}|null)} [args.resolveWeaponRange] 射程「武器」の実射程
  * @param {(key: string, method: string) => boolean} [args.skillHasReactionQualification] 対決行の吸収判定
+ * @param {string} [args.parentId] 用途の親の ID(適用される効果の導出に使う)
  */
 export function deriveUsageParameters(usage, { skills = [], resolveWeaponRange = null,
-    skillHasReactionQualification = () => false } = {}) {
+    skillHasReactionQualification = () => false, parentId = "" } = {}) {
     const skillItems = skills.filter(s => s && SKILL_TYPES.has(s.type));
     return {
+        // 上書きのフラグを持たない項目(applyUsageParameters が常に書き入れる)
+        grantEffects:  deriveGrantEffects(usage, skillItems, parentId),
         timing:        deriveTiming(skillItems),
         target:        deriveTarget(skillItems),
         range:         deriveRange(usage, skillItems, resolveWeaponRange),
@@ -250,6 +300,11 @@ export function applyUsageParameters(usage, derived) {
             usage[key] = structuredClone(v);
             changed = true;
         }
+    }
+    for (const [key, v] of Object.entries(derived.grantEffects ?? {})) {
+        if (sameValue(usage[key] ?? [], v)) continue;
+        usage[key] = structuredClone(v);
+        changed = true;
     }
     return changed;
 }

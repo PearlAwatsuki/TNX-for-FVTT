@@ -183,6 +183,10 @@ export class UsageTemplate extends SystemDataModel {
                             effectId: new fields.StringField({ initial: "" }),
                         })
                     ),
+                    // 参加技能の「適用される効果」から導出が自動で入れた行の印(`itemId:effectId`・親は itemId 空)。
+                    // 外した技能の行だけを入れ替える(autoConfrontationRows と同じ考え方・2026-12-07)
+                    autoEffects:       new fields.ArrayField(new fields.StringField(), { initial: [] }),
+                    autoDamageEffects: new fields.ArrayField(new fields.StringField(), { initial: [] }),
 
                     // check・attack: ベース技能参照（用途が明示的に保持。作成時に親アイテムのIDで自動設定）
                     baseSkillRef: new fields.SchemaField({

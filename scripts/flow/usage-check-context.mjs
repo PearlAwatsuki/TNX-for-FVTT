@@ -245,6 +245,8 @@ export async function buildUsageCheckContext(actor, item, usage, {
         usageKind:       isAttackType(usage.type) ? "attack" : isReactionType(usage.type) ? "reaction" : null,
         attackWeaponKind: null, // 白兵/射撃の区別は攻撃フローで上書き
         usageEffects,               // 付与効果ペイロード(null=効果なし)
+        // 付与効果の対象(判定中に組み合わせ技能を足して効果を導き直すときに使う・2026-12-07)
+        usageEffectTargets: effectTargetOverride !== undefined ? effectTargetOverride : resolvedTargetRefs,
         allowRecheck:    usage.allowRecheck === true, // 再判定可能(用途の設定・2026-07-11)
         allowSuitChange: usage.allowSuitChange === true,
     };

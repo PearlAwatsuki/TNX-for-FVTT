@@ -59,6 +59,7 @@ export function deriveUsageSettings(usage, parent, getItem = () => null, options
         skills: usageParticipants(next, parent, getItem),
         resolveWeaponRange: options.resolveWeaponRange ?? null,
         skillHasReactionQualification: options.skillHasReactionQualification ?? (() => false),
+        parentId: parent.id,
     });
     const changed = applyUsageParameters(next, derived);
     return { usage: next, changed, applies: true };

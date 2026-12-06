@@ -291,6 +291,7 @@ export class TnxCheckFlow {
      * すべて外したら、開始時の値へ戻す。上書きのフラグが立っている項目は導き直さない(用途と同じ規則)。
      * 判定の文脈が持つのはタイミング・目標値・対決で、対象と射程は判定ダイアログより前の対象の決定で
      * 使い終わっているため、導き直しても反映する先が無い。
+     * 適用される効果(2026-12-07): 足した技能の「適用される効果」も、その判定の付与効果へ加える。
      */
     static async _refreshUsageParameters(ctx, actor) {
         if (ctx.usageSettingsInput?.settingsVersion !== 1 || !actor) return;
@@ -300,12 +301,15 @@ export class TnxCheckFlow {
             usageTiming: structuredClone(ctx.usageTiming ?? null),
             targetValue: ctx.targetValue ?? null,
             confrontation: ctx.attack ? structuredClone(ctx.attack.confrontation ?? []) : null,
+            usageEffects: structuredClone((ctx.attack ?? ctx).usageEffects ?? null),
         };
         const start = ctx.usageParametersAtStart;
+        const effectHolder = ctx.attack ?? ctx;
         if (!(ctx.dialogAddedSkillIds ?? []).length) {
             ctx.usageTiming = structuredClone(start.usageTiming);
             if (ctx.targetValueFromUsage) ctx.targetValue = start.targetValue;
             if (ctx.attack && start.confrontation) ctx.attack.confrontation = structuredClone(start.confrontation);
+            effectHolder.usageEffects = structuredClone(start.usageEffects);
             return;
         }
         const combined = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
@@ -313,6 +317,11 @@ export class TnxCheckFlow {
             usageResolutionOptions(actor, parent));
         ctx.usageTiming = effectiveUsageTiming(usage, parent.system);
         if (ctx.attack) ctx.attack.confrontation = structuredClone(usage.confrontation ?? []);
+        // 付与効果: 起動時と同じ対象で、導き直した効果の一覧から組み直す(usage-effects は判定の流れを
+        // 読み込むため、ここでは遅延して読み込む)
+        const { prepareUsageEffectPayload } = await import("./usage-effects.mjs");
+        effectHolder.usageEffects = await prepareUsageEffectPayload(actor, parent, usage,
+            { targetOverride: ctx.usageEffectTargets ?? [] });
         if (ctx.targetValueFromUsage) {
             ctx.targetValue = await resolveUsageTargetValue(usage, actor, parent, ctx.usageTargetValueExtra ?? {});
         }

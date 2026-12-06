@@ -12,12 +12,15 @@
  * - 対決: Check_Rules「組み合わせ判定の対決欄＝構成技能の対決欄の合算(和集合・重複は吸収)」・リアクション系は「なし」
  * - 上書きのフラグ(2026-11-28 ユーザー裁定「項目ごとにおいてください」): 立てた項目は導出で書き換えない
  * - 消費(2026-11-28 ユーザー裁定): 導出結果を消費先の設定へ書き入れ、実行時は保存された行だけが消費を担保する
+ * - 適用される効果(ロードマップ 4-2・2026-12-05): 技能の側に一覧を持たせ、自動で入れた印を付けて用途へ導く
+ *   (対決の行の autoConfrontationRows と同じ形)。タイミングは一覧の所属で決まる(AE には持たせない・2026-07-18)
  */
 import { describe, it, expect } from "vitest";
 import {
     deriveUsageParameters, applyUsageParameters, planAutoConsumeTargets, USAGE_OVERRIDE_FIELDS, BLANK_PARAMETERS,
     consumeParticipant, AUTO_AR_MARK, AUTO_BOUNTY_MARK,
     deriveTiming, deriveTarget, deriveRange, deriveTargetValue, deriveConfrontation, splitConfrontationRows,
+    deriveGrantEffects,
 } from "../../scripts/rules/usage-parameters.mjs";
 import { deriveUsageSettings, resolveUsageSettings, usageDerivationApplies } from "../../scripts/rules/usage-skill-sync.mjs";
 
@@ -369,5 +372,62 @@ describe("planAutoConsumeTargets(消費先の設定への書き入れ)", () => {
         const again = planAutoConsumeTargets(first, [limited("")]);
         expect(again.changed).toBe(false);
         expect(again.consumeTargets).toEqual(first.consumeTargets);
+    });
+});
+
+describe("deriveGrantEffects(技能の適用される効果を用途の一覧へ)", () => {
+    const attack = extra => usage({ type: "physicalAttack", effects: [], damageEffects: [], ...extra });
+
+    it("参加スタイル技能の一覧を、自動の印を付けて入れる(親の効果は itemId 空)", () => {
+        const parent = style("p", { grantEffects: ["pe"] });
+        const a = style("a", { grantEffects: ["ae", ""], grantDamageEffects: ["ad"] });
+        const out = deriveGrantEffects(attack(), [parent, a], "p");
+        expect(out.effects).toEqual([{ itemId: "", effectId: "pe" }, { itemId: "a", effectId: "ae" }]);
+        expect(out.autoEffects).toEqual([":pe", "a:ae"]);
+        expect(out.damageEffects).toEqual([{ itemId: "a", effectId: "ad" }]);
+        expect(out.autoDamageEffects).toEqual(["a:ad"]);
+    });
+
+    it("手で入れた行は残し、同じ効果を二重に入れない(手で入れた行は自動の印を持たない)", () => {
+        const a = style("a", { grantEffects: ["ae"] });
+        const manual = [{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }];
+        const out = deriveGrantEffects(attack({ effects: manual }), [a], "p");
+        expect(out.effects).toEqual(manual);
+        expect(out.autoEffects).toEqual([]);
+    });
+
+    it("外した技能の自動の行だけを外す", () => {
+        const a = style("a", { grantEffects: ["ae"] });
+        const before = attack({
+            effects: [{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }, { itemId: "b", effectId: "be" }],
+            autoEffects: ["a:ae", "b:be"],
+        });
+        const out = deriveGrantEffects(before, [a], "p");
+        expect(out.effects).toEqual([{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }]);
+        expect(out.autoEffects).toEqual(["a:ae"]);
+    });
+
+    it("ダメージ時の一覧は攻撃の用途だけに入れる。一般技能は一覧を持たない", () => {
+        const a = style("a", { grantEffects: ["ae"], grantDamageEffects: ["ad"] });
+        const g = general("g", { grantEffects: ["ge"] });
+        const out = deriveGrantEffects(usage({ type: "check" }), [a, g], "p");
+        expect(out.effects).toEqual([{ itemId: "a", effectId: "ae" }]);
+        expect(out.damageEffects).toEqual([]);
+    });
+
+    it("用途へ書き入れる(deriveUsageSettings)。変わらなければ書き換えない", () => {
+        const parent = style("p", { grantEffects: ["pe"] });
+        const first = deriveUsageSettings(usage({ effects: [] }), parent, () => null);
+        expect(first.changed).toBe(true);
+        expect(first.usage.effects).toEqual([{ itemId: "", effectId: "pe" }]);
+        expect(first.usage.autoEffects).toEqual([":pe"]);
+        expect(deriveUsageSettings(first.usage, parent, () => null).changed).toBe(false);
+    });
+
+    it("親の効果の印はアクターへ取り込んで親の ID が変わっても保たれる(親の ID で入っていても同じ効果)", () => {
+        const parent = style("p2", { grantEffects: ["pe"] });
+        const out = deriveGrantEffects(usage({ effects: [{ itemId: "p2", effectId: "pe" }] }), [parent], "p2");
+        expect(out.effects).toEqual([{ itemId: "p2", effectId: "pe" }]);
+        expect(out.autoEffects).toEqual([]);
     });
 });
