@@ -330,6 +330,40 @@ export class ListSelectionDialog {
 }
 
 
+/**
+ * 行ごとに選択肢を1つ選ぶダイアログ(2026-12-07・攻撃カードの対象ごとの勝敗の修正で作った)。
+ * ListSelectionDialog は一覧全体で1つ(または複数)を選ぶ形で、行ごとに別の値を選ぶ形には合わない。
+ * 中止の判定は ListSelectionDialog と同じく、確定時だけ包んだオブジェクトを返して識別する。
+ * @param {object} opts
+ * @param {string} opts.title
+ * @param {Array<{key:string, label:string, options:Array<{value:string, label:string}>, value?:string}>} opts.rows
+ * @param {number} [opts.width=380]
+ * @returns {Promise<?Record<string, string>>} 行の key → 選んだ値。中止は null
+ */
+export class RowChoiceDialog {
+    static async prompt({ title, rows = [], width = 380 }) {
+        const esc = foundry.utils.escapeHTML;
+        const content = rows.map(r => `<div class="form-group"><label>${esc(r.label)}</label><div class="form-fields">`
+            + `<select name="${esc(r.key)}">${r.options.map(o =>
+                `<option value="${esc(o.value)}"${o.value === (r.value ?? "") ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`
+            + `</div></div>`).join("");
+        const res = await DialogV2.wait({
+            window: { title },
+            classes: ["tokyo-nova", "tnx-dialog"],
+            position: { width },
+            content,
+            buttons: [
+                { action: "ok", icon: "fas fa-check", label: "決定", default: true,
+                  callback: (_e, _b, dialog) => ({ picked: Object.fromEntries(rows.map(r =>
+                      [r.key, dialog.element.querySelector(`[name="${CSS.escape(r.key)}"]`)?.value ?? ""])) }) },
+                { action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => false },
+            ],
+            close: () => false,
+        });
+        return res && typeof res === "object" && "picked" in res ? res.picked : null;
+    }
+}
+
 /** 行えないことを知らせる(閉じるだけ)。操作を止める場面で使う(2026-11-27 ユーザー指示: 止め方はダイアログ)。 */
 export async function noticeDialog({ title, content }) {
     await DialogV2.prompt({ window: { title }, content, ok: { label: "閉じる" }, rejectClose: false });

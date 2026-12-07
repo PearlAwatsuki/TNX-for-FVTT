@@ -27,9 +27,9 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { SUIT_TO_ABILITY } from "../rules/tnx-check-engine.mjs";
 import { buildUsageCheckContext } from "./usage-check-context.mjs";
-import { resolveUsageTargetRefs } from "./target-resolution.mjs";
+import { resolveUsageTargetRefs, currentTargetRefs } from "./target-resolution.mjs";
 import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
-import { TargetSelectionDialog } from "../ui/tnx-dialog.mjs";
+import { TargetSelectionDialog, ListSelectionDialog, RowChoiceDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
 import { resolveTargetDefense, resolveOpenReactions, reactionButtonPlan, applyManualTargetState, naturalTargetState } from "../rules/reaction.mjs";
@@ -273,32 +273,10 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
     // 対象ごとの状態。controlValue=リアクションしなければ目標値になる対象の制御値(攻撃スート対応・
     // 攻撃のみ)。fumble/miss(スート不一致)は全対象を miss とし、リアクション導線を出さない
     const isAttack = payload.isAttack !== false;
-    const ability = SUIT_TO_ABILITY[suit];
     const targets = [];
     for (const t of (payload.targets ?? [])) {
-        const targetActor = await fromUuid(t.uuid).catch(() => null);
-        const entry = {
-            uuid: t.uuid, name: t.name,
-            ...(t.vehicleRoute ? { vehicleRoute: t.vehicleRoute } : {}),
-            controlValue: isAttack ? (targetActor?.system?.[ability]?.totalControl ?? 0) : 0,
-            state: (state === "fumble" || state === "miss") ? "miss" : "pending",
-            resolution: null, reactionAchievement: null, diff: null, parryGuard: 0,
-            // リアクション判定の成立(一般定義=ファンブル/スート不一致でなければ成立・勝敗不問・
-            // Check_Rules「判定の成立」)。社会ダメージの報酬点軽減の起動条件(2026-07-17。
-            // 2026-07-18 裁定: 代理の成立でも開く=resolveTargetDefense が導出)
-            reactionEstablished: false,
-            // 複数リアクション併存(2026-07-18): 本人の決断(null=未決断/reacted/skipped)と
-            // 本人＋代理のリアクション要素。state 等の従来フィールドは resolveTargetDefense の導出値
-            selfDecision: null,
-            reactions: [],
-        };
-        // 非対決(対決欄なし)の攻撃: リアクション不能=制御値で即確定(2026-07-17 ユーザー確定)。
-        // 非攻撃の対決判定は useOpposedCheck が対決欄ありのときだけ通すためここには来ない。
-        // 《不可知》(17-6)の行動も同じ=「制御値のみが有効」(神業の回避は確定後もカードの回避で行える)
-        if (entry.state === "pending" && (!opposed || result.insensibleBy)) {
-            Object.assign(entry, noReactionOutcome(result.achievement, entry.controlValue, isAttack));
-        }
-        targets.push(entry);
+        targets.push(await initialTargetEntry(t, { state, suit, isAttack, opposed,
+            achievement: result.achievement, insensibleBy: result.insensibleBy }));
     }
 
     // ダメージカードは命中判定のカードとは別に出す(Damage_Rules 2026-07-08)ため、攻撃カードは
@@ -528,6 +506,39 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
         out.push(applyManualTargetState(nt));
     }
     return out;
+}
+
+/**
+ * 攻撃カードの対象の行を作る(投稿時と、対象の変更で加えた対象で共用・6-4)。
+ * @param {{uuid:string, name:string, vehicleRoute?:object}} t 対象の参照
+ * @param {{state:string, suit:string, isAttack:boolean, opposed:boolean, achievement:number, insensibleBy?:object}} ctx
+ * @returns {Promise<object>}
+ */
+async function initialTargetEntry(t, { state, suit, isAttack, opposed, achievement, insensibleBy = null }) {
+    const targetActor = await fromUuid(t.uuid).catch(() => null);
+    const ability = SUIT_TO_ABILITY[suit];
+    const entry = {
+        uuid: t.uuid, name: t.name,
+        ...(t.vehicleRoute ? { vehicleRoute: t.vehicleRoute } : {}),
+        controlValue: isAttack ? (targetActor?.system?.[ability]?.totalControl ?? 0) : 0,
+        state: (state === "fumble" || state === "miss") ? "miss" : "pending",
+        resolution: null, reactionAchievement: null, diff: null, parryGuard: 0,
+        // リアクション判定の成立(一般定義=ファンブル/スート不一致でなければ成立・勝敗不問・
+        // Check_Rules「判定の成立」)。社会ダメージの報酬点軽減の起動条件(2026-07-17。
+        // 2026-07-18 裁定: 代理の成立でも開く=resolveTargetDefense が導出)
+        reactionEstablished: false,
+        // 複数リアクション併存(2026-07-18): 本人の決断(null=未決断/reacted/skipped)と
+        // 本人＋代理のリアクション要素。state 等の従来フィールドは resolveTargetDefense の導出値
+        selfDecision: null,
+        reactions: [],
+    };
+    // 非対決(対決欄なし)の攻撃: リアクション不能=制御値で即確定(2026-07-17 ユーザー確定)。
+    // 非攻撃の対決判定は useOpposedCheck が対決欄ありのときだけ通すためここには来ない。
+    // 《不可知》(17-6)の行動も同じ=「制御値のみが有効」(神業の回避は確定後もカードの回避で行える)
+    if (entry.state === "pending" && (!opposed || insensibleBy)) {
+        Object.assign(entry, noReactionOutcome(achievement, entry.controlValue, isAttack));
+    }
+    return entry;
 }
 
 function noReactionOutcome(achievement, controlValue, isAttack) {
@@ -1146,6 +1157,8 @@ export async function startReaction(reactionMsg, mode) {
         ui.notifications.info("この判定は既に失敗しています。");
         return;
     }
+    // 対象の変更(6-4)で攻撃から外された対象へのリアクションは行わない
+    if (r.targetIndex === null) { ui.notifications.info("このリアクションの対象は、対象の変更で攻撃から外されました。"); return; }
     // 既に回避確定(範囲攻撃へのリアクション/攻撃を失敗させる等)の対象は再解決しない(2026-07-15)
     const at0 = attackF.targets?.[r.targetIndex];
     if (at0 && at0.state === "miss") { ui.notifications.info("この対象への攻撃は既に回避されています。"); return; }
@@ -1229,6 +1242,17 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     if (!attackMsg || TnxCheckFlow.suitMismatchLocked(attackMsg)) return;
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
+    // 対象の行番号はリアクションのカードの今の値を正とする(対象の変更=6-4 で行が詰まるため、判定中に
+    // 持ち回った番号は古いことがある)。番号が外された(null=行が外された)ときは解決しない
+    let targetIndex = payload.targetIndex;
+    const cardFlag = payload.open !== true ? reactionMsg?.getFlag(SYSTEM_ID, "attackReaction") : null;
+    if (cardFlag && "targetIndex" in cardFlag) {
+        targetIndex = cardFlag.targetIndex;
+        if (targetIndex === null) {
+            ui.notifications.warn("このリアクションの対象は、対象の変更で攻撃から外されました。");
+            return;
+        }
+    }
 
     const ok = !result.fumble && !suitMismatch && !result.forcedFailure;
     const reactAch = ok ? (result.achievement ?? 0) : 0;
@@ -1305,7 +1329,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     }
     {
         const targets = foundry.utils.deepClone(f.targets ?? []).map(restoreReactionDefense);
-        const t = targets[payload.targetIndex];
+        const t = targets[targetIndex];
         if (!t) return;
         seedLegacyTarget(t);
         const list = t.reactions;
@@ -1332,7 +1356,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         // 複数対象: 選んだ他の対象それぞれへのリアクションとしても扱う。勝てば回避、負けても
         // パリーの受け値・ダメージ軽減はその対象に効く(通常のリアクションと同じ防御合成)
         for (const uuid of entry.protectedTargetUuids) {
-            const other = targets.find((x, i) => i !== payload.targetIndex && x.uuid === uuid);
+            const other = targets.find((x, i) => i !== targetIndex && x.uuid === uuid);
             if (!other) continue;
             seedLegacyTarget(other);
             const copy = { ...entry, protectedTargetUuids: [],
@@ -1451,6 +1475,87 @@ export async function applyAttackPatch(message, patch) {
 }
 
 /**
+ * 対象を変更できる攻撃カードか(6-4)。対象のある対決判定で、判定全体が失敗しておらず、ダメージを
+ * 算出する前だけ(算出後は「ダメージ算出ボタンを再表示」で戻してから使う)。
+ * @param {object} f attackCheck フラグ
+ * @returns {boolean}
+ */
+export function canEditAttackTargets(f) {
+    return !!f && f.damageRolled !== true && f.state === "active" && Array.isArray(f.targets) && f.targets.length > 0;
+}
+
+/**
+ * 残す行と加える対象から、新しい対象の並びと行番号の付け替えを決める(純粋な組み立て・6-4)。
+ * @param {Array<object>} targets 今の対象の行
+ * @param {Set<number>} keep 残す行の番号
+ * @param {Array<object>} added 加える行(作成済み)
+ * @returns {{targets:Array<object>, remap:Map<number, number|null>}} remap=旧番号→新番号(外した行は null)
+ */
+export function planTargetChange(targets, keep, added) {
+    const next = [];
+    const remap = new Map();
+    (targets ?? []).forEach((t, i) => {
+        if (keep.has(i)) { remap.set(i, next.length); next.push(t); }
+        else remap.set(i, null);
+    });
+    return { targets: [...next, ...added], remap };
+}
+
+/**
+ * 攻撃の対象を変更する(2026-12-07・ロードマップ 6-4・RL の右クリックメニュー)。
+ * 今の対象から外す行を選び、今ターゲットしているキャラクターを加える(〈ハイドインクラウド〉=外す、
+ * 〈デコイ〉〈タイタンフォール〉〈挑発Ⅱ〉〈セルフゴート〉=外して自分を加える、〈空ろなる中心〉=攻撃者を
+ * 加える)。加えた対象はリアクション待ちから始める(リアクションのやり直し)。残した行はそのまま。
+ * リアクションのカードは行番号を付け替え、外した行のカードは番号を外す(そのリアクションは解決しない)。
+ * @param {ChatMessage} message 攻撃カード
+ */
+export async function editAttackTargets(message) {
+    const f = message?.getFlag(SYSTEM_ID, "attackCheck");
+    if (!canEditAttackTargets(f)) return;
+    const present = new Set(f.targets.map(t => t.uuid));
+    const candidates = currentTargetRefs().filter(r => !present.has(r.uuid));
+    const values = await ListSelectionDialog.prompt({
+        title: "対象を変更",
+        multi: true,
+        options: [
+            ...f.targets.map((t, i) => ({ value: `keep:${i}`, label: t.name || "?", checked: true })),
+            ...candidates.map((r, i) => ({ value: `add:${i}`, label: r.name || "?", sub: "加える", checked: true })),
+        ],
+    });
+    if (!values) return;
+    const picked = {
+        keep: values.filter(v => v.startsWith("keep:")).map(v => Number(v.slice(5))),
+        add: values.filter(v => v.startsWith("add:")).map(v => candidates[Number(v.slice(4))]),
+    };
+    const latest = message.getFlag(SYSTEM_ID, "attackCheck");
+    if (!canEditAttackTargets(latest)) return;
+    const keep = new Set(picked.keep.filter(i => i < latest.targets.length));
+    if (!keep.size && !picked.add.length) {
+        ui.notifications.warn("対象が1体もいなくなるようには変更できません。");
+        return;
+    }
+    if (keep.size === latest.targets.length && !picked.add.length) return;
+    const added = [];
+    for (const ref of picked.add.filter(Boolean)) {
+        added.push(await initialTargetEntry(ref, {
+            state: latest.state, suit: latest.suit, isAttack: latest.isAttack !== false,
+            opposed: isOpposedConfrontation(latest.confrontation),
+            achievement: latest.achievement, insensibleBy: latest.insensibleBy ?? null,
+        }));
+    }
+    const { targets, remap } = planTargetChange(foundry.utils.deepClone(latest.targets), keep, added);
+    // リアクションのカードの行番号を付け替える(外した行は番号を外す=判定中でも解決しない)
+    for (const m of game.messages.contents) {
+        const r = m.getFlag(SYSTEM_ID, "attackReaction");
+        if (!r || r.attackMessageId !== message.id || !Number.isInteger(r.targetIndex)) continue;
+        const to = remap.get(r.targetIndex);
+        if (to === undefined || to === r.targetIndex) continue;
+        await m.update({ [`flags.${SYSTEM_ID}.attackReaction.targetIndex`]: to });
+    }
+    await applyAttackPatch(message, { targets });
+}
+
+/**
  * 手で勝敗を決められる対象の添字(6-3)。解決済み(命中/回避)で、カバーされておらず、判定全体の
  * 失敗(ファンブル/スート不一致)でないもの。ダメージを算出した後は変えない(先に「ダメージ算出
  * ボタンを再表示」で戻す)。
@@ -1473,40 +1578,28 @@ export async function editTargetOutcomes(message) {
     const f = message?.getFlag(SYSTEM_ID, "attackCheck");
     const indexes = manualOutcomeTargetIndexes(f);
     if (!indexes.length) return;
-    const esc = foundry.utils.escapeHTML;
     const isAttack = f.isAttack !== false;
     const label = { hit: isAttack ? "命中" : "成功", miss: isAttack ? "回避" : "失敗" };
     const rows = indexes.map(i => {
         const t = f.targets[i];
         const natural = naturalTargetState(t, Number(f.achievement) || 0);
-        const cur = t.manualState === "hit" || t.manualState === "miss" ? t.manualState : "";
-        const opts = [
-            ["", `判定どおり（${label[natural] ?? "リアクション待ち"}）`],
-            ["hit", label.hit], ["miss", label.miss],
-        ].map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
-        return `<div class="form-group"><label>${esc(t.name || "?")}</label>`
-            + `<div class="form-fields"><select name="outcome-${i}">${opts}</select></div></div>`;
-    }).join("");
-    const picked = await foundry.applications.api.DialogV2.wait({
-        window: { title: "対象ごとの勝敗を修正" },
-        classes: ["tokyo-nova", "tnx-dialog"],
-        position: { width: 380 },
-        content: rows,
-        buttons: [
-            { action: "ok", icon: "fas fa-check", label: "決定", default: true,
-              callback: (_e, _b, dialog) => ({ values: Object.fromEntries(indexes.map(i =>
-                  [i, dialog.element.querySelector(`[name="outcome-${i}"]`)?.value ?? ""])) }) },
-            { action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => false },
-        ],
-        close: () => false,
+        return {
+            key: `outcome-${i}`, label: t.name || "?",
+            value: t.manualState === "hit" || t.manualState === "miss" ? t.manualState : "",
+            options: [
+                { value: "", label: `判定どおり（${label[natural] ?? "リアクション待ち"}）` },
+                { value: "hit", label: label.hit }, { value: "miss", label: label.miss },
+            ],
+        };
     });
-    if (!picked || typeof picked !== "object" || !picked.values) return;
+    const values = await RowChoiceDialog.prompt({ title: "対象ごとの勝敗を修正", rows });
+    if (!values) return;
     const latest = message.getFlag(SYSTEM_ID, "attackCheck");
     const targets = foundry.utils.deepClone(latest?.targets ?? []);
     for (const i of indexes) {
         const t = targets[i];
         if (!t || (t.state !== "hit" && t.state !== "miss")) continue;
-        const v = picked.values[i];
+        const v = values[`outcome-${i}`];
         if (v === "hit" || v === "miss") {
             t.manualState = v;
             t.state = v;

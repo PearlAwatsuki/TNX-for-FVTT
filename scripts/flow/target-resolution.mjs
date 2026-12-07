@@ -42,6 +42,16 @@ function tokenTargetRefs(token) {
     return [];
 }
 
+/**
+ * 現在ターゲット中(レティクル)の対象を、攻撃カードの対象と同じ参照({uuid,name,vehicleRoute?})で
+ * 列挙する(乗員は乗っている車両の経路つき)。同じ uuid は1つにまとめる。
+ * @returns {Array<{uuid:string, name:string, vehicleRoute?:object}>}
+ */
+export function currentTargetRefs() {
+    const refs = [...(game.user?.targets ?? [])].flatMap(tokenTargetRefs);
+    return [...new Map(refs.map(r => [r.uuid, r])).values()];
+}
+
 /** 現在ターゲット中(レティクル)のアクターを列挙する。 */
 export function currentTargetActors({ rawVehicles = false } = {}) {
     const tokens = [...(game.user?.targets ?? [])];

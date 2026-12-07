@@ -13,7 +13,7 @@ import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { FOCUS_SYSTEM_FLAG, defaultFocusSystemData } from "../focus-system/data.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { manualEditDamage, canManageDamageResult } from "../flow/damage-flow.mjs";
-import { applyAttackPatch, editTargetOutcomes, manualOutcomeTargetIndexes } from "../flow/attack-flow.mjs";
+import { applyAttackPatch, editTargetOutcomes, manualOutcomeTargetIndexes, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 
 export function registerUiInjections() {
@@ -76,6 +76,13 @@ export function registerUiInjections() {
                         && (game.user.isGM || !m.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21);
                 },
                 onClick: (li) => TnxCheckFlow.manualEditAchievement(msgOf(li)),
+            },
+            {
+                label: "対象を変更（手動）",
+                icon: '<i class="fas fa-people-arrows"></i>',
+                // 対象を外す・今ターゲットしているキャラクターを加える(6-4)。加えた対象はリアクション待ちから
+                visible: (li) => game.user.isGM && canEditAttackTargets(msgOf(li)?.getFlag(SYSTEM_ID, "attackCheck")),
+                onClick: (li) => editAttackTargets(msgOf(li)),
             },
             {
                 label: "対象ごとの勝敗を修正（手動）",
