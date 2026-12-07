@@ -32,6 +32,12 @@ describe("組み合わせの条件「全技能のタイミングが同じ」", (
         expect(timingConflict(skills, { reaction: true })).toEqual(["B"]);
         expect(timingConflict([style("A", [action("reaction")])], { reaction: true })).toBeNull();
     });
+    it("参加した技能のどれかが「組み合わせた技能のタイミングを問わない」を持てば確かめない", () => {
+        const free = style("F", [process("setup")], { ignoresComboTiming: true });
+        expect(timingConflict([free, style("B", [action("major")])])).toBeNull();
+        expect(timingConflict([style("B", [action("major")]), free], { reaction: true })).toBeNull();
+        expect(timingConflict([style("A", [action("minor")]), style("B", [action("major")])])).toEqual(["A", "B"]);
+    });
     it("知らせる文", () => {
         expect(timingConflictMessage(["A", "B"])).toBe("タイミングが合わない技能は組み合わせられません（〈A〉〈B〉）。");
     });

@@ -57,6 +57,11 @@ describe("deriveTiming(組み合わせる全技能のタイミングが一致)",
             .toEqual(BLANK_PARAMETERS.timing);
     });
 
+    it("「組み合わせた技能のタイミングを問わない」技能があれば、そのタイミングを導く", () => {
+        const changer = style("c", { timing: [reaction], ignoresComboTiming: true });
+        expect(deriveTiming([style("a", { timing: [major] }), changer])).toEqual(reaction);
+    });
+
     it("共通のタイミングが無ければ「-」", () => {
         expect(deriveTiming([style("a", { timing: [major] }), style("b", { timing: [reaction] })])).toEqual(BLANK_PARAMETERS.timing);
     });

@@ -323,7 +323,7 @@ const DERIVED_USAGE_KEYS = ["timing", "target", "isFixedTarget", "targetOther", 
     "rangeOther", "targetValue", "targetValueNumber", "targetValueOther", "confrontation", "autoConfrontationRows",
     "effects", "autoEffects", "damageEffects", "autoDamageEffects"];
 
-const DERIVATION_SKILL_PATHS = ["system.timing", "system.target", "system.isFixedTarget", "system.targetOther",
+const DERIVATION_SKILL_PATHS = ["system.timing", "system.ignoresComboTiming", "system.target", "system.isFixedTarget", "system.targetOther",
     "system.range", "system.isFixedRange", "system.rangeOther", "system.targetValue", "system.targetValueNumber",
     "system.targetValueOther", "system.confrontation", "system.grantEffects", "system.grantDamageEffects"];
 // 使用武器の実射程(resolveWeaponRangeSpan)が読むもの: 射程・準備(準備不要を含む)・白兵/射撃の区分

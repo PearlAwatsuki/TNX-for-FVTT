@@ -58,9 +58,14 @@ function normalizeTiming(t) {
     };
 }
 
-/** タイミング: 参加スタイル技能のタイミングが一つに揃うときだけ導く。 */
+/**
+ * タイミング: 参加スタイル技能のタイミングが一つに揃うときだけ導く。「組み合わせた技能のタイミングを
+ * 問わない」技能が参加すれば、組み合わせのタイミングはその技能のものになる(〈潜伏Ⅱ〉〈斥力〉)。
+ */
 export function deriveTiming(skills) {
-    const lists = skills.filter(s => s.type === "styleSkill")
+    const styles = skills.filter(s => s.type === "styleSkill");
+    const changers = styles.filter(s => s.system?.ignoresComboTiming === true);
+    const lists = (changers.length ? changers : styles)
         .map(s => (s.system?.timing ?? []).filter(t => t?.value && t.value !== "blank"));
     if (lists.some(list => list.length > 1)) return blank("timing");
     return uniqueOf(lists.filter(list => list.length === 1).map(list => normalizeTiming(list[0]))) ?? blank("timing");
@@ -82,11 +87,14 @@ function timingKey(t) {
  * タイミングを複数持つ技能は、その判定のタイミングを含めば合う。リアクションの判定はタイミングが
  * リアクションに決まる。それ以外はタイプからタイミングが決まらない(メジャーはリアクション以外の
  * すべての用途で行われうる・2026-11-29 裁定)ので、技能どうしに共通のタイミングがあるかだけを見る。
+ * 参加した技能のどれかが「組み合わせた技能のタイミングを問わない」(〈潜伏Ⅱ〉〈斥力〉など、組み合わせた
+ * 技能のタイミングを変える技能)を持てば確かめない。
  * @param {Array<{type:string, name?:string, system?:object}>} skills 参加技能
  * @param {{reaction?: boolean}} [opts] reaction=リアクションの判定
  * @returns {?Array<string>}
  */
 export function timingConflict(skills, { reaction = false } = {}) {
+    if (skills.some(s => s?.system?.ignoresComboTiming === true)) return null;
     const constrained = [];
     for (const skill of skills) {
         if (skill?.type !== "styleSkill") continue;

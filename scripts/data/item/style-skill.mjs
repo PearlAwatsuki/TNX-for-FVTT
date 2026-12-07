@@ -150,6 +150,9 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       usesBounty:       new fields.BooleanField({ initial: false }),
       // 組み合わせ不可(この技能を使う組み合わせ判定自体が不可=単独判定のみ。用途でコンボ追加を抑止)
       noCombo:          new fields.BooleanField({ initial: false }),
+      // 組み合わせた技能のタイミングを問わない(2026-12-07): 〈潜伏Ⅱ〉〈斥力〉のように組み合わせた技能の
+      // タイミングを変える技能。参加すれば組み合わせの条件「全技能のタイミングが同じ」を確かめない(timingConflict)
+      ignoresComboTiming: new fields.BooleanField({ initial: false }),
 
       // 用途作成時に複写する技能固有の判定設定(修正・許可)。行動(攻撃・リアクション・購入・
       // ヴィークル準備時)の項目は一般技能と共通なので SkillBaseTemplate が持つ(2026-12-01)。
