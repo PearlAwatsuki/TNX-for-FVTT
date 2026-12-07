@@ -136,6 +136,19 @@ describe("用途コスト(KI-074)", () => {
         expect(actor.update).not.toHaveBeenCalled();
     });
 
+    it("負の量の AR は獲得: メインプロセスの行動者でも足し、カット進行外は何もしない", async () => {
+        const actor = actorDoc("a");
+        table({ actors: [actor] });
+        game.combat = { actorArState: () => ({ asMain: true, pending: 1 }) };
+        await applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: -1, paymentId: "g1" }]);
+        expect(actor.system.actionRank.value).toBe(3);
+        await applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: -1, paymentId: "g1" }]);
+        expect(actor.system.actionRank.value).toBe(3);
+        actor.system.actionRank.inCombat = false;
+        await applyConsumptionPlan([{ actorId: "a", kind: "ar", amount: -1, paymentId: "g2" }]);
+        expect(actor.system.actionRank.value).toBe(3);
+    });
+
     it("アイテムの書込みが拒否されたら一部支払いとして止め、同じ計画の再試行で二重に徴収しない", async () => {
         const actor = actorDoc("a");
         const item = resourceDoc({ id: "w", name: "銃", system: { ammo: { isLimit: true, max: 3, spent: 0 } } });

@@ -355,8 +355,9 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
         return {
             value:   r.key ?? r.itemId,
             checked: true,
+            // 負の量の AR は獲得(確定で AR へ足す・カット進行外は何もしない・2026-12-07)
             label: r.kind === "ar"
-                ? `AR を消費${amountLabel || "×1"}`
+                ? (r.amount < 0 ? `AR を獲得×${-r.amount}` : `AR を消費${amountLabel || "×1"}`)
                 : r.kind === "bounty"
                     // 負の量は報酬点の獲得(確定で報酬点へ足す・2026-12-07)
                     ? (r.amount < 0 ? `報酬点を獲得×${-r.amount}` : `報酬点を消費${amountLabel || "×1"}`)
@@ -365,10 +366,13 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
                         : `「${r.label}」の${resLabel}を消費${amountLabel}${sharedLabel}`,
             // カット進行外は消費不可(残量 0 扱い=原則ブロック)である旨を残量欄に示す
             trailing: r.kind === "ar" && r.outOfCombat
-                ? "カット進行外（消費不可）"
+                ? (r.amount < 0 ? "カット進行外（獲得しない）" : "カット進行外（消費不可）")
+                // AR・報酬点の獲得は残りでなく今の値を示す
                 : r.kind === "ar"
-                    ? `残り ${r.current}/${r.maxDisplay}`
-                    : `残り ${r.remaining}/${r.maxDisplay}`,
+                    ? `${r.amount < 0 ? "現在" : "残り"} ${r.current}/${r.maxDisplay}`
+                    : r.kind === "bounty" && r.amount < 0
+                        ? `現在 ${r.remaining}`
+                        : `残り ${r.remaining}/${r.maxDisplay}`,
             trailingWarn: r.remaining < r.amount,
         };
     });
@@ -379,7 +383,8 @@ export async function promptConsumption(actor, rows, { title = "使用回数の�
 
     const picked = await ListSelectionDialog.prompt({
         title, options, extraHtml,
-        note:         "チェックを外すと消費せずに実行します。",
+        note:         consumable.some(r => r.amount < 0)
+            ? "チェックを外した行は行わずに実行します。" : "チェックを外すと消費せずに実行します。",
         multi:        true,
         width:        400,
         confirmLabel: "実行する",
@@ -432,7 +437,12 @@ export function settleUsageCost({ uuid, id, rows }, user) {
             for (const [key, amount] of totals) {
                 const [kind, itemId] = JSON.parse(key);
                 if (kind === "ar") {
-                    if (previous || amount <= 0) continue;
+                    if (previous || amount === 0) continue;
+                    // 負の量は獲得(〈リブート〉「【AR】に＋1する」)。カット進行外は AR を持たないので何もしない
+                    if (amount < 0) {
+                        if (actor.system.actionRank?.inCombat) actorUpdate["system.actionRank.value"] = actor.system.actionRank.value - amount;
+                        continue;
+                    }
                     // 用途のコストとしての AR は行動時にその場で減らす(ユーザー確定)。AR は0未満にできない:
                     // このプロセスの終了時に消費が決まっている分も合わせて確かめる。メインプロセスの行動者は
                     // その手番中は払えない(2026-11-27)。確定時点で改めて確かめる

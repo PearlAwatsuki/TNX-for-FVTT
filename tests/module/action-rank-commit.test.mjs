@@ -118,6 +118,29 @@ describe("AR をコストにする用途の使用", () => {
     });
 });
 
+describe("AR を獲得する用途の使用(負の量)", () => {
+    const setup = async (actionRank, amount = -1) => {
+        const { promptConsumption, resolveConsumeRows } = await import("../../scripts/flow/usage-consumption.mjs");
+        const { ListSelectionDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
+        foundry.applications.api.DialogV2.prompt ??= async () => true;
+        const notice = vi.spyOn(foundry.applications.api.DialogV2, "prompt").mockResolvedValue(true);
+        const list = vi.spyOn(ListSelectionDialog, "prompt").mockResolvedValue(["@ar"]);
+        const rows = resolveConsumeRows([{ type: "actionRank", amount }], { parentItem: null, getItem: () => null, actionRank });
+        return { result: await promptConsumption({ id: "A" }, rows), notice, list };
+    };
+    it("確認には「AR を獲得×n」と出し、メインプロセスの行動者でも止めない", async () => {
+        const { result, notice, list } = await setup({ value: 0, maxTotal: 2, inCombat: true, asMain: true, pending: 1 }, -2);
+        expect(notice).not.toHaveBeenCalled();
+        expect(list.mock.calls[0][0].options[0]).toMatchObject({ label: "AR を獲得×2", trailing: "現在 0/2" });
+        expect(list.mock.calls[0][0].note).toBe("チェックを外した行は行わずに実行します。");
+        expect(result.map(r => [r.kind, r.amount])).toEqual([["ar", -2]]);
+    });
+    it("カット進行外は獲得しない旨を出す", async () => {
+        const { list } = await setup({ value: 0, maxTotal: 2, inCombat: false });
+        expect(list.mock.calls[0][0].options[0]).toMatchObject({ label: "AR を獲得×1", trailing: "カット進行外（獲得しない）" });
+    });
+});
+
 describe("メジャーアクションの AR の消費の記録", () => {
     it("重ねて記録しない。メインプロセスの行動者は記録しない", async () => {
         const { combat, store } = combatWith({ phase: "main", mainCombatantId: "a", arCommitted: [] });
