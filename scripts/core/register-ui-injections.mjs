@@ -79,6 +79,13 @@ export function registerUiInjections() {
                 onClick: (li) => TnxCheckFlow.manualEditAchievement(msgOf(li)),
             },
             {
+                label: "スート不一致を解除（手動）",
+                icon: '<i class="fas fa-unlock"></i>',
+                // 判定の後でスートを変える効果(〈フォーリングスター〉など)。新しい達成値で判定を成立させる
+                visible: (li) => TnxCheckFlow.canUnlockSuitMismatch(msgOf(li)),
+                onClick: (li) => TnxCheckFlow.unlockSuitMismatch(msgOf(li)),
+            },
+            {
                 label: "対象を変更（手動）",
                 icon: '<i class="fas fa-people-arrows"></i>',
                 // 対象を外す・今ターゲットしているキャラクターを加える(6-4)。加えた対象はリアクション待ちから

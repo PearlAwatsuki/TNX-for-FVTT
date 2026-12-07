@@ -28,7 +28,8 @@ export function updateCheckResultContent(content, result, { showSuccess = false,
                 const span = document.createElement("span");
                 span.className = "tnx-card__result-note";
                 span.textContent = value;
-                text.append(span);
+                // テンプレートの描画と同じく、注記の間に空白を置く
+                text.append(" ", span);
             };
             if (result.forcedFailure) note(result.forcedFailure);
             if (result.reactionFailed) note(result.reactionFailed);

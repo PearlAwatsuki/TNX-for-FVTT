@@ -203,6 +203,69 @@ describe("manual result correction", () => {
         expect(Flow.canManageCheckResult(null)).toBe(false);
         dom.window.close();
     });
+    describe("スート不一致を解除（手動）", () => {
+        const mismatch = (extra = {}, result = {}) => {
+            const f = fixture(0, { checkResult: { result: { achievement: 0, success: false, suitMismatch: true, targetValue: 10, ...result } }, ...extra });
+            f.message.content = '<div class="tnx-card"><div class="cr-card-row"><span class="cr-badges"><span class="cr-badge cr-badge--mismatch">スート不一致</span></span></div>'
+                + '<div class="tnx-card__field"><span class="tnx-card__field-label">達成値</span><span class="tnx-card__field-value--total">0</span></div>'
+                + '<div class="tnx-card__section"><div class="cr-mismatch-label">判定不成立</div></div><div class="tnx-card__body"></div></div>';
+            vi.stubGlobal("ui", { notifications: { warn: vi.fn() } });
+            return f;
+        };
+        it("RL だけが使え、新しい達成値で判定を成立させる", async () => {
+            const { dom, message, patch } = mismatch();
+            const prompt = vi.spyOn(AmountInputDialog, "prompt").mockResolvedValue(13);
+            expect(Flow.canUnlockSuitMismatch(message)).toBe(false);
+            await Flow.unlockSuitMismatch(message);
+            expect(prompt).not.toHaveBeenCalled();
+            game.user.isGM = true;
+            expect(Flow.canUnlockSuitMismatch(message)).toBe(true);
+            await Flow.unlockSuitMismatch(message);
+            const data = patch.mock.calls[0][1];
+            const p = "flags.tokyo-nova-axleration.";
+            expect(data[p + "checkResult.result.suitMismatch"]).toBe(false);
+            expect(data[p + "checkResult.result.achievement"]).toBe(13);
+            expect(data[p + "checkResult.result.success"]).toBe(true);
+            expect(data[p + "checkResult.result.diff"]).toBe(3);
+            expect(data[p + "checkMods"].rows).toEqual([{ label: "スート不一致を解除", value: 13, overrideTo: 13 }]);
+            const host = document.createElement("div"); host.innerHTML = data.content;
+            expect(host.querySelector(".cr-badge--mismatch, .cr-mismatch-label, .tnx-card__section")).toBeNull();
+            expect(host.querySelector(".tnx-card__result-text").textContent).toContain("成功 目標値 10 差分値 +3");
+            expect(host.querySelector(".tnx-card__field-value--total").textContent).toBe("13");
+            dom.window.close();
+        });
+        it("不一致でないカードには出さない", () => {
+            const { dom, message } = fixture(8);
+            game.user.isGM = true;
+            expect(Flow.canUnlockSuitMismatch(message)).toBe(false);
+            dom.window.close();
+        });
+        it("目標値の無い判定は成否を持たない", async () => {
+            const { dom, message, patch } = mismatch({ checkRecheck: { actorId: "a", type: "skillCheck", targetValue: null } }, { targetValue: null });
+            game.user.isGM = true;
+            vi.spyOn(AmountInputDialog, "prompt").mockResolvedValue(9);
+            await Flow.unlockSuitMismatch(message);
+            expect(patch.mock.calls[0][1]["flags.tokyo-nova-axleration.checkResult.result.success"]).toBeNull();
+            dom.window.close();
+        });
+        it.each([[[{ value: "dodge" }], "pending", null], [[], "hit", "none"]])(
+            "攻撃は対象をリアクション待ちから解決し直す(対決 %j)", async (confrontation, state, resolution) => {
+            const { dom, message, patch } = mismatch({ attackCheck: { achievement: 0, suit: "heart", state: "miss", confrontation, isAttack: true,
+                targets: [{ uuid: "defender", state: "miss", resolution: "mismatch", controlValue: 4 }] } });
+            vi.stubGlobal("fromUuid", vi.fn().mockResolvedValue({ system: { life: { totalControl: 7 } } }));
+            game.user.isGM = true;
+            game.messages = new Map([[message.id, message]]);
+            vi.spyOn(AmountInputDialog, "prompt").mockResolvedValue(12);
+            const attackFlow = await import("../../scripts/flow/attack-flow.mjs");
+            const refresh = vi.spyOn(attackFlow, "refreshReactionCardsAfterRecheck").mockResolvedValue();
+            await Flow.unlockSuitMismatch(message);
+            const data = patch.mock.calls[0][1];
+            expect(data["flags.tokyo-nova-axleration.attackCheck.state"]).toBe("active");
+            expect(data["flags.tokyo-nova-axleration.attackCheck.targets"][0]).toMatchObject({ state, resolution });
+            expect(refresh.mock.calls[0][1].wholeFail).toBe(false);
+            dom.window.close();
+        });
+    });
     it("rejects manual edits from a non-owner before prompting", async () => {
         const { dom, message } = fixture();
         game.actors.get("a").isOwner = false;

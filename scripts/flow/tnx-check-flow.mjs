@@ -1812,8 +1812,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * manual: GMメニュー「達成値を修正(手動)」からの裁定ツール経路({label, mod} 確定済み・
      * 消費なし・ダメージ算出後も制限しない=2026-07-14)。
      */
-    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null } = {}) {
-        if (TnxCheckFlow.suitMismatchLocked(message)) {
+    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null, unlockMismatch = false } = {}) {
+        // unlockMismatch: GM メニュー「スート不一致を解除（手動）」(unlockSuitMismatch)。不一致を外して手動修正を適用する
+        if (unlockMismatch && !(manual && game.user.isGM && TnxCheckFlow.suitMismatchLocked(message))) return;
+        if (!unlockMismatch && TnxCheckFlow.suitMismatchLocked(message)) {
             ui.notifications.warn("スート不一致で不成立のため達成値は修正できません。");
             return;
         }
@@ -1879,7 +1881,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
 
         // 入力ダイアログが開いている間に再判定が確定した場合も、消費前に検査する。
-        if (!reactionUpdate && (TnxCheckFlow.suitMismatchLocked(message) ||
+        if (!reactionUpdate && ((!unlockMismatch && TnxCheckFlow.suitMismatchLocked(message)) ||
             (!manual && TnxCheckFlow._damageRolledForCheck(message)) ||
             (message.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21 && !(manual && game.user.isGM)))) return;
         // 消費(用途の consumeTargets)は適用の確定時
@@ -1895,9 +1897,11 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const patch = {};
         if (formulaSnapshot && checkF) patch[`flags.${SYSTEM_ID}.checkResult.result.formulaContributions`] = formulaSnapshot;
         if (!reactionUpdate || mods.rows.length) patch[`flags.${SYSTEM_ID}.checkMods`] = mods;
-        let newSuccess = checkF?.result?.success === true; // 継続再実行の遷移判定用(目標値つきは下で更新)
+        // 継続再実行の遷移判定用(目標値つきは下で更新)。不一致を解除した目標値の無い判定は成否を持たない
+        let newSuccess = unlockMismatch ? null : checkF?.result?.success === true;
         if (checkF) {
             patch[`flags.${SYSTEM_ID}.checkResult.result.achievement`] = newAch;
+            if (unlockMismatch) patch[`flags.${SYSTEM_ID}.checkResult.result.suitMismatch`] = false;
             // 目標値つきは成否・差分値を再計算(差分値は成功時のみ=Check_Rules)。
             // 強制失敗(2026-08-15)は達成値を修正しても成否が覆らない=成否の再計算をしない
             const tv = rc?.targetValue ?? checkF.result?.targetValue ?? null;
@@ -1937,17 +1941,26 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             }
             patch[`flags.${SYSTEM_ID}.checkResult.result.reactionFailed`] = reactionFailed;
         }
+        // スート不一致を解除した攻撃は、判定が成立したものとして対象をリアクション待ちから解決し直す
+        const attackState = attackF && unlockMismatch ? (attackF.targets?.length ? "active" : "open") : attackF?.state;
         if (attackF) {
             patch[`flags.${SYSTEM_ID}.attackCheck.achievement`] = newAch;
+            const opposed = isOpposedConfrontation(attackF.confrontation);
             if (attackF.targets?.length) {
                 const { rebuildRecheckedTargets } = await import("./attack-flow.mjs");
                 patch[`flags.${SYSTEM_ID}.attackCheck.targets`] = await rebuildRecheckedTargets(attackF.targets, {
                     achievement: newAch, suit: attackF.suit,
                     fumble: attackF.state === "fumble", suitMismatch: false,
+                    ...(unlockMismatch ? { controlOnly: !opposed || !!attackF.insensibleBy, isAttack: attackF.isAttack !== false } : {}),
                 });
             }
+            if (unlockMismatch) {
+                patch[`flags.${SYSTEM_ID}.attackCheck.state`] = attackState;
+                if (attackState === "open" && !attackF.openReactions && opposed && !attackF.insensibleBy)
+                    patch[`flags.${SYSTEM_ID}.attackCheck.openReactions`] = [];
+            }
             // 解決済みなら保存済みの相手値に対して再解決(pending は以後の解決が新しい値を使う)
-            if (attackF.state === "hit" || attackF.state === "miss") {
+            if (attackState === "hit" || attackState === "miss") {
                 const r = attackF.resolution === "none"
                     ? resolveNoReaction(newAch, attackF.targetValue)
                     : resolveOpposed(newAch, attackF.reactionAchievement ?? 0);
@@ -1955,7 +1968,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 patch[`flags.${SYSTEM_ID}.attackCheck.diff`] = r.diff;
             }
             // オープンリアクション: 保存済みのリアクション達成値で再解決(ライブ成否)
-            if (attackF.state === "open" || attackF.state === "failed") {
+            if (attackState === "open" || attackState === "failed") {
                 // 移動(2026-07-19): 達成値10未満(=0段階)は移動失敗=判定失敗扱い(回復すれば解除)
                 let movementFailed = false;
                 if (attackF.movement) {
@@ -1980,10 +1993,11 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
 
         const updatedResult = { ...checkF?.result, achievement: effectiveAch, success: newSuccess,
-            diff: patch[`flags.${SYSTEM_ID}.checkResult.result.diff`] ?? null, reactionFailed };
+            diff: patch[`flags.${SYSTEM_ID}.checkResult.result.diff`] ?? null, reactionFailed,
+            ...(unlockMismatch ? { suitMismatch: false } : {}) };
         // リアクションの結果カードは成否をリアクションの欄(被弾/リアクション成功)で示すので、成否の行を足さない
         const reactionCard = !!message.getFlag(SYSTEM_ID, "attackReaction");
-        patch.content = updateCheckResultContent(message.content ?? "", updatedResult, {
+        patch.content = updateCheckResultContent(unlockMismatch ? withoutMismatchMarks(message.content ?? "") : (message.content ?? ""), updatedResult, {
             showSuccess: !attackF && rc?.type !== "controlCheck"
                 && (Number.isFinite(rc?.targetValue) || Number.isFinite(checkF?.result?.targetValue) || !!updatedResult.forcedFailure
                     || (!!reactionFailed && !reactionCard)),
@@ -1998,7 +2012,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const { refreshReactionCardsAfterRecheck } = await import("./attack-flow.mjs");
             await refreshReactionCardsAfterRecheck(message, {
                 achievement: newAch, suit: attackF.suit,
-                wholeFail: attackF.state === "fumble" || attackF.state === "miss",
+                wholeFail: attackState === "fumble" || attackState === "miss",
             });
         }
 
@@ -2050,6 +2064,29 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         await TnxCheckFlow._applyCheckModify(message, { manual });
     }
 
+    /**
+     * GMメニュー「スート不一致を解除（手動）」(2026-12-07): 判定の後でスートを変える効果(〈フォーリングスター〉
+     * 「判定したカードを任意のスートに変更する」など)のため、スート不一致で不成立のカードを成立させる。
+     * 新しい達成値を入れると不一致を外し、手動修正の行として達成値を置く(攻撃は対象をリアクション待ちから
+     * 解決し直し、リアクションの判定は対決を解決し直す)。
+     */
+    static canUnlockSuitMismatch(message) {
+        return game.user.isGM && !!message?.getFlag(SYSTEM_ID, "checkResult") && TnxCheckFlow.suitMismatchLocked(message);
+    }
+
+    static async unlockSuitMismatch(message) {
+        if (!TnxCheckFlow.canUnlockSuitMismatch(message)) return;
+        const input = await AmountInputDialog.prompt({
+            title: "スート不一致を解除", label: "新しい達成値", initialValue: 0, min: 0, max: 99, okLabel: "適用",
+        });
+        if (!Number.isFinite(input)) return;
+        const current = Number(message.getFlag(SYSTEM_ID, "attackCheck")?.achievement
+            ?? message.getFlag(SYSTEM_ID, "checkResult")?.result?.achievement) || 0;
+        const value = Math.max(0, input);
+        await TnxCheckFlow._applyCheckModify(message, {
+            manual: { label: "スート不一致を解除", mod: value - current, overrideTo: value }, unlockMismatch: true });
+    }
+
     static _closeDialog() {
         for (const app of foundry.applications.instances.values()) {
             if (app.id === "tnx-check-dialog") {
@@ -2069,6 +2106,19 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 }
 
+
+/** スート不一致の印(カードの行のバッジと「判定不成立」)を本文から外す。 */
+function withoutMismatchMarks(content) {
+    const template = document.createElement("template");
+    template.innerHTML = content;
+    for (const el of template.content.querySelectorAll(".cr-badge--mismatch, .cr-mismatch-label")) {
+        const section = el.closest(".tnx-card__section");
+        el.remove();
+        // 「判定不成立」だけを持っていた区画は空の枠を残さない
+        if (section && !section.children.length) section.remove();
+    }
+    return template.innerHTML;
+}
 
 /**
  * 結果カード/攻撃カードの再判定装飾を描画する(renderChatMessageHTML・tnx.mjs から登録)。
