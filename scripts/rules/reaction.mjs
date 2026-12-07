@@ -106,6 +106,32 @@ export function resolveOpenReactions(execAchievement, reactions = []) {
     return { failed: !hit, effective };
 }
 
+/** 判定へのリアクション(6-5)に負けた判定の成否欄に添える理由。 */
+export const CHECK_REACTION_FAILURE = "リアクションによる";
+
+/**
+ * 判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)の帰結。リアクションが勝てば判定自体が
+ * 失敗し、達成値は 0 になる。勝敗はオープンリアクションと同じ=成立の最高達成値1件との受動有利。
+ * rawAchievement はリアクションを受ける前の達成値(事後修正・再判定でここから導き直す)。
+ * @returns {{failed: boolean, effective: ?object, achievement: number}}
+ */
+export function checkReactionOutcome(rawAchievement, reactions = []) {
+    const raw = Number(rawAchievement) || 0;
+    const { failed, effective } = resolveOpenReactions(raw, reactions);
+    return { failed, effective, achievement: failed ? 0 : raw };
+}
+
+/**
+ * 判定カードがリアクションを受け付けられるか(GM メニュー「リアクションを受け付ける」の表示条件)。
+ * 攻撃・対決のカードは自前のリアクション導線を持つので対象外。制御判定は達成値を持たないので対象外。
+ */
+export function canAcceptCheckReaction({ checkResult, checkRecheck, attackCheck, checkReaction }) {
+    if (!checkResult || !checkRecheck || attackCheck || checkReaction) return false;
+    if (checkRecheck.type === "controlCheck") return false;
+    const r = checkResult.result ?? {};
+    return r.fumble !== true && r.suitMismatch !== true;
+}
+
 /**
  * 対決欄からリアクションボタン構成を導く(2026-07-18 ユーザー確定)。
  * - ドッジ/パリー行=それぞれ専用ボタン。

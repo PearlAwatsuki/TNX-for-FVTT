@@ -392,6 +392,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             const atkDoc = await fromUuid(atkF.attackerUuid).catch(() => null);
             const atkActor = atkDoc?.actor ?? atkDoc;
             if (atkActor) effectTargetOverride = [{ uuid: atkActor.uuid, name: atkActor.name }];
+        } else if (atkMsg?.getFlag(game.system.id, "checkReaction")) {
+            // 判定へのリアクション(6-5): 判定したキャラクターへ返す
+            const checker = game.actors.get(atkMsg.getFlag(game.system.id, "checkRecheck")?.actorId);
+            if (checker) effectTargetOverride = [{ uuid: checker.uuid, name: checker.name }];
         }
     }
 

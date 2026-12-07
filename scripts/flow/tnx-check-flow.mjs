@@ -47,7 +47,7 @@ import { isMajorActionTiming } from '../rules/combat-turn-order.mjs';
 import { TnxCombat } from '../combat/tnx-combat.mjs';
 import { loadSkillClassByKey } from "../dictionary/skill-dictionary.mjs";
 import { postMovementCard, buildMovementCardContent } from "./vehicle-move.mjs";
-import { resolveOpenReactions } from "../rules/reaction.mjs";
+import { resolveOpenReactions, checkReactionOutcome, CHECK_REACTION_FAILURE } from "../rules/reaction.mjs";
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
@@ -1339,7 +1339,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 diffDisplay:  Number.isFinite(result.diff) ? (result.diff >= 0 ? `+${result.diff}` : `${result.diff}`) : null,
                 // 強制失敗は目標値なし(登場：不可)でも成否バナーを出す(必ず「失敗」+理由)
                 showSuccess:  !isControlCheck
-                    ? ((ctx.targetValue !== null || !!result.forcedFailure) && !result.fumble)
+                    ? ((ctx.targetValue !== null || !!result.forcedFailure || !!result.reactionFailed) && !result.fumble)
                     : !result.fumble,
             }
         );
@@ -1360,6 +1360,19 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const blocked = TnxCheckFlow.recheckBlockReason(message);
         if (blocked) { ui.notifications.warn(blocked); return false; }
 
+        // 判定へのリアクション(6-5): リアクションのやり直しはしない=保存済みのリアクションで勝敗を導き直す
+        // (対象なしの対決のオープンリアクションと同じ)。負けていれば判定は失敗・達成値 0
+        const crF = ctx.attack ? null : message.getFlag(SYSTEM_ID, "checkReaction");
+        let checkReactionPatch = null;
+        if (crF) {
+            const raw = Number(result.achievement) || 0;
+            const outcome = checkReactionOutcome(raw, crF.reactions ?? []);
+            checkReactionPatch = { ...crF, achievement: raw, failed: outcome.failed };
+            result = outcome.failed
+                ? { ...result, achievement: 0, success: false, diff: null, reactionFailed: CHECK_REACTION_FAILURE }
+                : { ...result, reactionFailed: null };
+        }
+
         // 継続判定(治療/回復/controlNegate=B)の「失敗→成功のみ適用」ゲート用に旧成否を控える
         const previousResult = message.getFlag(SYSTEM_ID, "checkResult")?.result ?? {};
         const oldSuccess = previousResult.success === true;
@@ -1375,6 +1388,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             [`flags.${SYSTEM_ID}.checkResult`]: { actorId: ctx.actorId, result: replacement },
         };
         if (ctx.reaction) patch[`flags.${SYSTEM_ID}.checkRecheck.reaction`] = structuredClone(ctx.reaction);
+        if (checkReactionPatch) patch[`flags.${SYSTEM_ID}.checkReaction`] = checkReactionPatch;
 
         if (ctx.attack) {
             // 命中判定は全対象で共有(複数対象一括・2026-07-15)。再ロールした達成値で対象リスト全体を
@@ -1798,7 +1812,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * manual: GMメニュー「達成値を修正(手動)」からの裁定ツール経路({label, mod} 確定済み・
      * 消費なし・ダメージ算出後も制限しない=2026-07-14)。
      */
-    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null } = {}) {
+    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null } = {}) {
         if (TnxCheckFlow.suitMismatchLocked(message)) {
             ui.notifications.warn("スート不一致で不成立のため達成値は修正できません。");
             return;
@@ -1807,10 +1821,15 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const attackF = message.getFlag(SYSTEM_ID, "attackCheck");
         const checkF = message.getFlag(SYSTEM_ID, "checkResult");
         if (!checkF && !attackF) return;
+        // 判定へのリアクション(6-5): checkReactions はリアクションの一覧の更新(修正値なし・行を積まない)。
+        // 締切(ダメージ算出)は呼び出し側で検査済み。21固定でもリアクションに負ければ失敗する
+        const crF = attackF ? null : (message.getFlag(SYSTEM_ID, "checkReaction") ?? null);
+        const reactionUpdate = Array.isArray(checkReactions) && !!crF;
+        if (Array.isArray(checkReactions) && !crF) return;
 
         // ダメージ算出後の攻撃は修正不可(算出済みダメージの巻き戻しは整合を壊す)。
         // 手動修正(GMメニュー・manual)は卓の最終裁定ツールのため制限しない(2026-07-14)
-        if (!manual && TnxCheckFlow._damageRolledForCheck(message)) {
+        if (!manual && !reactionUpdate && TnxCheckFlow._damageRolledForCheck(message)) {
             ui.notifications.warn("ダメージカードを出した後の攻撃判定は修正できません。");
             return;
         }
@@ -1818,14 +1837,17 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // A の 21固定=バフもデバフも無視する完全固定(2026-07-15 ユーザー確定)。engine 段階でも報酬点・
         // 能力値・判定バフ/ボーナス・状況修正は無視済みだが、通常経路の事後修正(用途「判定を修正」)も弾く。
         // GM 手動(manual)は管理者権限の最終裁定として通す。
-        if (checkF?.result?.fixedAt21 === true && !(manual && game.user.isGM)) {
+        if (!reactionUpdate && checkF?.result?.fixedAt21 === true && !(manual && game.user.isGM)) {
             ui.notifications.warn("21固定（Aの完全固定）の判定は事後修正できません。");
             return;
         }
 
-        const prevAch = Number(attackF?.achievement ?? checkF?.result?.achievement) || 0;
+        // リアクションを受けた判定の修正は、リアクション前の達成値に対して行う(勝敗はそこから導き直す)
+        const prevAch = Number(attackF?.achievement ?? crF?.achievement ?? checkF?.result?.achievement) || 0;
         let mod, label, overrideTo, formulaSnapshot;
-        if (manual) {
+        if (reactionUpdate) {
+            mod = 0;
+        } else if (manual) {
             // 手動修正(GMメニュー「達成値を修正」): 差分/上書きは呼び出し側で確定済み
             ({ mod, label, overrideTo } = manual);
         } else {
@@ -1857,9 +1879,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
 
         // 入力ダイアログが開いている間に再判定が確定した場合も、消費前に検査する。
-        if (TnxCheckFlow.suitMismatchLocked(message) ||
+        if (!reactionUpdate && (TnxCheckFlow.suitMismatchLocked(message) ||
             (!manual && TnxCheckFlow._damageRolledForCheck(message)) ||
-            (message.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21 && !(manual && game.user.isGM))) return;
+            (message.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21 && !(manual && game.user.isGM)))) return;
         // 消費(用途の consumeTargets)は適用の確定時
         if (consumeUses?.length) await applyConsumptionPlan(consumeUses);
 
@@ -1867,12 +1889,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 事後修正でも達成値は 0 未満にならない(下限クランプ・2026-07-15 ユーザー確定)
         const newAch = Math.max(0, prevAch + mod);
         const mods = foundry.utils.deepClone(message.getFlag(SYSTEM_ID, "checkMods") ?? { rows: [] });
-        mods.rows.push({ label, value: mod, ...(overrideTo !== undefined ? { overrideTo } : {}) });
+        if (!reactionUpdate) mods.rows.push({ label, value: mod, ...(overrideTo !== undefined ? { overrideTo } : {}) });
         mods.achievement = newAch;
 
         const patch = {};
         if (formulaSnapshot && checkF) patch[`flags.${SYSTEM_ID}.checkResult.result.formulaContributions`] = formulaSnapshot;
-        patch[`flags.${SYSTEM_ID}.checkMods`] = mods;
+        if (!reactionUpdate || mods.rows.length) patch[`flags.${SYSTEM_ID}.checkMods`] = mods;
         let newSuccess = checkF?.result?.success === true; // 継続再実行の遷移判定用(目標値つきは下で更新)
         if (checkF) {
             patch[`flags.${SYSTEM_ID}.checkResult.result.achievement`] = newAch;
@@ -1892,6 +1914,28 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 mods.targetValue = tv;
             }
             patch[`flags.${SYSTEM_ID}.checkResult.result.success`] = newSuccess;
+        }
+        // 判定へのリアクション(6-5): リアクション前の達成値で勝敗を導き直す。負けていれば判定は失敗・達成値 0
+        let effectiveAch = newAch;
+        let reactionFailed = null;
+        if (crF && checkF) {
+            const reactions = reactionUpdate ? checkReactions : (crF.reactions ?? []);
+            const outcome = checkReactionOutcome(newAch, reactions);
+            patch[`flags.${SYSTEM_ID}.checkReaction`] = { ...crF, reactions, achievement: newAch, failed: outcome.failed };
+            if (outcome.failed) {
+                effectiveAch = 0;
+                reactionFailed = CHECK_REACTION_FAILURE;
+                newSuccess = false;
+                patch[`flags.${SYSTEM_ID}.checkResult.result.achievement`] = 0;
+                patch[`flags.${SYSTEM_ID}.checkResult.result.success`] = false;
+                patch[`flags.${SYSTEM_ID}.checkResult.result.diff`] = null;
+            } else if ((rc?.targetValue ?? checkF.result?.targetValue ?? null) === null
+                && !rc?.forcedFailure && !checkF.result?.forcedFailure && !checkF.result?.fumble) {
+                // 目標値の無い判定は成否を持たない。リアクションの失敗が外れたら受付時の成否へ戻す
+                newSuccess = crF.success ?? null;
+                patch[`flags.${SYSTEM_ID}.checkResult.result.success`] = newSuccess;
+            }
+            patch[`flags.${SYSTEM_ID}.checkResult.result.reactionFailed`] = reactionFailed;
         }
         if (attackF) {
             patch[`flags.${SYSTEM_ID}.attackCheck.achievement`] = newAch;
@@ -1935,12 +1979,17 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             }
         }
 
-        const updatedResult = { ...checkF?.result, achievement: newAch, success: newSuccess,
-            diff: patch[`flags.${SYSTEM_ID}.checkResult.result.diff`] ?? null };
+        const updatedResult = { ...checkF?.result, achievement: effectiveAch, success: newSuccess,
+            diff: patch[`flags.${SYSTEM_ID}.checkResult.result.diff`] ?? null, reactionFailed };
+        // リアクションの結果カードは成否をリアクションの欄(被弾/リアクション成功)で示すので、成否の行を足さない
+        const reactionCard = !!message.getFlag(SYSTEM_ID, "attackReaction");
         patch.content = updateCheckResultContent(message.content ?? "", updatedResult, {
             showSuccess: !attackF && rc?.type !== "controlCheck"
-                && (Number.isFinite(rc?.targetValue) || Number.isFinite(checkF?.result?.targetValue) || !!updatedResult.forcedFailure),
+                && (Number.isFinite(rc?.targetValue) || Number.isFinite(checkF?.result?.targetValue) || !!updatedResult.forcedFailure
+                    || (!!reactionFailed && !reactionCard)),
             targetValue: rc?.targetValue ?? checkF?.result?.targetValue ?? null,
+            // リアクションの勝敗が覆った目標値なしの判定は、足していた失敗の行を外す
+            removeBanner: !!crF && !reactionCard,
         });
         // フラグと本文を同時に更新する。
         await TnxCheckFlow._resolveReactionEffects(message, patch);

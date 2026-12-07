@@ -935,7 +935,7 @@ export function renderReactionCard(message, html) {
  * @param {{warn?: boolean}} [opts] warn=解決できないとき警告を出すか
  * @returns {Actor|null}
  */
-function resolveUserIdentityActor({ warn = true } = {}) {
+export function resolveUserIdentityActor({ warn = true } = {}) {
     let sel = canvas?.tokens?.controlled?.[0]?.actor ?? null;
     sel = getActingActor(sel);
     if (sel?.isOwner) return sel;
@@ -1082,7 +1082,7 @@ function seedLegacyTarget(t) {
  * 技能の組み合わせ(アクター内用途)も同じダイアログで選べる(2026-11-30 ユーザー指示)。押した手段で
  * 使えない組み合わせは、技能の候補と同じ規則で外す。
  */
-async function selectReactionSkill(reactor, confrontationRows, mode) {
+export async function selectReactionSkill(reactor, confrontationRows, mode) {
     const vehicle = preparedVehicle(reactor);
     const rows = reactionConfrontation(confrontationRows ?? [], vehicle?.system.operateSkillKey);
     const cannot = confrontationHasCannot(rows);
@@ -1241,7 +1241,14 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     const reactionMsg = payload.reactionMessageId ? game.messages.get(payload.reactionMessageId) : null;
     if (!attackMsg || TnxCheckFlow.suitMismatchLocked(attackMsg)) return;
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
-    if (!f) return;
+    if (!f) {
+        // 判定へのリアクション(6-5): 攻撃・対決でない判定のカードへのリアクション
+        if (payload.open === true && attackMsg.getFlag(SYSTEM_ID, "checkReaction")) {
+            const { completeCheckReaction } = await import("./check-reaction-flow.mjs");
+            await completeCheckReaction(attackMsg, payload, result, { suitMismatch, allowResolved });
+        }
+        return;
+    }
     // 対象の行番号はリアクションのカードの今の値を正とする(対象の変更=6-4 で行が詰まるため、判定中に
     // 持ち回った番号は古いことがある)。番号が外された(null=行が外された)ときは解決しない
     let targetIndex = payload.targetIndex;
@@ -1254,7 +1261,8 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         }
     }
 
-    const ok = !result.fumble && !suitMismatch && !result.forcedFailure;
+    // リアクションの判定がさらにリアクションを受けて失敗した(6-5)ときも不成立
+    const ok = !result.fumble && !suitMismatch && !result.forcedFailure && !result.reactionFailed;
     const reactAch = ok ? (result.achievement ?? 0) : 0;
     // このリアクション自身の勝敗(特性フラグの発火・リアクションカードの成否表示用)
     const { hit, diff } = suitMismatch ? { hit: true, diff: f.achievement ?? 0 } : resolveOpposed(f.achievement, reactAch);

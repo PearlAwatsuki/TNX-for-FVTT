@@ -14,6 +14,7 @@ import { FOCUS_SYSTEM_FLAG, defaultFocusSystemData } from "../focus-system/data.
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { manualEditDamage, canManageDamageResult } from "../flow/damage-flow.mjs";
 import { applyAttackPatch, editTargetOutcomes, manualOutcomeTargetIndexes, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
+import { canOpenCheckReaction, openCheckReaction } from "../flow/check-reaction-flow.mjs";
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 
 export function registerUiInjections() {
@@ -83,6 +84,14 @@ export function registerUiInjections() {
                 // 対象を外す・今ターゲットしているキャラクターを加える(6-4)。加えた対象はリアクション待ちから
                 visible: (li) => game.user.isGM && canEditAttackTargets(msgOf(li)?.getFlag(SYSTEM_ID, "attackCheck")),
                 onClick: (li) => editAttackTargets(msgOf(li)),
+            },
+            {
+                label: "リアクションを受け付ける（手動）",
+                icon: '<i class="fas fa-shield-halved"></i>',
+                // 攻撃・対決でない判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)。
+                // どの判定に受け付けるかは技能の効果文の領分なので RL が開く
+                visible: (li) => canOpenCheckReaction(msgOf(li)),
+                onClick: (li) => openCheckReaction(msgOf(li)),
             },
             {
                 label: "対象ごとの勝敗を修正（手動）",

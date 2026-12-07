@@ -3,6 +3,7 @@ import { registerInfoLinks, bindInfoLinks } from "./chat/info-links.mjs";
 import { fitCardTags, renderCardOutcome } from './chat/chat-card.mjs';
 import { TnxCombat } from './combat/tnx-combat.mjs';
 import { renderAttackCard, renderReactionCard } from './flow/attack-flow.mjs';
+import { renderCheckReactionCard } from './flow/check-reaction-flow.mjs';
 import { renderDamageCard } from './flow/damage-flow.mjs';
 import { renderUsageEffectButton } from './flow/usage-effects.mjs';
 import { renderMiracleCard } from './flow/miracle-flow.mjs';
@@ -69,6 +70,8 @@ const CHAT_CARD_RENDERERS = [
     { flag: "attackCheck",    render: renderAttackCard },
     // 個別リアクションカード(12・複数対象一括・2026-07-15): GM＋対象所有者に whisper・解決で全体公開
     { flag: "attackReaction", render: renderReactionCard },
+    // 判定へのリアクション(6-5): 受け付けた判定カードにリアクションの欄とボタンをライブ描画
+    { flag: "checkReaction",  render: renderCheckReactionCard },
     // 報酬点の配布カード(12・2026-07-20): 対象行に受け取りボタン/受け取り済みをライブ描画
     { flag: "bountyGrant",    render: renderBountyGrantCard },
     // ハンドアウト送信カード(2026-08-12): コネの受け取りボタン/取得済みをライブ描画
