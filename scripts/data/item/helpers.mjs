@@ -484,6 +484,8 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
   // インスタンスが複数あるときだけ「最も効果の大きい」1つを採る——pick はその方向
   // (攻撃側バフ=max・受け手側の damage.taken 系=min=最も負)。stackable(重複可)は例外で、
   // 「この効果は重複する」と明記された重ねがけ型＝付与された分だけ累積する。
+  // 「組み合わせても重複しない」(noComboStack・〈銭蜘蛛〉など)の効果は合算せず、合致した行のうち
+  // 最も効果の大きい1行だけを採る(組み合わせた判定で複数の技能に合致しても1回)。
   const byIdentity = new Map();
   const stackables = [];
   const better = (a, b) => (pick === "min" ? a < b : a > b);
@@ -495,11 +497,19 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
       if (!predicate(change.key)) continue;
       // 式はアクター文脈を持つ呼び出し側で評価する。重複排除は評価後の合計で行う。
       const value = evaluateValue(change.value, eff);
-      total = (total ?? 0) + (Number.isFinite(value) ? value : 0);
-      if (Number.isFinite(value) && evaluateValue.describe) formulaRows.push({
+      const finite = Number.isFinite(value) ? value : 0;
+      const row = Number.isFinite(value) && evaluateValue.describe ? {
         name: eff.name || "(無名効果)", value, ...evaluateValue.describe(change.value, eff),
         effectIdentity: eff.identity, effectInstance: eff.instance ?? eff.identity,
-      });
+      } : null;
+      if (eff.noComboStack) {
+        if (total !== null && !better(finite, total)) continue;
+        total = finite;
+        formulaRows.length = 0;
+      } else {
+        total = (total ?? 0) + finite;
+      }
+      if (row) formulaRows.push(row);
     }
     if (total === null) continue;
     const entry = { name: eff.name || "(無名効果)", value: total, ...(evaluateValue.describe ? { formulaRows } : {}) };
@@ -804,6 +814,7 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       // 表示用の供給元名(「転送された効果」セクションで名前に添える)。供給元の効果更新時に取り直される
       transferredSourceName: bearer?.name ?? "",
       ...(srcFlags.stackable === true ? { stackable: true } : {}),
+      ...(srcFlags.noComboStack === true ? { noComboStack: true } : {}),
       ...((srcFlags.effectId || effect.id) ? { effectId: srcFlags.effectId || effect.id } : {}),
     } },
   };
@@ -990,6 +1001,7 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
     instance: e.uuid ?? `${bearer?.uuid ?? bearer?.id ?? "actor"}:${e.id}`,
     name:      e.name,
     stackable: e.flags?.[scope]?.stackable === true,
+    noComboStack: e.flags?.[scope]?.noComboStack === true,
     active:    e.active,
     changes:   e.changes,
     bearer, // 式の @item.self / @item.parent は実際に効果を持つドキュメントを参照する

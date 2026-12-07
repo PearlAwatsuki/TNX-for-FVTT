@@ -258,6 +258,23 @@ describe("gatherCheckBonusSources()（チャット内訳）", () => {
     ]);
   });
 
+  it("「組み合わせても重複しない」効果は、合致した行のうち最も有利な1行だけ", () => {
+    const keys = { type: "skill", skillKeys: ["perception", "cyber"] };
+    const rows = [{ key: "check.perception", value: "1" }, { key: "check.stealth", value: "1" }, { key: "check.cyber", value: "2" }];
+    expect(gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", changes: rows }], keys)).toEqual([{ name: "銭蜘蛛", value: 3 }]);
+    expect(gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", noComboStack: true, changes: rows }], keys))
+      .toEqual([{ name: "銭蜘蛛", value: 2 }]);
+  });
+
+  it("「組み合わせても重複しない」効果の式の内訳も採った1行だけ", () => {
+    const keys = { type: "skill", skillKeys: ["perception", "cyber"] };
+    const evaluate = Object.assign(v => Number(v), { describe: v => ({ formula: v }) });
+    const [entry] = gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", noComboStack: true,
+      changes: [{ key: "check.perception", value: "1" }, { key: "check.cyber", value: "2" }] }], keys, evaluate);
+    expect(entry.value).toBe(2);
+    expect(entry.formulaRows.map(r => r.formula)).toEqual(["2"]);
+  });
+
   it("名前が無い場合は (無名効果)", () => {
     const effs = [{ identity: "e1", changes: [{ key: "check.society_*", value: "1" }] }];
     expect(gatherCheckBonusSources(effs, crit)[0].name).toBe("(無名効果)");
@@ -434,6 +451,12 @@ describe("collectActorEffectBuffs()（アクター＋所有アイテムの effec
     expect(out).toHaveLength(2);
     expect(out[0]).toMatchObject({ identity: "a1", name: "自前", stackable: false });
     expect(out[1]).toMatchObject({ identity: "eid", name: "装備", stackable: true });
+    expect(out[0].noComboStack).toBe(false);
+  });
+
+  it("「組み合わせても重複しない」を引き継ぐ", () => {
+    const actor = { effects: [{ id: "a1", name: "銭蜘蛛", active: true, flags: { "tokyo-nova-axleration": { noComboStack: true } }, changes: [] }], items: [] };
+    expect(collectActorEffectBuffs(actor)[0].noComboStack).toBe(true);
   });
 });
 
