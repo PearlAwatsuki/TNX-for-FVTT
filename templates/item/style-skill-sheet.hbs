@@ -519,21 +519,6 @@
                     </div>
                 </fieldset>
 
-                {{!-- 消費(2026-12-06): 組み合わせに合わせて用途の消費行へ書き入れる。量が式・任意の報酬点は用途に手で入れる --}}
-                <fieldset class="tnx-fieldset">
-                    <legend>消費</legend>
-                    <div class="skill-traits-flags">
-                        <label class="outfit-flag"><input type="checkbox" name="system.consumesAr" {{checked system.consumesAr}}><span>AR を消費する</span></label>
-                        <label class="outfit-flag"><input type="checkbox" name="system.waivesAr" {{checked system.waivesAr}}><span>組み合わせた技能の AR を消費しない</span></label>
-                    </div>
-                    <div class="skill-row">
-                        <div class="form-group">
-                            <label>報酬点</label>
-                            <input type="number" name="system.bountyCost" value="{{system.bountyCost}}" min="0" step="1">
-                        </div>
-                    </div>
-                </fieldset>
-
                 {{!-- 効果(2026-12-07・ロードマップ 4-2): この技能のエフェクトのうち、組み合わせた用途で付与するもの。
                      用途の同名の一覧へ導く(タイミングは一覧の所属で決まる)。ダメージ時は攻撃の用途だけに入る --}}
                 <fieldset class="tnx-fieldset">

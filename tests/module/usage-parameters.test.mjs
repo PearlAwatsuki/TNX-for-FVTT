@@ -18,7 +18,7 @@
 import { describe, it, expect } from "vitest";
 import {
     deriveUsageParameters, applyUsageParameters, planAutoConsumeTargets, USAGE_OVERRIDE_FIELDS, BLANK_PARAMETERS,
-    consumeParticipant, AUTO_AR_MARK, AUTO_BOUNTY_MARK,
+    consumeParticipant,
     deriveTiming, deriveTarget, deriveRange, deriveTargetValue, deriveConfrontation, splitConfrontationRows,
     deriveGrantEffects,
 } from "../../scripts/rules/usage-parameters.mjs";
@@ -318,57 +318,15 @@ describe("planAutoConsumeTargets(消費先の設定への書き入れ)", () => {
         expect(plan.autoConsumeItemIds).toEqual(["c"]);
     });
 
-    const ar = { type: "actionRank", itemId: "", resource: "uses", amount: 1 };
-    const bounty = amount => ({ type: "bounty", itemId: "", resource: "uses", amount });
-
-    it("AR を消費する参加技能があれば AR 1 の行を1つだけ書き入れる(2026-12-06)", () => {
-        const plan = planAutoConsumeTargets({ consumeTargets: [] }, [{ key: "", consumesAr: true }, { key: "b", consumesAr: true }]);
-        expect(plan.consumeTargets).toEqual([ar]);
-        expect(plan.autoConsumeItemIds).toEqual([AUTO_AR_MARK]);
-        expect(planAutoConsumeTargets(plan, [{ key: "", consumesAr: true }]).changed).toBe(false);
+    it("AR・報酬点の行は書き入れない(用途に手で入れる)。手で入れた行は残す", () => {
+        const rows = [{ type: "actionRank", itemId: "", resource: "uses", amount: 1 }, { type: "bounty", itemId: "", resource: "uses", amount: 3 }];
+        expect(planAutoConsumeTargets({ consumeTargets: [] }, [limited("")]).consumeTargets).toEqual([{ type: "item", itemId: "", resource: "uses", amount: 1 }]);
+        expect(planAutoConsumeTargets({ consumeTargets: rows }, []).consumeTargets).toEqual(rows);
     });
 
-    it("AR の消費を無くす参加技能があれば AR の行を書き入れず、後から加われば自動の行を外す", () => {
-        expect(planAutoConsumeTargets({ consumeTargets: [] }, [{ key: "", consumesAr: true }, { key: "w", waivesAr: true }]).consumeTargets).toEqual([]);
-        const first = planAutoConsumeTargets({ consumeTargets: [] }, [{ key: "", consumesAr: true }]);
-        const waived = planAutoConsumeTargets(first, [{ key: "", consumesAr: true }, { key: "w", waivesAr: true }]);
-        expect(waived.consumeTargets).toEqual([]);
-        expect(waived.autoConsumeItemIds).toEqual([]);
-    });
-
-    it("手で入れた AR の行(パリーの代償など)は、自動の記録が無ければ外さず、二重にも足さない", () => {
-        const manual = { consumeTargets: [ar] };
-        expect(planAutoConsumeTargets(manual, [{ key: "", consumesAr: true }])).toMatchObject({ consumeTargets: [ar], autoConsumeItemIds: [] });
-        expect(planAutoConsumeTargets(manual, [{ key: "w", waivesAr: true }]).consumeTargets).toEqual([ar]);
-    });
-
-    it("報酬点は参加技能の量の合計を1行にし、組み合わせに合わせて量を直す・外す", () => {
-        const first = planAutoConsumeTargets({ consumeTargets: [] }, [{ key: "", bountyCost: 3 }, { key: "b", bountyCost: 2 }]);
-        expect(first.consumeTargets).toEqual([bounty(5)]);
-        expect(first.autoConsumeItemIds).toEqual([`${AUTO_BOUNTY_MARK}5`]);
-        const fewer = planAutoConsumeTargets(first, [{ key: "", bountyCost: 3 }]);
-        expect(fewer.consumeTargets).toEqual([bounty(3)]);
-        expect(fewer.autoConsumeItemIds).toEqual([`${AUTO_BOUNTY_MARK}3`]);
-        expect(planAutoConsumeTargets(fewer, []).consumeTargets).toEqual([]);
-    });
-
-    it("手で量を変えた報酬点の行は直さず、手で入れた行があれば足さない", () => {
-        const edited = planAutoConsumeTargets({ consumeTargets: [bounty(7)], autoConsumeItemIds: [`${AUTO_BOUNTY_MARK}5`] }, [{ key: "", bountyCost: 3 }]);
-        expect(edited.consumeTargets).toEqual([bounty(7)]);
-        expect(planAutoConsumeTargets({ consumeTargets: [bounty(7)] }, [{ key: "", bountyCost: 3 }]).consumeTargets).toEqual([bounty(7)]);
-    });
-
-    it("使用回数の行と AR・報酬点の行は別々に記録する", () => {
-        const plan = planAutoConsumeTargets({ consumeTargets: [] }, [{ key: "", isLimit: true, consumesAr: true, bountyCost: 1 }]);
-        expect(plan.consumeTargets).toEqual([{ type: "item", itemId: "", resource: "uses", amount: 1 }, ar, bounty(1)]);
-        expect(plan.autoConsumeItemIds).toEqual(["", AUTO_AR_MARK, `${AUTO_BOUNTY_MARK}1`]);
-        const without = planAutoConsumeTargets(plan, [{ key: "" }]);
-        expect(without.consumeTargets).toEqual([]);
-    });
-
-    it("consumeParticipant: 技能の記載から参加者を作る", () => {
-        const item = { id: "x", system: { uses: { isLimit: true }, consumesAr: true, bountyCost: 2.7 } };
-        expect(consumeParticipant(item, "p")).toEqual({ key: "x", isLimit: true, consumesAr: true, waivesAr: false, bountyCost: 2 });
+    it("consumeParticipant: 技能から参加者を作る", () => {
+        const item = { id: "x", system: { uses: { isLimit: true } } };
+        expect(consumeParticipant(item, "p")).toEqual({ key: "x", isLimit: true });
         expect(consumeParticipant(item, "x").key).toBe("");
     });
 

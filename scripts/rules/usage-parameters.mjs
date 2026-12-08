@@ -317,25 +317,14 @@ export function applyUsageParameters(usage, derived) {
     return changed;
 }
 
-/** 自動で書き入れた AR の行の記録(autoConsumeItemIds の中の印)。 */
-export const AUTO_AR_MARK = "@ar";
-/** 自動で書き入れた報酬点の行の記録。後ろに書き入れた量を付ける(「@bounty:3」)。 */
-export const AUTO_BOUNTY_MARK = "@bounty:";
-
 /**
- * 消費行の自動の書き入れに使う、参加技能の記載(2026-12-06 に AR・報酬点を足した)。
+ * 消費行の自動の書き入れに使う参加技能(使用回数に制限があるか)。
  * @param {{id:string, system?:object}} item 参加技能
  * @param {string} parentId 用途の親の ID(親自身の key は "")
+ * @returns {{key: string, isLimit: boolean}}
  */
 export function consumeParticipant(item, parentId) {
-    const s = item?.system ?? {};
-    return {
-        key: item?.id === parentId ? "" : (item?.id ?? ""),
-        isLimit: s.uses?.isLimit === true,
-        consumesAr: s.consumesAr === true,
-        waivesAr: s.waivesAr === true,
-        bountyCost: Math.max(0, Math.trunc(Number(s.bountyCost) || 0)),
-    };
+    return { key: item?.id === parentId ? "" : (item?.id ?? ""), isLimit: item?.system?.uses?.isLimit === true };
 }
 
 /**
@@ -346,24 +335,15 @@ export function consumeParticipant(item, parentId) {
  * - 新たに加わった制限つき技能は、その技能の消費行が無ければ足す
  * - 外れた技能は、システムが入れた形(消費数 1)のままの行だけ外す(手で量を変えた行は残す)
  * - 記録済みの技能は触らない(手で消した行を戻さない・手で変えた量を戻さない)
- * AR・報酬点(2026-12-06): 技能の記載「【AR】を消費する」「報酬点を N 点消費する」から書き入れる。
- * - AR は、AR を消費する参加技能があり、その消費を無くす参加技能(「組み合わせて行なう判定では【AR】を
- *   消費せず」)が無いときに 1 行(1 プロセスに消費できる AR は 1)。記録は AUTO_AR_MARK
- * - 報酬点は参加技能の量の合計を 1 行(報酬点の行はどの技能の分かを持たない)。記録は AUTO_BOUNTY_MARK＋量。
- *   書き入れた量のままの行だけ、量を直したり外したりする
- * - パリーの代償の AR は技能の記載ではないので書き入れない(用途に手で入れる・2026-12-06 ユーザー裁定)
+ * AR・報酬点の消費は用途に手で入れる(技能の記載から書き入れない・2026-12-08 ユーザー確認)。
  * @param {{consumeTargets?: Array<object>, autoConsumeItemIds?: string[]}} usage
- * @param {Array<{key: string, isLimit: boolean, consumesAr?: boolean, waivesAr?: boolean, bountyCost?: number}>} participants
- *        参加技能(key: 親自身は ""・他はアイテム ID。consumeParticipant で作る)
+ * @param {Array<{key: string, isLimit: boolean}>} participants 参加技能(key: 親自身は ""・他はアイテム ID。consumeParticipant で作る)
  * @returns {{consumeTargets: Array<object>, autoConsumeItemIds: string[], changed: boolean}}
  */
 export function planAutoConsumeTargets(usage, participants) {
     const rows = structuredClone(usage.consumeTargets ?? []);
-    const recorded = usage.autoConsumeItemIds ?? [];
-    const isMark = key => key.startsWith("@");
-    const tracked = new Set(recorded.filter(key => !isMark(key)));
-    const list = (participants ?? []).filter(Boolean);
-    const desired = [...new Set(list.filter(p => p.isLimit).map(p => p.key ?? ""))];
+    const tracked = new Set(usage.autoConsumeItemIds ?? []);
+    const desired = [...new Set((participants ?? []).filter(p => p?.isLimit).map(p => p.key ?? ""))];
     const isRowFor = (row, key) => (row?.type ?? "item") === "item" && (row?.itemId ?? "") === key
         && (row?.resource ?? "uses") === "uses";
     let changed = false;
@@ -377,40 +357,7 @@ export function planAutoConsumeTargets(usage, participants) {
         rows.push({ type: "item", itemId: key, resource: "uses", amount: 1 });
         changed = true;
     }
-    const marks = [];
-
-    const isAr = row => row?.type === "actionRank";
-    const wantsAr = list.some(p => p.consumesAr) && !list.some(p => p.waivesAr);
-    if (recorded.includes(AUTO_AR_MARK)) {
-        if (wantsAr) marks.push(AUTO_AR_MARK);
-        else {
-            const idx = rows.findIndex(row => isAr(row) && (row.amount ?? 1) === 1);
-            if (idx >= 0) { rows.splice(idx, 1); changed = true; }
-        }
-    } else if (wantsAr && !rows.some(isAr)) {
-        rows.push({ type: "actionRank", itemId: "", resource: "uses", amount: 1 });
-        marks.push(AUTO_AR_MARK);
-        changed = true;
-    }
-
-    const isBounty = row => row?.type === "bounty";
-    const total = list.reduce((sum, p) => sum + (p.bountyCost ?? 0), 0);
-    const prevMark = recorded.find(key => key.startsWith(AUTO_BOUNTY_MARK));
-    if (prevMark) {
-        const prev = Number(prevMark.slice(AUTO_BOUNTY_MARK.length));
-        const idx = rows.findIndex(row => isBounty(row) && (row.amount ?? 1) === prev);
-        if (idx < 0) { if (total > 0) marks.push(prevMark); }
-        else if (total > 0) {
-            if (prev !== total) { rows[idx] = { ...rows[idx], amount: total }; changed = true; }
-            marks.push(`${AUTO_BOUNTY_MARK}${total}`);
-        } else { rows.splice(idx, 1); changed = true; }
-    } else if (total > 0 && !rows.some(isBounty)) {
-        rows.push({ type: "bounty", itemId: "", resource: "uses", amount: total });
-        marks.push(`${AUTO_BOUNTY_MARK}${total}`);
-        changed = true;
-    }
-
-    const next = [...desired, ...marks];
-    if (recorded.length !== next.length || recorded.some((k, i) => k !== next[i])) changed = true;
-    return { consumeTargets: rows, autoConsumeItemIds: next, changed };
+    const before = [...(usage.autoConsumeItemIds ?? [])];
+    if (before.length !== desired.length || before.some((k, i) => k !== desired[i])) changed = true;
+    return { consumeTargets: rows, autoConsumeItemIds: desired, changed };
 }
