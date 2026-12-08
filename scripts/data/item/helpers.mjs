@@ -484,7 +484,7 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
   // インスタンスが複数あるときだけ「最も効果の大きい」1つを採る——pick はその方向
   // (攻撃側バフ=max・受け手側の damage.taken 系=min=最も負)。stackable(重複可)は例外で、
   // 「この効果は重複する」と明記された重ねがけ型＝付与された分だけ累積する。
-  // 「組み合わせても重複しない」(noComboStack・〈銭蜘蛛〉など)の効果は合算せず、合致した行のうち
+  // 「組み合わせても重複しない」(noComboStack・アウトフィットの銭蜘蛛など)の効果は合算せず、合致した行のうち
   // 最も効果の大きい1行だけを採る(組み合わせた判定で複数の技能に合致しても1回)。
   const byIdentity = new Map();
   const stackables = [];

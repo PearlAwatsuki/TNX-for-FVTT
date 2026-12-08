@@ -298,7 +298,7 @@ export function registerEffectConfigInjection() {
         const anchor = root.querySelector('[name="transfer"], [name="disabled"]')?.closest(".form-group");
         if (anchor) anchor.after(group);
         else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(group);
-        // 組み合わせても重複しない(〈銭蜘蛛〉など・2026-12-07): 合致した行を合算せず、最も効果の大きい1行だけ
+        // 組み合わせても重複しない(アウトフィットの銭蜘蛛など・2026-12-07): 合致した行を合算せず、最も効果の大きい1行だけ
         // を採る(_gatherBonusSources)。後続の欄はこの欄の後ろへ並ぶ
         const noComboStack = document.createElement("div");
         noComboStack.classList.add("form-group", "tnx-no-combo-stack-field");

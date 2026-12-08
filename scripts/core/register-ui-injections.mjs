@@ -81,7 +81,7 @@ export function registerUiInjections() {
             {
                 label: "スート不一致を解除（手動）",
                 icon: '<i class="fas fa-unlock"></i>',
-                // 判定の後でスートを変える効果(〈フォーリングスター〉など)。新しい達成値で判定を成立させる
+                // 判定の後でスートを変える効果(アウトフィットのフォーリングスターなど)。新しい達成値で判定を成立させる
                 visible: (li) => TnxCheckFlow.canUnlockSuitMismatch(msgOf(li)),
                 onClick: (li) => TnxCheckFlow.unlockSuitMismatch(msgOf(li)),
             },
