@@ -7,7 +7,7 @@ vi.mock("../../scripts/flow/item-activation.mjs", () => ({ activateItemCheck: vi
 // 値やフラグの切り替えで非表示になる項目はリセットする(ユーザー指示 2026-12-01)
 
 const base = (patch = {}) => ({
-    styleSkillCategory: "special", unique: "none", dealsDamage: true, attackMethod: "physical",
+    styleSkillCategory: "special", unique: "none", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "physical",
     damageBonusSelfCondition: { kind: "style", mode: "exclude", key: "k" }, grantsInterrupt: true,
     isSubstitute: true, levelRef: { enabled: true }, acquiresOutfit: true,
     special: { works: { value: true } }, maxLevel: "number", target: "other", range: "other", targetValue: "number",
@@ -55,6 +55,14 @@ describe("非表示になる項目の表", () => {
         expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false }, acquiresOutfit: false })))
             .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key", "autoAcquireItems", "weaponUseMandatory"]));
     });
+    it("リアクション・カバー・購入を切ると中身が隠れる(2026-12-08)", () => {
+        expect(paths(base({ reacts: false }))).toEqual(expect.arrayContaining(["actionQualifications", "reactionFailsCheck",
+            "reactionMultiTarget", "ignoresUnopposable", "damageReductionCategories", "damageReductionSelf",
+            "damageReductionSelfStackable", "guardBonusSelf", "guardBonusSelfStackable"]));
+        expect(paths(base({ covers: false }))).toContain("coverCategories");
+        expect(paths(base({ purchases: false }))).toContain("acquisitionModification");
+        expect(paths(base({ covers: false }))).not.toContain("actionQualifications");
+    });
     it("取得数に含まないは秘技・奥義のときだけ出る", () => {
         expect(paths(base({ styleSkillCategory: "mystery" }))).not.toContain("excludeFromCount");
     });
@@ -64,16 +72,16 @@ describe("一般技能: 行動(攻撃)と一般技能固有の項目", () => {
     const ONOMASTIC = ["onomasticType", "societyClass", "craftCategory", "onomasticSkill.initialLevels", "onomasticSkill.isInitial"];
     const gpaths = (system, env) => hiddenGeneralSkillFields(system, env).map(e => e.path);
     it("攻撃を切るとダメージの中身が隠れ、スタイル技能固有の項目は扱わない", () => {
-        const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: false, maxLevel: "none", grantsInterrupt: false });
+        const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: false, reacts: true, covers: true, purchases: true, maxLevel: "none", grantsInterrupt: false });
         expect(hidden).toEqual([...ONOMASTIC, "attackMethod", "damageType", "canStun", "damageBonusCategories",
             "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition"]);
     });
     it("物理以外ではダメージ種別とスタンが隠れる", () => {
-        const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: true, attackMethod: "social", damageBonusSelfCondition: { kind: "style" } });
+        const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "social", damageBonusSelfCondition: { kind: "style" } });
         expect(hidden).toEqual([...ONOMASTIC, "damageType", "canStun"]);
     });
     it("初期技能は初期スートだけ、固有名詞技能は区分ごとの欄だけが出る", () => {
-        const onom = env => gpaths({ generalSkillCategory: "onomasticSkill", dealsDamage: true, attackMethod: "physical",
+        const onom = env => gpaths({ generalSkillCategory: "onomasticSkill", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "physical",
             damageBonusSelfCondition: { kind: "style" } }, env);
         expect(onom({ onomasticType: "society" })).toEqual(["initialSkill.initialSuit", "craftCategory"]);
         expect(onom({ onomasticType: "craft" })).toEqual(["initialSkill.initialSuit", "societyClass", "onomasticSkill.initialLevels", "onomasticSkill.isInitial"]);

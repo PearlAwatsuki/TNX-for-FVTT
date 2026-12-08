@@ -46,6 +46,11 @@ export class SkillBaseTemplate extends SystemDataModel {
         mode: new fields.StringField({ initial: "exclude" }),
         key: new fields.StringField({ initial: "" }),
       }),
+      // リアクション・カバー・購入(2026-12-08): 攻撃(dealsDamage)と同じく、オンのときだけ中身を出す。
+      // オフにすると中身は初期値へ戻る(rules/skill-hidden-fields.mjs)
+      reacts: new fields.BooleanField({ initial: false }),
+      covers: new fields.BooleanField({ initial: false }),
+      purchases: new fields.BooleanField({ initial: false }),
       // リアクション: 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへのリアクションとしても扱う)
       reactionFailsCheck: new fields.BooleanField({ initial: false }),
       reactionMultiTarget: new fields.BooleanField({ initial: false }),
@@ -83,6 +88,16 @@ export class SkillBaseTemplate extends SystemDataModel {
     if (source.acquisitionModification === undefined && source.actions?.some(a => a.acquireModified === true)) {
       source.acquisitionModification = "@item.self.system.levelTotal";
     }
+    // リアクション・カバー・購入の切り替え(2026-12-08)の前からある技能: 中身に値があればオンにする。
+    // 更新の差分にもかかるので、オンにするだけで、オフには決してしない
+    const filled = v => String(v ?? "").trim() !== "";
+    const narrowed = cats => !!cats && Object.values(cats).some(v => v === false);
+    const turnOn = (key, has) => { if (source[key] === undefined && has) source[key] = true; };
+    turnOn("reacts", (source.actionQualifications ?? []).some(filled)
+      || ["reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable", "damageReductionSelfStackable", "guardBonusSelfStackable"].some(k => source[k] === true)
+      || filled(source.damageReductionSelf) || filled(source.guardBonusSelf) || narrowed(source.damageReductionCategories));
+    turnOn("covers", narrowed(source.coverCategories));
+    turnOn("purchases", filled(source.acquisitionModification));
     return source;
   }
 

@@ -1,4 +1,5 @@
 {{!-- 行動(一般技能・スタイル技能に共通・2026-12-01): 行動ごとのまとまり。攻撃 → リアクション(行動資格・パリーの受け値) → カバー(適用系統) → 購入(入手時の改造値) → ヴィークル準備時。
+     どの行動もチェックでオンにしたときだけ中身を出す(2026-12-08)。
      その行動でだけ効く設定は、その行動のまとまりに置く(2026-12-01 ユーザー指示) --}}
 <fieldset class="tnx-fieldset">
     <legend>行動</legend>
@@ -50,7 +51,8 @@
     </div>
 
     <div class="skill-switch">
-        <div class="skill-switch__title">リアクション</div>
+        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.reacts" {{checked system.reacts}}>リアクション</label>
+        {{#if system.reacts}}
         <div class="skill-switch__body">
             {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-qualifications.hbs"}}
             <div class="skill-row">
@@ -83,10 +85,12 @@
                 <label class="usage-toggle-inline"><input type="checkbox" name="system.guardBonusSelfStackable" {{checked system.guardBonusSelfStackable}}>重複可</label>
             </div>
         </div>
+        {{/if}}
     </div>
 
     <div class="skill-switch">
-        <div class="skill-switch__title">カバー</div>
+        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.covers" {{checked system.covers}}>カバー</label>
+        {{#if system.covers}}
         <div class="skill-switch__body">
             <div class="form-group">
                 <label>適用系統</label>
@@ -97,10 +101,12 @@
                 </div>
             </div>
         </div>
+        {{/if}}
     </div>
 
     <div class="skill-switch">
-        <div class="skill-switch__title">購入</div>
+        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.purchases" {{checked system.purchases}}>購入</label>
+        {{#if system.purchases}}
         <div class="skill-switch__body">
             <div class="skill-row">
                 <div class="form-group">
@@ -109,6 +115,7 @@
                 </div>
             </div>
         </div>
+        {{/if}}
     </div>
 
     <div class="skill-switch">

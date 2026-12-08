@@ -29,6 +29,11 @@ const SKILL_ACTION_RULES = [
         fields: ["damageBonusSelfCondition.key"] },
     { hidden: s => !!s.dealsDamage && (s.damageBonusSelfCondition?.kind ?? "none") === "none",
         fields: ["damageBonusSelfCondition.mode"] },
+    // 行動: リアクション・カバー・購入(2026-12-08)。オフなら中身を戻す(行動資格は空=リアクションに使えない)
+    { hidden: s => !s.reacts, fields: ["actionQualifications", "reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable",
+        "damageReductionCategories", "damageReductionSelf", "damageReductionSelfStackable", "guardBonusSelf", "guardBonusSelfStackable"] },
+    { hidden: s => !s.covers, fields: ["coverCategories"] },
+    { hidden: s => !s.purchases, fields: ["acquisitionModification"] },
 ];
 
 /**
