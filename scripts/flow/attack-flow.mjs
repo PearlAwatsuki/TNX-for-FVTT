@@ -1092,14 +1092,15 @@ export async function selectReactionSkill(reactor, confrontationRows, mode) {
         && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle });
     const eligibleUsages = skill => (skill.system.actions ?? []).filter(usage =>
         !usage.hideFromUsageSelection && usageEligible(skill, usage));
-    const candidates = skills.filter(s => s.system.isAction && eligibleUsages(s).length)
+    // ベースはアクション技能に限らない(組み合わせにアクション技能が無ければ非アクション技能がベース)
+    const candidates = skills.filter(s => eligibleUsages(s).length)
         .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
     // 技能の組み合わせもアイテムの用途と同じ規則(タイプ・資格・タイミングの条件)で拾う(2026-12-05。
     // 以前は保存されたタイミングがリアクションのものだけを拾い、タイミング「-」の組み合わせが落ちていた)
     const combos = (reactor.system.actions ?? []).filter(usage => {
         if (usage.hideFromUsageSelection) return false;
         const base = skills.find(s => s.id === usage.baseSkillRef?.itemId);
-        return !!base?.system.isAction && usageEligible(base, usage);
+        return !!base && usageEligible(base, usage);
     });
 
     if (!candidates.length && !combos.length) {

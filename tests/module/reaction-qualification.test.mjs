@@ -48,11 +48,13 @@ describe("選択済みの手段と技能構成の資格", () => {
     it("一般アクション技能のドッジ", () => expect(resolve(skill("a", ["dodge"])).ok).toBe(true));
     it("一般アクション技能のパリー", () => expect(resolve(base, [], { mode: "parry", rows: [row("parry")] }).ok).toBe(true));
     it("ケースA: スタイルがベース、一般技能は必須コンボ", () => {
-        const action = skill("style", ["dodge"], { comboSkill: [row("skillName", "base")] }, "styleSkill");
+        const general = skill("general", [], { isAction: false });
+        const action = skill("style", ["dodge"], { comboSkill: [row("skillName", "general")] }, "styleSkill");
         expect(resolve(action).ok).toBe(false);
-        expect(resolve(action, [base]).ok).toBe(true);
-        expect(find(action, [action, base])).toEqual(["style", "base"]);
-        expect(base.system.actionQualifications).toEqual(["parry"]);
+        expect(resolve(action, [general]).ok).toBe(true);
+        expect(find(action, [action, general])).toEqual(["style", "general"]);
+        // アクション技能同士は組み合わせられない
+        expect(resolve(action, [base]).ok).toBe(false);
     });
     it("ケースB: 所持する付与技能まで探索し、実参加したときだけ資格を加える", () => {
         expect(find(base, [base, grant])).toEqual(["base", "grant"]);
@@ -65,7 +67,27 @@ describe("選択済みの手段と技能構成の資格", () => {
         expect(find(base, [base, invalid])).toBeNull();
         expect(resolve(base, [invalid]).reason).toContain("missing");
     });
-    it("非アクション技能単体をベースにしない", () => expect(resolve(grant).ok).toBe(false));
+    it("組み合わせにアクション技能があれば、それ以外の技能をベースにしない", () => {
+        expect(resolve(grant, [base]).ok).toBe(false);
+        expect(find(grant, [grant, base])).toBeNull();
+        expect(resolve(base, [grant]).ok).toBe(true);
+    });
+    it("アクション技能を含まない組み合わせでは、非アクション技能がベースになる", () => {
+        const options = { mode: "reaction", rows: [row("reaction")] };
+        // 技能：単独の〈黄金の精神〉のような技能
+        const alone = skill("alone", ["reaction"], { isAction: false }, "styleSkill");
+        expect(resolve(alone, [], options).ok).toBe(true);
+        expect(find(alone, [alone], options)).toEqual(["alone"]);
+        // 非アクションの一般技能(〈電脳〉)と組み合わせる〈ポルターガイスト〉のような技能
+        const cyber = skill("cyber", [], { isAction: false });
+        const polter = skill("polter", ["reaction"], { isAction: false, comboSkill: [row("skillName", "cyber")] }, "styleSkill");
+        expect(resolve(cyber, [polter], options).ok).toBe(true);
+        expect(find(cyber, [cyber, polter], options)).toEqual(["cyber", "polter"]);
+        expect(resolve(cyber, [], options).ok).toBe(false);
+    });
+    it("非アクション技能のベースも資格が無ければリアクションできない", () => {
+        expect(resolve(skill("plain", [], { isAction: false })).ok).toBe(false);
+    });
     it("他のアクション技能の資格を組み合わせから借用しない", () => {
         expect(resolve(base, [skill("otherAction", ["dodge"])]).ok).toBe(false);
     });

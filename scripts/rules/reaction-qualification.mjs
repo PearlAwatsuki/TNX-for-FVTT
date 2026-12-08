@@ -1,5 +1,5 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
-import { hasReactionQualification, qualifiesForReaction, reactionQualifications } from "./action-qualifications.mjs";
+import { qualifiesForReaction, reactionQualifications } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
@@ -18,8 +18,11 @@ export function reactionConfrontation(rows, operateSkillKey = "") {
 /** 実際の参加技能だけを使う最終検証。候補の探索も必ずこの関数で検算する。 */
 export function resolveReactionQualification({ base, participants = [], usage, mode, rows = [], hasVehicle = false }) {
     const fail = reason => ({ ok: false, reason });
-    if (!base?.system.isAction) return fail("リアクションのベースにはアクション技能が必要です。");
+    if (!base) return fail("リアクションのベースになる技能が必要です。");
     const skills = [...new Map([base, ...participants].map(s => [s.id, s])).values()];
+    // アクション技能を含む組み合わせではそれがベース。含まなければ非アクション技能がベース(Check_Rules「技能の組み合わせ」)
+    if (skills.some(s => s.system.isAction && s.id !== base.id))
+        return fail("組み合わせにアクション技能があるときは、その技能がベースになります。");
     if (skills.some(s => !levelOk(s))) return fail("参加技能はレベル1以上である必要があります。");
     // リアクションの判定はタイミングがリアクション。参加技能のタイミングがそれを含まなければ組み合わせられない
     const conflict = timingConflict(skills, { reaction: true });
@@ -58,10 +61,11 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     const methods = mode === "open" ? confrontationReactionTypes(rows)
         : mode === "reaction" ? confrontationReactionTypes(rows).filter(t => !["dodge", "parry"].includes(t)) : [mode];
     // ※は従来どおり指定技能による入口。統合ボタンの無印技能も独立の対決条件。
-    const qualifiedMethods = methods.filter(method => hasReactionQualification(base.system, method)
+    // 資格はベースの技能(アクションかどうかを問わない)と、組み合わせた非アクションのスタイル技能から得る
+    const qualifiedMethods = methods.filter(method => qualifiesForReaction(base.system, method)
         || skills.some(s => s.type === "styleSkill" && !s.system.isAction && qualifiesForReaction(s.system, method)));
     const qualified = required.length > 0 || named || qualifiedMethods.length > 0
-        || hasReactionQualification(base.system, "reaction");
+        || qualifiesForReaction(base.system, "reaction");
     if (!qualified) return fail("選択したリアクション手段に対応する技能の組み合わせが必要です。");
     // 統合入口では実行可能な手段が移動妨害だけの場合に適用する。
     const availableMethods = required.length || named ? methods : qualifiedMethods;
