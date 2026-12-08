@@ -61,6 +61,12 @@ function relativeImports(src) {
   }
   // 副作用のみ: import "./x.mjs"
   for (const m of src.matchAll(/^import\s*["'](\.[^"']+)["']/gm)) out.push({ from: m[1], names: [] });
+  // 動的 import(分割代入で受ける名前も見る・2026-12-08。循環回避の動的 import の
+  // 相対パスを、ファイルを別の階層へ切り出したときに直し忘れ、《万能道具》の効果の選択が開かなくなっていた)
+  for (const m of src.matchAll(/(?:const\s*\{([^}]*)\}\s*=\s*await\s+)?import\(\s*["'](\.[^"']+)["']\s*\)/g)) {
+    const names = (m[1] ?? "").split(",").map(s => s.trim().split(":")[0].trim()).filter(Boolean);
+    out.push({ from: m[2], names });
+  }
   return out;
 }
 

@@ -302,7 +302,7 @@ export function registerItemTransferHooks() {
         // **作成の処理から出てから**書き込む。作成フックの中で同じ文書を update しても落ちる
         // (2026-09-06 実機で確認。手で呼べば通るのにフック内では効かなかった)
         setTimeout(async () => {
-            const { TnxCharacterSheetBase } = await import("./actor/tnx-character-sheet-base.mjs");
+            const { TnxCharacterSheetBase } = await import("../actor/tnx-character-sheet-base.mjs");
             await TnxCharacterSheetBase._chooseMiracleFormEffect(item);
         }, 0);
     });
