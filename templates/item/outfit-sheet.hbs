@@ -3,6 +3,15 @@
     <header class="sheet-header outfit-header">
         <img class="profile-img" src="{{item.img}}" data-edit="img" data-action="editImage" title="{{item.name}}"/>
         <div class="header-fields">
+            {{!-- 企業(2026-12-10): 名前の上。編集では幅いっぱいの入力欄 --}}
+            {{#if isEditMode}}
+            <div class="outfit-company">
+                <label for="company-{{item._id}}">企業</label>
+                <input type="text" id="company-{{item._id}}" name="system.company" value="{{system.company}}" placeholder="企業名">
+            </div>
+            {{else if system.company}}
+            <div class="outfit-company"><span class="outfit-company__value">{{system.company}}</span></div>
+            {{/if}}
             <div class="charname-row">
                 <h1 class="charname">
                     {{#if isEditMode}}

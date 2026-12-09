@@ -1463,6 +1463,8 @@
     letter-spacing: 0.1em;
 }
 
+/* 企業(アウトフィット・2026-12-10): 名前の上。分類(subtitle)と同じ大きさ・色 */
+.tnx-dict-card__company,
 .tnx-dict-card__subtitle {
     /* 名前の下の縦積み(2026-08-31 指摘=名前との横並びをやめる)。長くても折り返す */
     min-width: 0;

@@ -133,6 +133,9 @@ export class OutfitBaseTemplate extends SystemDataModel {
       isRangedWeapon: new fields.BooleanField({ initial: false }),
       isShiki:        new fields.BooleanField({ initial: false }), // 式神装備(ON でタイプ欄を表示)
       shikiType:      new fields.StringField({ initial: "" }),     // 式神のタイプ(SHIKI_TYPES: attack/defense/drive/independent)
+      // 企業(2026-12-10): 解説冒頭の「企業/種別：」に書かれていた企業名の置き場。シートのヘッダーで入力し、
+      // 辞典カードでは名前の上に出す(種別だったものは持たない)
+      company:        new fields.StringField({ initial: "" }),
       isDerivedData:  new fields.BooleanField({ initial: false }), // 派生データ本体(常備化経験点を消費しない)
       // 派生データ(シートのインポートボックスで関連付け)。あれば派生元＝アクター取得時に派生データを自動生成する
       // (旧 hasDerivedData スイッチは 2026-12-09 廃止)

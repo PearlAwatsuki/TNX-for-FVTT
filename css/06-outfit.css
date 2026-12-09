@@ -10,6 +10,29 @@
    35. アイテムシート: アウトフィット
    ================================================================ */
 
+/* ヘッダーの企業行(2026-12-10): 名前の上。入力欄は行の幅いっぱい・文字は本文と同じ大きさ */
+.tokyo-nova.sheet.item.outfit .outfit-company {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.tokyo-nova.sheet.item.outfit .outfit-company label {
+    flex: 0 0 auto;
+    color: var(--tnx2-text-secondary);
+}
+
+.tokyo-nova.sheet.item.outfit .outfit-company input {
+    flex: 1;
+    min-width: 0;
+    font-size: 1em;
+}
+
+.tokyo-nova.sheet.item.outfit .outfit-company__value {
+    color: var(--tnx2-text-secondary);
+}
+
 /* ヘッダーのカテゴリ行 (大分類→小分類の連動ドロップダウン / 閲覧ラベル) */
 .tokyo-nova.sheet.item.outfit .outfit-category {
     display: flex;

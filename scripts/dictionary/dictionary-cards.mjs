@@ -64,6 +64,7 @@ export function buildOutfitCard(item, { resolveHostName = null, partSlotsCtx = n
         kind: "outfit",
         img: item.img,
         name: decoratedItemName(item),
+        company: system.company ?? "",
         subtitle: categoryLabel(system),
         rows: buildOutfitSummaryRows(system, item.type, { areaMods, resolveHostName, partSlotsCtx, partAdded }),
         description: system.description ?? "",
