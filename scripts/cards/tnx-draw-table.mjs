@@ -247,11 +247,13 @@ export function registerDrawTableHooks() {
         }
 
         // DOM フォールバック: MutationObserver でコンテキストメニュー追加を即時捕捉し
-        // プロトタイプパッチが効かなかった場合でもアイコンを差し替える
+        // プロトタイプパッチが効かなかった場合でもアイコンを差し替える。
+        // 見るのはコンテキストメニュー(#context-menu)だけ(2026-12-10: 追加された要素をすべて走査して
+        // いたため、辞典ブラウザのように大量の要素を描く画面で毎回その全体を走査していた)
         new MutationObserver((mutations) => {
             for (const { addedNodes } of mutations) {
                 for (const node of addedNodes) {
-                    if (!(node instanceof HTMLElement)) continue;
+                    if (!(node instanceof HTMLElement) || node.id !== "context-menu") continue;
                     for (const icon of node.querySelectorAll("i[class*='fa-dice']")) {
                         icon.className = "fa-solid fa-cards";
                     }

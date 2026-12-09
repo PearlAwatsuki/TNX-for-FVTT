@@ -57,6 +57,8 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     _filterState = {};
     /** タブごとのエントリキャッシュ(開いている間のみ。再表示で取り直す) */
     _entryCache = {};
+    /** カードのキャッシュ(uuid → カード。解説の整形を含むので、開いている間は作り直さない) */
+    _cardCache = new Map();
     /** 名前解決マップのキャッシュ */
     _maps = null;
     /** 選択モード(技能起点の購入・16-3 追補): 起動元 {actorId, itemId, usageId}。null=通常起動 */
@@ -124,8 +126,9 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         const tab = BROWSER_TABS.find((t) => t.key === this._activeTab) ?? BROWSER_TABS[0];
         const state = this._stateFor(tab.key);
         const maps = await this._loadMaps();
+        // 描画はタブの全件で行い、絞り込みは描画後に表示・非表示を切り替える(_applyFilter)。
+        // 絞り込みのたびに全カードを描き直すと、アウトフィット約2300枚で毎回秒単位かかるため(2026-12-10)
         const entries = await this._entriesFor(tab);
-        const filtered = filterEntries(tab.key, entries, state);
 
         context.tabs = BROWSER_TABS.map((t) => ({ ...t, active: t.key === tab.key }));
         context.pickerMode = !!this._purchaseOrigin;
@@ -136,7 +139,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             ...g,
             options: g.options.map((o) => ({ ...o, checked: (state.checks[g.key] ?? []).includes(o.value) })),
         }));
-        context.resultCount = filtered.length;
+        context.resultCount = filterEntries(tab.key, entries, state).length;
 
         const cardOpts = {
             skillNames: maps.skillNames,
@@ -144,11 +147,14 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             resolveHostName: (key) => resolveItemNameByKey(null, key, maps.outfitNames),
             partSlotsCtx: getPartSlotPreset(),
         };
-        const card = (entry) => buildDictionaryCard(entry, cardOpts);
+        const card = (entry) => {
+            if (!this._cardCache.has(entry.uuid)) this._cardCache.set(entry.uuid, buildDictionaryCard(entry, cardOpts));
+            return this._cardCache.get(entry.uuid);
+        };
 
         switch (tab.key) {
             case "styleSkill": {
-                const groups = groupStyleSkillEntries(filtered, maps.styleNames, maps.orgNames);
+                const groups = groupStyleSkillEntries(entries, maps.styleNames, maps.orgNames);
                 context.cardGroups = await Promise.all(groups.map(async (g) => ({
                     label: g.styleLabel,
                     cards: await Promise.all(g.entries.map(async (e) => ({ uuid: e.uuid, docName: e.docName, card: await card(e) }))),
@@ -159,7 +165,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                 // ヴィークル・全身義体・式神装備はパラメータが多く解説も長いため、カード高さを
                 // 他の 4/3 とする(2026-08-31 ユーザー指定・tall フラグ)
                 const isTall = (e) => e.type === "vehicle" || e.type === "cyborg" || readFlag(e.system ?? {}, "isShiki");
-                const majors = groupOutfitEntries(filtered);
+                const majors = groupOutfitEntries(entries);
                 context.outfitGroups = await Promise.all(majors.map(async (major) => ({
                     label: major.majorLabel,
                     minors: await Promise.all(major.minors.map(async (minor) => ({
@@ -183,7 +189,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                 // オーガニゼーションもスタイルと同様のカード形式(2026-08-31 ユーザー指摘)
                 context.cardGroups = [{
                     label: "",
-                    cards: await Promise.all(filtered.map(async (e) => ({ uuid: e.uuid, docName: e.docName, card: await card(e) }))),
+                    cards: await Promise.all(entries.map(async (e) => ({ uuid: e.uuid, docName: e.docName, card: await card(e) }))),
                 }];
                 break;
             }
@@ -191,7 +197,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                 // 一般技能は「リスト形式に寄せた横幅広めのカード」を縦積みで**直接**並べる
                 // (2026-08-31 ユーザー指摘=リスト+ツールチップではなくカード表示。
                 //  シート側ツールチップはこのカードと同一部品=「ブラウザの表示を踏襲したツールチップ」)
-                context.cardStack = await Promise.all(filtered.map(async (e) => ({
+                context.cardStack = await Promise.all(entries.map(async (e) => ({
                     uuid: e.uuid, docName: e.docName, card: await card(e),
                 })));
                 break;
@@ -199,7 +205,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             case "lifePath": {
                 // 内容(description)はエンリッチして表示(16-x: @UUID コンテンツリンク等の解決)
                 const enrichText = (t) => foundry.applications.ux.TextEditor.enrichHTML(t ?? "", { async: true });
-                context.lifePathGroups = await Promise.all(groupLifePathEntries(filtered).map(async (g) => ({
+                context.lifePathGroups = await Promise.all(groupLifePathEntries(entries).map(async (g) => ({
                     label: g.typeLabel,
                     rows: await Promise.all(g.entries.map(async (e) => ({
                         uuid: e.uuid, docName: e.docName, img: e.img, name: e.name,
@@ -210,7 +216,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                 break;
             }
             case "npc": {
-                context.listRows = filtered.map((e) => ({
+                context.listRows = entries.map((e) => ({
                     uuid: e.uuid, docName: e.docName, img: e.img, name: e.name,
                     meta: NPC_TYPE_LABELS[e.type] ?? e.type,
                     sourceLabel: e.sourceLabel,
@@ -230,9 +236,11 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             clearTimeout(this._searchTimer);
             this._searchTimer = setTimeout(() => {
                 this._stateFor(this._activeTab).search = value;
-                this.render();
+                this._applyFilter();
             }, 250);
         });
+
+        this._applyFilter();
 
         // 絞り込みチェックボックス
         for (const box of this.element.querySelectorAll("[data-dict-filter]")) {
@@ -243,7 +251,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                 const set = new Set(state.checks[group] ?? []);
                 if (event.currentTarget.checked) set.add(value); else set.delete(value);
                 state.checks[group] = [...set];
-                this.render();
+                this._applyFilter();
             });
         }
 
@@ -254,7 +262,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                 const raw = event.currentTarget.value.trim();
                 const state = this._stateFor(this._activeTab);
                 state[which === "min" ? "buyMin" : "buyMax"] = raw === "" ? null : (Number(raw) || 0);
-                this.render();
+                this._applyFilter();
             });
         }
 
@@ -305,6 +313,25 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         // @UUID コンテンツリンクのカード・ツールチップ(16-x): カード解説内のリンクに適用
         import("../chat/item-card-tooltips.mjs").then((m) => m.applyContentLinkCardTooltips(this.element));
 
+    }
+
+    /**
+     * 絞り込みを当てる: 描画済みの項目(data-uuid)を、絞り込みに残るものだけ表示し、
+     * 中身が全部隠れた見出しも隠す。件数と「該当なし」も合わせる。描き直しはしない。
+     */
+    _applyFilter() {
+        const root = this.element?.querySelector(".tnx-dict__results");
+        const entries = this._entryCache[this._activeTab];
+        if (!root || !entries) return;
+        const visible = new Set(filterEntries(this._activeTab, entries, this._stateFor(this._activeTab)).map((e) => e.uuid));
+        for (const el of root.querySelectorAll("[data-uuid]")) el.hidden = !visible.has(el.dataset.uuid);
+        for (const sel of [".tnx-dict__subgroup", ".tnx-dict__group"]) {
+            for (const group of root.querySelectorAll(sel)) group.hidden = !group.querySelector("[data-uuid]:not([hidden])");
+        }
+        const count = root.querySelector("[data-dict-count]");
+        if (count) count.textContent = String(visible.size);
+        const empty = root.querySelector(".tnx-dict__empty");
+        if (empty) empty.hidden = visible.size > 0;
     }
 
     /** タブ切替 */

@@ -41,7 +41,7 @@
     </aside>
     <section class="tnx-dict__results" data-kind="{{kind}}">
         <div class="tnx-dict__results-header">
-            <span>結果：{{resultCount}}件</span>
+            <span>結果：<span data-dict-count>{{resultCount}}</span>件</span>
         </div>
 
         {{#if cardGroups}}
@@ -135,8 +135,7 @@
         {{/each}}
         {{/if}}
 
-        {{#unless resultCount}}
-        <p class="tnx-dict__empty">該当する項目がありません。</p>
-        {{/unless}}
+        {{!-- 「該当なし」は絞り込み(_applyFilter)が表示を切り替える --}}
+        <p class="tnx-dict__empty"{{#if resultCount}} hidden{{/if}}>該当する項目がありません。</p>
     </section>
 </div>

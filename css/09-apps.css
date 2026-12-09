@@ -1202,6 +1202,9 @@
 
 .tnx-dict__card-slot {
     cursor: grab;
+    /* 画面外のカードは描画・配置計算を省く(2026-12-10 重さ対策)。大きさの見込みは種別ごとに下で合わせる */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 330px;
 }
 
 .tnx-dict__card-slot .tnx-dict-card {
@@ -1226,6 +1229,7 @@
 /* アウトフィットは購入ボタン(16-3)がカード下に付くため、固定高はカード側に持たせる
    (スロット=縦flex・カードの大きさは従来どおり完全固定) */
 .tnx-dict__results[data-kind="outfit"] .tnx-dict__card-slot {
+    contain-intrinsic-size: auto 320px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -1246,7 +1250,7 @@
 }
 .tnx-dict__results[data-kind="style"] .tnx-dict__card-slot { height: 430px; }
 /* 神業カードの表示高さ。長文はカード内をスクロールする。 */
-.tnx-dict__results[data-kind="miracle"] .tnx-dict__card-slot { height: 370px; }
+.tnx-dict__results[data-kind="miracle"] .tnx-dict__card-slot { height: 370px; contain-intrinsic-size: auto 370px; }
 .tnx-dict__results[data-kind="organization"] .tnx-dict__card-slot { height: 430px; }
 
 /* 一般技能: 横幅広めのカードを縦積みで直接表示(リスト形式に寄せる・高さは内容なり)。
@@ -1780,3 +1784,13 @@ body.system-tokyo-nova-axleration button.bright:hover {
 .scp-key-handouts {
     padding: 8px;
 }
+
+/* 辞典ブラウザの重さ対策(2026-12-10): 絞り込みは描き直さず hidden で隠す(スロット等の display 指定より優先)。
+   画面外のカードの大きさの見込み(content-visibility の contain-intrinsic-size)は各固定高に合わせる */
+.tnx-dict [hidden] {
+    display: none !important;
+}
+.tnx-dict__results[data-kind="outfit"] .tnx-dict__card-slot--tall { contain-intrinsic-size: auto 415px; }
+.tnx-dict__results[data-kind="style"] .tnx-dict__card-slot,
+.tnx-dict__results[data-kind="organization"] .tnx-dict__card-slot { contain-intrinsic-size: auto 430px; }
+.tnx-dict__card-slot--wide { contain-intrinsic-size: auto 160px; }
