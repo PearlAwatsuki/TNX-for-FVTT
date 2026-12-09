@@ -2,7 +2,7 @@ import { applyPaths, resourceDoc } from "../helpers/resource-documents.mjs";
 import { describe, it, expect, vi } from "vitest";
 import "../setup.mjs";
 
-const { resolveConsumeRows, resolveConsumeRowsForActor, buildConsumptionPlan, matchSharedItem, deriveConsumeTargets } =
+const { resolveConsumeRows, resolveConsumeRowsForActor, buildConsumptionPlan, matchSharedItem, deriveConsumeTargets, ATTACK_WEAPON_TARGETS } =
   await import("../../scripts/flow/usage-consumption.mjs");
 
 const skill = (id, { isLimit = true, max = 3, spent = 1, name = "技能" } = {}) => ({
@@ -442,5 +442,46 @@ describe("matchSharedItem()（分身→本体の同一能力照合・Troops.md �
   it("一致なしは null（呼び出し側でローカル消費にフォールバック）", () => {
     const hit = matchSharedItem(owner, mk("b4", "styleSkill", "存在しない", "noKey"));
     expect(hit).toBeNull();
+  });
+});
+
+describe("使用武器の残弾(攻撃に使う武器・2026-12-09)", () => {
+  const plain = weapon("w1", { name: "コンシール", ammo: { isLimit: true, max: 2, spent: 0 } });
+  const fa = { ...weapon("w2", { name: "AKR48", ammo: { isLimit: true, max: 1, spent: 0 } }), system: { ...weapon("w2").system, ammo: { isLimit: true, max: 1, spent: 0 }, isFullAuto: true } };
+  const free = weapon("w3", { name: "自動給弾", ammo: { isLimit: false, max: 0, spent: 0 } });
+  const resolve = (itemId, attackWeapons) => resolveConsumeRows([{ type: "item", itemId, resource: "ammo", amount: 1 }],
+    { parentItem: skill("p1"), getItem: () => null, attackWeapons });
+
+  it("選べる消費先は「使用武器（通常の射撃）」と「使用武器（フルオート射撃）」", () => {
+    expect(ATTACK_WEAPON_TARGETS).toEqual({ "@weapons": "使用武器（通常の射撃）", "@weaponsFA": "使用武器（フルオート射撃）" });
+  });
+
+  it("通常の射撃: 残弾を管理する FA 不可の使用武器ごとに行になる(FA 武器・自動給弾は減らない)", () => {
+    const rows = resolve("@weapons", [plain, fa, free]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "ammo", itemId: "w1", key: "w1:ammo", label: "コンシール", remaining: 2, amount: 1 });
+  });
+
+  it("フルオート射撃: FA 可能な使用武器だけが減る", () => {
+    const rows = resolve("@weaponsFA", [plain, fa, free]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "ammo", itemId: "w2", label: "AKR48", remaining: 1 });
+  });
+
+  it("FA は付与効果の実効値(isFullAutoTotal)で見る", () => {
+    const fanned = { ...plain, system: { ...plain.system, isFullAutoTotal: true } };
+    expect(resolve("@weapons", [fanned])[0].inert).toBe(true);
+    expect(resolve("@weaponsFA", [fanned])[0].itemId).toBe("w1");
+  });
+
+  it("減らす武器が無い・攻撃でない用途では無消費(inert)", () => {
+    expect(resolve("@weapons", [fa])).toEqual([expect.objectContaining({ inert: true, label: "使用武器（通常の射撃）" })]);
+    expect(resolve("@weapons", undefined)).toEqual([expect.objectContaining({ inert: true })]);
+  });
+
+  it("残弾が足りなければ原則ブロック(撃った数が装弾数に達した武器では射撃できない)", () => {
+    const empty = weapon("w1", { name: "コンシール", ammo: { isLimit: true, max: 2, spent: 2 } });
+    const rows = resolve("@weapons", [empty]);
+    expect(buildConsumptionPlan(rows, new Set(["w1:ammo"]), "a1").shortage).toBeTruthy();
   });
 });

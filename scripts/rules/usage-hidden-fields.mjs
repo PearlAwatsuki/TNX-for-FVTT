@@ -17,6 +17,7 @@
 import { USAGE_TYPE_DEFS, isAttackType } from "./usage-types.mjs";
 import { RANGE_SPAN_CAPABLE } from "./usage-autofill.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
+import { ATTACK_WEAPON_TARGETS } from "./attack-weapons.mjs";
 
 const NO_REF = () => ({ uuid: "", name: "" });
 const SKILL_PARTICIPATION = [
@@ -89,10 +90,16 @@ const USAGE_RULES = [
 function resetRows(usage) {
     let changed = false;
     const next = { ...usage };
-    // 消費: AR はアイテム・資源を持たない
+    // 消費: AR はアイテム・資源を持たない。「使用武器」は物理攻撃だけが選べ、資源は残弾だけ
     if (Array.isArray(usage.consumeTargets)) {
-        const rows = usage.consumeTargets.map(row => row?.type === "actionRank" && (row.itemId !== "" || row.resource !== "uses")
-            ? { ...row, itemId: "", resource: "uses" } : row);
+        const rows = usage.consumeTargets.map(row => {
+            if (row?.type === "actionRank") {
+                return row.itemId !== "" || row.resource !== "uses" ? { ...row, itemId: "", resource: "uses" } : row;
+            }
+            if (!row || !Object.hasOwn(ATTACK_WEAPON_TARGETS, row.itemId ?? "")) return row;
+            if (usage.type !== "physicalAttack") return { ...row, itemId: "", resource: "uses" };
+            return row.resource === "ammo" ? row : { ...row, resource: "ammo" };
+        });
         if (rows.some((r, i) => r !== usage.consumeTargets[i])) { next.consumeTargets = rows; changed = true; }
     }
     // 対決: 技能名の行だけが辞典の段と技能名を持つ

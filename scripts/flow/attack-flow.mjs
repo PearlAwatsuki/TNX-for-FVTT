@@ -95,6 +95,7 @@ export async function useAttack(item, usage) {
     // 手動参照(@item.<識別キー>.system.FAValueTotal)する。弾数の自動消費も廃止(用途の消費設定のみ)。
     let weaponAttack = 0, damageType = "", attackSourceName = "", stunCapable = false, weaponDamageType = "";
     let attackWeaponIds = [];
+    let attackWeaponItems = [];
     let weaponCanStun = false;
     if (category === "physical") {
         // 白兵/射撃の区分フラグで使用武器を絞る(2026-07-17 ユーザー確定)。生身(生身書き換え装備・
@@ -120,6 +121,7 @@ export async function useAttack(item, usage) {
                 damageType:  w.system.attack?.damageTypeTotal || w.system.attack?.damageType || "",
             }));
         attackWeaponIds = weapons.map(w => w.itemId);
+        attackWeaponItems = usedWeapons;
         weaponCanStun = !usedWeapons.length || usedWeapons.some(w => readFlag(w.system, "canStun"));
         stunCapable = weaponCanStun || usage.canStun === true;
         // 生身は value+mod が実効(AE はネイティブに value/mod へ乗る・UI 表示も value+mod)
@@ -144,12 +146,12 @@ export async function useAttack(item, usage) {
     // 参加技能・報酬点・消費・適用効果は判定起動の共通前段で解決する(2026-07-16 一本化。従来この
     // 経路だけ報酬点ブロック(口座凍結/信用失墜)を読み落としていた)。攻撃対象の決定(上)を先に済ませて
     // から呼ぶ=適用効果のターゲット解決が攻撃対象と一致する
-    const base = await buildUsageCheckContext(actor, item, usage);
+    // 消費先「使用武器」(2026-12-09)はこの攻撃に使う武器の残弾へ解決する
+    const base = await buildUsageCheckContext(actor, item, usage, { attackWeapons: attackWeaponItems });
     if (!base) return;
 
     // 弾数の自動消費は廃止(2026-07-18 ユーザー確定): 通常射撃・FA射撃を問わず、弾数の消費は
-    // 用途の消費設定(使用回数)からのみ発生する(buildUsageCheckContext 内で処理済み。
-    // 残弾フィールドは 2026-07-19 に廃止し、弾数管理は使用回数へ一本化した)。
+    // 用途の消費設定(残弾・使用武器の残弾)からのみ発生する(buildUsageCheckContext 内で処理済み)。
 
     await TnxCheckFlow.open({
         ...base,

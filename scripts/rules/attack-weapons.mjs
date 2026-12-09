@@ -22,6 +22,15 @@ import { readFlag, isOutfitDestroyed, isOutfitMalfunctioning } from "../data/ite
 const RANGE_ORDER = { close: 0, short: 1, middle: 2, long: 3, superLong: 4 };
 
 /**
+ * 消費先「使用武器」(用途の consumeTargets の itemId のセンチネル → 表示名・2026-12-09)。物理攻撃の用途
+ * だけが選べ、攻撃のときにその攻撃に使う武器の残弾へ解決する(flow/usage-consumption.mjs)。
+ */
+export const ATTACK_WEAPON_TARGETS = Object.freeze({
+    "@weapons":   "使用武器（通常の射撃）",
+    "@weaponsFA": "使用武器（フルオート射撃）",
+});
+
+/**
  * 攻撃の使用武器を解決する(一本目=シートの「攻撃で使用」・以降=用途の追加分。ID 重複は除去)。
  * @param {Actor|null} actor
  * @param {object} usage 用途エントリ(weaponRefs=追加分)

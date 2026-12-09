@@ -112,6 +112,21 @@ describe("withUsageHiddenResets()", () => {
     });
 });
 
+describe("消費先「使用武器」の行(2026-12-09)", () => {
+    it("物理攻撃では資源を残弾に揃える", () => {
+        const usage = { type: "physicalAttack", consumeTargets: [
+            { type: "item", itemId: "@weapons", resource: "uses", amount: 1 },
+            { type: "item", itemId: "@weaponsFA", resource: "ammo", amount: 1 }] };
+        expect(withUsageHiddenResets(usage).consumeTargets).toEqual([
+            { type: "item", itemId: "@weapons", resource: "ammo", amount: 1 },
+            { type: "item", itemId: "@weaponsFA", resource: "ammo", amount: 1 }]);
+    });
+    it("物理攻撃でなければ選べないので、このアイテム自身の使用回数に戻す", () => {
+        const usage = { type: "check", consumeTargets: [{ type: "item", itemId: "@weapons", resource: "ammo", amount: 2 }] };
+        expect(withUsageHiddenResets(usage).consumeTargets).toEqual([{ type: "item", itemId: "", resource: "uses", amount: 2 }]);
+    });
+});
+
 describe("usageEnvOf()", () => {
     it("親の型・小分類エキストラ・組み合わせ不可", () => {
         expect(usageEnvOf({ documentName: "Item", type: "general", system: { minorCategory: "extra" } }))

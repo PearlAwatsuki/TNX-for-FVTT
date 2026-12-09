@@ -16,6 +16,9 @@
  *                   支払えない=原則ブロック。チェックを外せば卓裁定で実行可)。
  *                   分身でも本体へ差し替えない(AR は実行アクター自身の戦闘リソース)。
  *   **負の量=回復**。リロード用途(タイミング: マイナー+残弾へのマイナス消費)はこれで表現する。
+ *   itemId "@weapons"/"@weaponsFA" = その攻撃に使う武器の残弾(物理攻撃の用途・2026-12-09)。辞典の技能の
+ *   用途からはキャラクターの武器を指せないため、攻撃のときに使用武器へ解決する。通常の射撃では FA 武器の
+ *   残弾は減らず、フルオート射撃では FA 武器の残弾だけが減る(FA 武器の残弾はフルオート射撃で0になる)。
  *
  * アイテムの資源は**使用回数・残弾・個数の3つ**(2026-07-19 ユーザー裁定)。「武器を使用して攻撃する」で
  * 減る弾数と「アウトフィットを使用する」で減る使用回数はルール上まったく別の行為のため、
@@ -38,9 +41,12 @@ import { usesMaxTotalOf } from "../data/item/uses.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
-import { ammoMaxTotalOf } from "../data/item/helpers.mjs";
+import { ammoMaxTotalOf, readFlag } from "../data/item/helpers.mjs";
+import { ATTACK_WEAPON_TARGETS } from "../rules/attack-weapons.mjs";
 import { ListSelectionDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { arFloorAllows } from "../rules/combat-progression.mjs";
+
+export { ATTACK_WEAPON_TARGETS };
 
 /**
  * 消費できるアイテム資源(2026-07-19)。使用回数・残弾・個数の3つ。
@@ -157,7 +163,7 @@ export function resolveBunshinOwner(actor) {
  * @param {Array<object>} targets 用途の consumeTargets
  * @returns {Array<object>} resolveConsumeRows と同形の行(共有行は shared/targetActorId 付き)
  */
-export function resolveConsumeRowsForActor(actor, parentItem, targets) {
+export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons } = {}) {
     // AR は実行アクター自身の戦闘リソース(分身でも本体へ差し替えない)。メインプロセスの行動者か、
     // このプロセスの終了時に消費が決まっている分(pending)も渡す(2026-11-27)
     const ar = actor?.system?.actionRank ?? null;
@@ -173,6 +179,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets) {
             getItem: (id) => actor?.items.get(id) ?? null,
             actionRank,
             bounty: bountyData,
+            attackWeapons,
         });
     }
     const ownerItems = owner.items.contents ?? [];
@@ -186,11 +193,13 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets) {
         }
         return localItem; // 本体に同一能力が無い場合はローカル消費にフォールバック
     };
+    // 使用武器の残弾は武器ごとの弾数なので、分身でも本体へ差し替えない
     const rows = resolveConsumeRows(targets, {
         parentItem: redirect(parentItem),
         getItem: (id) => redirect(actor?.items.get(id) ?? null),
         actionRank,
         bounty: bountyData,
+        attackWeapons,
     });
     for (const row of rows) {
         if (row.itemId && redirectedIds.has(row.itemId)) {
@@ -211,11 +220,12 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets) {
  *        同アクター内のアイテム解決(分身共有ではここが本体側へ差し替わる)
  * @param {object|null} [ctx.actionRank]
  * @param {object|null} [ctx.bounty]
+ * @param {Array<{id:string, name:string, system:object}>} [ctx.attackWeapons] その攻撃に使う武器(攻撃のときだけ)
  * @returns {Array<object>} 解決済み行。消費可能行は kind/remaining/maxDisplay を持つ。
  *          inert=true は無害な no-op(親に制限なし等)、problem は設定不備(消費されない)
  */
-export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = null, bounty = null }) {
-    return (targets ?? []).map((t) => {
+export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = null, bounty = null, attackWeapons } = {}) {
+    return (targets ?? []).flatMap((t) => {
         const type = t.type || "item";
         const rawAmount = Number(t.amount);
         // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復・使用回数の回復も可)を許容。
@@ -254,6 +264,21 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
                 remaining: effective,
                 maxDisplay: effective,
             };
+        }
+        // 使用武器の残弾(2026-12-09): 攻撃に使う武器ごとの行に開く。通常の射撃は FA 不可の武器、
+        // フルオート射撃は FA 可能な武器(実効値)。減らす武器が無ければ無消費
+        if (Object.hasOwn(ATTACK_WEAPON_TARGETS, t.itemId ?? "")) {
+            const fullAuto = t.itemId === "@weaponsFA";
+            const rows = (Array.isArray(attackWeapons) ? attackWeapons : [])
+                .filter(w => ITEM_RESOURCES.ammo.enabled(w?.system) && readFlag(w.system, "isFullAuto") === fullAuto)
+                .map(w => ({
+                    type, kind: "ammo", amount, resource: "ammo", key: `${w.id}:ammo`, itemId: w.id, label: w.name,
+                    resourceLabel: ITEM_RESOURCES.ammo.label,
+                    remaining: ITEM_RESOURCES.ammo.remaining(w.system),
+                    maxDisplay: ITEM_RESOURCES.ammo.max(w.system),
+                }));
+            return rows.length ? rows : [{ type, amount, resource: "ammo", key: `${t.itemId}:ammo`, itemId: t.itemId,
+                label: ATTACK_WEAPON_TARGETS[t.itemId], inert: true }];
         }
         // 資源(2026-07-19): 使用回数(神業も同じ)/残弾。同型のため field 差し替えで解決する。
         // key は行の識別子——**同じアイテムの別資源が並びうる**ため itemId では一意にならない

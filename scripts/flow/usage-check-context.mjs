@@ -165,12 +165,14 @@ export function detectUsageDefect(item, usage, actor) {
  *   (リアクション=攻撃者へ返す等。undefined=通常のターゲット解決)
  * @param {object|undefined} [opts.targetValueExtra] 目標値式の追加コンテキスト
  *   (回復の @condition.magnitude/@condition.woundValue 等)
+ * @param {Array<Item>|undefined} [opts.attackWeapons] 攻撃に使う武器(消費先「使用武器」の解決・攻撃のときだけ)
  * @returns {Promise<object|null>} open へ渡す共通部。null=不備/キャンセルで中止(通知済み)
  */
 export async function buildUsageCheckContext(actor, item, usage, {
     effectTargetOverride = undefined,
     targetValueExtra = undefined,
     allowGhostWithoutDrone = false,
+    attackWeapons = undefined,
 } = {}) {
     // 能力値を持たないアクター(extra)は通常判定を行えない(固定値判定のみ＝Check_Rules「固定値判定」。
     // 固定達成値の用途は呼び出し側の分岐で処理済み)。攻撃・NPC取得・回復の判定も通常判定の一種
@@ -202,7 +204,7 @@ export async function buildUsageCheckContext(actor, item, usage, {
 
     // 使用回数の消費を確認(用途の消費先設定＝consumeTargets 由来・11-6。残量不足でチェック時は
     // ブロック)。分身は本体側カウンターへ差し替えて共有(Troops.md)。確定した平プランは判定実行時に適用
-    const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { attackWeapons });
     const usesPlan = await promptConsumption(actor, consumeRows, { title: `使用回数の消費: ${item.name}`,
         majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
     if (usesPlan === null) return null;
