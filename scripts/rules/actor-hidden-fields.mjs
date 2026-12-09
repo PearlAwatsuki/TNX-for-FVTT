@@ -43,3 +43,37 @@ export function hiddenActorFields(actorType, system, env = {}) {
     if (s.host && !env.hasKagemusha) out.push({ path: "host" });
     return out;
 }
+
+/**
+ * 変更後のアクターで、非表示になっている埋め込みアイテムの戻し方を返す(2026-12-10)。
+ * トループシート(templates/actor/parts/header.hbs・tnx-troop-sheet.mjs)の表示条件の写し:
+ * - 分身以外: スタイルは1枠だけ表示 → 2つ目以降のスタイルは削除し、残る1つのレベルは1(1枠)に戻す。
+ *   役割(ペルソナ/キー)も出ない → 初期値(オフ)へ戻す
+ * - 所属(組織)は「ワークスを設定」オンのときだけ表示 → オフなら所属の組織を削除する
+ * @param {string} actorType アクターの型
+ * @param {object} system 変更を反映した後の system(素の値)
+ * @param {Array<{id: string, type: string, system?: object}>} items アクターの埋め込みアイテム(並び順のまま)
+ * @returns {{deleteIds: string[], updates: Array<object>}} updates は {_id, "system.x": 値} の形
+ */
+export function hiddenActorItems(actorType, system, items) {
+    const out = { deleteIds: [], updates: [] };
+    if (actorType !== "troop") return out;
+    const s = system ?? {};
+    const list = [...(items ?? [])];
+    if (s.troopMode !== "bunshin") {
+        const styles = list.filter(i => i?.type === "style");
+        for (const extra of styles.slice(1)) out.deleteIds.push(extra.id);
+        const first = styles[0];
+        if (first) {
+            const patch = {};
+            if ((first.system?.level ?? 1) > 1) patch["system.level"] = 1;
+            if (first.system?.isPersona) patch["system.isPersona"] = false;
+            if (first.system?.isKey) patch["system.isKey"] = false;
+            if (Object.keys(patch).length) out.updates.push({ _id: first.id, ...patch });
+        }
+    }
+    if (s.hasWorks !== true) {
+        for (const org of list.filter(i => i?.type === "organization")) out.deleteIds.push(org.id);
+    }
+    return out;
+}

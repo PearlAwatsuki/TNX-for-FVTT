@@ -16,6 +16,7 @@
 
 import { TnxCharacterSheetBase } from './tnx-character-sheet-base.mjs';
 import { TROOP_MODES } from '../data/actor/troop.mjs';
+import { hiddenActorItems } from '../rules/actor-hidden-fields.mjs';
 
 export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
 
@@ -41,6 +42,31 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
         growth: false, personalData: false, citizenRank: false, handle: false,
         troopLevel: true,
     };
+
+    /** @override 更新の後で、非表示になった埋め込みアイテム(2つ目以降のスタイル・役割・所属)も戻す */
+    async _update(update, options) {
+        const result = await super._update(update, options);
+        await this._resetHiddenItems();
+        return result;
+    }
+
+    /** @override フォームの送信の後も、非表示になった埋め込みアイテムを戻す */
+    async _processSubmitData(event, form, submitData, options = {}) {
+        const result = await super._processSubmitData(event, form, submitData, options);
+        await this._resetHiddenItems();
+        return result;
+    }
+
+    /**
+     * 非表示になっている埋め込みアイテムを戻す(2026-12-10「非表示になる項目はリセット」)。
+     * どれがいつ非表示かの正本は rules/actor-hidden-fields.mjs の hiddenActorItems。
+     */
+    async _resetHiddenItems() {
+        const items = this.actor.items.contents.map(i => ({ id: i.id, type: i.type, system: i._source.system }));
+        const { deleteIds, updates } = hiddenActorItems(this.actor.type, this.actor._source.system, items);
+        if (deleteIds.length) await this.actor.deleteEmbeddedDocuments("Item", deleteIds);
+        if (updates.length) await this.actor.updateEmbeddedDocuments("Item", updates);
+    }
 
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
