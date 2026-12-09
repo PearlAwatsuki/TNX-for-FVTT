@@ -1897,8 +1897,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const patch = {};
         if (formulaSnapshot && checkF) patch[`flags.${SYSTEM_ID}.checkResult.result.formulaContributions`] = formulaSnapshot;
         if (!reactionUpdate || mods.rows.length) patch[`flags.${SYSTEM_ID}.checkMods`] = mods;
-        // 継続再実行の遷移判定用(目標値つきは下で更新)。不一致を解除した目標値の無い判定は成否を持たない
-        let newSuccess = unlockMismatch ? null : checkF?.result?.success === true;
+        // 継続再実行の遷移判定用(目標値つきは下で更新)。不一致を解除した目標値の無い判定は成否を持たない。
+        // 目標値の無い判定の成否「なし」(null)は、そのまま残す(失敗にしない・2026-12-09)
+        let newSuccess = unlockMismatch ? null : (checkF?.result?.success ?? null);
         if (checkF) {
             patch[`flags.${SYSTEM_ID}.checkResult.result.achievement`] = newAch;
             if (unlockMismatch) patch[`flags.${SYSTEM_ID}.checkResult.result.suitMismatch`] = false;

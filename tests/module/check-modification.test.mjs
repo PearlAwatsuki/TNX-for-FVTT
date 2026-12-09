@@ -166,6 +166,19 @@ describe("manual result correction", () => {
         expect(patch.mock.calls[0][1]["flags.tokyo-nova-axleration.checkResult.result.success"]).toBe(true);
         dom.window.close();
     });
+    it("目標値の無い判定を手で直しても、成否は「なし」のまま(失敗にしない)", async () => {
+        const { dom, message, patch, emit } = fixture(8, {
+            checkRecheck: { actorId: "a", type: "skillCheck", targetValue: null, requestMessageId: "request" },
+            checkResult: { result: { achievement: 8, success: null, targetValue: null } } });
+        message.content = '<div class="tnx-card"><div class="tnx-card__field"><span class="tnx-card__field-label">達成値</span><span class="tnx-card__field-value--total">8</span></div></div>';
+        await Flow._applyCheckModify(message, { manual: { mod: 3, label: "manual" } });
+        const data = patch.mock.calls[0][1];
+        expect(data["flags.tokyo-nova-axleration.checkResult.result.success"]).toBeNull();
+        expect(emit.mock.calls[0][2].success).toBeNull();
+        const host = document.createElement("div"); host.innerHTML = data.content;
+        expect(host.querySelector(".tnx-card__result--success, .tnx-card__result--failure")).toBeNull();
+        dom.window.close();
+    });
     it.each([[8, 4, true, 2], [12, -5, false, null]])("updates %s by %s in flags, content and request", async (old, mod, success, diff) => {
         const { dom, message, patch, emit } = fixture(old);
         await Flow._applyCheckModify(message, { manual: { mod, label: "manual" } });
