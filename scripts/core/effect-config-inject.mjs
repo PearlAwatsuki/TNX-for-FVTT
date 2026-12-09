@@ -473,6 +473,9 @@ export function registerEffectConfigInjection() {
                 }
             }
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-bounty-block-field", "報酬点を使用できない", "bountyBlock"));
+            // 対決不可へのリアクションの許可(2026-12-09・〈運命の輪Ⅱ〉〈コールディフェンス〉): 受けている
+            // キャラクターは対決不可にもリアクションできる(技能の同名の欄と同じ意味。照合は effectsAllowUnopposable)
+            if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-ignores-unopposable-field", "対決不可にもリアクション可", "ignoresUnopposable"));
             const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-no-combo-stack-field");
             let prev = after;
             for (const g of blockGroups) {

@@ -22,7 +22,7 @@
  */
 
 import { REACTION_METHOD_LABELS } from "../rules/action-qualifications.mjs";
-import { findReactionCombination, reactionConfrontation } from "../rules/reaction-qualification.mjs";
+import { findReactionCombination, reactionConfrontation, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { SUIT_TO_ABILITY } from "../rules/tnx-check-engine.mjs";
@@ -1087,9 +1087,11 @@ export async function selectReactionSkill(reactor, confrontationRows, mode) {
     const rows = reactionConfrontation(confrontationRows ?? [], vehicle?.system.operateSkillKey);
     const cannot = confrontationHasCannot(rows);
     const skills = reactor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type));
+    // 受けている効果が対決不可へのリアクションを許していれば、対決不可でも候補に出す(〈運命の輪Ⅱ〉など)
+    const allowsUnopposable = effectsAllowUnopposable(reactor.effects);
     const usageEligible = (base, usage) => executionFormOf(usage) === "check"
         && (mode === "other" || usage.type === "reaction")
-        && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle });
+        && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle, allowsUnopposable });
     const eligibleUsages = skill => (skill.system.actions ?? []).filter(usage =>
         !usage.hideFromUsageSelection && usageEligible(skill, usage));
     // ベースはアクション技能に限らない(組み合わせにアクション技能が無ければ非アクション技能がベース)
@@ -1104,7 +1106,7 @@ export async function selectReactionSkill(reactor, confrontationRows, mode) {
     });
 
     if (!candidates.length && !combos.length) {
-        ui.notifications.warn(cannot
+        ui.notifications.warn(cannot && !allowsUnopposable
             ? "この判定は対決不可のため、リアクションできません。"
             : "リアクションに使用できる技能・技能の組み合わせがありません。");
         return null;

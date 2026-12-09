@@ -15,7 +15,7 @@
  * ルール正本: llm-wiki/01_Wiki/Game_Rules/Check_Rules.md
  */
 
-import { resolveReactionQualification, reactionConfrontation } from "../rules/reaction-qualification.mjs";
+import { resolveReactionQualification, reactionConfrontation, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { weaponUnavailableReason } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
@@ -457,7 +457,7 @@ export class TnxCheckFlow {
             const result = resolveReactionQualification({ base: actor.items.get(ctx.skillIds?.[0]), participants: skills, usage,
                 mode: ctx.reaction.selectionMode ?? (ctx.reaction.open ? "open" : ctx.reaction.mode),
                 rows: reactionConfrontation(ctx.reaction.confrontation ?? active?.confrontation ?? [], vehicle?.system.operateSkillKey),
-                hasVehicle: !!vehicle });
+                hasVehicle: !!vehicle, allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!result.ok) return result.reason;
         }
 

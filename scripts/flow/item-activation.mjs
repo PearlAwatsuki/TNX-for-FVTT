@@ -9,7 +9,7 @@
  * 呼ばれるべき階層へ移す(「起動関数を増やさない」規約は名前が 1 つであることを指す)。
  */
 
-import { findReactionCombination, resolveReactionQualification, reactionConfrontation } from "../rules/reaction-qualification.mjs";
+import { findReactionCombination, resolveReactionQualification, reactionConfrontation, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
@@ -97,6 +97,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         base: item, skills: actor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type)), usage,
         mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
         rows: reactionConfrontation(reaction.confrontation ?? [], preparedVehicle(actor)?.system.operateSkillKey), hasVehicle: !!preparedVehicle(actor),
+        allowsUnopposable: effectsAllowUnopposable(actor.effects),
     });
     const reactionUsages = reaction ? allUsages.filter(reactionEligible) : allUsages;
 
@@ -287,7 +288,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             const vehicle = preparedVehicle(actor);
             const legality = resolveReactionQualification({ base: participants[0], participants, usage: selectedUsage,
                 mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
-                rows: reactionConfrontation(reaction.confrontation ?? [], vehicle?.system.operateSkillKey), hasVehicle: !!vehicle });
+                rows: reactionConfrontation(reaction.confrontation ?? [], vehicle?.system.operateSkillKey), hasVehicle: !!vehicle,
+                allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!legality.ok) { ui.notifications.warn(legality.reason); return; }
         }
         const result = await postFixedCheckResult(actor, item, selectedUsage);

@@ -2,7 +2,7 @@ import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
 import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications } from "../../scripts/rules/action-qualifications.mjs";
-import { resolveReactionQualification, findReactionCombination, reactionConfrontation } from "../../scripts/rules/reaction-qualification.mjs";
+import { resolveReactionQualification, findReactionCombination, reactionConfrontation, effectsAllowUnopposable } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
 import { StyleSkillDataModel } from "../../scripts/data/item/style-skill.mjs";
 import { USAGE_TYPE_DEFS } from "../../scripts/rules/usage-types.mjs";
@@ -152,6 +152,23 @@ describe("選択済みの手段と技能構成の資格", () => {
         // 資格を与える技能と、対決不可を許す技能の両方を足した構成も探す
         expect(find(base, [base, grant, shingan], options)).toEqual(["base", "shingan", "grant"]);
         expect(find(base, [base, grant], options)).toBeNull();
+    });
+    it("対決不可へのリアクションは、受けている効果が許していてもよい(〈運命の輪Ⅱ〉〈コールディフェンス〉)", () => {
+        const options = { rows: [row("cannot"), row("dodge")] };
+        const dodge = skill("dodge", ["dodge"]);
+        expect(resolve(dodge, [], options).ok).toBe(false);
+        expect(resolve(dodge, [], { ...options, allowsUnopposable: true }).ok).toBe(true);
+        expect(find(dodge, [dodge], { ...options, allowsUnopposable: true })).toEqual(["dodge"]);
+        // 許すのは対決不可だけ: 下地の資格は要る
+        expect(resolve(base, [], { ...options, allowsUnopposable: true }).ok).toBe(false);
+    });
+    it("効果の印: 有効な効果のどれかが対決不可へのリアクションを許していれば真", () => {
+        const eff = (flags, extra = {}) => ({ flags: { "tokyo-nova-axleration": flags }, ...extra });
+        expect(effectsAllowUnopposable([eff({ ignoresUnopposable: true })])).toBe(true);
+        expect(effectsAllowUnopposable([eff({})])).toBe(false);
+        expect(effectsAllowUnopposable([eff({ ignoresUnopposable: true }, { disabled: true })])).toBe(false);
+        expect(effectsAllowUnopposable([eff({ ignoresUnopposable: true }, { active: false })])).toBe(false);
+        expect(effectsAllowUnopposable(undefined)).toBe(false);
     });
     it("オープン入口はドッジを含む全手段の和集合", () => {
         expect(resolve(skill("a", ["dodge"]), [], { mode: "open" }).ok).toBe(true);

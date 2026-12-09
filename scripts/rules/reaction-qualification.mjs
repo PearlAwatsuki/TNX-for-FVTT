@@ -3,6 +3,7 @@ import { qualifiesForReaction, reactionQualifications } from "./action-qualifica
 import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
+import { SYSTEM_ID } from "../constants.mjs";
 
 const levelOk = item => Number(item.system.levelTotal ?? item.system.level) >= 1;
 const normalize = item => ({ ...item.system, id: item.id, identificationKey: item.system.identificationKey || item.id });
@@ -15,8 +16,27 @@ export function reactionConfrontation(rows, operateSkillKey = "") {
         { value: "skillNameAsterisk", name: operateSkillKey }] : rows;
 }
 
-/** 実際の参加技能だけを使う最終検証。候補の探索も必ずこの関数で検算する。 */
-export function resolveReactionQualification({ base, participants = [], usage, mode, rows = [], hasVehicle = false }) {
+/**
+ * リアクションする本人が受けている効果のどれかが、対決不可へのリアクションを許しているか(2026-12-09)。
+ * 〈運命の輪Ⅱ〉〈コールディフェンス〉のように、他のキャラクターがリアクションの直前に使い、その判定を
+ * 対決不可にも行えるようにする効果(効果の印 ignoresUnopposable・持続は「次の1回の判定まで」)。
+ * 無効化・抑止された効果は数えない(純関数)。
+ * @param {Iterable<object>} effects リアクションする本人の効果
+ * @returns {boolean}
+ */
+export function effectsAllowUnopposable(effects) {
+    for (const e of (effects ?? [])) {
+        if (!e || e.disabled || e.active === false) continue;
+        if (e.flags?.[SYSTEM_ID]?.ignoresUnopposable === true) return true;
+    }
+    return false;
+}
+
+/**
+ * 実際の参加技能だけを使う最終検証。候補の探索も必ずこの関数で検算する。
+ * allowsUnopposable = 本人が受けている効果が対決不可へのリアクションを許している(effectsAllowUnopposable)
+ */
+export function resolveReactionQualification({ base, participants = [], usage, mode, rows = [], hasVehicle = false, allowsUnopposable = false }) {
     const fail = reason => ({ ok: false, reason });
     if (!base) return fail("リアクションのベースになる技能が必要です。");
     const skills = [...new Map([base, ...participants].map(s => [s.id, s])).values()];
@@ -28,8 +48,10 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     const conflict = timingConflict(skills, { reaction: true });
     if (conflict) return fail(timingConflictMessage(conflict));
     if (mode !== "other" && usage?.type !== "reaction") return fail("リアクション用途を選択してください。");
-    // 対決不可へのリアクション: 用途か、参加した技能のどれかが許していればよい(2026-12-05 技能の許可へ)
-    if (confrontationHasCannot(rows) && !usage?.ignoresUnopposable && !skills.some(s => s.system.ignoresUnopposable === true))
+    // 対決不可へのリアクション: 用途か、参加した技能のどれかか、受けている効果が許していればよい
+    // (2026-12-05 技能の許可へ・2026-12-09 効果の許可を追加)
+    if (confrontationHasCannot(rows) && !allowsUnopposable && !usage?.ignoresUnopposable
+        && !skills.some(s => s.system.ignoresUnopposable === true))
         return fail("この判定は対決不可です。");
     const pool = skills.map(normalize);
     // 無視する指定技能: 用途の一覧と参加技能の一覧を合わせ、組み合わせ側だけに適用する
@@ -75,7 +97,7 @@ export function resolveReactionQualification({ base, participants = [], usage, m
 }
 
 /** 所持技能から合法な構成が存在するかを探索する。保存用途への補完・書込みは行わない。 */
-export function findReactionCombination({ base, skills, usage, mode, rows = [], hasVehicle = false }) {
+export function findReactionCombination({ base, skills, usage, mode, rows = [], hasVehicle = false, allowsUnopposable = false }) {
     const owned = skills.filter(levelOk);
     const pool = owned.map(normalize);
     const initial = [base.id, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
@@ -84,7 +106,7 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
     const providers = owned.filter(s => (s.type === "styleSkill" && !s.system.isAction && reactionQualifications(s.system).length)
         || named.some(key => matchesKey(s, key)));
     // 対決不可の判定では、対決不可へのリアクションを許す技能を足した構成も探す(資格を与える技能と併せて)
-    const unopposable = confrontationHasCannot(rows) && !usage.ignoresUnopposable
+    const unopposable = confrontationHasCannot(rows) && !usage.ignoresUnopposable && !allowsUnopposable
         ? owned.filter(s => s.system.ignoresUnopposable === true) : [];
     const starts = [initial, ...unopposable.map(s => [...initial, s.id])];
     const queue = starts.flatMap(start => [start, ...providers.map(s => [...start, s.id])]);
@@ -118,7 +140,7 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
         seen.add(key);
         if (missingChoices) { for (const id of missingChoices) queue.push([...ids, id]); continue; }
         const participants = [...ids].map(id => owned.find(s => s.id === id)).filter(Boolean);
-        const result = resolveReactionQualification({ base, participants, usage, mode, rows, hasVehicle });
+        const result = resolveReactionQualification({ base, participants, usage, mode, rows, hasVehicle, allowsUnopposable });
         if (result.ok) return participants.map(s => s.id);
     }
     return null;
