@@ -240,6 +240,11 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(schema.levelRef.fields.enabled.options.initial).toBe(false);
     });
 
+    it("levelRef.fromDictionary(辞典から参照)は BooleanField で initial が false", () => {
+      expect(schema.levelRef.fields.fromDictionary).toBeInstanceOf(MockBooleanField);
+      expect(schema.levelRef.fields.fromDictionary.options.initial).toBe(false);
+    });
+
     it("levelRef.key は StringField で initial が ''", () => {
       expect(schema.levelRef.fields.key).toBeInstanceOf(MockStringField);
       expect(schema.levelRef.fields.key.options.initial).toBe("");

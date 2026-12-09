@@ -251,11 +251,13 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       //   実体は1技能(パラメータ・効果が2組)。enabled 時、key(識別キー)の同アクター内スタイル技能の
       //   レベルでこの技能のレベルを**派生上書き**する(prepareDerivedData)。判定は通常通り上書き後の
       //   レベルを読むだけ(判定フローは関与しない)。スートは手動。
-      //   - dict/ワールド直下: key は識別キー文字列(入力欄)。アクター上: ドロップダウンで選択。
+      //   - 参照先の指定: fromDictionary オンなら辞典の技能をインポートボックスへドロップ、
+      //     オフなら同一アクター内のスタイル技能をプルダウンで選ぶ(どちらも key=識別キーで持つ・2026-12-09)。
       //   - 二重計上しない: 経験点コスト・取得数カウントから除外する(cast シート側)。
       levelRef: new fields.SchemaField({
         enabled: new fields.BooleanField({ initial: false }),
         key:     new fields.StringField({ initial: "" }),
+        fromDictionary: new fields.BooleanField({ initial: false }), // 辞典から参照(インポートボックス)
       }),
 
       // スキルカテゴリ別経験点コスト

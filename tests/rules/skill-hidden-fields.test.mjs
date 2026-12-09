@@ -53,7 +53,7 @@ describe("非表示になる項目の表", () => {
     });
     it("割り込み・代用・レベル参照のスイッチを切ると中身が隠れる", () => {
         expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false } })))
-            .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key"]));
+            .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key", "levelRef.fromDictionary"]));
     });
     it("取得アイテムは常に出し、武器使用義務は取得アイテムが無いときだけ隠れる(2026-12-09)", () => {
         expect(paths(base({ autoAcquireItems: [] }))).toContain("weaponUseMandatory");

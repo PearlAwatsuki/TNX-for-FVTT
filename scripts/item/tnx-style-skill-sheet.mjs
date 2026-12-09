@@ -141,8 +141,12 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 : await TokyoNovaStyleSkillSheet._resolveRewriteRef(na.actorRef?.uuid ?? "", na.actorRef?.name ?? "");
         }
 
-        context.levelRefTarget = system.levelRef?.enabled && system.levelRef?.key
-            ? await this._resolveLevelRefTarget(system.levelRef.key) : null;
+        // レベル参照: 「辞典から参照」はインポートボックス(参照先をボタンで示す)、
+        // それ以外は同一アクター内のスタイル技能のプルダウン(値は識別キー)
+        const levelRef = system.levelRef ?? {};
+        context.levelRefTarget = levelRef.enabled && levelRef.fromDictionary && levelRef.key
+            ? await this._resolveLevelRefTarget(levelRef.key) : null;
+        if (levelRef.enabled && !levelRef.fromDictionary) context.levelRefChoices = this._levelRefChoices(levelRef.key ?? "");
         return context;
     }
 
@@ -191,8 +195,26 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     }
 
     /**
-     * レベル参照の参照先(識別キー)を表示用に解決する。アクター上ではそのアクターのスタイル技能、
-     * アクター外ではワールドのアイテム→辞典(style-skills)の順に、識別キーが一致するものを探す。
+     * レベル参照のプルダウンの選択肢: 同一アクター内のスタイル技能(自分以外・識別キーあり)。
+     * 今の値がその中に無ければ「（見つかりません）」として残す(値を黙って消さない)。
+     * @param {string} current 今の参照先の識別キー
+     * @returns {Record<string, string>} 識別キー → 表示名
+     */
+    _levelRefChoices(current) {
+        const choices = { "": "—" };
+        const actor = this.item.parent?.documentName === "Actor" ? this.item.parent : null;
+        for (const i of actor?.items ?? []) {
+            if (i.type === "styleSkill" && i.id !== this.item.id && i.system?.identificationKey) {
+                choices[i.system.identificationKey] = i.name;
+            }
+        }
+        if (current && !(current in choices)) choices[current] = `識別キー「${current}」（見つかりません）`;
+        return choices;
+    }
+
+    /**
+     * レベル参照(辞典から参照)の参照先(識別キー)を表示用に解決する。アクター上ではそのアクターの
+     * スタイル技能を先に探し、無ければワールドのアイテム→辞典(style-skills)の順に、識別キーが一致するものを探す。
      * 見つからなければ識別キーを名前にして missing で示す。
      * @param {string} key 参照先の識別キー
      * @returns {Promise<{uuid: string, name: string, img: ?string, missing: boolean}>}
@@ -200,8 +222,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     async _resolveLevelRefTarget(key) {
         const isRef = i => i.type === "styleSkill" && i.system?.identificationKey === key && i.id !== this.item.id;
         const actor = this.item.parent?.documentName === "Actor" ? this.item.parent : null;
-        let found = actor ? actor.items.find(isRef) : game.items?.find(isRef);
-        if (!found && !actor) {
+        let found = actor?.items.find(isRef) ?? game.items?.find(isRef);
+        if (!found) {
             const pack = game.packs.get("tokyo-nova-axleration.style-skills");
             const index = await pack?.getIndex({ fields: ["system.identificationKey"] });
             found = index?.find(e => e.system?.identificationKey === key && e.uuid !== this.item.uuid) ?? null;
@@ -230,7 +252,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             ui.notifications?.warn(`${doc.name} には識別キーが無いため、レベル参照に使えません。`);
             return;
         }
-        await this._update({ "system.levelRef.enabled": true, "system.levelRef.key": key });
+        await this._update({ "system.levelRef.key": key });
     }
 
     /** レベル参照の参照先のシートを開く。 */
@@ -341,7 +363,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 onClick: () => this._update({ "system.npcAcquisition.actorRef": { uuid: "", name: "" } }),
             }], { jQuery: false, fixed: true });
         }
-        // レベル参照: 参照するスタイル技能はドロップで関連付け、右クリックで解除する
+        // レベル参照(辞典から参照): 参照するスタイル技能はドロップで関連付け、右クリックで解除する
         for (const zone of this.element.querySelectorAll('[data-drop-area="level-ref"]')) {
             zone.addEventListener("dragover", (event) => event.preventDefault());
             zone.addEventListener("drop", (event) => this._onDropLevelRef(event));
@@ -351,7 +373,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             new CM(this.element, '[data-context-menu-type="level-ref"]', [{
                 label: "リンク解除",
                 icon: '<i class="fas fa-unlink"></i>',
-                onClick: () => this._update({ "system.levelRef.enabled": false, "system.levelRef.key": "" }),
+                onClick: () => this._update({ "system.levelRef.key": "" }), // 解除するとインポートボックスに戻る
             }], { jQuery: false, fixed: true });
         }
         if (this.element.querySelector('[data-context-menu-type="rewrite-ref"]')) {

@@ -650,23 +650,38 @@
                         </div>
                     </div>
 
-                    {{!-- レベル参照: 参照するスタイル技能をインポートボックスへのドロップで関連付ける
-                         (識別キーで持つ。右クリックで解除・2026-12-09) --}}
-                    <div class="tnx-form-field">
-                        <div class="form-group">
-                            <label>レベル参照</label>
-                            {{#if levelRefTarget}}
-                            <button type="button" class="tnx-linked-btn{{#if levelRefTarget.missing}} is-missing{{/if}}"
-                                    data-action="viewLevelRef" data-context-menu-type="level-ref">
-                                {{#if levelRefTarget.img}}<img src="{{levelRefTarget.img}}" class="tnx-linked-btn__icon"/>{{/if}}
-                                <span class="tnx-linked-btn__label">{{levelRefTarget.name}}{{#if levelRefTarget.missing}}（見つかりません）{{/if}}</span>
-                            </button>
-                            {{else}}
-                            <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="level-ref">
-                                <span>参照するスタイル技能をここにドロップ</span>
+                    {{!-- レベル参照: 参照先は識別キーで持つ。「辞典から参照」オンなら辞典の技能をインポートボックスへ
+                         ドロップ(右クリックで解除)、オフなら同一アクター内のスタイル技能をプルダウンで選ぶ(2026-12-09) --}}
+                    <div class="skill-switch">
+                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.levelRef.enabled" {{checked system.levelRef.enabled}}>レベル参照</label>
+                        {{#if system.levelRef.enabled}}
+                        <div class="skill-switch__body tnx-form-field">
+                            <div class="form-group">
+                                <label>辞典から参照</label>
+                                <input type="checkbox" name="system.levelRef.fromDictionary" {{checked system.levelRef.fromDictionary}}>
                             </div>
-                            {{/if}}
+                            <div class="form-group">
+                                <label>参照先</label>
+                                {{#if system.levelRef.fromDictionary}}
+                                {{#if levelRefTarget}}
+                                <button type="button" class="tnx-linked-btn{{#if levelRefTarget.missing}} is-missing{{/if}}"
+                                        data-action="viewLevelRef" data-context-menu-type="level-ref">
+                                    {{#if levelRefTarget.img}}<img src="{{levelRefTarget.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                    <span class="tnx-linked-btn__label">{{levelRefTarget.name}}{{#if levelRefTarget.missing}}（見つかりません）{{/if}}</span>
+                                </button>
+                                {{else}}
+                                <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="level-ref">
+                                    <span>参照するスタイル技能をここにドロップ</span>
+                                </div>
+                                {{/if}}
+                                {{else}}
+                                <select name="system.levelRef.key">
+                                    {{selectOptions levelRefChoices selected=system.levelRef.key}}
+                                </select>
+                                {{/if}}
+                            </div>
                         </div>
+                        {{/if}}
                     </div>
                 </fieldset>
 
