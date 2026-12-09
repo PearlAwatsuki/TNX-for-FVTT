@@ -390,22 +390,6 @@ export function buildMiracleCardData(item, { description = "", condition = "", r
 // 用途を、元の神業の名前・使用回数・印のもとで実行する)。
 
 /**
- * 選択肢から選んで固定した効果(《万能道具》《半身》《神意》)。効果は〈フォルム〉等を選ぶときに神業側で
- * 選んで固定する(スタイル→神業→スタイル技能の順・使用時に取得技能から導かない=ユーザー訂正 2026-09-04)。
- * 選んだ選択肢(selected)がその参照先。未選択でも選択肢が1つなら自動。
- * @param {{mode?: string, choices?: Array<{label?: string, uuid?: string}>, selected?: string}|null|undefined} asOther
- * @returns {?{uuid: string, reason?: "unselected"|"noChoices"}} choice 以外は null
- */
-export function asOtherSelection(asOther) {
-    if (asOther?.mode !== "choice") return null;
-    const choices = (asOther.choices ?? []).filter(c => c?.uuid);
-    if (!choices.length) return { uuid: "", reason: "noChoices" };
-    if (asOther.selected && choices.some(c => c.uuid === asOther.selected)) return { uuid: asOther.selected };
-    if (choices.length === 1) return { uuid: choices[0].uuid };
-    return { uuid: "", reason: "unselected" };
-}
-
-/**
  * 他の神業から写した文(効果文・経験点の取得条件)で、元の神業の名前を名乗る神業の名前に置き換える
  * (《ファイト！》→《万能道具》)。効果文《万能道具》「《万能道具》を『うまく使った』条件は、元となった
  * 神業と同じである」——その文を名乗るのは写し先の神業なので、文中の神業名も写し先のものにする

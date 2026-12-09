@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-const { usageTargetGroup, usageCardForm, planUsageTargets } =
+const { usageTargetGroup, planUsageTargets } =
   await import("../../scripts/rules/usage-target-plan.mjs");
 
 describe("usageTargetGroup()（対象値の群分け・2026-07-18 決定表）", () => {
@@ -19,26 +19,6 @@ describe("usageTargetGroup()（対象値の群分け・2026-07-18 決定表）",
   it("チーム/シーン/範囲等= manual", () => {
     for (const t of ["team", "scene", "sceneSelect", "area", "areaSelect"]) {
       expect(usageTargetGroup(t)).toBe("manual");
-    }
-  });
-});
-
-describe("usageCardForm()（カード形式: 対象×対決）", () => {
-  it("対決あり×対象なし群= open（オープンリアクション）", () => {
-    expect(usageCardForm({ target: "blank", opposed: true })).toBe("open");
-    expect(usageCardForm({ target: "explanation", opposed: true })).toBe("open");
-    expect(usageCardForm({ target: "other", opposed: true })).toBe("open");
-  });
-
-  it("対決あり×対象あり群= targeted（攻撃扱いの対決）", () => {
-    expect(usageCardForm({ target: "single", opposed: true })).toBe("targeted");
-    expect(usageCardForm({ target: "self", opposed: true })).toBe("targeted");
-    expect(usageCardForm({ target: "team", opposed: true })).toBe("targeted");
-  });
-
-  it("非対決= plain（普通のカード）", () => {
-    for (const t of ["blank", "self", "single", "team", "explanation"]) {
-      expect(usageCardForm({ target: t, opposed: false })).toBe("plain");
     }
   });
 });

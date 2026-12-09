@@ -530,17 +530,6 @@ export function gatherCheckBonusSources(effects, criteria, evaluateValue = Numbe
 }
 
 /**
- * 判定バフの合計ボーナスを算出する(フェーズ9-3 v2)。{@link gatherCheckBonusSources} の値の総和。
- *
- * @param {Array<object>} effects
- * @param {{type:"skill"|"ability"|"control", skillKeys?:string[], ability?:string}} criteria
- * @returns {number}
- */
-export function computeCheckBonus(effects, criteria) {
-  return gatherCheckBonusSources(effects, criteria).reduce((sum, e) => sum + e.value, 0);
-}
-
-/**
  * ダメージ対象バフ(`damage.vsStyle.*` / `damage.vsWorks.*` / `damage.vsWet[.系統]` /
  * `damage.vsNotWet[.系統]`)の変更キーが、攻撃対象に合致するか(2026-07-10・wet 系は 2026-09-01)。
  * 値バフでなくダメージ算出時に評価する。wet 系は対象未解決(isWet 未供給)では合致しない。

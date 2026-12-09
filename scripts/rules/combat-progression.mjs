@@ -12,25 +12,6 @@
 
 import { confirmMain } from "./combat-turn-order.mjs";
 
-/** フェーズの正規遷移(from → 許可される to の集合)。cleanup→setup は次カット。 */
-const PROCESS_TRANSITIONS = {
-  setup: ["initiative"],
-  initiative: ["main", "cleanup"],
-  main: ["initiative"],
-  cleanup: ["setup"],
-};
-
-/**
- * フェーズ遷移が正規か。未開始(null/undefined)からは setup(カット進行の開始)のみ許可。
- * @param {string|null|undefined} from
- * @param {string} to
- * @returns {boolean}
- */
-export function isValidProcessTransition(from, to) {
-  if (from === null || from === undefined) return to === "setup";
-  return (PROCESS_TRANSITIONS[from] ?? []).includes(to);
-}
-
 /**
  * 「次へ」(nextTurn)1本の前進計画。現フェーズと参加者の状態から、次に起こることを返す。
  * - setup      → { to:"initiative", confirmSetup:true }   セットアップ末の CSカレント確定を伴う

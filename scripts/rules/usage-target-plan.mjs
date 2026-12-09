@@ -29,19 +29,6 @@ export function usageTargetGroup(target) {
 }
 
 /**
- * カード形式: 対決あり×対象なし群=オープンリアクション / 対決あり×対象あり群=攻撃扱いの対決
- * (対象行つき対決判定カード) / 非対決=普通のカード。
- * 攻撃タイプの専用項目(武器・ダメージ・非対決時の制御値即確定)はタイプ駆動のままで、
- * この関数は対象要求とリアクションの形式だけを決める。
- * @param {{target?: string, opposed?: boolean}} usage
- * @returns {"open"|"targeted"|"plain"}
- */
-export function usageCardForm({ target, opposed = false }) {
-    if (!opposed) return "plain";
-    return usageTargetGroup(target) === "none" ? "open" : "targeted";
-}
-
-/**
  * 対象解決の決定。
  * @param {object} p
  * @param {string} [p.target] 用途の対象値

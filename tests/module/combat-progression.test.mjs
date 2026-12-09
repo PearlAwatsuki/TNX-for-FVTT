@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  isValidProcessTransition, arDecrement, planAdvance,
+  arDecrement, planAdvance,
   buildArDecrementUpdate, buildWaitUpdate, buildSetupConfirmUpdate,
   pushInterruptFrame, popInterruptFrame,
 } from "../../scripts/rules/combat-progression.mjs";
@@ -8,24 +8,6 @@ import {
 // 参加者の素データ(combat-turn-order と同形)
 const P = (over = {}) => ({
   id: "x", csCurrent: 0, csBase: 0, actorType: "cast", userOrder: 0, ar: 1, ...over,
-});
-
-describe("isValidProcessTransition()（サブターンモデルのフェーズ遷移・Combat_Flow）", () => {
-  it("正規の遷移を許可する（setup→initiative→main→initiative→…→cleanup→setup）", () => {
-    expect(isValidProcessTransition(null, "setup")).toBe(true);          // カット進行の開始
-    expect(isValidProcessTransition("setup", "initiative")).toBe(true);
-    expect(isValidProcessTransition("initiative", "main")).toBe(true);
-    expect(isValidProcessTransition("main", "initiative")).toBe(true);
-    expect(isValidProcessTransition("initiative", "cleanup")).toBe(true); // 行動可能者なし
-    expect(isValidProcessTransition("cleanup", "setup")).toBe(true);      // 次カット
-  });
-
-  it("不正な遷移を拒否する", () => {
-    expect(isValidProcessTransition("setup", "main")).toBe(false);
-    expect(isValidProcessTransition("main", "cleanup")).toBe(false);
-    expect(isValidProcessTransition("cleanup", "initiative")).toBe(false);
-    expect(isValidProcessTransition("setup", "setup")).toBe(false);
-  });
 });
 
 describe("planAdvance()（nextTurn 1本で進む前進計画・サブターンモデル）", () => {

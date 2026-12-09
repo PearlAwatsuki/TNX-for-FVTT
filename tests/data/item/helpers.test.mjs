@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MockNumberField, MockSchemaField, MockStringField } from "../../setup.mjs";
 
-const { defenceField, attackField, modeValueField, computeItemEffectiveValues, parseEffectTargetKey, parseEffectConditions, evalEffectConditions, resolveItemTotalPath, checkChangeMatches, computeCheckBonus, gatherCheckBonusSources, damageVsChangeMatches, gatherDamageVsSources, damageDealtChangeMatches, gatherDamageDealtSources, damageTakenChangeMatches, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, actorCardValueOverride, itemChangeTargets, buildTransferredEffectData, planTransferCopySync, transferCopyIsCurrent, activeEffectChangeType, isOutfitItem, planCapabilityTransferCleanup, effectAutoApplies, analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, AE_FLAG_PARAMS, flagTotalPath, readFlag, computeFlagEffectiveValues, parseBooleanFlagValue, isOutfitServiceImmune, isOutfitMalfunctioning, planOutfitFlagToggle, isOutfitDestroyed, isOutfitUnusable, itemKindLabel } = await import("../../../scripts/data/item/helpers.mjs");
+const { defenceField, attackField, modeValueField, computeItemEffectiveValues, parseEffectTargetKey, parseEffectConditions, evalEffectConditions, resolveItemTotalPath, checkChangeMatches, gatherCheckBonusSources, damageVsChangeMatches, gatherDamageVsSources, damageDealtChangeMatches, gatherDamageDealtSources, damageTakenChangeMatches, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, actorCardValueOverride, itemChangeTargets, buildTransferredEffectData, planTransferCopySync, transferCopyIsCurrent, activeEffectChangeType, isOutfitItem, planCapabilityTransferCleanup, effectAutoApplies, analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, AE_FLAG_PARAMS, flagTotalPath, readFlag, computeFlagEffectiveValues, parseBooleanFlagValue, isOutfitServiceImmune, isOutfitMalfunctioning, planOutfitFlagToggle, isOutfitDestroyed, isOutfitUnusable, itemKindLabel } = await import("../../../scripts/data/item/helpers.mjs");
 
 describe("defenceField()", () => {
   it("呼び出せる", () => {
@@ -189,56 +189,6 @@ describe("checkChangeMatches()", () => {
     expect(checkChangeMatches("check.all", { type: "skill", skillKeys: ["melee"] })).toBe(true);
     expect(checkChangeMatches("check.all", { type: "ability", ability: "reason" })).toBe(true);
     expect(checkChangeMatches("check.all", { type: "control", ability: "reason" })).toBe(false);
-  });
-});
-
-describe("computeCheckBonus()（同一効果の重複適用不可）", () => {
-  const crit = { type: "skill", skillKeys: ["society_police", "society_media"] };
-
-  it("単一効果＝その値", () => {
-    const effs = [{ identity: "e1", changes: [{ key: "check.society_*", value: "1" }] }];
-    expect(computeCheckBonus(effs, crit)).toBe(1);
-  });
-
-  it("同一効果が複数技能に合致しても1回(プレフィックスが2技能に当たっても+1)", () => {
-    // crit に society 技能が2つあるが、1エフェクトなので +1
-    const effs = [{ identity: "e1", changes: [{ key: "check.society_*", value: "1" }] }];
-    expect(computeCheckBonus(effs, crit)).toBe(1);
-  });
-
-  it("同一 identity の複数効果は最大採用", () => {
-    const effs = [
-      { identity: "buffA", changes: [{ key: "check.society_*", value: "1" }] },
-      { identity: "buffA", changes: [{ key: "check.society_*", value: "3" }] },
-    ];
-    expect(computeCheckBonus(effs, crit)).toBe(3);
-  });
-
-  it("別 identity はスタック", () => {
-    const effs = [
-      { identity: "buffA", changes: [{ key: "check.society_*", value: "1" }] },
-      { identity: "buffB", changes: [{ key: "check.society_*", value: "2" }] },
-    ];
-    expect(computeCheckBonus(effs, crit)).toBe(3);
-  });
-
-  it("stackable は重複排除せず加算", () => {
-    const effs = [
-      { identity: "buffA", stackable: true, changes: [{ key: "check.society_*", value: "1" }] },
-      { identity: "buffA", stackable: true, changes: [{ key: "check.society_*", value: "1" }] },
-    ];
-    expect(computeCheckBonus(effs, crit)).toBe(2);
-  });
-
-  it("非アクティブはスキップ", () => {
-    const effs = [{ identity: "e1", active: false, changes: [{ key: "check.society_*", value: "5" }] }];
-    expect(computeCheckBonus(effs, crit)).toBe(0);
-  });
-
-  it("1つの効果の複数の該当行は合算される（行は効果の内容・2026-07-17 裁定）", () => {
-    // 禁止は「同名効果の二重適用」(インスタンス単位)であり、1効果内の行は畳み込まない
-    const effs = [{ identity: "e1", changes: [{ key: "check.all", value: "1" }, { key: "check.society_police", value: "2" }] }];
-    expect(computeCheckBonus(effs, crit)).toBe(3);
   });
 });
 

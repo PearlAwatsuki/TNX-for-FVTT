@@ -57,15 +57,6 @@ export function calcRlExpBreakdown({ venue = false, playerTotal = 0, playerCount
 }
 
 /**
- * RL の経験点合計。内訳は calcRlExpBreakdown を参照。
- * @param {{venue?:boolean, playerTotal?:number, playerCount?:number}} args
- * @returns {number}
- */
-export function calcRlExpTotal(args = {}) {
-    return calcRlExpBreakdown(args).total;
-}
-
-/**
  * 神業アイテムの消費済み回数(`uses.spent`)の合算。「全て自動で入力する」の神業欄の元
  * (2026-08-30 ユーザー承認)。消費の記帳であって「上手く使った」の判断ではない——上手く
  * なかった分は RL が減らす(半自動の枠内・§4.2)。

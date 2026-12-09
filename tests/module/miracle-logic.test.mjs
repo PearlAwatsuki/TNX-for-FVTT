@@ -10,7 +10,7 @@ import {
     defencePreventPlan, unprotectedTargetIndices, negateCheckGate, negatedCheckMods, evadePlan, recoveryCandidateAllowed,
     terminalKindFor, buildMiracleDamageFlag, miracleResultLabel, miracleTargetOutcome,
     withoutConsumption, interferenceCandidates, addUseEffectSource,
-    asOtherSelection, renameMiracleInText, miracleLogCandidates, buildMiracleUseLogEntry, miracleUseFromMessageFlags,
+    renameMiracleInText, miracleLogCandidates, buildMiracleUseLogEntry, miracleUseFromMessageFlags,
     miracleUsePending, markMiracleUseApplied, conditionSwapPlan, miracleRemovalUpdate, miracleIdentityMatches,
     listDestroyableOutfits,
     miracleRewriteCandidates, miracleRewriteVia, miracleCardTextPlan } from "../../scripts/rules/miracle.mjs";
@@ -450,24 +450,6 @@ describe("addUseEffectSource()（《ファイト！》が対象の神業に載�
 // ─── 他の神業として使う神業(17-5・《万能道具》《突然変異》) ───────────────────────────
 // 効果文《万能道具》「取得している〈フォルム〉によって、異なるスタイルの神業と同等の効果が発生する」＋対応表／
 // 《突然変異》「そのアクト中に使用された神業をコピーして使用する」「あなたが登場したシーンで使用されたものに限られる」
-
-describe("asOtherSelection()（選択肢から選んで固定した効果・《万能道具》《半身》《神意》）", () => {
-    // 効果は〈フォルム〉等を選ぶときに神業側で選んで固定する(スタイル→神業→スタイル技能の順・使用時に
-    // 取得技能から導かない=ユーザー訂正 2026-09-04)
-    const choices = [{ skillUuid: "S.weapon", uuid: "U.dance" }, { skillUuid: "S.weapon", uuid: "U.finish" }, { skillUuid: "S.armor", uuid: "U.fortress" }];
-    it("選んだ選択肢(selected)がその参照先", () => {
-        expect(asOtherSelection({ mode: "choice", choices, selected: "U.fortress" })).toEqual({ uuid: "U.fortress" });
-    });
-    it("未選択で選択肢が複数なら unselected(警告して中止)・選択肢が1つなら自動", () => {
-        expect(asOtherSelection({ mode: "choice", choices, selected: "" })).toEqual({ uuid: "", reason: "unselected" });
-        expect(asOtherSelection({ mode: "choice", choices: [choices[2]], selected: "" })).toEqual({ uuid: "U.fortress" });
-    });
-    it("選択肢に無い selected は無効・参照先の無い選択肢は数えない・choice 以外は null", () => {
-        expect(asOtherSelection({ mode: "choice", choices, selected: "U.gone" })).toEqual({ uuid: "", reason: "unselected" });
-        expect(asOtherSelection({ mode: "choice", choices: [{ skillUuid: "S.x", uuid: "" }], selected: "" })).toEqual({ uuid: "", reason: "noChoices" });
-        expect(asOtherSelection({ mode: "log", choices, selected: "U.dance" })).toBeNull();
-    });
-});
 
 describe("renameMiracleInText()（写した経験点の取得条件の神業名を写し先の名前にする）", () => {
     // 効果文《万能道具》「《万能道具》を『うまく使った』条件は、元となった神業と同じである」＝条件の文を

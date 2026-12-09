@@ -61,16 +61,6 @@ export function alternativeComboNames(comboSkill) {
 }
 
 /**
- * comboSkill が「単一の特定技能名」を指すならその識別キー、そうでなければ null。
- * @param {Array} comboSkill
- * @returns {string|null}
- */
-export function singleComboSkillName(comboSkill) {
-  const names = mandatoryComboNames(comboSkill);
-  return names.length === 1 ? names[0] : null;
-}
-
-/**
  * 技能チェーン解決(用途設定時)。起点 root の「技能」欄を必須グループで辿り、ベースの既定値と必須参加技能を確定する。
  * 各段は本体キー優先・無ければ代用技能で解決する。
  *

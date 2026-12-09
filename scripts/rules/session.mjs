@@ -346,22 +346,6 @@ export function flattenScenes(scenes) {
 }
 
 /**
- * 台本順(フェイズ順→行順)で現在シーンの次にあたる行を返す。
- * 現在シーンが不明・未指定なら先頭行(アクト開始直後のフォールバック)。最後の行なら null。
- * @param {object|null} scenes
- * @param {string} currentSceneId
- * @returns {?{phase:string, row:object}}
- */
-export function nextSceneRow(scenes, currentSceneId) {
-    if (!scenes) return null;
-    const flat = flattenScenes(scenes);
-    if (!flat.length) return null;
-    const index = flat.findIndex(e => e.row?.id === currentSceneId);
-    if (index < 0) return flat[0];
-    return flat[index + 1] ?? null;
-}
-
-/**
  * 台本順(フェイズ順→行順)の通し番号を行 id ごとに返す(14-8)。
  * 巡回シーンを含むアクトでは上演中のシーン数が変動するため、台本の No. は手入力をやめて
  * この並び順から自動で振る(上演中の番号は実行状態のカウンタが別に持つ)。

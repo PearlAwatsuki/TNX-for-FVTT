@@ -6,7 +6,6 @@ import {
   hasNegativeDangerOutfit,
   isAppearanceSkillKey,
   formatAppearanceSummary,
-  isAppearanceBlockedScene,
   normalizeAppearanceActors,
   sceneEntryAppearances,
   groupCharacterChoices,
@@ -170,16 +169,6 @@ describe("formatAppearanceSummary()（パネルの「登場：」行・2026-08-0
   });
 });
 
-describe("isAppearanceBlockedScene()（登場：不可＝判定もチーム免除も塞ぐ・2026-08-09 裁定）", () => {
-  it("none のシーンだけ塞ぐ（既定＝エリア準拠は塞がない）", () => {
-    expect(isAppearanceBlockedScene({ appearanceMode: "none" })).toBe(true);
-    expect(isAppearanceBlockedScene({ appearanceMode: "area" })).toBe(false);
-    expect(isAppearanceBlockedScene({ appearanceMode: "fixed" })).toBe(false);
-    expect(isAppearanceBlockedScene({})).toBe(false);
-    expect(isAppearanceBlockedScene(null)).toBe(false);
-  });
-});
-
 describe("normalizeAppearanceActors()（登場キャラクターの事前設定・14-8）", () => {
   it("hideName の既定は false・アクター参照の無い行は落とす", () => {
     expect(normalizeAppearanceActors([
@@ -285,7 +274,6 @@ describe("resolveSceneAppearance()（行＋実行時の上書きの合成・14-8
   it("「登場：不可」もそのまま通す（上書きで解除されない）", () => {
     const resolved = resolveSceneAppearance({ appearanceMode: "none" }, { area: "red", appearanceValue: 8 });
     expect(resolved.mode).toBe("none");
-    expect(isAppearanceBlockedScene({ appearanceMode: resolved.mode })).toBe(true);
   });
 
   it("「未設定」の行は上書きを数値指定として使う（エリアの性質は上書きのエリアに従う）", () => {

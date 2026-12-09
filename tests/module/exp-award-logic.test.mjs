@@ -3,7 +3,6 @@ import {
   EXP_AWARD_CHECKS,
   calcPlayerExpTotal,
   calcRlExpBreakdown,
-  calcRlExpTotal,
   sumMiracleSpent,
   buildAutoFilledRow,
   awardEntryDate,
@@ -34,27 +33,6 @@ describe("calcPlayerExpTotal()（チェック＋神業×1＋登場シーン×1[�
   it("欠損・負数は0として頑健", () => {
     expect(calcPlayerExpTotal({})).toBe(0);
     expect(calcPlayerExpTotal({ checks: null, miracleCount: -3, sceneCount: -1 })).toBe(0);
-  });
-});
-
-describe("calcRlExpTotal()（RL＝会場手配＋PL合計÷min(3, PL人数)[切り捨て]・2026-08-30 是正）", () => {
-  it("PL 3人以上は合計を3で割る（切り捨て）", () => {
-    expect(calcRlExpTotal({ venue: false, playerTotal: 40, playerCount: 3 })).toBe(13);
-    expect(calcRlExpTotal({ venue: false, playerTotal: 40, playerCount: 5 })).toBe(13);
-  });
-
-  it("PL 3人未満は合計を人数で割る", () => {
-    expect(calcRlExpTotal({ venue: false, playerTotal: 41, playerCount: 2 })).toBe(20);
-    expect(calcRlExpTotal({ venue: false, playerTotal: 7, playerCount: 1 })).toBe(7);
-  });
-
-  it("会場手配で +1", () => {
-    expect(calcRlExpTotal({ venue: true, playerTotal: 9, playerCount: 5 })).toBe(1 + 3);
-  });
-
-  it("PL がいなければ配分 0（0除算しない・会場のみ）", () => {
-    expect(calcRlExpTotal({ venue: true, playerTotal: 0, playerCount: 0 })).toBe(1);
-    expect(calcRlExpTotal({})).toBe(0);
   });
 });
 

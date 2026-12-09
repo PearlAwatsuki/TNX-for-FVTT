@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   mandatoryComboNames,
   alternativeComboNames,
-  singleComboSkillName,
   resolveSkillChain,
   resolveUsageSkills,
   comboLockAnalysis,
@@ -48,17 +47,6 @@ describe("alternativeComboNames()", () => {
       { value: "skillName", name: "y", isMandatory: true },
     ])).toEqual([]);
     expect(alternativeComboNames([{ value: "skillName", name: "@element" }])).toEqual([]);
-  });
-});
-
-describe("singleComboSkillName()", () => {
-  it("具体技能名がちょうど1つのときキーを返す", () => {
-    expect(singleComboSkillName([{ value: "skillName", name: "psychology" }])).toBe("psychology");
-  });
-  it("複数・カテゴリ・なし は null", () => {
-    expect(singleComboSkillName([{ value: "skillName", name: "a" }, { value: "skillName", name: "b", isMandatory: true }])).toBeNull();
-    expect(singleComboSkillName([{ value: "skillName", name: "@element" }])).toBeNull();
-    expect(singleComboSkillName([{ value: "none" }])).toBeNull();
   });
 });
 

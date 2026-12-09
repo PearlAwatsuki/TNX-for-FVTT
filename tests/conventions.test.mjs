@@ -109,16 +109,7 @@ describe("規約: 参照されない export を残さない", () => {
 
   // 本番から呼ばれず、テストだけが生かしている export。
   // テストが**使われていない実装の仕様を固定し続ける**状態なので、増やさない。
-  const TEST_ONLY = new Set([
-    "scripts/data/item/helpers.mjs::computeCheckBonus",
-    "scripts/rules/appearance.mjs::isAppearanceBlockedScene",
-    "scripts/rules/combat-progression.mjs::isValidProcessTransition",
-    "scripts/rules/exp-award.mjs::calcRlExpTotal",
-    "scripts/rules/miracle.mjs::asOtherSelection",
-    "scripts/rules/session.mjs::nextSceneRow",
-    "scripts/rules/skill-chain-resolution.mjs::singleComboSkillName",
-    "scripts/rules/usage-target-plan.mjs::usageCardForm",
-  ]);
+  const TEST_ONLY = new Set([]);
 
   it("どこからも参照されない export が増えていない", () => {
     const found = rows.filter(r => r.inSrc === 0 && r.inTst === 0).map(r => r.id);

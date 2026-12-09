@@ -172,19 +172,6 @@ export function formatAppearanceSummary({ mode = "area", targetValue = null, ski
 }
 
 /**
- * 「登場：不可」のシーンか(2026-08-09 ユーザー裁定)。シーンプレイヤー以外のキャストは登場
- * できないシーンで、**チーム免除でも登場できない**。登場判定そのものは行える(結果が必ず
- * 失敗になる=2026-08-15 裁定・appearanceCheckParams の forcedFailure)ため、このゲートが
- * 塞ぐのはチーム経由の自動登場だけ。RL による登場(パネルの手動登場・台本の事前設定)は
- * このゲートの外側にある。
- * @param {?{appearanceMode?: string}} row 正規化済みシーン行
- * @returns {boolean}
- */
-export function isAppearanceBlockedScene(row) {
-    return (row?.appearanceMode ?? "area") === "none";
-}
-
-/**
  * シーン行の「登場キャラクター」事前設定を正規化する(14-8)。
  * `hideName` は名前を伏せて登場させる指定(卓には「？？？」と表示される)。
  * @param {?Array<{actorId?: string, hideName?: boolean}>} list
