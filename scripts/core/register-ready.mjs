@@ -222,7 +222,7 @@ export async function onSystemReady() {
         }
         if (item.type === "styleSkill") {
             autoAcquireForStyleSkill(item.parent, item);
-        } else if (item.system?.hasDerivedData === true) {
+        } else if ((item.system?.derivedDataRefs?.length ?? 0) > 0) {
             // 派生元アウトフィット: 派生データを自動生成(各々 isDerivedData=true＝経験点なし)
             autoImportDerivedData(item.parent, item);
         }

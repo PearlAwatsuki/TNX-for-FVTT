@@ -47,8 +47,9 @@ describe("hiddenOutfitFields()", () => {
         expect(paths({ majorCategory: "service", part })).toEqual(expect.arrayContaining(["isMalfunction", "isDestroyed"]));
     });
     it("特性: 派生データ・式神", () => {
-        expect(paths({ hasDerivedData: true, isShiki: true })).toContain("isDerivedData");
-        expect(paths({ hasDerivedData: false })).toEqual(expect.arrayContaining(["derivedDataRefs", "shikiType"]));
+        expect(paths({ derivedDataRefs: [{ uuid: "u", name: "n" }], isShiki: true })).toContain("isDerivedData");
+        expect(paths({ derivedDataRefs: [] })).toEqual(expect.arrayContaining(["shikiType"]));
+        expect(paths({ derivedDataRefs: [] })).not.toContain("derivedDataRefs");
     });
     it("数値パラメータは「数値」以外で値を戻し、住宅オプションは危険値ごと戻す", () => {
         const p = paths({ buy: { mode: "reference", value: 3 }, hide: { mode: "value", value: 2 }, controlMod: { mode: "none", value: 1 },

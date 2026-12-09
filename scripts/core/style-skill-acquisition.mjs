@@ -176,7 +176,7 @@ export async function autoAcquireForStyleSkill(actor, styleSkillItem) {
 }
 
 /**
- * 派生元アウトフィット（hasDerivedData）がアクターに作成された時、derivedDataRefs を全て複製生成し、
+ * 派生元アウトフィット（derivedDataRefs がある）がアクターに作成された時、derivedDataRefs を全て複製生成し、
  * 派生データ本体マーク（isDerivedData=true＝常備化経験点を消費しない）を付ける。
  * 選択はせず全て自動生成する（派生データは親に内在＝ユーザーの選択対象でない。例: Tウェポンのタップ→武器）。
  * @param {Actor} actor 取得先アクター

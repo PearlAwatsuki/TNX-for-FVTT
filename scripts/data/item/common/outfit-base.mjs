@@ -134,7 +134,8 @@ export class OutfitBaseTemplate extends SystemDataModel {
       isShiki:        new fields.BooleanField({ initial: false }), // 式神装備(ON でタイプ欄を表示)
       shikiType:      new fields.StringField({ initial: "" }),     // 式神のタイプ(SHIKI_TYPES: attack/defense/drive/independent)
       isDerivedData:  new fields.BooleanField({ initial: false }), // 派生データ本体(常備化経験点を消費しない)
-      hasDerivedData: new fields.BooleanField({ initial: false }), // 派生元(アクター取得時に派生データを自動生成する)
+      // 派生データ(シートのインポートボックスで関連付け)。あれば派生元＝アクター取得時に派生データを自動生成する
+      // (旧 hasDerivedData スイッチは 2026-12-09 廃止)
       derivedDataRefs: new fields.ArrayField(new fields.SchemaField({
         uuid: new fields.StringField({ initial: "" }),
         name: new fields.StringField({ initial: "" }),

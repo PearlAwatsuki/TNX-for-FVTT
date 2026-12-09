@@ -182,8 +182,8 @@
                             <input type="checkbox" name="system.isShiki" {{checked system.isShiki}}>
                             <span>式神装備</span>
                         </label>
-                        {{!-- 派生データ: 「派生データを持つ」が ON のときは非表示(派生元は自身が派生データではない) --}}
-                        {{#unless system.hasDerivedData}}
+                        {{!-- 派生データ: 派生データを関連付けた派生元では非表示(派生元は自身が派生データではない) --}}
+                        {{#unless system.derivedDataRefs.length}}
                         <label class="outfit-flag">
                             <input type="checkbox" name="system.isDerivedData" {{checked system.isDerivedData}}>
                             <span>派生データ</span>
@@ -862,12 +862,8 @@
                             </div>
                         </div>
 
-                        {{!-- 派生データを持つ(詳細設定・使用回数の上。ON で派生データ参照UIを同セクション内に表示) --}}
-                        <div class="form-group">
-                            <label for="hasDerived-{{item._id}}">派生データを持つ</label>
-                            <input type="checkbox" name="system.hasDerivedData" id="hasDerived-{{item._id}}" {{checked system.hasDerivedData}}>
-                        </div>
-                        {{#if system.hasDerivedData}}
+                        {{!-- 派生データ(詳細設定・使用回数の上)。インポートボックスへのドロップで関連付ける
+                             (旧「派生データを持つ」スイッチは 2026-12-09 廃止。派生データがあれば派生元) --}}
                         <div class="form-group align-start">
                             <label>派生データ</label>
                             <div class="style-acquire-list">
@@ -882,7 +878,6 @@
                                 </div>
                             </div>
                         </div>
-                        {{/if}}
 
                         {{!-- 使用回数(スタイル技能と同形。数値入力はスピナー不使用の例外) --}}
                         <div class="form-group">

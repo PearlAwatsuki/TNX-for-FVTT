@@ -114,8 +114,7 @@ export function hiddenOutfitFields(system, env = {}) {
     if (s.majorCategory === "service") { add("isMalfunction"); add("isDestroyed"); }
 
     // 特性
-    if (s.hasDerivedData) add("isDerivedData");
-    if (!s.hasDerivedData) add("derivedDataRefs");
+    if ((s.derivedDataRefs?.length ?? 0) > 0) add("isDerivedData"); // 派生元は自身が派生データではない
     if (!s.isShiki) add("shikiType");
 
     // 数値パラメータ: モードが「数値」以外なら値を戻す
