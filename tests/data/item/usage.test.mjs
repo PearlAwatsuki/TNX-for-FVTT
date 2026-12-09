@@ -33,7 +33,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
       expect(row.amount.options.integer).toBe(true);
     });
 
-    it("migrateData: 旧 type(parent/itemUses/miracleUses/actionRank) → item/resource へ移行（旧 ammo 行は破棄）", () => {
+    it("migrateData: 旧 type(parent/itemUses/miracleUses/ammo/actionRank) → item/resource へ移行", () => {
       const src = UsageTemplate.migrateData({ actions: [{ _id: "a", type: "check", consumeTargets: [
         { type: "parent", itemId: "", amount: 1 },
         { type: "itemUses", itemId: "s1", amount: 2 },
@@ -45,16 +45,18 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
         { type: "item", itemId: "", resource: "uses", amount: 1 },
         { type: "item", itemId: "s1", resource: "uses", amount: 2 },
         { type: "item", itemId: "m1", resource: "uses", amount: 1 },
+        { type: "item", itemId: "w1", resource: "ammo", amount: -3 },
         { type: "actionRank", itemId: "", resource: "uses", amount: 1 },
       ]);
     });
 
-    it("migrateData: 残弾の廃止(2026-07-19)=resource 'ammo' の行は移行せず行ごと破棄する", () => {
-      const src = UsageTemplate.migrateData({ actions: [{ _id: "a", type: "check", consumeTargets: [
-        { type: "item", itemId: "w1", resource: "ammo", amount: 1 },
+    it("migrateData: 残弾の行(射撃の消費・リロードの負値消費)は残す(残弾は 2026-07-19 に別資源として再導入)", () => {
+      const src = UsageTemplate.migrateData({ actions: [{ _id: "a", type: "declaration", consumeTargets: [
+        { type: "item", itemId: "", resource: "ammo", amount: -6 },
         { type: "item", itemId: "s1", resource: "uses", amount: 2 },
       ] }] });
       expect(src.actions[0].consumeTargets).toEqual([
+        { type: "item", itemId: "", resource: "ammo", amount: -6 },
         { type: "item", itemId: "s1", resource: "uses", amount: 2 },
       ]);
     });

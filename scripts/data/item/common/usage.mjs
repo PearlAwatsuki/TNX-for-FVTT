@@ -633,7 +633,6 @@ export class UsageTemplate extends SystemDataModel {
                 // 消費先設定の type 再編(2026-07-18): 旧 type(parent/itemUses/miracleUses/ammo/actionRank)を
                 // 新モデル {type:"item"|"actionRank", itemId, resource:"uses"|"ammo"} へ移行。
                 // parent→item/self/uses・itemUses/miracleUses→item/itemId/uses・ammo→item/itemId/ammo
-                // (残弾行は下の 2026-07-19 の破棄で最終的に取り除かれる)。
                 if (Array.isArray(migrated.consumeTargets) && migrated.consumeTargets.some(t => t && t.resource === undefined)) {
                     migrated = {
                         ...migrated,
@@ -648,15 +647,8 @@ export class UsageTemplate extends SystemDataModel {
                         }),
                     };
                 }
-                // 残弾の廃止(2026-07-19 ユーザー確定): 弾数管理は使用回数へ一本化し、既存の残弾データは
-                // 移行せず破棄する。残った「残弾数」の消費行はそのままにすると、資源を失って
-                // 「使用回数」行として復活し、制限なしの武器を指す no-op の飾り行になるため行ごと削除する。
-                if (Array.isArray(migrated.consumeTargets) && migrated.consumeTargets.some(t => t?.resource === "ammo")) {
-                    migrated = {
-                        ...migrated,
-                        consumeTargets: migrated.consumeTargets.filter(t => t?.resource !== "ammo"),
-                    };
-                }
+                // ※残弾の消費行の破棄(2026-07-19 の一本化)は撤去した(2026-12-09)。残弾は同日に別資源として
+                //   再導入したが破棄が残り、射撃の消費・リロードの残弾の行が保存のたびに消えていた。
                 return migrated;
             });
         }
