@@ -7,7 +7,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { resolveUsageSettings, diagnoseUsageSettings, usageDerivationApplies } from "../rules/usage-skill-sync.mjs";
+import { resolveUsageSettings, diagnoseUsageSettings, derivedUsageFields } from "../rules/usage-skill-sync.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
 import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/skill-chain-resolution.mjs";
@@ -92,14 +92,15 @@ export const ACQUIRE_MODES = Object.freeze({
  * - context.fieldEditable[項目] = 入力欄を編集できるか(導いた値の項目は編集不可=送信されない)
  * @param {object} context
  * @param {object} usage 保存された用途
- * @param {boolean} applies この用途の設定を組み合わせた技能から導くか(usageDerivationApplies)
+ * @param {string[]} derivedFields 組み合わせた技能から導く項目(derivedUsageFields)
  */
-export function applyDerivedDisplay(context, usage, applies) {
+export function applyDerivedDisplay(context, usage, derivedFields) {
     context.overrideUi = {};
     context.fieldEditable = {};
     context.derivedField = {};
     for (const field of USAGE_OVERRIDE_FIELDS) {
         const on = usage.overrides?.[field] === true;
+        const applies = derivedFields.includes(field);
         const derived = applies && !on;
         context.overrideUi[field] = { show: context.editable && applies, on };
         context.derivedField[field] = derived;
@@ -149,7 +150,7 @@ export async function prepareUsageContext(sheet, context) {
     context.editable   = sheet._item.isOwner;
     // 上書きのフラグ(2026-11-28・rules/usage-parameters.mjs): 導いた値の項目は入力欄を入力不可にする
     // (入力欄は送信されない)。切り替えは、組み合わせた技能から設定を導く用途にだけ出す
-    applyDerivedDisplay(context, usage, usageDerivationApplies(usage, sheet._item, getSibling));
+    applyDerivedDisplay(context, usage, derivedUsageFields(usage, sheet._item, getSibling));
     context.skillOpts  = TnxSkillUtils.getSkillOptions();
     // 用途では「解説参照」を選べない(KI-033・2026-07-19 裁定: 用途は解説の実装そのもの=自己参照)。
     // 技能シートと共用の選択肢から撤去し、保存済みの旧値は「その他」として表示する

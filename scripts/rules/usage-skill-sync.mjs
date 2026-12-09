@@ -1,6 +1,6 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
 import { effectiveBaseSkillId, isMiracleType, isReactionType } from "./usage-types.mjs";
-import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
+import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, derivableUsageFields } from "./usage-parameters.mjs";
 import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
@@ -38,6 +38,16 @@ export function usageDerivationApplies(usage, parent, getItem = () => null) {
     if (!usage || !parent || usage.settingsVersion !== USAGE_SETTINGS_VERSION) return false;
     if (parent.type === "miracle" || isMiracleType(usage.type) || Number.isFinite(usage.fixedResult)) return false;
     return usageParticipants(usage, parent, getItem).some(item => SKILL_TYPES.has(item.type));
+}
+
+/**
+ * この用途で、組み合わせた技能から導く上書きの対象項目(導かない用途なら空)。用途シートはこの項目だけを
+ * 導いた値として入力不可にする(スタイル技能が参加しない用途のタイミング・対象・射程・目標値は手で入れる)。
+ * @returns {string[]}
+ */
+export function derivedUsageFields(usage, parent, getItem = () => null) {
+    if (!usageDerivationApplies(usage, parent, getItem)) return [];
+    return derivableUsageFields(usageParticipants(usage, parent, getItem).filter(item => SKILL_TYPES.has(item.type)));
 }
 
 /**

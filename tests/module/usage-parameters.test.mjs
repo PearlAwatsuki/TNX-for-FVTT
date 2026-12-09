@@ -22,7 +22,7 @@ import {
     deriveTiming, deriveTarget, deriveRange, deriveTargetValue, deriveConfrontation, splitConfrontationRows,
     deriveGrantEffects,
 } from "../../scripts/rules/usage-parameters.mjs";
-import { deriveUsageSettings, resolveUsageSettings, usageDerivationApplies } from "../../scripts/rules/usage-skill-sync.mjs";
+import { deriveUsageSettings, resolveUsageSettings, usageDerivationApplies, derivedUsageFields } from "../../scripts/rules/usage-skill-sync.mjs";
 
 const style = (id, system = {}) => ({ id, name: id, type: "styleSkill", system: {
     identificationKey: id, timing: [], target: "blank", isFixedTarget: false, range: "blank", isFixedRange: false,
@@ -66,8 +66,8 @@ describe("deriveTiming(組み合わせる全技能のタイミングが一致)",
         expect(deriveTiming([style("a", { timing: [major] }), style("b", { timing: [reaction] })])).toEqual(BLANK_PARAMETERS.timing);
     });
 
-    it("一般技能だけの組み合わせは導くものが無いので「-」", () => {
-        expect(deriveTiming([general("g")])).toEqual(BLANK_PARAMETERS.timing);
+    it("一般技能だけの組み合わせは導くものが無いので導かない(用途の値のまま・一般技能はタイミングの欄を持たない)", () => {
+        expect(deriveTiming([general("g")])).toBeNull();
     });
 
     it("解説参照は「その他」へ(KI-033)・「その他」は自由記入を写す・選んだ種別と無関係な副欄は落とす", () => {
@@ -110,10 +110,11 @@ describe("deriveTarget(組み合わせ後の対象)", () => {
         expect(deriveTarget([style("a", { target: "team" }), style("b", { target: "team" })]).target).toBe("team");
     });
 
-    it("値が無ければ「-」・技能でない参加者は数えない", () => {
-        expect(deriveTarget([general("g")])).toEqual(BLANK_PARAMETERS.target);
+    it("値が無ければ「-」・欄を持つ技能が参加しなければ導かない・技能でない参加者は数えない", () => {
+        expect(deriveTarget([style("a")])).toEqual(BLANK_PARAMETERS.target);
+        expect(deriveTarget([general("g")])).toBeNull();
         expect(deriveUsageParameters(usage(), { skills: [{ id: "w", type: "weapon", system: { target: "self" } }] }).target)
-            .toEqual(BLANK_PARAMETERS.target);
+            .toBeNull();
     });
 });
 
@@ -170,7 +171,8 @@ describe("deriveTargetValue(最も高い目標値)", () => {
 
     it("「なし」は未設定と区別する・何も無ければ「-」", () => {
         expect(deriveTargetValue([style("a", { targetValue: "none" })]).targetValue).toBe("none");
-        expect(deriveTargetValue([general("g")])).toEqual(BLANK_PARAMETERS.targetValue);
+        expect(deriveTargetValue([style("a")])).toEqual(BLANK_PARAMETERS.targetValue);
+        expect(deriveTargetValue([general("g")])).toBeNull();
     });
 
     it("NPC取得は目標値を導かない(モードで確定する)", () => {
@@ -252,6 +254,23 @@ describe("deriveUsageSettings(用途へ書き入れる導出)", () => {
         const result = deriveUsageSettings(usage({ skillRefs: [{ itemId: "a" }] }), parent, id => (id === "a" ? a : null));
         expect(result.usage.timing.value).toBe("blank");
         expect(result.usage.target).toBe("blank");
+    });
+
+    it("一般技能だけの用途(〈白兵〉の攻撃など)は、タイミング・対象・射程・目標値を用途の値のまま残す", () => {
+        const parent = general("p");
+        const own = usage({ type: "physicalAttack", timing: major, target: "single", range: "close", targetValue: "control" });
+        const result = deriveUsageSettings(own, parent, () => null);
+        expect(result.applies).toBe(true);
+        expect(result.usage).toMatchObject({ timing: major, target: "single", range: "close", targetValue: "control" });
+        expect(deriveRange(own, [general("p")])).toBeNull();
+    });
+
+    it("導く項目: スタイル技能が参加すれば5項目、一般技能だけなら対決だけ、導かない用途なら無し(用途シートが入力不可にする項目)", () => {
+        const a = style("a");
+        expect(derivedUsageFields(usage({ skillRefs: [{ itemId: "a" }] }), general("p"), id => (id === "a" ? a : null)))
+            .toEqual([...USAGE_OVERRIDE_FIELDS]);
+        expect(derivedUsageFields(usage(), general("p"))).toEqual(["confrontation"]);
+        expect(derivedUsageFields(usage({ settingsVersion: 0 }), general("p"))).toEqual([]);
     });
 
     it("旧形式(個別移行前)・神業・固定値判定・技能の参加が無い用途は導かない", () => {

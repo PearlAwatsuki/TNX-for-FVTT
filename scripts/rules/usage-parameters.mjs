@@ -12,6 +12,9 @@
  * 決まらなければ「-」を入れる**(タイミングに限らず全パラメータ)。
  * - 優先度(Check_Rules「組み合わせ後の対象」「組み合わせ後の射程」・目標値は数値の最大)で勝者が
  *   一つに決まれば、それを入れる。同じ順位に異なる値が並んだら(「その他」の自由記入が違う等)「-」。
+ * - タイミング・対象・射程・目標値の欄を持つのはスタイル技能だけ(一般技能は持たず寄与しない＝Usage_System)。
+ *   スタイル技能が参加しない用途(〈白兵〉の攻撃・〈回避〉のドッジなど一般技能だけの用途)は、この4項目を
+ *   導かず用途の値のまま残す(2026-12-09。導く元が無いので「決まらない」ではない)。
  * - タイミング: 組み合わせる全技能のタイミングが一致することが組み合わせの条件(Check_Rules)。
  *   一般技能はタイミングを持たず、タイミング「-」の技能はどのタイミングとも組み合わせられるので、
  *   どちらも絞り込みに加わらない。参加スタイル技能のどれかにタイミングが複数設定されていたら、
@@ -45,6 +48,20 @@ export const BLANK_PARAMETERS = Object.freeze({
     targetValue: Object.freeze({ targetValue: "blank", targetValueNumber: 0, targetValueOther: "" }),
 });
 const blank = field => structuredClone(BLANK_PARAMETERS[field]);
+/** タイミング・対象・射程・目標値の欄を持つ参加者(スタイル技能)がいるか。 */
+const hasParameterSupplier = skills => skills.some(s => s?.type === "styleSkill");
+/** 欄を持つ参加者がいなくても導く項目(対決＝タイプ既定と手で入れた行を合わせる)。 */
+const ALWAYS_DERIVED = new Set(["confrontation"]);
+
+/**
+ * 参加技能から導く上書きの対象項目(USAGE_OVERRIDE_FIELDS のうち)。スタイル技能が参加しなければ対決だけ。
+ * @param {Array<{type:string}>} skills 参加技能
+ * @returns {string[]}
+ */
+export function derivableUsageFields(skills) {
+    const supplied = hasParameterSupplier(skills);
+    return USAGE_OVERRIDE_FIELDS.filter(field => supplied || ALWAYS_DERIVED.has(field));
+}
 
 /** 技能のタイミング1行を用途の形へ(解説参照は「その他」へ・KI-033。選んだ種別と無関係な副欄は落とす)。 */
 function normalizeTiming(t) {
@@ -63,6 +80,7 @@ function normalizeTiming(t) {
  * 問わない」技能が参加すれば、組み合わせのタイミングはその技能のものになる(〈潜伏Ⅱ〉〈斥力〉)。
  */
 export function deriveTiming(skills) {
+    if (!hasParameterSupplier(skills)) return null;
     const styles = skills.filter(s => s.type === "styleSkill");
     const changers = styles.filter(s => s.system?.ignoresComboTiming === true);
     const lists = (changers.length ? changers : styles)
@@ -118,6 +136,7 @@ export const timingConflictMessage = names =>
 
 /** 対象: 優先度の最上位が一つの値に決まるときだけ導く。 */
 export function deriveTarget(skills) {
+    if (!hasParameterSupplier(skills)) return null;
     const entries = skills.map(s => ({ target: s.system?.target, isFixed: !!s.system?.isFixedTarget, otherText: s.system?.targetOther ?? "" }));
     const best = Math.max(0, ...entries.map(e => targetRank(e.target, e.isFixed)));
     if (best <= 0) return blank("target");
@@ -133,6 +152,7 @@ export function deriveTarget(skills) {
  * 「武器」が勝てば、使用武器の実射程(幅のある武器は幅のまま)へ解決する(resolveWeaponRange)。
  */
 export function deriveRange(usage, skills, resolveWeaponRange = null) {
+    if (!hasParameterSupplier(skills)) return null;
     const nonPhysicalAttack = isAttackType(usage.type) && attackCategoryOf(usage.type) !== "physical";
     const valid = skills.map(s => ({ range: s.system?.range, isFixed: !!s.system?.isFixedRange, otherText: s.system?.rangeOther ?? "" }))
         .filter(e => !(nonPhysicalAttack && e.range === "weapon"))
@@ -161,6 +181,7 @@ export function deriveRange(usage, skills, resolveWeaponRange = null) {
 
 /** 目標値: 数値があれば最大。数値が無ければ、実値・「その他」・「なし」の順に、一つに決まるときだけ導く。 */
 export function deriveTargetValue(skills) {
+    if (!hasParameterSupplier(skills)) return null;
     const entries = skills.map(s => ({ targetValue: s.system?.targetValue, number: s.system?.targetValueNumber, otherText: s.system?.targetValueOther ?? "" }));
     const numbers = entries.filter(e => e.targetValue === "number");
     if (numbers.length) return { targetValue: "number", targetValueNumber: Math.max(...numbers.map(e => e.number ?? 0)), targetValueOther: "" };
