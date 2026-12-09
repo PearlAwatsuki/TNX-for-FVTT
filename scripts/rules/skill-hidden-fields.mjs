@@ -55,7 +55,7 @@ const GENERAL_SKILL_RULES = [
 /** スタイル技能だけが持つ項目 @type {HiddenRules} */
 const STYLE_SKILL_RULES = [
     // 分類: ワークス技能のスイッチは種別が特技のときだけ出し、中身はスイッチがオンのときだけ出す。
-    // 組織名の空は、組織名プルダウンの空(—)に合わせて ""(スキーマの初期値 "-" ではない)
+    // 組織名の空は、組織名プルダウンの空(—)に合わせて ""(スキーマの初期値も "")
     { hidden: s => s.styleSkillCategory !== "special", fields: ["special.works.value"] },
     { hidden: s => s.styleSkillCategory !== "special" || !s.special?.works?.value,
         fields: [{ path: "special.works.organization", value: "" }, "special.works.isDepartment"] },

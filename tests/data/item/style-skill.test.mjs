@@ -498,9 +498,15 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(schema.special.fields.works).toBeInstanceOf(MockSchemaField);
     });
 
-    it("special.works.organization は StringField で initial が '-'", () => {
+    it("special.works.organization は StringField で initial が ''(組織名プルダウンの空・非表示にしたときの戻し先と同じ)", () => {
       expect(schema.special.fields.works.fields.organization).toBeInstanceOf(MockStringField);
-      expect(schema.special.fields.works.fields.organization.options.initial).toBe("-");
+      expect(schema.special.fields.works.fields.organization.options.initial).toBe("");
+    });
+
+    it("migrateData: 旧初期値の組織名 '-' を '' へ移す(組織の識別キーはそのまま)", () => {
+      expect(StyleSkillDataModel.migrateData({ special: { works: { organization: "-" } } }).special.works.organization).toBe("");
+      expect(StyleSkillDataModel.migrateData({ special: { works: { organization: "ORG-abc" } } }).special.works.organization).toBe("ORG-abc");
+      expect(StyleSkillDataModel.migrateData({ special: { expCost: 10 } }).special).toEqual({ expCost: 10 });
     });
 
     it("special.works.isDepartment（部署技能・フェーズ11-4）は initial false", () => {

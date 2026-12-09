@@ -264,7 +264,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
         expCost: new fields.NumberField({ initial: 10 }),
         works: new fields.SchemaField({
           value:        new fields.BooleanField({ initial: false }),
-          organization: new fields.StringField({ initial: "-" }),
+          // 空は ""(組織名プルダウンの空。非表示にしたときの戻し先も同じ・2026-12-09)。旧初期値 "-" は migrateData で移す
+          organization: new fields.StringField({ initial: "" }),
           // 部署技能(フェーズ11-4・2026-07-03 確定): 部署を表すワークス技能。取得していると
           // 所属名(ワークス名)の表示がこの技能の名前で上書きされる(トループはトループ名の組織名部分も)。
           isDepartment: new fields.BooleanField({ initial: false }),
@@ -294,6 +295,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
     migrateUsesMaxToString(source);
     // 旧 autoAcquireActors(2026-07-08 廃止): 取得対象は npcAcquisition で設定するため除去する
     delete source.autoAcquireActors;
+    // 組織名の旧初期値 "-"(2026-12-09 に "" へ): 組織を選んでいない技能が "-" という組織に属して見えないように
+    if (source.special?.works?.organization === "-") source.special.works.organization = "";
     return super.migrateData(source);
   }
 
