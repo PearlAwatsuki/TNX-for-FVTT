@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 vi.mock("../../scripts/ui/tnx-dialog.mjs", () => ({ TargetSelectionDialog: { prompt: vi.fn() } }));
 import { TargetSelectionDialog } from "../../scripts/ui/tnx-dialog.mjs";
-import { resolveUsageTargetRefs, currentTargetActors } from "../../scripts/flow/target-resolution.mjs";
+import { resolveUsageTargetRefs, currentTargetActors, promptTargetToken } from "../../scripts/flow/target-resolution.mjs";
 import { selectedCrew } from "../../scripts/session/vehicle-state.mjs";
 import { buildDamageTargets } from "../../scripts/flow/damage-flow.mjs";
 import { vehicleDamageCategory } from "../../scripts/rules/vehicle.mjs";
@@ -77,5 +77,16 @@ describe("乗員の攻撃対象とドローン経路", () => {
         driver.system.isGhost = true;
         game.user.targets = new Set([{ actor: driver, isVisible: true }]);
         expect(await resolveUsageTargetRefs(attacker, usage)).toBeNull();
+    });
+});
+
+describe("対象の選択ダイアログ(2026-12-09)", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    it("キャンセル(false)は中止として null を返し、例外にしない", async () => {
+        const other = { uuid: "Actor.o", name: "相手", type: "cast", system: {} };
+        vi.stubGlobal("canvas", { ready: true, tokens: { placeables: [{ id: "t", actor: other, isVisible: true }] } });
+        vi.stubGlobal("ui", { notifications: { warn: vi.fn() } });
+        TargetSelectionDialog.prompt.mockResolvedValue(false);
+        await expect(promptTargetToken({ uuid: "Actor.me" })).resolves.toBeNull();
     });
 });

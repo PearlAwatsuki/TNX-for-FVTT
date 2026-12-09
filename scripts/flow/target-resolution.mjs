@@ -187,7 +187,7 @@ export async function promptTargetToken(actor) {
         options,
         selectLabel: "決定",
     });
-    if (sel === null || sel === undefined || sel === "") return null; // キャンセル
+    if (!sel) return null; // キャンセル(×で閉じる=null・キャンセルボタン=false・未選択="")
     const [tokenId, memberUuid] = sel.split("|");
     const token = canvas.tokens?.get(tokenId);
     if (!token?.actor) return null;
