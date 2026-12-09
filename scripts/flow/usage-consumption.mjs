@@ -335,15 +335,36 @@ export function buildConsumptionPlan(rows, checkedKeys, fallbackActorId) {
 }
 
 /**
+ * 消費の確認ダイアログの題(2026-12-09)。行う行の資源を、消費・回復(アイテム)・獲得(AR・報酬点)ごとに
+ * まとめる(例: 「残弾の回復」「使用回数・AR の消費・報酬点の獲得」)。行う行が無ければ「消費」。
+ * @param {Array<object>} rows resolveConsumeRows の結果
+ * @returns {string}
+ */
+export function consumptionTitle(rows) {
+    const groups = { 消費: [], 回復: [], 獲得: [] };
+    for (const r of (rows ?? []).filter(r => !r.inert && !r.problem && r.kind)) {
+        const actorRes = r.kind === "ar" || r.kind === "bounty";
+        const res = r.kind === "ar" ? "AR" : r.kind === "bounty" ? "報酬点" : (r.resourceLabel ?? "使用回数");
+        const verb = r.amount < 0 ? (actorRes ? "獲得" : "回復") : "消費";
+        if (!groups[verb].includes(res)) groups[verb].push(res);
+    }
+    const parts = Object.entries(groups).filter(([, list]) => list.length)
+        .map(([verb, list]) => `${list.join("・")}${/[A-Za-z]$/.test(list.at(-1)) ? " " : ""}の${verb}`);
+    return parts.join("・") || "消費";
+}
+
+/**
  * 消費確認ダイアログ(D&D 方式)。消費可能行が無ければダイアログを出さず空プランを返す。
  * 原則ブロック: チェック済みで残量不足の行があれば起動不可(チェックを外せば消費せず実行可)。
+ * 題は行う行から組み立て(consumptionTitle)、name を添える。
  * @param {Actor} actor 実行アクター
  * @param {Array<object>} rows resolveConsumeRows の結果
- * @param {{title?: string}} options
+ * @param {{name?: string, majorAction?: boolean}} options
  * @returns {Promise<Array<object>|null>} 消費プラン(空=消費なし)。null=キャンセル/ブロック
  */
-export async function promptConsumption(actor, rows, { title = "使用回数の消費", majorAction = false } = {}) {
+export async function promptConsumption(actor, rows, { name = "", majorAction = false } = {}) {
     const consumable = (rows ?? []).filter(r => !r.inert && !r.problem && r.kind);
+    const title = name ? `${consumptionTitle(rows)}: ${name}` : consumptionTitle(rows);
     const problems   = (rows ?? []).filter(r => r.problem);
     // AR の消費は0未満にできない(基本原則・2026-11-27 ユーザー確定)。行えない場合はダイアログを出して止める
     // (消費チェックを外して実行する経路にはしない)。メインプロセスの行動者は、その手番中は AR をコストにする

@@ -241,3 +241,31 @@ describe("何らかの理由で AR が減ったら、そのプロセスの終了
         expect(actors.A.update.mock.calls[0][1]).toEqual({ tnxCombatBookkeeping: true });
     });
 });
+
+describe("消費の確認ダイアログの題(2026-12-09)", () => {
+    const rowsOf = async (targets, opts = {}) => {
+        const { resolveConsumeRows } = await import("../../scripts/flow/usage-consumption.mjs");
+        return resolveConsumeRows(targets, { parentItem: null, getItem: () => null, ...opts });
+    };
+    it("行う行の資源と、消費・回復・獲得の別から組み立てる", async () => {
+        const { consumptionTitle } = await import("../../scripts/flow/usage-consumption.mjs");
+        const gun = { id: "g", name: "銃", type: "weapon", system: { ammo: { isLimit: true, max: 2, spent: 0 }, uses: {} } };
+        const ammo = await rowsOf([{ type: "item", itemId: "g", resource: "ammo", amount: 1 }], { getItem: () => gun });
+        expect(consumptionTitle(ammo)).toBe("残弾の消費");
+        const reload = await rowsOf([{ type: "item", itemId: "g", resource: "ammo", amount: -2 }], { getItem: () => gun });
+        expect(consumptionTitle(reload)).toBe("残弾の回復");
+        const skill = { id: "s", name: "技", type: "styleSkill", system: { uses: { isLimit: true, max: 1, value: 1 } } };
+        const mixed = await rowsOf([{ type: "item", itemId: "s", resource: "uses", amount: 1 }, { type: "actionRank", amount: 1 },
+            { type: "bounty", amount: -1 }], { getItem: () => skill, actionRank: { value: 2, maxTotal: 2, inCombat: true }, bounty: { value: 0 } });
+        expect(consumptionTitle(mixed)).toBe("使用回数・AR の消費・報酬点の獲得");
+    });
+    it("確認ダイアログの題に名前を添える", async () => {
+        const { promptConsumption, resolveConsumeRows } = await import("../../scripts/flow/usage-consumption.mjs");
+        const { ListSelectionDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
+        const list = vi.spyOn(ListSelectionDialog, "prompt").mockResolvedValue(null);
+        const gun = { id: "g", name: "銃", type: "weapon", system: { ammo: { isLimit: true, max: 2, spent: 2 }, uses: {} } };
+        const rows = resolveConsumeRows([{ type: "item", itemId: "g", resource: "ammo", amount: -2 }], { parentItem: null, getItem: () => gun });
+        await promptConsumption({ id: "A" }, rows, { name: "リロード" });
+        expect(list.mock.calls.at(-1)[0].title).toBe("残弾の回復: リロード");
+    });
+});

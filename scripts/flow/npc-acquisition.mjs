@@ -53,7 +53,7 @@ export async function useNpcAcquire(item, usage) {
 async function useExtraAcquire(actor, item, usage) {
     if (isExtraOutfit(item)) {
         const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
-        const plan = await promptConsumption(actor, rows, { title: `使用回数の消費: ${usage.name || item.name}` });
+        const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
         if (plan === null) return;
         await applyConsumptionPlan(plan);
         await placeExtraActorOf(item);
@@ -67,7 +67,7 @@ async function useExtraAcquire(actor, item, usage) {
 
     // 消費(エキストラモードは使用時に確定。キャンセルで使用ごと中止)
     const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
-    const plan = await promptConsumption(actor, rows, { title: `使用回数の消費: ${usage.name || item.name}` });
+    const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
     if (plan === null) return;
 
     // 取得アイテムの解決(fromUuid ライブ解決)

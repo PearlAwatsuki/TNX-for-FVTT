@@ -219,7 +219,7 @@ export class TnxCheckFlow {
         const rows = resolveConsumeRowsForActor(actor, skill, deriveConsumeTargets(skill.id, [skill]))
             .filter(row => !(ctx.baseConsumeUses ?? []).some(p => p.actorId === (row.targetActorId ?? actor.id)
                 && p.itemId === row.itemId && p.kind === row.kind && p.amount >= row.amount));
-        const plan = rows.length ? await promptConsumption(actor, rows, { title: `使用回数の消費: ${skill.name}` }) : [];
+        const plan = rows.length ? await promptConsumption(actor, rows, { name: skill.name }) : [];
         if (plan === null || TnxCheckFlow._context !== ctx) return false;
         (ctx.dialogSkillConsumption ??= {})[skillId] = plan;
         ctx.dialogAddedSkillIds = [...addedIds, skillId];
