@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { buildConditionGrantData, rlConditionChoices } from "../../scripts/rules/rl-grant.mjs";
-import { buildGrantedEffectDataFrom } from "../../scripts/flow/usage-effects.mjs";
+import { buildGrantedEffectDataFrom, createOrRefreshGrant } from "../../scripts/flow/usage-effects.mjs";
 
 const SCOPE = "tokyo-nova-axleration";
 
@@ -130,6 +130,19 @@ describe("buildGrantedEffectDataFrom()（素データからの付与コピー・
     expect(d.flags[SCOPE].effectId).toBe("Item.x.ActiveEffect.y");
   });
 
+  it("同一性は効果の ID(使用者が違っても辞典から取得した同じ効果は同じ効果)。由来は uuid のまま", () => {
+    const a = buildGrantedEffectDataFrom({ _id: "e1", name: "時の氏神" }, "Actor.A.Item.I.ActiveEffect.e1");
+    const b = buildGrantedEffectDataFrom({ _id: "e1", name: "時の氏神" }, "Actor.B.Item.J.ActiveEffect.e1");
+    expect(a.flags[SCOPE].effectId).toBe("e1");
+    expect(b.flags[SCOPE].effectId).toBe("e1");
+    expect(a.flags[SCOPE].grantedFrom).toBe("Actor.A.Item.I.ActiveEffect.e1");
+  });
+
+  it("供給元が同一性を持っていればそれを引き継ぐ", () => {
+    const d = buildGrantedEffectDataFrom({ _id: "e1", name: "強化", flags: { [SCOPE]: { effectId: "dic-1" } } }, "Actor.A.Item.I.ActiveEffect.e1");
+    expect(d.flags[SCOPE].effectId).toBe("dic-1");
+  });
+
   it("_id と準備先転送のフラグは持ち越さない", () => {
     const d = buildGrantedEffectDataFrom({ _id: "abc", name: "罠", flags: { [SCOPE]: { applyToParent: true } } });
     expect(d._id).toBeUndefined();
@@ -140,5 +153,35 @@ describe("buildGrantedEffectDataFrom()（素データからの付与コピー・
     const src = { name: "罠" };
     buildGrantedEffectDataFrom(src);
     expect(src.statuses).toBeUndefined();
+  });
+});
+
+describe("createOrRefreshGrant()（同じ使用者の付与だけを置き換える）", () => {
+  beforeAll(() => { foundry.utils.deepClone ??= structuredClone; });
+  const doc = existing => {
+    const created = [];
+    const effects = existing.map(flags => ({ flags: { [SCOPE]: flags }, updated: null, update(d) { this.updated = d; } }));
+    return { effects, created, createEmbeddedDocuments: async (_t, list) => { created.push(...list); } };
+  };
+  const data = (grantedFrom, extra = {}) => ({ name: "時の氏神", flags: { [SCOPE]: { effectId: "e1", grantedFrom, ...extra } } });
+
+  it("同じ使用者から再び付与すると、前の付与を置き換える", async () => {
+    const d = doc([{ effectId: "e1", grantedFrom: "Actor.A.Item.I.ActiveEffect.e1" }]);
+    await createOrRefreshGrant(d, data("Actor.A.Item.I.ActiveEffect.e1"));
+    expect(d.effects[0].updated).not.toBeNull();
+    expect(d.created).toHaveLength(0);
+  });
+
+  it("別の使用者の同じ効果は置き換えずに並べる(適用は同一性ごとに最も大きい1つ)", async () => {
+    const d = doc([{ effectId: "e1", grantedFrom: "Actor.A.Item.I.ActiveEffect.e1" }]);
+    await createOrRefreshGrant(d, data("Actor.B.Item.J.ActiveEffect.e1"));
+    expect(d.effects[0].updated).toBeNull();
+    expect(d.created).toHaveLength(1);
+  });
+
+  it("重複可の効果は常に並べる", async () => {
+    const d = doc([{ effectId: "e1", grantedFrom: "Actor.A.Item.I.ActiveEffect.e1", stackable: true }]);
+    await createOrRefreshGrant(d, data("Actor.A.Item.I.ActiveEffect.e1", { stackable: true }));
+    expect(d.created).toHaveLength(1);
   });
 });

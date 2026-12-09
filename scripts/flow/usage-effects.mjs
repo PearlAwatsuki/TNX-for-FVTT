@@ -101,14 +101,17 @@ export function buildGrantedEffectDataFrom(source, sourceUuid = null) {
     // statuses が空の効果には付与マーカーの status を注入し、コアの標準演出を全クライアントで
     // 発火させる(CONFIG.statusEffects 未登録の id は HUD パレットには出ない=バッジ表示専用)
     if (!isEnchantment(data) && !(data.statuses?.length)) data.statuses = ["tnx-applied"];
-    // 由来と同一性(2026-07-13 再設計): grantedFrom=付与コピーの印(転送の供給元にならない)。
-    // effectId=重複排除・置き換えリフレッシュの同一性(供給元に無ければ供給元 uuid を刻む)
+    // 由来と同一性(2026-07-13 再設計): grantedFrom=付与コピーの印(転送の供給元にならない)・置き換えの単位。
+    // effectId=重複排除の同一性。供給元に無ければ供給元の効果の ID を刻む(2026-12-09)。同じ効果(同じ ID)は
+    // 使用者が違っても重複しない(2026-09-20 の原則)。辞典から取得した技能の効果は、どのキャラクターでも同じ ID。
+    // 以前は uuid(アクター・アイテムを含む)を刻んでいたため、別の使用者の〈時の氏神〉が重なっていた。
+    // ID の無い効果(その場で組んだ効果)だけ uuid を使う
     data.flags = data.flags ?? {};
     const f = data.flags[SYSTEM_ID] = { ...(data.flags[SYSTEM_ID] ?? {}) };
     if (f.tnxDuration === "nextCheck") f.grantInstanceId = globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto.randomUUID();
     if (sourceUuid) {
         f.grantedFrom = sourceUuid;
-        if (!f.effectId) f.effectId = sourceUuid;
+        if (!f.effectId) f.effectId = source?._id || sourceUuid;
     }
     delete f.applyToParent; // 付与コピーに準備先転送は無関係
     if (isEnchantment(data)) {
@@ -235,19 +238,23 @@ async function pickGrantItem(actor, candidates, effectName) {
 }
 
 /**
- * 付与コピーを生成する。同一効果(flags.effectId)の既存付与が居れば**置き換えリフレッシュ**
- * (2026-07-13 ユーザー承認=同一効果は重複しない一般原則の付与形)。stackable は常に新規に並ぶ。
+ * 付与コピーを生成する。同じ供給元(flags.grantedFrom・無ければ同一性 flags.effectId)の既存付与が居れば
+ * **置き換えリフレッシュ**(2026-07-13 ユーザー承認=同一効果は重複しない一般原則の付与形)。stackable は常に新規に並ぶ。
+ * 別の使用者の同じ効果は置き換えずに並べる(2026-12-09)。適用は同一性ごとに最も大きい1つなので重ならず、
+ * 弱い付与が強い付与を上書きすることもない。
  * @param {Document} doc 付与先(Actor または Item)
  * @param {object} data AE 生成データ
  */
-async function createOrRefreshGrant(doc, data) {
+export async function createOrRefreshGrant(doc, data) {
     if (data.flags?.[SYSTEM_ID]?.tnxDuration === "nextCheck") {
         data = foundry.utils.deepClone(data);
         data.flags[SYSTEM_ID].grantInstanceId = globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto.randomUUID();
     }
     const f = data.flags?.[SYSTEM_ID] ?? {};
-    if (f.effectId && f.stackable !== true) {
-        const existing = doc.effects?.find(e => e.flags?.[SYSTEM_ID]?.effectId === f.effectId);
+    if ((f.grantedFrom || f.effectId) && f.stackable !== true) {
+        const existing = doc.effects?.find(e => (f.grantedFrom
+            ? e.flags?.[SYSTEM_ID]?.grantedFrom === f.grantedFrom
+            : e.flags?.[SYSTEM_ID]?.effectId === f.effectId));
         if (existing) {
             await existing.update(foundry.utils.deepClone(data));
             return;
