@@ -225,12 +225,11 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       identificationKey: new fields.StringField({ initial: "" }),
 
       // 自動取得(フェーズ10-2): 習得時に取得する対象。
-      // - acquiresOutfit: 「取得と同時にアウトフィットを取得する」トグル。ON で取得アイテム欄を表示・自動取得。
-      // - autoAcquireItems: 武器取得技能の対象アイテム(UUID)。取得時に複製生成。
+      // - autoAcquireItems: 取得するアイテム(UUID)。シートのインポートボックスへのドロップで関連付け、取得時に複製生成。
+      //   (旧 acquiresOutfit スイッチは 2026-12-09 廃止。スイッチの奥に隠れて関連付けられなかったため)
       // name は元が削除された場合の表示フォールバック(UUID 解決失敗時)。
       // ※旧 autoAcquireActors(トループ取得技能の対象アクター)は 2026-07-08 廃止(migrateData で除去)。
       //   取得対象は 2026-12-06 から npcAcquisition(上)で設定する。
-      acquiresOutfit: new fields.BooleanField({ initial: false }),
       autoAcquireItems: new fields.ArrayField(
         new fields.SchemaField({
           uuid: new fields.StringField({ initial: "" }),

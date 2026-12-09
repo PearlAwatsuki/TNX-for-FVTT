@@ -681,28 +681,28 @@
                         {{/if}}
                     </div>
 
-                    {{!-- 自動取得(武器取得技能の習得時自動取得)。旧「取得アクター」欄は 2026-07-08 廃止——
-                         トループ級の取得対象は分類の「NPC取得」で設定する(2026-12-06・Troops.md「NPC取得」) --}}
-                    <div class="skill-switch">
-                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.acquiresOutfit" {{checked system.acquiresOutfit}}>アウトフィット取得</label>
-                        {{#if showAutoAcquire}}
-                        <div class="skill-switch__body tnx-form-field">
-                            <div class="form-group">
-                                <label>武器使用義務</label>
-                                <input type="checkbox" name="system.weaponUseMandatory" {{checked system.weaponUseMandatory}}>
-                            </div>
-                            <div class="form-group align-start">
-                                <label>取得アイテム</label>
-                                <div class="style-acquire-list">
-                                    {{#each autoAcquireItems}}
-                                    <button type="button" class="tnx-linked-btn{{#if this.missing}} is-missing{{/if}}" data-action="viewAcquireRef" data-acquire="items" data-index="{{@index}}" data-context-menu="acquire-ref">
-                                        {{#if this.img}}<img src="{{this.img}}" class="tnx-linked-btn__icon"/>{{/if}}
-                                        <span class="tnx-linked-btn__label">{{this.name}}{{#if this.missing}}（削除済み）{{/if}}</span>
-                                    </button>
-                                    {{/each}}
-                                    <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="acquire-items"></div>
+                    {{!-- 自動取得(習得時に取得するアイテム)。インポートボックスへのドロップで関連付ける。
+                         旧「取得アクター」欄は 2026-07-08 廃止——トループ級の取得対象は分類の「NPC取得」で設定する
+                         (2026-12-06・Troops.md「NPC取得」) --}}
+                    <div class="tnx-form-field">
+                        <div class="form-group align-start">
+                            <label>取得アイテム</label>
+                            <div class="style-acquire-list">
+                                {{#each autoAcquireItems}}
+                                <button type="button" class="tnx-linked-btn{{#if this.missing}} is-missing{{/if}}" data-action="viewAcquireRef" data-acquire="items" data-index="{{@index}}" data-context-menu="acquire-ref">
+                                    {{#if this.img}}<img src="{{this.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                    <span class="tnx-linked-btn__label">{{this.name}}{{#if this.missing}}（削除済み）{{/if}}</span>
+                                </button>
+                                {{/each}}
+                                <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="acquire-items">
+                                    <span>取得するアイテムをここにドロップ</span>
                                 </div>
                             </div>
+                        </div>
+                        {{#if autoAcquireItems.length}}
+                        <div class="form-group">
+                            <label>武器使用義務</label>
+                            <input type="checkbox" name="system.weaponUseMandatory" {{checked system.weaponUseMandatory}}>
                         </div>
                         {{/if}}
                     </div>

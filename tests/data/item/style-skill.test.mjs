@@ -218,9 +218,8 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(schema.weaponUseMandatory.options.initial).toBe(false);
     });
 
-    it("acquiresOutfit は BooleanField で initial が false (10-2 取得アイテム表示トグル)", () => {
-      expect(schema.acquiresOutfit).toBeInstanceOf(MockBooleanField);
-      expect(schema.acquiresOutfit.options.initial).toBe(false);
+    it("取得アイテムを出すスイッチ(旧 acquiresOutfit)は持たない(2026-12-09 インポートボックス常設)", () => {
+      expect(schema.acquiresOutfit).toBeUndefined();
     });
 
     for (const key of ["expFree", "excludeFromCount"]) {

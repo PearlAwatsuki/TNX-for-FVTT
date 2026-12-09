@@ -82,9 +82,9 @@ const STYLE_SKILL_RULES = [
     // 他の技能との関係
     { hidden: s => !s.isSubstitute, fields: ["substituteTarget"] },
     { hidden: s => !s.levelRef?.enabled, fields: ["levelRef.key"] },
-    // 取得: 取得数は秘技・奥義のときだけ。取得アイテムはスイッチがオンのときだけ
+    // 取得: 取得数は秘技・奥義のときだけ。武器使用義務は取得アイテムがあるときだけ
     { hidden: s => s.styleSkillCategory !== "secret" && s.styleSkillCategory !== "mystery", fields: ["excludeFromCount"] },
-    { hidden: s => !s.acquiresOutfit, fields: ["autoAcquireItems", "weaponUseMandatory"] },
+    { hidden: s => !(s.autoAcquireItems?.length > 0), fields: ["weaponUseMandatory"] },
 ];
 
 function hiddenFields(rules, system, env = {}) {

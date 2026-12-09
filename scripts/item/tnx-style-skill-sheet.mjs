@@ -108,7 +108,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         // 旧「取得アクター」(autoAcquireActors)は 2026-07-08 廃止——トループ級の取得対象は
         // NPC取得用途側(acquireActorRef)で設定する
         context.autoAcquireItems  = await TokyoNovaStyleSkillSheet._resolveAcquireRefs(system.autoAcquireItems);
-        context.showAutoAcquire = !!system.acquiresOutfit;
 
         // レベル自動参照(10-3): アクター上では参照先を同型スタイル技能のドロップダウンで選ぶ
         // (入力欄→プルダウン)。識別キーを値に持ち、既存キーがあれば selected で自動選択される。

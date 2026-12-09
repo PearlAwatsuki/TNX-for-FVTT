@@ -9,7 +9,7 @@ vi.mock("../../scripts/flow/item-activation.mjs", () => ({ activateItemCheck: vi
 const base = (patch = {}) => ({
     styleSkillCategory: "special", unique: "none", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "physical",
     damageBonusSelfCondition: { kind: "style", mode: "exclude", key: "k" }, grantsInterrupt: true,
-    isSubstitute: true, levelRef: { enabled: true }, acquiresOutfit: true,
+    isSubstitute: true, levelRef: { enabled: true }, autoAcquireItems: [{ uuid: "u", name: "n" }],
     special: { works: { value: true } }, maxLevel: "number", target: "other", range: "other", targetValue: "number",
     ...patch,
 });
@@ -51,9 +51,14 @@ describe("非表示になる項目の表", () => {
         expect(rw({ effect: "own", rewriteCondition: false })).toEqual(expect.arrayContaining(["miracleRewrite.refUuid", "miracleRewrite.condition"]));
         expect(rw({ effect: "own", rewriteCondition: true })).toEqual(["miracleRewrite.refUuid", "npcAcquisition", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
     });
-    it("割り込み・代用・レベル参照・自動取得のスイッチを切ると中身が隠れる", () => {
-        expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false }, acquiresOutfit: false })))
-            .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key", "autoAcquireItems", "weaponUseMandatory"]));
+    it("割り込み・代用・レベル参照のスイッチを切ると中身が隠れる", () => {
+        expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false } })))
+            .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key"]));
+    });
+    it("取得アイテムは常に出し、武器使用義務は取得アイテムが無いときだけ隠れる(2026-12-09)", () => {
+        expect(paths(base({ autoAcquireItems: [] }))).toContain("weaponUseMandatory");
+        expect(paths(base({ autoAcquireItems: [] }))).not.toContain("autoAcquireItems");
+        expect(paths(base())).not.toContain("weaponUseMandatory");
     });
     it("リアクション・カバー・購入を切ると中身が隠れる(2026-12-08)", () => {
         expect(paths(base({ reacts: false }))).toEqual(expect.arrayContaining(["actionQualifications", "reactionFailsCheck",
