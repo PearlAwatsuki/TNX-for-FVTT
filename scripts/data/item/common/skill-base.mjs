@@ -102,6 +102,27 @@ export class SkillBaseTemplate extends SystemDataModel {
   }
 
   /**
+   * @override 用途を書き換える更新に、行動資格を必ず載せる(2026-12-09)。
+   * 保存データに資格が無い技能(保存し直していない辞典の技能・古いワールドの技能)は、読み込みのたびに
+   * 旧タイプの用途(ドッジ…)から資格を導いている(migrateReactionUsages)。用途を書き換えると用途は
+   * 新しいタイプ(リアクション)で保存されるが、資格は手元の値と変わらないので Foundry の差分で落ちて
+   * 保存されない。次の読み込みで資格がリアクション用途から導かれ「リアクション（すべて）」に化けていた。
+   * 差分を取らずに送ると、手元の資格が用途と一緒に保存される。
+   */
+  async _preUpdate(changes, options, user) {
+    const allowed = await super._preUpdate?.(changes, options, user);
+    if (allowed === false) return false;
+    const system = changes?.system;
+    const qualifications = this._source?.actionQualifications;
+    if (system && Object.hasOwn(system, "actions") && !Object.hasOwn(system, "actionQualifications")
+      && Array.isArray(qualifications)) {
+      system.actionQualifications = [...qualifications];
+      options.diff = false;
+    }
+    return allowed;
+  }
+
+  /**
    * @override
    * 技能レベルの実効値 `levelTotal` を base(level)で派生算出する(フェーズ9-3 v2)。
    * バフはアクターの適用パスが total へ直接効かせる。level(base)は書き換えない。
