@@ -20,6 +20,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             decrementTargetValue: TokyoNovaStyleSkillSheet._onDecrementTargetValue,
             viewAcquireRef:       TokyoNovaStyleSkillSheet._onViewAcquireRef,
             viewRewriteRef:       TokyoNovaStyleSkillSheet._onViewRewriteRef,
+            viewLevelRef:         TokyoNovaStyleSkillSheet._onViewLevelRef,
             viewNpcAcquireActor:  TokyoNovaStyleSkillSheet._onViewNpcAcquireActor,
         },
     };
@@ -109,9 +110,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         // NPC取得用途側(acquireActorRef)で設定する
         context.autoAcquireItems  = await TokyoNovaStyleSkillSheet._resolveAcquireRefs(system.autoAcquireItems);
 
-        // レベル自動参照(10-3): アクター上では参照先を同型スタイル技能のドロップダウンで選ぶ
-        // (入力欄→プルダウン)。識別キーを値に持ち、既存キーがあれば selected で自動選択される。
-        // 辞典/ワールド直下(アクター外)では識別キーの自由入力。
         // 神業の書き換え(unique=miracleChange): 参照はライブ解決(削除済みは name をフォールバック表示)。
         // 効果の出どころが「この技能の用途」のときだけ、取得条件の文をここで持つ(参照型は参照先の条件)
         context.isMiracleChange = system.unique === "miracleChange";
@@ -143,16 +141,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 : await TokyoNovaStyleSkillSheet._resolveRewriteRef(na.actorRef?.uuid ?? "", na.actorRef?.name ?? "");
         }
 
-        context.isOnActor = this.item.parent?.documentName === "Actor";
-        if (context.isOnActor) {
-            const choices = { "": "—" };
-            for (const i of this.item.parent.items) {
-                if (i.type === "styleSkill" && i.id !== this.item.id && i.system?.identificationKey) {
-                    choices[i.system.identificationKey] = i.name;
-                }
-            }
-            context.levelRefChoices = choices;
-        }
+        context.levelRefTarget = system.levelRef?.enabled && system.levelRef?.key
+            ? await this._resolveLevelRefTarget(system.levelRef.key) : null;
         return context;
     }
 
@@ -198,6 +188,58 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const doc = await fromUuid(uuid).catch(() => null);
         if (doc) return { name: doc.name, img: doc.img ?? null, missing: false };
         return { name: fallbackName || "(不明)", img: null, missing: true };
+    }
+
+    /**
+     * レベル参照の参照先(識別キー)を表示用に解決する。アクター上ではそのアクターのスタイル技能、
+     * アクター外ではワールドのアイテム→辞典(style-skills)の順に、識別キーが一致するものを探す。
+     * 見つからなければ識別キーを名前にして missing で示す。
+     * @param {string} key 参照先の識別キー
+     * @returns {Promise<{uuid: string, name: string, img: ?string, missing: boolean}>}
+     */
+    async _resolveLevelRefTarget(key) {
+        const isRef = i => i.type === "styleSkill" && i.system?.identificationKey === key && i.id !== this.item.id;
+        const actor = this.item.parent?.documentName === "Actor" ? this.item.parent : null;
+        let found = actor ? actor.items.find(isRef) : game.items?.find(isRef);
+        if (!found && !actor) {
+            const pack = game.packs.get("tokyo-nova-axleration.style-skills");
+            const index = await pack?.getIndex({ fields: ["system.identificationKey"] });
+            found = index?.find(e => e.system?.identificationKey === key && e.uuid !== this.item.uuid) ?? null;
+        }
+        if (found) return { uuid: found.uuid, name: found.name, img: found.img ?? null, missing: false };
+        return { uuid: "", name: `識別キー「${key}」`, img: null, missing: true };
+    }
+
+    /**
+     * レベル参照のドロップ: スタイル技能(自分以外・識別キーあり)を受け付け、識別キーで関連付ける。
+     * @param {DragEvent} event
+     */
+    async _onDropLevelRef(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        let data;
+        try { data = JSON.parse(event.dataTransfer.getData("text/plain")); } catch { return; }
+        if (data?.type !== "Item") return;
+        const doc = await Item.fromDropData(data).catch(() => null);
+        if (doc?.type !== "styleSkill" || doc.uuid === this.item.uuid) {
+            ui.notifications?.warn("参照するスタイル技能をドロップしてください。");
+            return;
+        }
+        const key = doc.system?.identificationKey ?? "";
+        if (!key) {
+            ui.notifications?.warn(`${doc.name} には識別キーが無いため、レベル参照に使えません。`);
+            return;
+        }
+        await this._update({ "system.levelRef.enabled": true, "system.levelRef.key": key });
+    }
+
+    /** レベル参照の参照先のシートを開く。 */
+    static async _onViewLevelRef() {
+        const key = this.item.system.levelRef?.key ?? "";
+        if (!key) return;
+        const ref = await this._resolveLevelRefTarget(key);
+        const doc = ref.uuid ? await fromUuid(ref.uuid).catch(() => null) : null;
+        doc?.sheet?.render({ force: true });
     }
 
     /** 自動取得参照 {uuid,name} をライブ解決して表示用に整える(UUID 解決失敗は missing)。 */
@@ -297,6 +339,19 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 label: "リンク解除",
                 icon: '<i class="fas fa-unlink"></i>',
                 onClick: () => this._update({ "system.npcAcquisition.actorRef": { uuid: "", name: "" } }),
+            }], { jQuery: false, fixed: true });
+        }
+        // レベル参照: 参照するスタイル技能はドロップで関連付け、右クリックで解除する
+        for (const zone of this.element.querySelectorAll('[data-drop-area="level-ref"]')) {
+            zone.addEventListener("dragover", (event) => event.preventDefault());
+            zone.addEventListener("drop", (event) => this._onDropLevelRef(event));
+        }
+        if (this.element.querySelector('[data-context-menu-type="level-ref"]')) {
+            const CM = foundry.applications.ux.ContextMenu.implementation;
+            new CM(this.element, '[data-context-menu-type="level-ref"]', [{
+                label: "リンク解除",
+                icon: '<i class="fas fa-unlink"></i>',
+                onClick: () => this._update({ "system.levelRef.enabled": false, "system.levelRef.key": "" }),
             }], { jQuery: false, fixed: true });
         }
         if (this.element.querySelector('[data-context-menu-type="rewrite-ref"]')) {

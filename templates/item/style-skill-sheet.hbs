@@ -650,22 +650,23 @@
                         </div>
                     </div>
 
-                    <div class="skill-switch">
-                        <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.levelRef.enabled" {{checked system.levelRef.enabled}}>レベル参照</label>
-                        {{#if system.levelRef.enabled}}
-                        <div class="skill-switch__body tnx-form-field">
-                            <div class="form-group">
-                                <label>参照先</label>
-                                {{#if isOnActor}}
-                                    <select name="system.levelRef.key">
-                                        {{selectOptions levelRefChoices selected=system.levelRef.key}}
-                                    </select>
-                                {{else}}
-                                    <input type="text" name="system.levelRef.key" value="{{system.levelRef.key}}"/>
-                                {{/if}}
+                    {{!-- レベル参照: 参照するスタイル技能をインポートボックスへのドロップで関連付ける
+                         (識別キーで持つ。右クリックで解除・2026-12-09) --}}
+                    <div class="tnx-form-field">
+                        <div class="form-group">
+                            <label>レベル参照</label>
+                            {{#if levelRefTarget}}
+                            <button type="button" class="tnx-linked-btn{{#if levelRefTarget.missing}} is-missing{{/if}}"
+                                    data-action="viewLevelRef" data-context-menu-type="level-ref">
+                                {{#if levelRefTarget.img}}<img src="{{levelRefTarget.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                <span class="tnx-linked-btn__label">{{levelRefTarget.name}}{{#if levelRefTarget.missing}}（見つかりません）{{/if}}</span>
+                            </button>
+                            {{else}}
+                            <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="level-ref">
+                                <span>参照するスタイル技能をここにドロップ</span>
                             </div>
+                            {{/if}}
                         </div>
-                        {{/if}}
                     </div>
                 </fieldset>
 
