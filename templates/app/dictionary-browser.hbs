@@ -31,8 +31,10 @@
         <fieldset class="tnx-dict__filter-group">
             <legend>{{this.label}}</legend>
             {{#each this.options}}
-            <label class="tnx-dict__filter-option">
-                <input type="checkbox" data-dict-filter="{{../key}}" value="{{this.value}}" {{#if this.checked}}checked{{/if}}>
+            {{!-- クリックのたびに 未選択 → 含む(✓) → 除く(✕) → 未選択 --}}
+            <label class="tnx-dict__filter-option{{#if this.excluded}} is-excluded{{/if}}">
+                <input type="checkbox" data-dict-filter="{{../key}}" value="{{this.value}}"
+                       {{#if this.checked}}checked{{/if}}{{#if this.excluded}} checked data-filter-state="exclude"{{/if}}>
                 <span>{{this.label}}</span>
             </label>
             {{/each}}

@@ -1149,6 +1149,20 @@
     font-size: 0.9em;
 }
 
+/* 除く(✕): チェック済みの印(Foundry の2色アイコン □✓=f14a)を同じ形の □✕(f2d3)に替え、
+   名前に取り消し線(2026-12-10) */
+.tnx-dict__filter-option input[data-filter-state="exclude"]::before {
+    content: "\f2d3";
+}
+.tnx-dict__filter-option input[data-filter-state="exclude"]::after {
+    content: "\f2d3\f2d3";
+    color: var(--tnx2-color-danger) !important;
+}
+.tnx-dict__filter-option.is-excluded > span {
+    color: var(--tnx2-color-danger-text);
+    text-decoration: line-through;
+}
+
 /* --- 結果エリア --- */
 .tnx-dict__results {
     padding: 8px 10px;

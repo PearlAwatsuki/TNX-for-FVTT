@@ -244,14 +244,16 @@ export function entryGroupValues(tabKey, groupKey, entry) {
  * 絞り込み(純関数)。
  * @param {string} tabKey
  * @param {Array<object>} entries
- * @param {{search?: string, checks?: Record<string, string[]>, buyMin?: ?number, buyMax?: ?number}} state
- *   checks: グループキー → チェック済み値の配列(空/未定義=そのグループでは絞らない)
+ * @param {{search?: string, checks?: Record<string, string[]>, excludes?: Record<string, string[]>, buyMin?: ?number, buyMax?: ?number}} state
+ *   checks: グループキー → 「含む」の値の配列(グループ内はどれかに当たれば残す。空/未定義=そのグループでは絞らない)
+ *   excludes: グループキー → 「除く」の値の配列(1つでも当たれば外す・2026-12-10)
  *   buyMin/buyMax: アウトフィットの購入値レンジ(null=未指定。指定時、購入値が数値でないものは除外)
  * @returns {Array<object>}
  */
 export function filterEntries(tabKey, entries, state = {}) {
     const search = String(state.search ?? "").trim().toLowerCase();
     const checks = state.checks ?? {};
+    const excludes = state.excludes ?? {};
     const buyMin = state.buyMin ?? null;
     const buyMax = state.buyMax ?? null;
     return entries.filter((entry) => {
@@ -264,6 +266,11 @@ export function filterEntries(tabKey, entries, state = {}) {
             if (!checked?.length) continue;
             const values = entryGroupValues(tabKey, groupKey, entry);
             if (!values.some((v) => checked.includes(v))) return false;
+        }
+        for (const [groupKey, excluded] of Object.entries(excludes)) {
+            if (!excluded?.length) continue;
+            const values = entryGroupValues(tabKey, groupKey, entry);
+            if (values.some((v) => excluded.includes(v))) return false;
         }
         if (tabKey === "outfit" && (buyMin !== null || buyMax !== null)) {
             const buy = entry.system?.buy;

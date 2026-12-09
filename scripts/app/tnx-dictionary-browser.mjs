@@ -53,7 +53,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
     /** 現在のタブキー */
     _activeTab = BROWSER_TABS[0].key;
-    /** タブごとの絞り込み状態: {search, checks: {group: string[]}, buyMin, buyMax} */
+    /** タブごとの絞り込み状態: {search, checks: {group: string[]}(含む), excludes: {group: string[]}(除く), buyMin, buyMax} */
     _filterState = {};
     /** タブごとのエントリキャッシュ(開いている間のみ。再表示で取り直す) */
     _entryCache = {};
@@ -96,7 +96,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     /** タブの絞り込み状態(未初期化なら生成)。 */
     _stateFor(tabKey) {
         if (!this._filterState[tabKey]) {
-            this._filterState[tabKey] = { search: "", checks: {}, buyMin: null, buyMax: null };
+            this._filterState[tabKey] = { search: "", checks: {}, excludes: {}, buyMin: null, buyMax: null };
         }
         return this._filterState[tabKey];
     }
@@ -137,7 +137,11 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         context.state = { search: state.search, buyMin: state.buyMin ?? "", buyMax: state.buyMax ?? "" };
         context.filterGroups = buildFilterGroups(tab.key, { styleNames: maps.styleNames, orgNames: maps.orgNames }).map((g) => ({
             ...g,
-            options: g.options.map((o) => ({ ...o, checked: (state.checks[g.key] ?? []).includes(o.value) })),
+            options: g.options.map((o) => ({
+                ...o,
+                checked:  (state.checks[g.key] ?? []).includes(o.value),
+                excluded: (state.excludes[g.key] ?? []).includes(o.value),
+            })),
         }));
         context.resultCount = filterEntries(tab.key, entries, state).length;
 
@@ -242,15 +246,24 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
         this._applyFilter();
 
-        // 絞り込みチェックボックス
+        // 絞り込みチェックボックス: クリックのたびに 未選択 → 含む(✓) → 除く(✕) → 未選択(2026-12-10)。
+        // 除くはチェック済みの見た目に data-filter-state="exclude" を付けて ✕ で示す(CSS)
         for (const box of this.element.querySelectorAll("[data-dict-filter]")) {
             box.addEventListener("change", (event) => {
-                const group = event.currentTarget.dataset.dictFilter;
-                const value = event.currentTarget.value;
+                const el = event.currentTarget;
+                const group = el.dataset.dictFilter;
+                const value = el.value;
                 const state = this._stateFor(this._activeTab);
-                const set = new Set(state.checks[group] ?? []);
-                if (event.currentTarget.checked) set.add(value); else set.delete(value);
-                state.checks[group] = [...set];
+                const include = new Set(state.checks[group] ?? []);
+                const exclude = new Set(state.excludes[group] ?? []);
+                if (include.has(value)) { include.delete(value); exclude.add(value); }
+                else if (exclude.has(value)) exclude.delete(value);
+                else include.add(value);
+                state.checks[group] = [...include];
+                state.excludes[group] = [...exclude];
+                el.checked = include.has(value) || exclude.has(value);
+                if (exclude.has(value)) el.dataset.filterState = "exclude"; else delete el.dataset.filterState;
+                el.closest(".tnx-dict__filter-option")?.classList.toggle("is-excluded", exclude.has(value));
                 this._applyFilter();
             });
         }

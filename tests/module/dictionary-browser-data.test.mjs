@@ -81,6 +81,16 @@ describe("entryGroupValues と filterEntries", () => {
         expect(filterEntries("outfit", [bio], { checks: { major: ["armor"] } })).toHaveLength(0);
     });
 
+    it("除く(excludes)は1つでも当たれば外し、含むと組み合わせられる(2026-12-10)", () => {
+        const melee = entry({ system: { majorCategory: "weapon", minorCategory: "melee" } });
+        const ranged = entry({ system: { majorCategory: "weapon", minorCategory: "ranged" } });
+        const armor = entry({ system: { majorCategory: "armor", minorCategory: "armorGear" } });
+        const all = [melee, ranged, armor];
+        expect(filterEntries("outfit", all, { excludes: { major: ["weapon"] } })).toEqual([armor]);
+        expect(filterEntries("outfit", all, { checks: { major: ["weapon"] }, excludes: { minor: ["ranged"] } })).toEqual([melee]);
+        expect(filterEntries("outfit", all, { excludes: { major: [] } })).toHaveLength(3);
+    });
+
     it("同一グループ内は OR・グループ間は AND", () => {
         const a = entry({ system: { majorCategory: "weapon", minorCategory: "melee" }, sourceLabel: "アウトフィット" });
         const b = entry({ system: { majorCategory: "armor", minorCategory: "armorGear" }, sourceLabel: "ワークス専用装備" });
