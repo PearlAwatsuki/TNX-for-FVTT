@@ -16,6 +16,13 @@ import { SKILL_PACKS, SKILL_PACK_LABELS, STYLE_PACK, ORGANIZATION_PACK, SOCIETY_
 import { OUTFIT_PACKS } from "./outfit-dictionary.mjs";
 import { OUTFIT_CATEGORIES, getMajorCategoryLabel, getMinorCategoryLabel, outfitClassifications } from "../data/item/outfit-categories.mjs";
 import { skillSortPosition } from "../core/identification.mjs";
+import { readFlag } from "../data/item/helpers.mjs";
+
+/** アウトフィットの絞り込み「その他」の選択肢(2026-12-10 ユーザー指示・この順) */
+export const OUTFIT_OTHER_OPTIONS = Object.freeze([
+    { value: "shiki", label: "式神装備" },
+    { value: "biotech", label: "生体装備" },
+]);
 
 /** ライフパス辞典パックの完全名 */
 export const LIFE_PATH_PACK = "tokyo-nova-axleration.life-paths";
@@ -122,11 +129,30 @@ export async function loadOrderedNames(packName) {
     }
 }
 
+/** あいうえお順の比較器(ICU の日本語照合=かなの清濁・長音を辞書順で扱う) */
+const JA_COLLATOR = new Intl.Collator("ja");
+/** 読みから外す括弧類(〈〉《》等は表記の飾りで、読みの順に関わらない) */
+const READING_BRACKETS = /[〈〉《》「」『』【】〔〕（）()［］[\]]/g;
+
+/**
+ * あいうえお順の並べ替えキー(純関数・2026-12-10 ユーザー指示=辞典ブラウザをあいうえお順に)。
+ * 読みはフリガナ(公式のルビ)があればそれ、無ければ名前。全角化し、括弧類を外し、
+ * カタカナをひらがなへ寄せる。漢字の名前でフリガナが無いものは読みが分からないため、
+ * かなの後ろに漢字の順で並ぶ(読みを推測して書き込むことはしない)。
+ * @param {{name?: string, system?: {furigana?: string}}} entry
+ * @returns {string}
+ */
+export function readingKey(entry) {
+    const raw = String(entry?.system?.furigana || entry?.name || "");
+    return raw.normalize("NFKC").replace(READING_BRACKETS, "")
+        .replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+}
+
 /**
  * タブごとの並び順(純関数・2026-08-31 ユーザー指摘=登録されている順序を守る):
  * - 一般技能: 正規ソート順(識別キー基準・skillSortPosition=キャスト技能リストと同じ規則)→名前
  * - スタイル・神業: 辞典の登録順(document sort)→名前
- * - それ以外: 名前(ja)
+ * - それ以外: あいうえお順(readingKey・2026-12-10)→名前
  * @param {string} tabKey
  * @param {Array<object>} entries
  * @returns {Array<object>}
@@ -144,7 +170,7 @@ export function sortEntriesForTab(tabKey, entries) {
     if (tabKey === "style" || tabKey === "miracle") {
         return entries.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || byName(a, b));
     }
-    return entries.sort(byName);
+    return entries.sort((a, b) => JA_COLLATOR.compare(readingKey(a), readingKey(b)) || byName(a, b));
 }
 
 /**
@@ -176,7 +202,9 @@ export function buildFilterGroups(tabKey, { styleNames = {}, orgNames = {} } = {
             // ワークス専用装備チェック＋所属組織(専用 exclusive の組織参照・2026-08-31 ユーザー指摘)
             const works = { key: "works", label: "ワークス", options: [{ value: "works", label: "ワークス専用装備" }] };
             const orgs = { key: "organization", label: "所属組織", options: opts(orgNames) };
-            return [majors, minors, works, orgs];
+            // その他(2026-12-10 ユーザー指示): 式神装備(isShiki)・生体装備(小分類 biotech)
+            const other = { key: "other", label: "その他", options: OUTFIT_OTHER_OPTIONS };
+            return [majors, minors, works, orgs, other];
         }
         case "generalSkill":
             return [
@@ -218,6 +246,12 @@ export function entryGroupValues(tabKey, groupKey, entry) {
         if (groupKey === "minor") return cls.map((c) => c.minor).filter(Boolean);
         // ワークス専用装備=ワークス専用装備辞典由来。所属組織=専用(exclusive)の組織参照
         if (groupKey === "works") return entry.sourceLabel === "ワークス専用装備" ? ["works"] : [];
+        if (groupKey === "other") {
+            const out = [];
+            if (readFlag(sys, "isShiki")) out.push("shiki");
+            if (cls.some((c) => c.minor === "biotech")) out.push("biotech");
+            return out;
+        }
         if (groupKey === "organization") {
             return (Array.isArray(sys.exclusive) ? sys.exclusive : [])
                 .filter((r) => r?.type === "organization" && r.key)
@@ -287,13 +321,16 @@ export function filterEntries(tabKey, entries, state = {}) {
  * アウトフィットの大分類→小分類の見出しグループへ整列する(純関数)。
  * 分類順は OUTFIT_CATEGORIES の樹の順・グループ内は名前順(入力順を保持)。
  * 分類は**主分類**で束ねる(置き場所の権威。副分類は絞り込みでのみ効く)。
+ * 式神装備(isShiki)は分類に関わらず末尾の「式神装備」にまとめる(2026-12-10 ユーザー指示)。
  * @param {Array<object>} entries
  * @returns {Array<{majorKey: string, majorLabel: string, minors: Array<{minorKey: string, minorLabel: string, entries: Array<object>}>}>}
  */
 export function groupOutfitEntries(entries) {
     const byMinor = new Map();
     const unclassified = [];
+    const shiki = [];
     for (const e of entries) {
+        if (readFlag(e.system ?? {}, "isShiki")) { shiki.push(e); continue; }
         const minor = e.system?.minorCategory ?? "";
         if (!minor || !Object.values(OUTFIT_CATEGORIES).some(group => Object.hasOwn(group.minors, minor))) { unclassified.push(e); continue; }
         if (!byMinor.has(minor)) byMinor.set(minor, []);
@@ -310,6 +347,9 @@ export function groupOutfitEntries(entries) {
     }
     if (unclassified.length) {
         out.push({ majorKey: "", majorLabel: "未分類", minors: [{ minorKey: "", minorLabel: "", entries: unclassified }] });
+    }
+    if (shiki.length) {
+        out.push({ majorKey: "shiki", majorLabel: "式神装備", minors: [{ minorKey: "", minorLabel: "", entries: shiki }] });
     }
     return out;
 }

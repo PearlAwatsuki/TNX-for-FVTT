@@ -4,7 +4,7 @@ import "../setup.mjs";
 const {
     BROWSER_TABS, buildFilterGroups, entryGroupValues, filterEntries,
     groupOutfitEntries, groupStyleSkillEntries, groupLifePathEntries,
-    sortEntriesForTab, NPC_TYPE_LABELS,
+    sortEntriesForTab, NPC_TYPE_LABELS, readingKey,
 } = await import("../../scripts/dictionary/dictionary-browser-data.mjs");
 
 const entry = (over = {}) => ({ uuid: "u", name: "テスト", img: "", type: "weapon", system: {}, sourceLabel: "アウトフィット", ...over });
@@ -45,7 +45,10 @@ describe("buildFilterGroups", () => {
     });
 
     it("アウトフィットは大分類・小分類・ワークス専用装備・所属組織", () => {
-        expect(buildFilterGroups("outfit").map((g) => g.key)).toEqual(["major", "minor", "works", "organization"]);
+        expect(buildFilterGroups("outfit").map((g) => g.key)).toEqual(["major", "minor", "works", "organization", "other"]);
+        // その他=式神装備・生体装備(2026-12-10 ユーザー指示)
+        expect(buildFilterGroups("outfit").at(-1)).toEqual({ key: "other", label: "その他",
+            options: [{ value: "shiki", label: "式神装備" }, { value: "biotech", label: "生体装備" }] });
     });
 
     it("一般技能は種別・区分・下位区分・特性(参照元は無い=単一辞典)", () => {
@@ -130,6 +133,18 @@ describe("entryGroupValues と filterEntries", () => {
         expect(entryGroupValues("generalSkill", "onomastic", byPrefix)).toEqual(["society"]);
     });
 
+    it("アウトフィットの「その他」は式神装備(isShiki)と生体装備(小分類 biotech・副分類含む)で絞れ、除外もできる", () => {
+        const shiki = entry({ name: "式", system: { isShiki: true, majorCategory: "weapon", minorCategory: "melee" } });
+        const bio = entry({ name: "生", system: { majorCategory: "weapon", minorCategory: "melee",
+            additionalCategories: [{ major: "item", minor: "biotech" }] } });
+        const plain = entry({ name: "並", system: { majorCategory: "weapon", minorCategory: "melee" } });
+        expect(entryGroupValues("outfit", "other", shiki)).toEqual(["shiki"]);
+        expect(entryGroupValues("outfit", "other", bio)).toEqual(["biotech"]);
+        expect(entryGroupValues("outfit", "other", plain)).toEqual([]);
+        expect(filterEntries("outfit", [shiki, bio, plain], { checks: { other: ["shiki", "biotech"] } })).toEqual([shiki, bio]);
+        expect(filterEntries("outfit", [shiki, bio, plain], { excludes: { other: ["shiki"] } })).toEqual([bio, plain]);
+    });
+
     it("NPC は Actor type で絞る", () => {
         const guest = entry({ type: "guest" });
         const troop = entry({ type: "troop" });
@@ -146,6 +161,16 @@ describe("グループ整列", () => {
         expect(groups.map((g) => g.majorLabel)).toEqual(["武器", "アイテム"]);
         expect(groups[0].minors[0].entries).toEqual([blade]);
         expect(groups[1].minors[0].entries).toEqual([bio]);
+    });
+
+    it("アウトフィットの式神装備は分類に関わらず末尾の「式神装備」にまとめる(2026-12-10)", () => {
+        const shiki = entry({ name: "式神刀", system: { isShiki: true, majorCategory: "weapon", minorCategory: "melee" } });
+        const blade = entry({ name: "ブレイド", system: { majorCategory: "weapon", minorCategory: "melee" } });
+        const odd = entry({ name: "謎", system: { majorCategory: "", minorCategory: "" } });
+        const groups = groupOutfitEntries([shiki, blade, odd]);
+        expect(groups.map((g) => g.majorLabel)).toEqual(["武器", "未分類", "式神装備"]);
+        expect(groups[0].minors[0].entries).toEqual([blade]);
+        expect(groups[2].minors[0].entries).toEqual([shiki]);
     });
 
     it("スタイル技能はスタイル辞典の並び順でグループ化・不明スタイルは末尾「その他」", () => {
@@ -173,6 +198,25 @@ describe("グループ整列", () => {
         const c = entry({ name: "未知", system: { identificationKey: "zzz_unknown" } });
         const sorted = sortEntriesForTab("generalSkill", [c, a, b]);
         expect(sorted.map((e) => e.name)).toEqual(["射撃", "製作技能", "未知"]);
+    });
+
+    it("readingKey: フリガナがあればそれ・無ければ名前。括弧類を外し、カタカナをひらがなへ寄せる", () => {
+        expect(readingKey(entry({ name: "力学", system: { furigana: "キネティック" } }))).toBe("きねてぃっく");
+        expect(readingKey(entry({ name: "〈サリエル〉" }))).toBe("さりえる");
+        expect(readingKey(entry({ name: "ｻﾘｴﾙ" }))).toBe("さりえる");
+    });
+
+    it("sortEntriesForTab: アウトフィット・スタイル技能などはあいうえお順(フリガナ優先・かなの種類を問わない)(2026-12-10)", () => {
+        const names = (tab, list) => sortEntriesForTab(tab, list).map((e) => e.name);
+        const list = () => [
+            entry({ name: "サリエル" }),
+            entry({ name: "力学", system: { furigana: "キネティック" } }),
+            entry({ name: "イワサキ" }),
+            entry({ name: "あかね" }),
+            entry({ name: "ウェポン" }),
+        ];
+        expect(names("outfit", list())).toEqual(["あかね", "イワサキ", "ウェポン", "力学", "サリエル"]);
+        expect(names("styleSkill", list())).toEqual(["あかね", "イワサキ", "ウェポン", "力学", "サリエル"]);
     });
 
     it("sortEntriesForTab: スタイル・神業は辞典の登録順(sort)を守る", () => {

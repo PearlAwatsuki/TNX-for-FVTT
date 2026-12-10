@@ -12,6 +12,12 @@
             {{else if system.company}}
             <div class="outfit-company"><span class="outfit-company__value">{{system.company}}</span></div>
             {{/if}}
+            {{!-- フリガナ(2026-12-10): 名前の上。辞典ブラウザのあいうえお順の読みに使う --}}
+            {{#if isEditMode}}
+            <input class="furigana-input" name="system.furigana" type="text" value="{{system.furigana}}" placeholder="フリガナ" />
+            {{else if system.furigana}}
+            <span class="furigana-view">{{system.furigana}}</span>
+            {{/if}}
             <div class="charname-row">
                 <h1 class="charname">
                     {{#if isEditMode}}

@@ -16,6 +16,10 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     expect(schema.company.options.initial).toBe("");
   });
 
+  it("furigana(フリガナ)は StringField で initial が ''(2026-12-10)", () => {
+    expect(schema.furigana.options.initial).toBe("");
+  });
+
   describe("Boolean フィールドが正しい", () => {
     it("isPrepared は BooleanField で initial が true", () => {
       expect(schema.isPrepared).toBeInstanceOf(MockBooleanField);

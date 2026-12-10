@@ -136,6 +136,8 @@ export class OutfitBaseTemplate extends SystemDataModel {
       // 企業(2026-12-10): 解説冒頭の「企業/種別：」に書かれていた企業名の置き場。シートのヘッダーで入力し、
       // 辞典カードでは名前の上に出す(種別だったものは持たない)
       company:        new fields.StringField({ initial: "" }),
+      // フリガナ(2026-12-10): 公式のルビ。辞典ブラウザのあいうえお順の読みと、カードのルビに使う
+      furigana:       new fields.StringField({ initial: "" }),
       isDerivedData:  new fields.BooleanField({ initial: false }), // 派生データ本体(常備化経験点を消費しない)
       // 派生データ(シートのインポートボックスで関連付け)。あれば派生元＝アクター取得時に派生データを自動生成する
       // (旧 hasDerivedData スイッチは 2026-12-09 廃止)
