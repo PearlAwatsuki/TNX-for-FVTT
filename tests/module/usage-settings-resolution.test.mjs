@@ -47,21 +47,27 @@ describe("usage definitions, local settings and effective settings", () => {
     });
     it("handles shared permissions, requirements, local choices and interrupt AR separately", () => {
         const a = skill("a", { damageType: "P", grantsInterrupt: true, interruptConsumesAr: false });
-        const b = skill("b", { damageType: "S", grantsInterrupt: true, interruptConsumesAr: true, requiresVehicle: true });
-        const input = usage({ damageType: "X", requiresVehicle: false });
+        const b = skill("b", { damageType: "S", grantsInterrupt: true, interruptConsumesAr: true });
+        const input = usage({ damageType: "X" });
         const first = resolveUsageSettings(input, a, () => b).effective;
         expect(first.damageType).toBe("X");
         expect(first.damageTypeOptions).toEqual(["X", "P", "S"]);
         expect(first.interruptConsumesAr).toBe(true);
-        expect(first.requiresVehicle).toBe(true);
         input.skillRefs = [];
         const removed = resolveUsageSettings(input, a).effective;
         expect(removed.interruptConsumesAr).toBe(false);
-        expect(removed.requiresVehicle).toBe(false);
         expect(removed.allowRecheck).toBe(true);
         a.system.allowRecheck = false;
         input.allowRecheck = true;
         expect(resolveUsageSettings(input, a).effective.allowRecheck).toBe(true);
+    });
+    it("ヴィークル準備時は、参加した技能の行動ごとの印から移動・離脱の用途にだけ導く(2026-12-12)", () => {
+        const a = skill("a"), b = skill("b", { moves: true, vehicleActions: ["move"] });
+        const move = usage({ type: "move", requiresVehicle: false });
+        expect(resolveUsageSettings(move, a, () => b).effective.requiresVehicle).toBe(true);
+        expect(resolveUsageSettings({ ...move, type: "escape" }, a, () => b).effective.requiresVehicle).toBe(false);
+        expect(resolveUsageSettings({ ...move, type: "check" }, a, () => b).effective.requiresVehicle).toBe(false);
+        expect(resolveUsageSettings({ ...move, skillRefs: [] }, a).effective.requiresVehicle).toBe(false);
     });
     it("keeps target conditions attached to each contribution and does not read source usages", () => {
         const a = skill("a", { damageBonusSelfCondition: { kind: "wet", mode: "exclude", key: "" } });

@@ -57,10 +57,10 @@ describe("攻撃を行う系統とダメージ修正を提供する系統", () =
         expect(local).toEqual(before);
         expect(styleSkillAttackType(s.system)).toBe("socialAttack");
     });
-    it("未設定は全系統を維持、全チェックオフは供給なし、dealsDamageのゲートも維持", () => {
+    it("未設定は全系統を維持、全チェックオフは供給なし、攻撃の資格が無くても供給する(2026-12-12)", () => {
         expect(resolveUsageSettings(usage(), base, () => skill()).contributions.damageBonuses).toHaveLength(1);
         expect(resolveUsageSettings(usage(), base, () => skill({ damageBonusCategories: categories([]) })).contributions.damageBonuses).toEqual([]);
-        expect(resolveUsageSettings(usage(), base, () => skill({ dealsDamage: false })).contributions.damageBonuses).toEqual([]);
+        expect(resolveUsageSettings(usage(), base, () => skill({ dealsDamage: false })).contributions.damageBonuses).toHaveLength(1);
         const schema = StyleSkillDataModel.defineSchema();
         for (const field of Object.values(schema.damageBonusCategories.fields)) expect(field.options.initial).toBe(true);
     });

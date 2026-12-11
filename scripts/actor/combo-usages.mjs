@@ -7,7 +7,7 @@
  * 起動は唯一の起動関数 activateItemCheck に、ベース技能をアイテムとして用途 id を渡す(一覧のチップ)。
  */
 
-import { USAGE_TYPE_DEFS, usageDisplayName, defaultConfrontationForType, usesVehicle } from "../rules/usage-types.mjs";
+import { USAGE_TYPE_DEFS, usageDisplayName, defaultConfrontationForType } from "../rules/usage-types.mjs";
 import { updateUsageActions, deriveUsageAutoFill, usageParentName } from "../core/usage-derivation.mjs";
 import { TnxUsageSheet } from "../app/tnx-usage-sheet.mjs";
 
@@ -55,7 +55,8 @@ export async function createComboUsage(actor) {
         checkBonuses: [],
         damageBonuses: [],
         confrontation: defaultConfrontationForType(type),
-        requiresVehicle: usesVehicle(type),
+        // ヴィークル準備時は、参加した技能の行動ごとの印から導く(2026-12-12)
+        requiresVehicle: false,
         consumeTargets: [],
         ...(USAGE_TYPE_DEFS[type]?.selectableForm ? { executionForm: "check" } : {}),
     };

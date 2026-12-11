@@ -2,7 +2,7 @@ import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
 import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications } from "../../scripts/rules/action-qualifications.mjs";
-import { resolveReactionQualification, findReactionCombination, reactionConfrontation, effectsAllowUnopposable } from "../../scripts/rules/reaction-qualification.mjs";
+import { resolveReactionQualification, findReactionCombination, effectsAllowUnopposable } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
 import { StyleSkillDataModel } from "../../scripts/data/item/style-skill.mjs";
 import { USAGE_TYPE_DEFS } from "../../scripts/rules/usage-types.mjs";
@@ -177,20 +177,34 @@ describe("選択済みの手段と技能構成の資格", () => {
     it.each(["mentalReaction", "socialReaction", "escapeBlockReaction"])("%s は統合入口から実行できる", method => {
         expect(resolve(skill("a", [method]), [], { mode: "reaction", rows: [row(method)] }).ok).toBe(true);
     });
-    it("移動妨害の車両条件は用途の requiresVehicle と独立", () => {
-        const b = skill("a", ["moveBlockReaction"]);
-        const options = { mode: "reaction", rows: [row("moveBlockReaction")], usage: { ...usage, requiresVehicle: false } };
-        expect(resolve(b, [], options).ok).toBe(false);
-        expect(resolve(b, [], { ...options, hasVehicle: true }).ok).toBe(true);
+    it("移動妨害・ドッジは、一般技能のヴィークル準備時の印で使える技能が切り替わる(2026-12-12)", () => {
+        const run = skill("run", ["moveBlockReaction"]);
+        const pilot = skill("pilot", ["moveBlockReaction"], { vehicleActions: ["moveBlockReaction"] });
+        const options = { mode: "moveBlockReaction", rows: [row("moveBlockReaction")] };
+        expect(resolve(run, [], options).ok).toBe(true);
+        expect(resolve(run, [], { ...options, hasVehicle: true }))
+            .toEqual({ ok: false, reason: "ヴィークルを準備しているため、この技能ではリアクションできません。" });
+        expect(resolve(pilot, [], options))
+            .toEqual({ ok: false, reason: "準備済みのヴィークルが無いため、この技能ではリアクションできません。" });
+        expect(resolve(pilot, [], { ...options, hasVehicle: true }).ok).toBe(true);
+        const dodger = skill("dodger", ["dodge"]);
+        expect(find(dodger, [dodger])).toEqual(["dodger"]);
+        expect(find(dodger, [dodger], { hasVehicle: true })).toBeNull();
     });
-    it("統合ボタンに複数行があっても、移動妨害だけを実行できる構成には車両が必要", () => {
-        const options = { mode: "reaction", rows: [row("moveBlockReaction"), row("socialReaction")] };
-        expect(resolve(skill("move", ["moveBlockReaction"]), [], options).ok).toBe(false);
-        expect(resolve(skill("social", ["socialReaction"]), [], options).ok).toBe(true);
+    it("ヴィークルを準備しているときは、その操縦技能の識別キーで印のある一般技能をさらに絞る", () => {
+        const pilot = skill("pilot", ["dodge"], { vehicleActions: ["dodge"] });
+        expect(resolve(pilot, [], { hasVehicle: true, operateSkillKey: "pilot" }).ok).toBe(true);
+        expect(resolve(pilot, [], { hasVehicle: true, operateSkillKey: "other" }).ok).toBe(false);
+        expect(resolve(pilot, [], { hasVehicle: true }).ok).toBe(true);
     });
-    it("操縦時は対決の下地を操縦※へ置換し、不可は残す", () => {
-        expect(reactionConfrontation([row("cannot"), row("dodge")], "pilot"))
-            .toEqual([row("cannot"), row("skillNameAsterisk", "pilot")]);
+    it("スタイル技能と、切り替わらない手段(パリーなど)はヴィークルの状態によらない", () => {
+        const style = skill("style", ["dodge"], {}, "styleSkill");
+        expect(resolve(style, [], { hasVehicle: true }).ok).toBe(true);
+        expect(resolve(base, [], { mode: "parry", rows: [row("parry")], hasVehicle: true }).ok).toBe(true);
+        // 組み合わせた非アクションのスタイル技能の資格も切り替えない
+        const evade = skill("evade", []);
+        const granter = skill("granter", ["dodge"], { isAction: false }, "styleSkill");
+        expect(resolve(evade, [granter], { hasVehicle: true }).ok).toBe(true);
     });
     it("代用技能で必要条件を満たす", () => {
         const substitute = skill("sub", [], { isAction: false, isSubstitute: true, substituteTarget: ["required"] });

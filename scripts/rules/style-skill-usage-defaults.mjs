@@ -24,8 +24,10 @@ export function styleSkillUsageDefaults(system, usage) {
         for (const key of ["allowRecheck", "allowSuitChange"])
             if (system[key] !== undefined) patch[key] = system[key];
         patch.allowRecheck = (system.allowRecheck === true) || system.checkMode === "grant";
+        // ヴィークル準備時(2026-12-12): 移動・離脱の印を持つ技能の、その行動の用途。
         // 移動用途などのタイプ既定を、未指定の false で消さない。
-        if (system.requiresVehicle) patch.requiresVehicle = true;
+        if (["move", "escape"].includes(usage.type) && (system.vehicleActions ?? []).includes(usage.type))
+            patch.requiresVehicle = true;
     }
     if (usage.type === "reaction") {
         for (const key of ["guardBonusSelf", "guardBonusSelfStackable", "reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable",
@@ -33,8 +35,9 @@ export function styleSkillUsageDefaults(system, usage) {
             if (system[key] !== undefined) patch[key] = system[key];
         if (system.damageReductionCategories) patch.damageReductionCategories = { ...system.damageReductionCategories };
     }
-    // 攻撃を発生させるフラグの意味は維持し、修正の提供先だけ独立に制限する。
-    if (system.dealsDamage && isAttackType(usage.type)) {
+    // ダメージの修正は攻撃の資格(dealsDamage)から切り離した(2026-12-12)。攻撃の判定に加われば、適用系統の
+    // 範囲で供給する(組み合わせてダメージを増やすだけの技能は攻撃の資格を持たない)
+    if (isAttackType(usage.type)) {
         const applies = system.damageBonusCategories?.[attackCategoryOf(usage.type)] !== false;
         if (applies) {
             for (const key of ["damageBonusSelf", "damageBonusSelfStackable"])

@@ -1,4 +1,5 @@
-import { QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, reactionQualifications } from "../rules/action-qualifications.mjs";
+import { QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, ACTION_QUALIFICATION_LABELS, reactionQualifications,
+    vehicleSwitchableActions } from "../rules/action-qualifications.mjs";
 import { isValueEntry, syncViewModeCheckboxes } from "../ui/sheet-input-state.mjs";
 import { bindListDragDrop } from "../ui/list-drag-drop.mjs";
 import { restoreEnchantmentEditValues } from "../rules/enchantment-attributes.mjs";
@@ -64,6 +65,15 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         const picked = [...this.element.querySelectorAll("[data-action-qualification]")]
             .filter(input => input.checked).map(input => input.dataset.actionQualification);
         await this._update({ "system.actionQualifications": picked });
+    }
+
+    /** 「ヴィークル準備時」の印(2026-12-12)。行動資格と同じく、変更時に全チェックを配列で保存する。 */
+    async _onVehicleActionChange(event) {
+        event.stopPropagation();
+        if (!this._isEditMode || !this.item.isOwner) return;
+        const picked = [...this.element.querySelectorAll("[data-vehicle-action]")]
+            .filter(input => input.checked).map(input => input.dataset.vehicleAction);
+        await this._update({ "system.vehicleActions": picked });
     }
 
     /** 辞典のキャッシュにない既存文書を、新規作成として扱わせない。 */
@@ -173,10 +183,15 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
                 items: group.keys.map(key => ({ key, label: QUALIFICATION_LABELS[key], checked: selected.includes(key) })),
             }]));
 
-            // 行動(templates/item/parts/skill-actions.hbs・一般技能とスタイル技能に共通)の攻撃の選択肢
+            // ヴィークル準備時の印(2026-12-12): 一般技能の、移動・離脱・ドッジ・移動妨害・離脱妨害の資格に付く
+            const vehicleMarked = system.vehicleActions ?? [];
+            context.vehicleActionChoices = this.item.type !== "generalSkill" ? []
+                : vehicleSwitchableActions(system).map(key => ({ key, checked: vehicleMarked.includes(key),
+                    label: { move: "移動", escape: "離脱" }[key] ?? ACTION_QUALIFICATION_LABELS[key] }));
+
+            // 行動(templates/item/parts/skill-actions.hbs)の攻撃方法と、判定(skill-check-effects.hbs)のダメージ
             context.attackMethods = SKILL_ATTACK_METHODS;
             context.damageTypes = ATTACK_DAMAGE_TYPES;
-            context.isPhysicalDamage = system.attackMethod === "physical";
             context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
             const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
@@ -274,6 +289,9 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         for (const input of el.querySelectorAll("[data-action-qualification]")) {
             input.addEventListener("change", (event) => this._onActionQualificationChange(event));
         }
+        for (const input of el.querySelectorAll("[data-vehicle-action]")) {
+            input.addEventListener("change", (event) => this._onVehicleActionChange(event));
+        }
 
         // エディタ差し替えは失敗しても他のリスナー・表示処理を巻き添えにしない(2026-07-17 隔離)
         try {
@@ -367,8 +385,9 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             damageBonuses: [],
             // 対決欄の系統既定(2026-07-17): 攻撃=物理はドッジ+パリー等・移動/離脱は各妨害リアクション行
             confrontation: defaultConfrontationForType(type),
-            // ヴィークル準備時(2026-07-18 一般化): 移動/リアクション（移動妨害）は既定オン
-            requiresVehicle: usesVehicle(type),
+            // ヴィークル準備時(2026-07-18 一般化): 移動/リアクション（移動妨害）は既定オン。技能の用途は、技能の
+            // 行動ごとの「ヴィークル準備時」の印から導く(2026-12-12)ので、用途には持たせない
+            requiresVehicle: ["generalSkill", "styleSkill"].includes(this.item.type) ? false : usesVehicle(type),
             // 消費先設定: 既定は空(2026-07-17 ユーザー指示=無条件の「親×1」既定行は全廃。
             // 使用回数制限つきの参加技能の行は自動入力 deriveConsumeTargets が敷く)
             consumeTargets: [],

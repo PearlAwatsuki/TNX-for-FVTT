@@ -21,6 +21,61 @@ export const ACTION_QUALIFICATION_GROUPS = Object.freeze([
 ]);
 
 /**
+ * ヴィークル準備時で、行う技能が切り替わる行動(2026-12-12 ユーザー指示)。移動・離脱は行動、ほかはリアクションの手段。
+ * 一般技能は、行動ごとの「ヴィークル準備時」の印(vehicleActions)で、ヴィークルを準備しているときに使うか
+ * (〈操縦〉)、準備していないときに使うか(〈運動〉〈回避〉)が決まる。スタイル技能は切り替えない。
+ */
+export const VEHICLE_SWITCHED_ACTIONS = Object.freeze(["move", "escape", "dodge", "moveBlockReaction", "escapeBlockReaction"]);
+
+/**
+ * 「ヴィークル準備時」の印を付けられる行動(その行動の資格を持つもの)。
+ * @param {object} system 技能の system
+ * @returns {string[]}
+ */
+export function vehicleSwitchableActions(system) {
+    const qualifications = Array.isArray(system?.actionQualifications) ? system.actionQualifications : [];
+    return VEHICLE_SWITCHED_ACTIONS.filter(key => key === "move" ? system?.moves === true
+        : key === "escape" ? system?.escapes === true : system?.reacts === true && qualifications.includes(key));
+}
+
+/**
+ * 技能を、今のヴィークルの状態でその行動に使えるか(2026-12-12)。切り替わる行動の一般技能だけを絞る。
+ * 印のある行動はヴィークルを準備しているときだけ、印の無い行動は準備していないときだけ使える。
+ * 準備しているときは、ヴィークルの操縦技能の識別キーがあれば、その技能だけ。
+ * @param {{type?: string, system?: object}} skill
+ * @param {string} action 行動(移動・離脱)かリアクションの手段
+ * @param {{prepared?: boolean, operateSkillKey?: string}} [vehicle]
+ * @returns {boolean}
+ */
+export function usableInVehicleState(skill, action, vehicle = {}) {
+    if (skill?.type !== "generalSkill" || !VEHICLE_SWITCHED_ACTIONS.includes(action)) return true;
+    const marked = (skill.system?.vehicleActions ?? []).includes(action);
+    if (!vehicle.prepared) return !marked;
+    if (!marked) return false;
+    return !vehicle.operateSkillKey || skill.system?.identificationKey === vehicle.operateSkillKey;
+}
+
+/**
+ * 移動・離脱の判定を、今のヴィークルの状態で行えない理由(2026-12-12)。行えれば null。
+ * 参加した技能のどれかが、その行動の資格を持ち、今の状態で使えればよい。資格を持つ技能が一つも無ければ
+ * 止めない(行動の資格はリアクションのほかは用途のタイプが決めている)。
+ * @param {string} action move | escape
+ * @param {Array<{type?: string, system?: object}>} skills 参加した技能
+ * @param {{prepared?: boolean, operateSkillKey?: string}} vehicle
+ * @returns {?string}
+ */
+export function vehicleActionBlockReason(action, skills, vehicle = {}) {
+    const flag = { move: "moves", escape: "escapes" }[action];
+    if (!flag) return null;
+    const qualified = (skills ?? []).filter(s => s?.system?.[flag] === true);
+    if (!qualified.length || qualified.some(s => usableInVehicleState(s, action, vehicle))) return null;
+    const label = action === "move" ? "移動" : "離脱";
+    return vehicle.prepared
+        ? `ヴィークルを準備しているため、この技能では${label}できません。`
+        : `準備済みのヴィークルが無いため、この技能では${label}できません。`;
+}
+
+/**
  * 資格を持たない旧用途(タイプが手段)から資格を取り出す。旧タイプ「リアクション」(汎用)は、
  * アクション技能なら「リアクション（すべて）」。非アクション技能の汎用用途は資格を与えていなかったので空。
  */

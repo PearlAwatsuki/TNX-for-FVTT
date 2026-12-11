@@ -15,7 +15,8 @@
  * ルール正本: llm-wiki/01_Wiki/Game_Rules/Check_Rules.md
  */
 
-import { resolveReactionQualification, reactionConfrontation, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { resolveReactionQualification, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
 import { weaponUnavailableReason } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
@@ -168,6 +169,14 @@ export class TnxCheckFlow {
                 if (resolution.effective.requiresVehicle && !preparedVehicle(actor, resolution.effective.vehicleRef?.itemId || ""))
                     return "準備済みのヴィークルが無いため、この判定は行えません。";
             }
+        }
+        // 移動・離脱は、一般技能の「ヴィークル準備時」の印で行える技能が切り替わる(2026-12-12)
+        if (["move", "escape"].includes(context.usageType)) {
+            const vehicle = preparedVehicle(actor);
+            const reason = vehicleActionBlockReason(context.usageType,
+                (context.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean),
+                { prepared: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "" });
+            if (reason) return reason;
         }
         return TnxCheckFlow._conditionBlockReason(context, actor);
     }
@@ -456,8 +465,8 @@ export class TnxCheckFlow {
             const skills = (ctx.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
             const result = resolveReactionQualification({ base: actor.items.get(ctx.skillIds?.[0]), participants: skills, usage,
                 mode: ctx.reaction.selectionMode ?? (ctx.reaction.open ? "open" : ctx.reaction.mode),
-                rows: reactionConfrontation(ctx.reaction.confrontation ?? active?.confrontation ?? [], vehicle?.system.operateSkillKey),
-                hasVehicle: !!vehicle, allowsUnopposable: effectsAllowUnopposable(actor.effects) });
+                rows: ctx.reaction.confrontation ?? active?.confrontation ?? [],
+                hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "", allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!result.ok) return result.reason;
         }
 

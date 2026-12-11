@@ -14,26 +14,35 @@
  * value を持たない項目はスキーマの初期値へ戻す(シート側で解決する)。
  */
 
-const PHYSICAL_ONLY = ["damageType", "canStun"];
-const DAMAGE_FIELDS = ["attackMethod", ...PHYSICAL_ONLY, "damageBonusCategories", "damageBonusSelf",
-    "damageBonusSelfStackable", "damageBonusSelfCondition"];
+import { vehicleSwitchableActions } from "./action-qualifications.mjs";
+
+/** 「ヴィークル準備時」の印のうち、その行動の資格が無くなって隠れたもの(2026-12-12)を除いた印 */
+const keptVehicleActions = s => {
+    const switchable = vehicleSwitchableActions(s);
+    return (s.vehicleActions ?? []).filter(key => switchable.includes(key));
+};
 
 /** @typedef {Array<{hidden: (s: object, env: object) => boolean, fields: Array<string|{path: string, value: *}>}>} HiddenRules */
 
-/** 行動(一般技能・スタイル技能に共通。templates/item/parts/skill-actions.hbs) @type {HiddenRules} */
+/**
+ * 行動(資格)と、判定に置く修正(一般技能・スタイル技能に共通。templates/item/parts/skill-actions.hbs・
+ * skill-check-effects.hbs)。修正は資格から切り離したので、資格を切っても修正は戻さない(2026-12-12)。
+ * @type {HiddenRules}
+ */
 const SKILL_ACTION_RULES = [
-    // 行動: 攻撃(dealsDamage)。種別・スタンは物理のときだけ。対象条件の詳細は条件の種類しだい
-    { hidden: s => !s.dealsDamage, fields: DAMAGE_FIELDS },
-    { hidden: s => !!s.dealsDamage && s.attackMethod !== "physical", fields: PHYSICAL_ONLY },
-    { hidden: s => !!s.dealsDamage && !["style", "works"].includes(s.damageBonusSelfCondition?.kind ?? "none"),
+    // 行動: 攻撃の資格を切ると攻撃方法が隠れる
+    { hidden: s => !s.dealsDamage, fields: ["attackMethod"] },
+    // 判定(ダメージ): 対象条件の詳細は条件の種類しだい
+    { hidden: s => !["style", "works"].includes(s.damageBonusSelfCondition?.kind ?? "none"),
         fields: ["damageBonusSelfCondition.key"] },
-    { hidden: s => !!s.dealsDamage && (s.damageBonusSelfCondition?.kind ?? "none") === "none",
+    { hidden: s => (s.damageBonusSelfCondition?.kind ?? "none") === "none",
         fields: ["damageBonusSelfCondition.mode"] },
-    // 行動: リアクション・カバー・購入(2026-12-08)。オフなら中身を戻す(行動資格は空=リアクションに使えない)
-    { hidden: s => !s.reacts, fields: ["actionQualifications", "reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable",
-        "damageReductionCategories", "damageReductionSelf", "damageReductionSelfStackable", "guardBonusSelf", "guardBonusSelfStackable"] },
+    // 行動: リアクション・カバー(2026-12-08)。オフなら資格を戻す(行動資格は空=リアクションに使えない)
+    { hidden: s => !s.reacts, fields: ["actionQualifications"] },
     { hidden: s => !s.covers, fields: ["coverCategories"] },
-    { hidden: s => !s.purchases, fields: ["acquisitionModification"] },
+    // 行動: 「ヴィークル準備時」の印は、その行動の資格があるときだけ出る
+    { hidden: s => keptVehicleActions(s).length !== (s.vehicleActions ?? []).length,
+        fields: [{ path: "vehicleActions", value: keptVehicleActions }] },
 ];
 
 /**
@@ -87,12 +96,19 @@ const STYLE_SKILL_RULES = [
     { hidden: s => !(s.autoAcquireItems?.length > 0), fields: ["weaponUseMandatory"] },
 ];
 
+/** スタイル技能は「ヴィークル準備時」で切り替えない(2026-12-12)ので印を出さない。行動の表の後に置いて上書きする */
+const STYLE_SKILL_LAST_RULES = [
+    { hidden: s => (s.vehicleActions ?? []).length > 0, fields: [{ path: "vehicleActions", value: [] }] },
+];
+
 function hiddenFields(rules, system, env = {}) {
     const out = new Map();
     for (const rule of rules) {
         if (!rule.hidden(system, env)) continue;
         for (const f of rule.fields) {
-            const entry = typeof f === "string" ? { path: f } : f;
+            // 戻す値が関数なら、変更後の system から決める(ヴィークル準備時の印など)
+            const entry = typeof f === "string" ? { path: f }
+                : typeof f.value === "function" ? { ...f, value: f.value(system, env) } : f;
             out.set(entry.path, entry);
         }
     }
@@ -116,5 +132,5 @@ export function hiddenGeneralSkillFields(system, env = {}) {
  * @returns {Array<{path: string, value?: *}>} path は system からの相対パス。value が無い項目はスキーマの初期値へ戻す
  */
 export function hiddenStyleSkillFields(system) {
-    return hiddenFields([...STYLE_SKILL_RULES, ...SKILL_ACTION_RULES], system);
+    return hiddenFields([...STYLE_SKILL_RULES, ...SKILL_ACTION_RULES, ...STYLE_SKILL_LAST_RULES], system);
 }

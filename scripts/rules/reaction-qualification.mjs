@@ -1,5 +1,5 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
-import { qualifiesForReaction, reactionQualifications } from "./action-qualifications.mjs";
+import { qualifiesForReaction, reactionQualifications, usableInVehicleState } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
@@ -9,12 +9,6 @@ const levelOk = item => Number(item.system.levelTotal ?? item.system.level) >= 1
 const normalize = item => ({ ...item.system, id: item.id, identificationKey: item.system.identificationKey || item.id });
 const matchesKey = (item, key) => item.system.identificationKey === key
     || (item.system.isSubstitute && (item.system.substituteTarget ?? []).includes(key));
-
-/** 操縦時の対決置換は不可マスクを残す。行動条件と用途固有のヴィークル条件は別。 */
-export function reactionConfrontation(rows, operateSkillKey = "") {
-    return operateSkillKey ? [...(confrontationHasCannot(rows) ? [{ value: "cannot", name: "" }] : []),
-        { value: "skillNameAsterisk", name: operateSkillKey }] : rows;
-}
 
 /**
  * リアクションする本人が受けている効果のどれかが、対決不可へのリアクションを許しているか(2026-12-09)。
@@ -35,8 +29,11 @@ export function effectsAllowUnopposable(effects) {
 /**
  * 実際の参加技能だけを使う最終検証。候補の探索も必ずこの関数で検算する。
  * allowsUnopposable = 本人が受けている効果が対決不可へのリアクションを許している(effectsAllowUnopposable)
+ * hasVehicle・operateSkillKey = 準備済みのヴィークルと、その操縦技能の識別キー。ドッジ・移動妨害・離脱妨害への
+ * リアクションは、一般技能の「ヴィークル準備時」の印で使える技能が切り替わる(usableInVehicleState・2026-12-12)
  */
-export function resolveReactionQualification({ base, participants = [], usage, mode, rows = [], hasVehicle = false, allowsUnopposable = false }) {
+export function resolveReactionQualification({ base, participants = [], usage, mode, rows = [], hasVehicle = false,
+    operateSkillKey = "", allowsUnopposable = false }) {
     const fail = reason => ({ ok: false, reason });
     if (!base) return fail("リアクションのベースになる技能が必要です。");
     const skills = [...new Map([base, ...participants].map(s => [s.id, s])).values()];
@@ -83,21 +80,27 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     const methods = mode === "open" ? confrontationReactionTypes(rows)
         : mode === "reaction" ? confrontationReactionTypes(rows).filter(t => !["dodge", "parry"].includes(t)) : [mode];
     // ※は従来どおり指定技能による入口。統合ボタンの無印技能も独立の対決条件。
-    // 資格はベースの技能(アクションかどうかを問わない)と、組み合わせた非アクションのスタイル技能から得る
-    const qualifiedMethods = methods.filter(method => qualifiesForReaction(base.system, method)
-        || skills.some(s => s.type === "styleSkill" && !s.system.isAction && qualifiesForReaction(s.system, method)));
+    // 資格はベースの技能(アクションかどうかを問わない)と、組み合わせた非アクションのスタイル技能から得る。
+    // 一般技能は、ヴィークルの状態でその手段に使えるものだけ(2026-12-12)
+    const vehicle = { prepared: hasVehicle, operateSkillKey };
+    const qualifies = (skill, method) => qualifiesForReaction(skill.system, method) && usableInVehicleState(skill, method, vehicle);
+    const qualifiedMethods = methods.filter(method => qualifies(base, method)
+        || skills.some(s => s.type === "styleSkill" && !s.system.isAction && qualifies(s, method)));
     const qualified = required.length > 0 || named || qualifiedMethods.length > 0
-        || qualifiesForReaction(base.system, "reaction");
-    if (!qualified) return fail("選択したリアクション手段に対応する技能の組み合わせが必要です。");
-    // 統合入口では実行可能な手段が移動妨害だけの場合に適用する。
-    const availableMethods = required.length || named ? methods : qualifiedMethods;
-    if ((mode === "moveBlockReaction" || (availableMethods.length === 1 && availableMethods[0] === "moveBlockReaction")) && !hasVehicle)
-        return fail("移動妨害へのリアクションには準備済みのヴィークルが必要です。");
+        || (!methods.length && qualifiesForReaction(base.system, "reaction"));
+    if (!qualified) {
+        // 資格はあるが、ヴィークルの状態で使えない(〈回避〉でヴィークルを準備している・〈操縦〉で準備していない)
+        const blockedByVehicle = methods.some(m => qualifiesForReaction(base.system, m) && !usableInVehicleState(base, m, vehicle));
+        return fail(!blockedByVehicle ? "選択したリアクション手段に対応する技能の組み合わせが必要です。"
+            : hasVehicle ? "ヴィークルを準備しているため、この技能ではリアクションできません。"
+                : "準備済みのヴィークルが無いため、この技能ではリアクションできません。");
+    }
     return { ok: true, reason: null };
 }
 
 /** 所持技能から合法な構成が存在するかを探索する。保存用途への補完・書込みは行わない。 */
-export function findReactionCombination({ base, skills, usage, mode, rows = [], hasVehicle = false, allowsUnopposable = false }) {
+export function findReactionCombination({ base, skills, usage, mode, rows = [], hasVehicle = false, operateSkillKey = "",
+    allowsUnopposable = false }) {
     const owned = skills.filter(levelOk);
     const pool = owned.map(normalize);
     const initial = [base.id, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
@@ -140,7 +143,7 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
         seen.add(key);
         if (missingChoices) { for (const id of missingChoices) queue.push([...ids, id]); continue; }
         const participants = [...ids].map(id => owned.find(s => s.id === id)).filter(Boolean);
-        const result = resolveReactionQualification({ base, participants, usage, mode, rows, hasVehicle, allowsUnopposable });
+        const result = resolveReactionQualification({ base, participants, usage, mode, rows, hasVehicle, operateSkillKey, allowsUnopposable });
         if (result.ok) return participants.map(s => s.id);
     }
     return null;

@@ -26,13 +26,13 @@ describe("数値供給の現行挙動と不足箇所（仕様の承認ではな�
         const result = resolveUsageSettings(local({ type }), base, () => skill("s"));
         expect(result.contributions.damageBonuses.map(r => r.formula)).toEqual(["5"]);
     });
-    it("dealsDamageは用途初期タイプと修正供給の両方を制御する", () => {
+    it("攻撃の資格(dealsDamage)は用途の初期タイプだけを決め、ダメージ修正の供給は決めない(2026-12-12)", () => {
         expect(styleSkillAttackType(skill("s", { attackMethod: "social" }).system)).toBe("socialAttack");
-        const disabled = skill("s", { dealsDamage: false });
-        expect(styleSkillAttackType(disabled.system)).toBeNull();
-        const result = resolveUsageSettings(local(), base, () => disabled);
-        expect(result.contributions.damageBonuses).toEqual([]);
-        expect(result.effective.damageBonuses[0]).toMatchObject({ source: "s", formula: "7" });
+        // 組み合わせてダメージを増やすだけの技能は攻撃の資格を持たないが、修正は供給する
+        const modifierOnly = skill("s", { dealsDamage: false });
+        expect(styleSkillAttackType(modifierOnly.system)).toBeNull();
+        const result = resolveUsageSettings(local(), base, () => modifierOnly);
+        expect(result.contributions.damageBonuses.map(r => r.formula)).toEqual(["5"]);
     });
     it("技能スキーマに受け値供給を追加し、ダメージ修正とは分離する", () => {
         const schema = StyleSkillDataModel.defineSchema();

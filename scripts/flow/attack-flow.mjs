@@ -22,7 +22,7 @@
  */
 
 import { REACTION_METHOD_LABELS } from "../rules/action-qualifications.mjs";
-import { findReactionCombination, reactionConfrontation, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { findReactionCombination, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { SUIT_TO_ABILITY } from "../rules/tnx-check-engine.mjs";
@@ -1086,14 +1086,15 @@ function seedLegacyTarget(t) {
  */
 export async function selectReactionSkill(reactor, confrontationRows, mode) {
     const vehicle = preparedVehicle(reactor);
-    const rows = reactionConfrontation(confrontationRows ?? [], vehicle?.system.operateSkillKey);
+    const rows = confrontationRows ?? [];
+    const operateSkillKey = vehicle?.system.operateSkillKey ?? "";
     const cannot = confrontationHasCannot(rows);
     const skills = reactor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type));
     // 受けている効果が対決不可へのリアクションを許していれば、対決不可でも候補に出す(〈運命の輪Ⅱ〉など)
     const allowsUnopposable = effectsAllowUnopposable(reactor.effects);
     const usageEligible = (base, usage) => executionFormOf(usage) === "check"
         && (mode === "other" || usage.type === "reaction")
-        && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle, allowsUnopposable });
+        && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle, operateSkillKey, allowsUnopposable });
     const eligibleUsages = skill => (skill.system.actions ?? []).filter(usage =>
         !usage.hideFromUsageSelection && usageEligible(skill, usage));
     // ベースはアクション技能に限らない(組み合わせにアクション技能が無ければ非アクション技能がベース)

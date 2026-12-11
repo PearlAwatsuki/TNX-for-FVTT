@@ -10,6 +10,7 @@
 
 import { SystemDataModel } from "../../abstract.mjs";
 import { computeFlagEffectiveValues } from "../helpers.mjs";
+import { VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
 
 export class SkillBaseTemplate extends SystemDataModel {
   /** @override */
@@ -26,10 +27,22 @@ export class SkillBaseTemplate extends SystemDataModel {
       isAction: new fields.BooleanField({ initial: false }),
       actionQualifications: new fields.ArrayField(new fields.StringField({ initial: "" })),
 
-      // 行動(設定タブ「行動」・2026-12-01 一般技能へ拡張): 用途へ導く技能の定義。
-      // 攻撃: dealsDamage がオンのとき、この技能の判定は攻撃になる
+      // 行動(設定タブ「行動」): この技能で行える行動(行動資格・2026-12-12 ユーザー指示で資格だけにした)。
+      // 組み合わせて達成値やダメージを増やすだけの技能は資格を持たない。その修正は「判定」の側に置く。
+      // 「組み合わせた判定で○○を行う(行える)」技能は、その技能が資格を持つ(ベースでも組み合わせた側でも)。
+      // 攻撃: この技能で攻撃を行える。攻撃方法は資格の一部(〈白兵〉物理・〈心理〉精神・〈圧力〉社会)
       dealsDamage: new fields.BooleanField({ initial: false }),
       attackMethod: new fields.StringField({ initial: "physical", choices: ["physical", "mental", "social"] }),
+      // 移動・離脱・治療・修理(2026-12-12)。改造とNPC取得は［改造技能］［トループ取得技能］の分類が担う
+      moves: new fields.BooleanField({ initial: false }),
+      escapes: new fields.BooleanField({ initial: false }),
+      treats: new fields.BooleanField({ initial: false }),
+      repairs: new fields.BooleanField({ initial: false }),
+      // ヴィークル準備時(2026-12-12): 移動・離脱・ドッジ・移動妨害・離脱妨害へのリアクションのうち、ヴィークルを
+      // 準備しているときに行うもの(VEHICLE_SWITCHED_ACTIONS)。一般技能だけを絞る(action-qualifications.mjs)
+      vehicleActions: new fields.ArrayField(new fields.StringField({ initial: "" })),
+      // 以下は「判定」に置く、組み合わせた判定への修正(資格とは別・2026-12-12)
+      // ダメージ: 攻撃の判定に加わったときのダメージ修正。種別・スタンは物理攻撃のときに効く
       // 空欄は「武器に従う」。choices を持つ StringField は明示しないと空欄を拒否する。
       damageType: new fields.StringField({ initial: "", blank: true, choices: ["", "reference", "S", "P", "I", "X"] }),
       canStun: new fields.BooleanField({ initial: false }),
@@ -46,12 +59,12 @@ export class SkillBaseTemplate extends SystemDataModel {
         mode: new fields.StringField({ initial: "exclude" }),
         key: new fields.StringField({ initial: "" }),
       }),
-      // リアクション・カバー・購入(2026-12-08): 攻撃(dealsDamage)と同じく、オンのときだけ中身を出す。
-      // オフにすると中身は初期値へ戻る(rules/skill-hidden-fields.mjs)
+      // リアクション・カバー・購入(2026-12-08)の資格。リアクションは手段ごとの行動資格、カバーは系統を持つ
       reacts: new fields.BooleanField({ initial: false }),
       covers: new fields.BooleanField({ initial: false }),
       purchases: new fields.BooleanField({ initial: false }),
-      // リアクション: 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへのリアクションとしても扱う)
+      // リアクションの修正(資格とは別・2026-12-12): 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへの
+      // リアクションとしても扱う)
       reactionFailsCheck: new fields.BooleanField({ initial: false }),
       reactionMultiTarget: new fields.BooleanField({ initial: false }),
       // リアクション: 対決不可の判定にもリアクションできる(2026-12-05 用途の設定から技能の許可へ)
@@ -74,9 +87,8 @@ export class SkillBaseTemplate extends SystemDataModel {
       // リアクション: 参加したパリーへの受け値修正
       guardBonusSelf: new fields.StringField({ initial: "" }),
       guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
-      // 購入: 参加した購入でアウトフィットを改造して入手するときの改造値
+      // 購入の修正: 参加した購入でアウトフィットを改造して入手するときの改造値
       acquisitionModification: new fields.StringField({ initial: "" }),
-      requiresVehicle: new fields.BooleanField({ initial: false }),
     };
   }
 
@@ -88,16 +100,18 @@ export class SkillBaseTemplate extends SystemDataModel {
     if (source.acquisitionModification === undefined && source.actions?.some(a => a.acquireModified === true)) {
       source.acquisitionModification = "@item.self.system.levelTotal";
     }
-    // リアクション・カバー・購入の切り替え(2026-12-08)の前からある技能: 中身に値があればオンにする。
+    // リアクション・カバーの切り替え(2026-12-08)の前からある技能: 資格に値があればオンにする。
+    // 修正(受け値・軽減・判定失敗・複数対象・対決不可・改造値)は資格ではないので見ない(2026-12-12)。
     // 更新の差分にもかかるので、オンにするだけで、オフには決してしない
     const filled = v => String(v ?? "").trim() !== "";
     const narrowed = cats => !!cats && Object.values(cats).some(v => v === false);
     const turnOn = (key, has) => { if (source[key] === undefined && has) source[key] = true; };
-    turnOn("reacts", (source.actionQualifications ?? []).some(filled)
-      || ["reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable", "damageReductionSelfStackable", "guardBonusSelfStackable"].some(k => source[k] === true)
-      || filled(source.damageReductionSelf) || filled(source.guardBonusSelf) || narrowed(source.damageReductionCategories));
+    turnOn("reacts", (source.actionQualifications ?? []).some(filled));
     turnOn("covers", narrowed(source.coverCategories));
-    turnOn("purchases", filled(source.acquisitionModification));
+    // 技能の「ヴィークル準備時」(〜2026-12-12・技能の判定の用途すべてにヴィークルを求めた)は、行動ごとの印へ
+    if (source.requiresVehicle === true && source.vehicleActions === undefined) {
+      source.vehicleActions = [...VEHICLE_SWITCHED_ACTIONS];
+    }
     return source;
   }
 

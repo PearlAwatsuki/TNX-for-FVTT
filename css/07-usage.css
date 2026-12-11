@@ -545,7 +545,6 @@
    左の縦線つきで展開する(スイッチと中身が隣り合う) */
 .skill-switch,
 .skill-row,
-.skill-qualifications,
 .skill-entry-block {
     padding-block: 8px;
 }
@@ -569,13 +568,11 @@
     flex-direction: column;
     gap: 6px;
 }
-/* 行動のまとまりの中身(例: リアクション=行動資格＋パリーの受け値)も項目ごとに区切る */
-.skill-switch__body > .skill-qualifications,
+/* まとまりの中身(例: 判定のリアクション=判定失敗などの印＋受け値＋軽減)も項目ごとに区切る */
 .skill-switch__body > .skill-row {
     padding-block: 0;
 }
-.skill-switch__body > * + .skill-row,
-.skill-switch__body > * + .skill-qualifications {
+.skill-switch__body > * + .skill-row {
     border-top: 1px dashed var(--tnx2-border-subtle);
     padding-top: 8px;
 }
@@ -605,15 +602,13 @@
     margin-top: 8px;
 }
 .skill-switch__title,
-.skill-entry-block__head,
-.skill-qualifications__title {
+.skill-entry-block__head {
     font-size: 0.85em;
     font-weight: 700;
     color: var(--tnx2-text-secondary);
     letter-spacing: 0.05em;
 }
-.skill-switch > .skill-switch__title,
-.skill-qualifications__title {
+.skill-switch > .skill-switch__title {
     margin-bottom: 6px;
 }
 .skill-entry-block__head {

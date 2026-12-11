@@ -18,20 +18,27 @@ it("moves legacy acquisition modification to the skill without overwriting an ex
   expect(StyleSkillDataModel.migrateData({ ...structuredClone(legacy), acquisitionModification: "" }).acquisitionModification).toBe("");
 });
 
-it("リアクション・カバー・購入の切り替えは、中身に値があればオンにし、オフには決してしない(2026-12-08)", () => {
+it("リアクション・カバーの切り替えは、資格に値があればオンにし、オフには決してしない(2026-12-08・12-12 資格だけを見る)", () => {
   const m = src => StyleSkillDataModel.migrateData(structuredClone(src));
   expect(m({ actionQualifications: ["dodge"] }).reacts).toBe(true);
-  expect(m({ guardBonusSelf: "2" }).reacts).toBe(true);
-  expect(m({ reactionFailsCheck: true }).reacts).toBe(true);
-  expect(m({ damageReductionCategories: { physical: true, mental: false, social: true } }).reacts).toBe(true);
+  // 受け値・判定失敗・軽減・改造値は組み合わせた判定への修正で、資格ではない(2026-12-12)
+  expect(m({ guardBonusSelf: "2" }).reacts).toBeUndefined();
+  expect(m({ reactionFailsCheck: true }).reacts).toBeUndefined();
+  expect(m({ damageReductionCategories: { physical: true, mental: false, social: true } }).reacts).toBeUndefined();
   expect(m({ actionQualifications: [""], guardBonusSelf: " " }).reacts).toBeUndefined();
   expect(m({ coverCategories: { physical: true, mental: false, social: false } }).covers).toBe(true);
   expect(m({ coverCategories: { physical: true, mental: true, social: true } }).covers).toBeUndefined();
-  expect(m({ acquisitionModification: "@item.self.system.levelTotal" }).purchases).toBe(true);
-  expect(m({ actions: [{ type: "purchase", acquireModified: true }] }).purchases).toBe(true);
+  expect(m({ acquisitionModification: "@item.self.system.levelTotal" }).purchases).toBeUndefined();
   // 切り替えを持つデータ(オフにした技能・更新の差分)はそのまま
   expect(m({ reacts: false, actionQualifications: ["dodge"] }).reacts).toBe(false);
   expect(m({ "actions": [] }).reacts).toBeUndefined();
+});
+
+it("技能の「ヴィークル準備時」(旧)は、行動ごとの印へ移す(2026-12-12)", () => {
+  const m = src => StyleSkillDataModel.migrateData(structuredClone(src));
+  expect(m({ requiresVehicle: true }).vehicleActions).toEqual(["move", "escape", "dodge", "moveBlockReaction", "escapeBlockReaction"]);
+  expect(m({ requiresVehicle: false }).vehicleActions).toBeUndefined();
+  expect(m({ requiresVehicle: true, vehicleActions: ["move"] }).vehicleActions).toEqual(["move"]);
 });
 
 it("removes the legacy modification mode without losing bonus formulas", () => {

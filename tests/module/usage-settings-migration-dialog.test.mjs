@@ -112,12 +112,13 @@ describe("migration dialog DOM interaction", () => {
         expect(sheet.usage).toMatchObject({ checkBonusSelf: "", damageBonusSelf: "", requiresVehicle: false,
             allowRecheck: false, damageType: "", checkBonuses: [original.checkBonuses[0]], damageBonuses: [], settingsBackup: original });
         item.system.checkBonusSelf = "9";
-        item.system.requiresVehicle = true;
+        // 技能の「ヴィークル準備時」は行動ごとの印になり、移動・離脱の用途にだけ導く(2026-12-12)
+        item.system.vehicleActions = ["move"];
         item.system.allowRecheck = true;
         const effective = resolveUsageSettings(sheet.usage, item).effective;
         expect(effective.checkBonuses.map(row => row.formula)).toEqual(["11", "9"]);
         expect(effective.damageBonuses.map(row => row.formula)).toEqual(["2"]);
-        expect(effective).toMatchObject({ damageType: "P", requiresVehicle: true, allowRecheck: true });
+        expect(effective).toMatchObject({ damageType: "P", requiresVehicle: false, allowRecheck: true });
     });
     it.each(["cancel", "close"])("does not persist after %s even when selections were changed", async action => {
         const { original, item, sheet } = fixture();
