@@ -45,6 +45,11 @@ describe("選択済みの手段と技能構成の資格", () => {
             expect(checkChangeMatches("check.socialReaction", criteria)).toBe(false);
         }
     });
+    it("精神攻撃への「リアクション」に、物理攻撃・攻撃以外の判定へのリアクションの資格は使えない(2026-12-12)", () => {
+        const options = { mode: "reaction", rows: [row("mentalReaction")] };
+        expect(resolve(skill("p", ["physicalReaction"]), [], options).ok).toBe(false);
+        expect(resolve(skill("c", ["checkReaction"]), [], options).ok).toBe(false);
+    });
     it("一般アクション技能のドッジ", () => expect(resolve(skill("a", ["dodge"])).ok).toBe(true));
     it("一般アクション技能のパリー", () => expect(resolve(base, [], { mode: "parry", rows: [row("parry")] }).ok).toBe(true));
     it("ケースA: スタイルがベース、一般技能は必須コンボ", () => {

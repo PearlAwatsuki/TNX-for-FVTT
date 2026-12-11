@@ -13,9 +13,13 @@
 
 import { REACTION_METHOD_LABELS } from "./action-qualifications.mjs";
 
-/** 対決欄の手段行に使えるリアクション手段のキー(定義順)。 */
+/**
+ * 対決欄の手段行に使えるリアクション手段のキー(定義順)。物理攻撃へのリアクション・攻撃以外の判定への
+ * リアクションは技能の資格だけで、対決欄の行にはしない(2026-12-12)。
+ */
+const QUALIFICATION_ONLY_METHODS = new Set(["physicalReaction", "checkReaction"]);
 export const CONFRONTATION_REACTION_VALUES = Object.freeze(
-    Object.keys(REACTION_METHOD_LABELS)
+    Object.keys(REACTION_METHOD_LABELS).filter(k => !QUALIFICATION_ONLY_METHODS.has(k))
 );
 
 /**

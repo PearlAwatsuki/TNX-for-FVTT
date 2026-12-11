@@ -1,8 +1,17 @@
-/** 技能の行動資格と対決手段。用途の種類から独立した正本。 */
+/**
+ * 技能の行動資格と対決手段。用途の種類から独立した正本。
+ * 物理攻撃へのリアクション: ドッジ・パリーでない物理攻撃へのリアクション(〈元力⑨：生物〉〈撃ち返し〉など・2026-12-12)。
+ * 攻撃以外の判定へのリアクション: 登場判定や〈社会〉の判定など、攻撃でない判定へのリアクション(〈隠れ家〉
+ *   〈キープオフ〉など・2026-12-12)。
+ * この2つで行うリアクションの入口(物理攻撃の「リアクション（その他）」・判定へのリアクション)は、どちらも
+ * 資格を問わない(2026-07-18 ユーザー確定)ので、今は照合に使われない。どちらも対決欄の選択肢には出さない
+ * (CONFRONTATION_REACTION_VALUES)。
+ */
 export const ACTION_QUALIFICATION_LABELS = Object.freeze({
-    dodge: "ドッジ", parry: "パリー",
+    dodge: "ドッジ", parry: "パリー", physicalReaction: "物理攻撃へのリアクション",
     mentalReaction: "精神攻撃へのリアクション", socialReaction: "社会攻撃へのリアクション",
     moveBlockReaction: "移動妨害へのリアクション", escapeBlockReaction: "離脱妨害へのリアクション",
+    checkReaction: "攻撃以外の判定へのリアクション",
 });
 export const REACTION_METHOD_LABELS = Object.freeze({ ...ACTION_QUALIFICATION_LABELS, reaction: "リアクション" });
 
