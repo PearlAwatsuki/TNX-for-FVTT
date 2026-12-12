@@ -151,13 +151,19 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         expect(resolveUsageSettings(usage({ type: "reaction" }), base, () => skill()).effective)
             .toMatchObject({ reactionFailsCheck: false, reactionMultiTarget: false });
     });
-    it("ダメージ軽減は適用系統つきで、識別キーへ置き換えて供給する", () => {
-        const s = skill({ damageReductionSelf: "@item.self.system.levelTotal + 2", damageReductionSelfStackable: true,
-            damageReductionCategories: categories(["physical"]) });
+    it("リアクション用途では、ダメージ修正を正負反転した軽減行として供給する(2026-12-12)", () => {
+        const s = skill({ damageBonusSelf: "-3", damageBonusSelfStackable: true, damageBonusCategories: categories(["physical"]) });
         const result = resolveUsageSettings(usage({ type: "reaction" }), base, () => s);
         expect(result.contributions.damageReductions).toEqual([expect.objectContaining({
-            source: "supplier", formula: "@item.supplier.system.levelTotal + 2", stackable: true,
+            source: "supplier", formula: "-(-3)", stackable: true,
             categories: { physical: true, mental: false, social: false } })]);
+        expect(result.contributions.damageBonuses).toEqual([]);
+        expect(result.effective.damageReductions).toHaveLength(1);
+    });
+    it("軽減行の式も識別キーへ置き換える", () => {
+        const s = skill({ damageBonusSelf: "-(@item.self.system.levelTotal + 2)" });
+        const result = resolveUsageSettings(usage({ type: "reaction" }), base, () => s);
+        expect(result.contributions.damageReductions[0].formula).toBe("-(-(@item.supplier.system.levelTotal + 2))");
     });
     it("対決不可へのリアクションは許可: 用途か、組み合わせた技能のどれかが持っていれば有効", () => {
         const allows = skill({ ignoresUnopposable: true });
@@ -185,8 +191,8 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         expect(resolveUsageSettings(usage({ type: "covering", skillRefs: [{ itemId: "s" }] }), parent,
             () => skill({ coverCategories: categories(["mental", "social"]) })).effective.coverCategories).toEqual(categories(["mental"]));
     });
-    it("リアクション以外の用途へは供給しない", () => {
-        const s = skill({ reactionFailsCheck: true, damageReductionSelf: "3" });
+    it("リアクション以外の用途へは軽減行を供給しない", () => {
+        const s = skill({ reactionFailsCheck: true, damageBonusSelf: "-3" });
         const result = resolveUsageSettings(usage({ type: "check" }), base, () => s);
         expect(result.contributions.damageReductions).toEqual([]);
         expect(result.effective.reactionFailsCheck).toBe(false);
@@ -212,5 +218,36 @@ describe("カバーできる系統(2026-12-06・技能の記載)", () => {
         vi.stubGlobal("document", { body: { classList: { add() {}, remove() {} } } });
         await coverClick(attackMessage("mental"), 0);
         expect(Flow.peekAchievementAction("covering")).toBeNull();
+    });
+});
+
+describe("ダメージのカードから使う判定・宣言へのダメージ修正の供給(2026-12-12)", () => {
+    const parent = { id: "p", name: "Parent", type: "styleSkill", system: { identificationKey: "parent", suits: { spade: true },
+        damageBonusSelf: "1", unique: "damageReduction" } };
+    it("判定用途では修正行になり、本体と組み合わせの2技能で2行。系統と属性を持つ", () => {
+        const s = skill({ damageBonusSelf: "-3", damageBonusCategories: categories(["mental"]) });
+        const result = resolveUsageSettings(usage({ type: "check" }), parent, () => s);
+        const rows = result.contributions.damageBonuses;
+        expect(rows).toHaveLength(2);
+        expect(rows.find(r => r.source === "parent")).toMatchObject({ formula: "1", skillKind: "reduction", manual: false,
+            categories: categories(["physical", "mental", "social"]) });
+        expect(rows.find(r => r.source === "supplier")).toMatchObject({ formula: "-3", skillKind: "", manual: false,
+            categories: categories(["mental"]) });
+    });
+    it("宣言の用途にも供給する", () => {
+        const result = resolveUsageSettings(usage({ type: "declaration" }), base, () => skill({ damageBonusSelf: "-2" }));
+        expect(result.contributions.damageBonuses).toEqual([expect.objectContaining({ source: "supplier", formula: "-2" })]);
+    });
+    it("値を使うときに入力する技能は、式が空でも手入力の行を出す", () => {
+        const result = resolveUsageSettings(usage({ type: "check" }), base, () => skill({ damageBonusSelf: "", damageBonusManual: true }));
+        expect(result.contributions.damageBonuses).toEqual([expect.objectContaining({ source: "supplier", formula: "", manual: true })]);
+    });
+    it("［ダメージ増加技能］は属性 increase を持つ", () => {
+        const result = resolveUsageSettings(usage({ type: "check" }), base, () => skill({ damageBonusSelf: "2", unique: "damageIncrease" }));
+        expect(result.contributions.damageBonuses[0].skillKind).toBe("increase");
+    });
+    it("攻撃の用途の行も系統を持つ", () => {
+        const result = resolveUsageSettings(usage({ type: "socialAttack" }), base, () => skill());
+        expect(result.contributions.damageBonuses[0].categories).toEqual(categories(["physical", "mental", "social"]));
     });
 });

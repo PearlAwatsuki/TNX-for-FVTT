@@ -103,25 +103,35 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
     // 組み合わせの条件「全技能のタイミングが同じ」(用途シートに出し、判定の起動を止める)
     const conflict = timingConflict(skills, { reaction: isReactionType(local.type) });
     if (conflict) diagnostics.push({ code: "timing-conflict", error: true, message: timingConflictMessage(conflict) });
-    for (const [self, rows] of [["checkBonusSelf", "checkBonuses"], ["damageBonusSelf", "damageBonuses"], ["guardBonusSelf", "guardBonuses"],
-        ["damageReductionSelf", "damageReductions"]]) {
+    // ダメージ修正は用途の種類で行き先が変わる(2026-12-12): リアクションでは成立したときの軽減(正＝軽減の行へ
+    // 正負反転して)、それ以外では修正行(系統・手入力・属性つき)
+    const reaction = isReactionType(local.type);
+    for (const self of ["checkBonusSelf", "damageBonusSelf", "guardBonusSelf"]) {
         for (const { item, data } of settings) {
+            const damage = self === "damageBonusSelf";
+            const rows = damage ? (reaction ? "damageReductions" : "damageBonuses") : { checkBonusSelf: "checkBonuses", guardBonusSelf: "guardBonuses" }[self];
             const formula = String(data[self] ?? "").trim();
-            if (!formula) continue;
+            const manual = damage && !reaction && data.damageBonusManual === true;
+            if (!formula && !manual) continue;
             const source = item.system.identificationKey ?? "";
             if (item.id !== parent.id && !source && /@item\.self\b/.test(formula)) {
                 diagnostics.push({ code: "missing-formula-key", error: true, itemId: item.id,
                     message: `「${item.name ?? item.id}」の修正式には識別キーが必要です。` });
                 continue;
             }
+            const resolved = item.id === parent.id ? formula : formula.replace(/@item\.self\b/g, () => `@item.${source}`);
+            const categories = copy(data.damageBonusCategories ?? { physical: true, mental: true, social: true });
             contributions[rows].push({ source, label: item.name ?? item.id,
-                formula: item.id === parent.id ? formula : formula.replace(/@item\.self\b/g, () => `@item.${source}`),
+                formula: rows === "damageReductions" ? `-(${resolved})` : resolved,
                 stackable: data[`${self}Stackable`] === true,
                 origin: { kind: "skill", itemId: item.id, field: self },
-                ...(rows === "damageBonuses" ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }) } : {}),
-                ...(rows === "damageReductions" ? { categories: copy(data.damageReductionCategories ?? { physical: true, mental: true, social: true }) } : {}) });
+                ...(rows === "damageBonuses" ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }),
+                    categories, manual, skillKind: data.damageSkillKind ?? "" } : {}),
+                ...(rows === "damageReductions" ? { categories } : {}) });
         }
-        // source is attribution, never ownership. Even identical manual rows are preserved.
+    }
+    // source is attribution, never ownership. Even identical manual rows are preserved.
+    for (const rows of ["checkBonuses", "damageBonuses", "guardBonuses", "damageReductions"]) {
         effective[rows] = [...(local[rows] ?? []).map((row, index) => ({ ...copy(row),
             origin: { kind: "usage", field: rows, index } })), ...contributions[rows]];
     }

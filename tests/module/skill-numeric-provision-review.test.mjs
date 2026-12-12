@@ -1,6 +1,6 @@
 import { submitUsageForm } from "../../scripts/app/usage-sheet-submit.mjs";
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
-import { styleSkillUsageDefaults, styleSkillAttackType } from "../../scripts/rules/style-skill-usage-defaults.mjs";
+import { styleSkillAttackType } from "../../scripts/rules/style-skill-usage-defaults.mjs";
 import { resolveUsageSettings, migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS } from "../../scripts/rules/usage-skill-sync.mjs";
 import { evaluateBonusRows } from "../../scripts/rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../../scripts/rules/formula-duplicates.mjs";
@@ -38,7 +38,8 @@ describe("数値供給の現行挙動と不足箇所（仕様の承認ではな�
         const schema = StyleSkillDataModel.defineSchema();
         expect(schema).toHaveProperty("guardBonusSelf");
         expect(schema).toHaveProperty("guardBonusSelfStackable");
-        expect(styleSkillUsageDefaults(skill("s").system, { type: "reaction" })).not.toHaveProperty("damageBonusSelf");
+        // リアクションでのダメージ修正は、成立したときの軽減として軽減行へ行く(2026-12-12)。修正行には混ぜない
+        expect(resolveUsageSettings(local({ type: "reaction" }), base, () => skill("s")).contributions.damageBonuses).toEqual([]);
     });
     it("用途固有の受け値行を保持し、自動の判定・ダメージ行に混ぜない", () => {
         const input = local({ type: "reaction", guardBonusSelf: "4", guardBonuses: [{ source: "s", formula: "8" }] });
