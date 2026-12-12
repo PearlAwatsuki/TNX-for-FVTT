@@ -93,10 +93,10 @@ export function registerUiInjections() {
                 onClick: (li) => editAttackTargets(msgOf(li)),
             },
             {
-                label: "リアクションを行う",
+                label: "この判定にリアクションを行う",
                 icon: '<i class="fas fa-shield-halved"></i>',
-                // 攻撃・対決でない判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)。
-                // 2026-12-12 ユーザー指示で1段に(資格を持つ組み合わせの一覧から選ぶ)
+                // 判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)。2026-12-12 ユーザー指示で1段に
+                // (資格を持つ組み合わせの一覧から選ぶ)。対決判定のカード(攻撃を含む)ではカードの「リアクション」と同じ
                 visible: (li) => canReactToCheck(msgOf(li)),
                 onClick: (li) => reactToCheck(msgOf(li)),
             },

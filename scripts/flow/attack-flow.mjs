@@ -771,30 +771,26 @@ export function renderAttackCard(message, html) {
     }
 
     // 「リアクション」(対決判定のカード): 対象の有無・判定の結果によらず、ダメージカードを出す前まで出す
-    // (2026-12-12 計画 タスク9)。対象のないカードは、自分(識別アクター)がリアクション済みなら出さない
-    if (isOpposedConfrontation(f.confrontation) && !f.damageRolled && !f.insensibleBy && !f.openReaction) {
-        const identity = targets.length ? null : resolveUserIdentityActor({ warn: false });
-        const already = identity && (f.openReactions ?? []).some(r => r.reactorUuid === identity.uuid);
-        if (!already) {
-            const wrap = document.createElement("div");
-            wrap.className = "tnx-reaction-actions";
-            if (confrontationHasCannot(f.confrontation ?? [])) {
-                const note = document.createElement("div");
-                note.className = "tnx-attack-pending-note";
-                note.textContent = "対決不可";
-                wrap.appendChild(note);
-            }
-            const btnRow = document.createElement("div");
-            btnRow.className = "tnx-attack-btn-row";
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "tnx-chat-btn";
-            btn.textContent = MODE_LABELS.reaction;
-            btn.addEventListener("click", () => handleCardReactionClick(message));
-            btnRow.appendChild(btn);
-            wrap.appendChild(btnRow);
-            area.appendChild(wrap);
+    // (2026-12-12 計画 タスク9)。右クリックメニュー「この判定にリアクションを行う」も同じ条件・同じ処理(タスク10)
+    if (canShowCardReaction(f)) {
+        const wrap = document.createElement("div");
+        wrap.className = "tnx-reaction-actions";
+        if (confrontationHasCannot(f.confrontation ?? [])) {
+            const note = document.createElement("div");
+            note.className = "tnx-attack-pending-note";
+            note.textContent = "対決不可";
+            wrap.appendChild(note);
         }
+        const btnRow = document.createElement("div");
+        btnRow.className = "tnx-attack-btn-row";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tnx-chat-btn";
+        btn.textContent = MODE_LABELS.reaction;
+        btn.addEventListener("click", () => handleCardReactionClick(message));
+        btnRow.appendChild(btn);
+        wrap.appendChild(btnRow);
+        area.appendChild(wrap);
     }
 
     // ダメージカードを出す(攻撃のみ): 判定の結果・対象の有無によらず、出す前なら出す(2026-12-12 計画 タスク9)
@@ -1037,6 +1033,21 @@ async function handleTargetRowReactionClick(attackMessage, targetIndex) {
         close: () => false,
     });
     if (ok) await createReactionCard(attackMessage, targetIndex, identity, false);
+}
+
+/**
+ * 対決判定のカードに「リアクション」を出すか(2026-12-12 計画 タスク9・10)。対決欄のあるカードで、ダメージカードを
+ * 出す前まで。判定の結果・対象の有無では出し分けない。《不可知》(17-6)の行動と旧形式(先着1件)のカードには出さない。
+ * 対象のないカードは、押す人が操作しているキャラクターがリアクション済みなら出さない(キャラごとに1回)。
+ * カードのボタンと右クリックメニュー「この判定にリアクションを行う」の共通の条件。
+ * @param {object|null} f attackCheck フラグ
+ * @returns {boolean}
+ */
+export function canShowCardReaction(f) {
+    if (!f || !isOpposedConfrontation(f.confrontation) || f.damageRolled || f.insensibleBy || f.openReaction) return false;
+    if ((f.targets ?? []).length) return true;
+    const identity = resolveUserIdentityActor({ warn: false });
+    return !(identity && (f.openReactions ?? []).some(r => r.reactorUuid === identity.uuid));
 }
 
 /**

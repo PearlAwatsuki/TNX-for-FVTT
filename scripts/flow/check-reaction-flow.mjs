@@ -4,7 +4,7 @@
  * 〈魔女の叫び〉〈オーヴァーロード〉〈黄金の精神〉〈隠れ家〉〈キープオフ〉のように、攻撃・対決でない判定
  * (リアクションの判定を含む)へリアクションする技能のための導線。
  *
- * - 入口: 判定カードの右クリックメニュー「リアクションを行う」(2026-12-12 ユーザー指示で1段に。以前は RL が
+ * - 入口: 判定カードの右クリックメニュー「この判定にリアクションを行う」(2026-12-12 ユーザー指示で1段に。以前は RL が
  *   「リアクションを受け付ける（手動）」でカードを開き、カードの「リアクション」ボタンを押す2段だった)。
  * - 技能: 「攻撃以外の判定へのリアクション」(またはすべてのリアクション)の資格を持つ組み合わせの一覧から選ぶ。
  *   無ければ「リアクションが可能な技能が存在しません。」と知らせる。
@@ -21,7 +21,7 @@ import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { checkReactionOutcome, canAcceptCheckReaction } from "../rules/reaction.mjs";
 import { cardField, cardResult } from "../chat/chat-card.mjs";
-import { selectReactionSkill, resolveUserIdentityActor } from "./attack-flow.mjs";
+import { selectReactionSkill, resolveUserIdentityActor, canShowCardReaction, handleCardReactionClick } from "./attack-flow.mjs";
 
 const flagsOf = message => ({
     checkResult:   message?.getFlag(SYSTEM_ID, "checkResult") ?? null,
@@ -31,11 +31,15 @@ const flagsOf = message => ({
 });
 
 /**
- * 右クリックメニュー「リアクションを行う」の表示条件(2026-12-12)。対決でない判定のカードで、締切(元の攻撃の
+ * 右クリックメニュー「この判定にリアクションを行う」の表示条件(2026-12-12)。対決でない判定のカードで、締切(元の攻撃の
  * ダメージ算出)前。判定の結果では閉じない(2026-12-12 計画 タスク9)。自分のキャラクターが既にリアクションしていれば出さない。
+ * 対決判定のカード(攻撃を含む)は、カードの「リアクション」ボタンと同じ条件(タスク10)。
  */
 export function canReactToCheck(message) {
-    if (!message || !canAcceptCheckReaction(flagsOf(message))) return false;
+    if (!message) return false;
+    const attackF = message.getFlag(SYSTEM_ID, "attackCheck");
+    if (attackF) return canShowCardReaction(attackF);
+    if (!canAcceptCheckReaction(flagsOf(message))) return false;
     if (TnxCheckFlow._damageRolledForCheck(message)) return false;
     const identity = resolveUserIdentityActor({ warn: false });
     const reactions = message.getFlag(SYSTEM_ID, "checkReaction")?.reactions ?? [];
@@ -43,10 +47,12 @@ export function canReactToCheck(message) {
 }
 
 /**
- * 「リアクションを行う」。識別アクター(選択中所有→割り当て)が組み合わせの一覧から選んで判定する。
+ * 「この判定にリアクションを行う」。識別アクター(選択中所有→割り当て)が組み合わせの一覧から選んで判定する。
  * 最初のリアクションでカードをリアクションの受付状態にする。
  */
 export async function reactToCheck(message) {
+    // 対決判定のカードは、カードの「リアクション」ボタンと同じ処理(2026-12-12 計画 タスク10)
+    if (message?.getFlag(SYSTEM_ID, "attackCheck")) return handleCardReactionClick(message);
     if (!canAcceptCheckReaction(flagsOf(message))) {
         ui.notifications.info("この判定にはリアクションできません。");
         return;
