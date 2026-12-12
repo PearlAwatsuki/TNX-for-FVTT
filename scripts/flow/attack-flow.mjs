@@ -301,8 +301,8 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
         // 対象なしの対決(移動・離脱・「判定」の対決等・2026-07-18 任意・複数化): カード上の
         // 「リアクション」ボタンを任意のキャラクターがクリックする(キャラごとに1回)。
         // 結果=成立したリアクションの最高達成値1件のみ。明示の確定操作は無い(ライブ成否)。
-        // 移動失敗(failed)でも器は敷く=再判定/事後修正で 10 以上へ回復したとき導線が開くように
-        ...(opposed && !(payload.targets?.length) && !result.fumble && !suitMismatch && !result.insensibleBy
+        // 判定の結果(ファンブル・スート不一致・移動失敗)によらず器を敷く(2026-12-12 計画 タスク9)
+        ...(opposed && !(payload.targets?.length) && !result.insensibleBy
             ? { openReactions: [] } : {}),
     };
 
@@ -621,11 +621,11 @@ export function renderAttackCard(message, html) {
 
     // 理由は注記の段に分ける(成否の語に括弧書きで繋ぐと、狭いカードで括弧の途中から折れる・2026-09-06)
     const reason = (t) => `<span class="tnx-card__result-note">${t}</span>`;
-    if (f.state === "fumble") { addVerdict("tnx-card__result--fumble", "fa-skull", `ファンブル！${reason(failWord)}`); return; }
+    // ファンブル・スート不一致でも、対象の一覧とボタンは続けて出す(2026-12-12 計画 タスク9)
+    if (f.state === "fumble") addVerdict("tnx-card__result--fumble", "fa-skull", `ファンブル！${reason(failWord)}`);
     if (f.state === "miss") {
         addVerdict("tnx-card__result--failure", "fa-times",
             `${failWord}${reason(`${nowrap("スート不一致")}・${nowrap("判定不成立")}`)}`);
-        return;
     }
     // 全体失敗: 移動失敗(達成値10未満=0段階・2026-07-19)／攻撃を失敗させる・対決敗北(リアクション成功)。
     // 対象一覧は下に続けて表示する
@@ -676,7 +676,8 @@ export function renderAttackCard(message, html) {
             const verdict = t.manualState && (t.state === "hit" || t.state === "miss") ? `${verdictBase}（裁定）` : verdictBase;
             // 制御値は出さない(結果が出れば自明・2026-09-06 ユーザー指示)
             const noneText = (isRl || isAttack) ? "" : "リアクションなし";
-            const valueText = t.state === "pending"
+            // 解決の手段が無い対象(リアクション待ち・ファンブル/スート不一致の攻撃の対象)は値を出さない
+            const valueText = t.state === "pending" || !t.resolution
                 ? ""
                 : (t.resolution === "areaCover"
                     ? "範囲攻撃へのリアクション"
@@ -726,11 +727,11 @@ export function renderAttackCard(message, html) {
 
             // 対象行クリック(2026-07-18 大改修): カバー待ち受け中の命中対象クリック=カバー(最優先・
             // 2026-07-16)、それ以外はリアクションの入口。締切=ダメージカード。
-            // 非対決(制御値即確定)はカバーの命中対象クリックのみ・全体失敗後はどちらも不可
+            // 非対決(制御値即確定)はカバーの命中対象クリックのみ。判定の結果では閉じない(2026-12-12 計画 タスク9)
             const opposed = isOpposedConfrontation(f.confrontation);
             const coverable = isAttack && t.state === "hit";
             // 《不可知》(17-6): 神業以外のリアクション(カバー含む)の入口を出さない(回避の神業は上の捕捉で生きる)
-            if (!f.damageRolled && f.state !== "failed" && (opposed || coverable) && !f.insensibleBy) {
+            if (!f.damageRolled && (opposed || coverable) && !f.insensibleBy) {
                 row.classList.add("tnx-attack-clickable");
                 if (coverable) row.classList.add("tnx-attack-coverable");
                 row.addEventListener("click", () => handleTargetRowClick(message, ti));
@@ -755,31 +756,7 @@ export function renderAttackCard(message, html) {
             addRow("リアクション", `${MODE_LABELS[effective.mode] ?? "対決"}（${effective.reactorName ?? "?"}）`);
             addRow("リアクション達成値", effective.achievement ?? 0);
             // 移動は上の「移動成功」バナーが常設のため対決勝利の重複表示はしない(2026-07-19)
-            if (f.state !== "failed" && !f.movement) addVerdict("tnx-card__result--success", "fa-check", `判定成功${reason("対決勝利")}`);
-        }
-        if (f.state === "open" && !f.damageRolled) {
-            const identity = resolveUserIdentityActor({ warn: false });
-            const already = identity && list.some(r => r.reactorUuid === identity.uuid);
-            if (!already) {
-                const wrap = document.createElement("div");
-                wrap.className = "tnx-reaction-actions";
-                if (confrontationHasCannot(f.confrontation ?? [])) {
-                    const note = document.createElement("div");
-                    note.className = "tnx-attack-pending-note";
-                    note.textContent = "対決不可";
-                    wrap.appendChild(note);
-                }
-                const btnRow = document.createElement("div");
-                btnRow.className = "tnx-attack-btn-row";
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "tnx-chat-btn";
-                btn.textContent = MODE_LABELS.reaction;
-                btn.addEventListener("click", () => handleOpenReactionClick(message));
-                btnRow.appendChild(btn);
-                wrap.appendChild(btnRow);
-                area.appendChild(wrap);
-            }
+            if (!["failed", "fumble", "miss"].includes(f.state) && !f.movement) addVerdict("tnx-card__result--success", "fa-check", `判定成功${reason("対決勝利")}`);
         }
     } else if (f.openReaction) {
         // 旧形式(先着1件・2026-07-17)の解決済みカードの表示互換
@@ -793,10 +770,35 @@ export function renderAttackCard(message, html) {
         }
     }
 
-    // ダメージカードを出す(攻撃のみ): 全対象が解決済み(pending なし)で命中が1体以上、または対象なし
-    const allResolved = targets.every(t => t.state !== "pending");
-    const anyHit = targets.some(t => t.state === "hit");
-    if (isAttack && (!targets.length || (allResolved && anyHit))) {
+    // 「リアクション」(対決判定のカード): 対象の有無・判定の結果によらず、ダメージカードを出す前まで出す
+    // (2026-12-12 計画 タスク9)。対象のないカードは、自分(識別アクター)がリアクション済みなら出さない
+    if (isOpposedConfrontation(f.confrontation) && !f.damageRolled && !f.insensibleBy && !f.openReaction) {
+        const identity = targets.length ? null : resolveUserIdentityActor({ warn: false });
+        const already = identity && (f.openReactions ?? []).some(r => r.reactorUuid === identity.uuid);
+        if (!already) {
+            const wrap = document.createElement("div");
+            wrap.className = "tnx-reaction-actions";
+            if (confrontationHasCannot(f.confrontation ?? [])) {
+                const note = document.createElement("div");
+                note.className = "tnx-attack-pending-note";
+                note.textContent = "対決不可";
+                wrap.appendChild(note);
+            }
+            const btnRow = document.createElement("div");
+            btnRow.className = "tnx-attack-btn-row";
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "tnx-chat-btn";
+            btn.textContent = MODE_LABELS.reaction;
+            btn.addEventListener("click", () => handleCardReactionClick(message));
+            btnRow.appendChild(btn);
+            wrap.appendChild(btnRow);
+            area.appendChild(wrap);
+        }
+    }
+
+    // ダメージカードを出す(攻撃のみ): 判定の結果・対象の有無によらず、出す前なら出す(2026-12-12 計画 タスク9)
+    if (isAttack) {
         if (!f.damageRolled) {
             // 誰でも押せる(2026-12-12)。カードは押した人の手札か山札から出す
             const btn = document.createElement("button");
@@ -987,7 +989,7 @@ async function handleTargetRowReactionClick(attackMessage, targetIndex) {
     if (!t || t.coveredBy) return;
     if (f.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
     if (f.insensibleBy) { ui.notifications.info(`《${f.insensibleBy.name}》により、神業以外ではリアクションできません。`); return; }
-    if (["fumble", "miss", "failed"].includes(f.state)) return; // 判定全体が失敗済み=リアクション不要
+    // 判定の結果(ファンブル・スート不一致・失敗・回避済み)では閉じない(2026-12-12 計画 タスク9)
     if (!isOpposedConfrontation(f.confrontation)) return;        // 非対決(制御値即確定)は導線なし
     const identity = resolveUserIdentityActor();
     if (!identity) return;
@@ -1018,7 +1020,6 @@ async function handleTargetRowReactionClick(attackMessage, targetIndex) {
     }
 
     // 代理フロー
-    if (t.state === "miss") { ui.notifications.info("この対象への攻撃は既に回避されています。"); return; }
     if ((t.reactions ?? []).some(r => r.reactorUuid === identity.uuid)) {
         ui.notifications.info(`「${identity.name}」は既にこの対象へリアクションしています。`);
         return;
@@ -1036,6 +1037,35 @@ async function handleTargetRowReactionClick(attackMessage, targetIndex) {
         close: () => false,
     });
     if (ok) await createReactionCard(attackMessage, targetIndex, identity, false);
+}
+
+/**
+ * 対決判定のカードの「リアクション」(2026-12-12 計画 タスク9)。対象のないカードはオープンリアクション。
+ * 対象のあるカードは、押した人が操作しているキャラクターが対象にいればその対象の行のクリックと同じ。
+ * いなければ、リアクションする対象(代理)を選んでから、その対象の行のクリックと同じ流れに入る。
+ * @param {ChatMessage} message 対決判定のカード
+ */
+export async function handleCardReactionClick(message) {
+    const f = message.getFlag(SYSTEM_ID, "attackCheck");
+    if (!f) return;
+    const targets = f.targets ?? [];
+    if (!targets.length) return handleOpenReactionClick(message);
+    if (f.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
+    const identity = resolveUserIdentityActor();
+    if (!identity) return;
+    const own = targets.findIndex(t => !t.coveredBy && t.uuid === identity.uuid);
+    if (own >= 0) return handleTargetRowReactionClick(message, own);
+    const candidates = targets.flatMap((t, i) => (t.coveredBy ? [] : [{ t, i }]));
+    if (!candidates.length) { ui.notifications.info("リアクションできる対象がありません。"); return; }
+    const index = await foundry.applications.api.DialogV2.wait({
+        window: { title: "リアクション" },
+        classes: ["tokyo-nova", "tnx-dialog", "tnx-usage-picker"],
+        position: { width: 320 },
+        content: "<p>リアクションする対象を選んでください。</p>",
+        buttons: candidates.map(({ t, i }) => ({ action: `target-${i}`, label: t.name || "?", callback: () => i })),
+        close: () => null,
+    });
+    if (Number.isInteger(index)) await handleTargetRowReactionClick(message, index);
 }
 
 /**
@@ -1220,7 +1250,9 @@ export async function startReaction(reactionMsg) {
  */
 export async function handleOpenReactionClick(attackMsg) {
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
-    if (!f?.openReactions || f.state !== "open") {
+    if (!f) return;
+    // 旧形式(先着1件・2026-07-17)のカードへの新規追記はしない。判定の結果では閉じない(2026-12-12 計画 タスク9)
+    if (f.openReaction) {
         ui.notifications.info("この判定は既に解決済みです。");
         return;
     }
@@ -1228,7 +1260,7 @@ export async function handleOpenReactionClick(attackMsg) {
     if (f.insensibleBy) { ui.notifications.info(`《${f.insensibleBy.name}》により、神業以外ではリアクションできません。`); return; }
     const identity = resolveUserIdentityActor();
     if (!identity) return;
-    if (f.openReactions.some(r => r.reactorUuid === identity.uuid)) {
+    if ((f.openReactions ?? []).some(r => r.reactorUuid === identity.uuid)) {
         ui.notifications.info(`「${identity.name}」は既にリアクションしています。`);
         return;
     }
@@ -1257,7 +1289,7 @@ export async function handleOpenReactionClick(attackMsg) {
 export async function completeReactionFromCheck(payload, result, { suitMismatch = result.suitMismatch, allowResolved = false, recheckCtx = null, render = null } = {}) {
     const attackMsg = game.messages.get(payload.attackMessageId);
     const reactionMsg = payload.reactionMessageId ? game.messages.get(payload.reactionMessageId) : null;
-    if (!attackMsg || TnxCheckFlow.suitMismatchLocked(attackMsg)) return;
+    if (!attackMsg) return;
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) {
         // 判定へのリアクション(6-5): 攻撃・対決でない判定のカードへのリアクション
@@ -1339,8 +1371,8 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         // 1回追記し、成立の最高達成値1件で成否をライブ導出(受動有利)。個別の結果カードは通常の
         // 判定結果カードとして TnxCheckFlow._execute が投稿する(計算内訳つき・公開)。
         // 再判定/修正の再解決(allowResolved)は同一リアクターの要素を置き換える
-        if (!f.openReactions) return; // 旧形式(先着1件)のカードへの新規追記はしない
-        const list = foundry.utils.deepClone(f.openReactions);
+        if (f.openReaction) return; // 旧形式(先着1件)のカードへの新規追記はしない
+        const list = foundry.utils.deepClone(f.openReactions ?? []);
         const idx = list.findIndex(r => r.reactorUuid && r.reactorUuid === entry.reactorUuid);
         if (idx >= 0) {
             if (!allowResolved) return; // キャラごとに1回
@@ -1350,7 +1382,9 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
             list.push(entry);
         }
         const { failed } = resolveOpenReactions(f.achievement, list);
-        await applyAttackPatch(attackMsg, { state: failed ? "failed" : "open", openReactions: list });
+        // 判定そのものの失敗(ファンブル・スート不一致・移動失敗・打ち消し)はリアクションで覆さない
+        const keepState = ["fumble", "miss"].includes(f.state) || (f.state === "failed" && !!f.failedReason);
+        await applyAttackPatch(attackMsg, { ...(keepState ? {} : { state: failed ? "failed" : "open" }), openReactions: list });
         return;
     }
     {
@@ -1476,7 +1510,7 @@ export async function handleCoveringClick(attackMessage, targetIndex) {
  */
 export async function completeCoveringFromCheck(payload, result, { suitMismatch = result.suitMismatch, coverer = null } = {}) {
     const attackMsg = game.messages.get(payload.attackMessageId);
-    if (!attackMsg || TnxCheckFlow.suitMismatchLocked(attackMsg)) return;
+    if (!attackMsg) return;
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
     if (f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
@@ -1492,7 +1526,6 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
 
 /** 攻撃カードのフラグを更新する(全クライアントでライブ書き換え)。 */
 export async function applyAttackPatch(message, patch) {
-    if (TnxCheckFlow.suitMismatchLocked(message)) return;
     const current = message.getFlag(SYSTEM_ID, "attackCheck") ?? {};
     const resolved = reactionEffectPatch(current, patch);
     // 手で決めた勝敗(6-3)は、リアクションで計算し直した後も残す
@@ -1501,13 +1534,13 @@ export async function applyAttackPatch(message, patch) {
 }
 
 /**
- * 対象を変更できる攻撃カードか(6-4)。対象のある対決判定で、判定全体が失敗しておらず、ダメージを
- * 算出する前だけ(算出後は「ダメージ算出ボタンを再表示」で戻してから使う)。
+ * 対象を変更できる攻撃カードか(6-4)。ダメージを算出する前なら、判定の結果・対象の有無によらず変えられる
+ * (2026-12-12 計画 タスク9。算出後は「ダメージ算出ボタンを再表示」で戻してから使う)。
  * @param {object} f attackCheck フラグ
  * @returns {boolean}
  */
 export function canEditAttackTargets(f) {
-    return !!f && f.damageRolled !== true && f.state === "active" && Array.isArray(f.targets) && f.targets.length > 0;
+    return !!f && f.damageRolled !== true;
 }
 
 /**
@@ -1538,13 +1571,14 @@ export function planTargetChange(targets, keep, added) {
 export async function editAttackTargets(message) {
     const f = message?.getFlag(SYSTEM_ID, "attackCheck");
     if (!canEditAttackTargets(f)) return;
-    const present = new Set(f.targets.map(t => t.uuid));
+    const present = new Set((f.targets ?? []).map(t => t.uuid));
     const candidates = currentTargetRefs().filter(r => !present.has(r.uuid));
+    if (!present.size && !candidates.length) { ui.notifications.warn("ターゲットしているキャラクターがいません。"); return; }
     const values = await ListSelectionDialog.prompt({
         title: "対象を変更",
         multi: true,
         options: [
-            ...f.targets.map((t, i) => ({ value: `keep:${i}`, label: t.name || "?", checked: true })),
+            ...(f.targets ?? []).map((t, i) => ({ value: `keep:${i}`, label: t.name || "?", checked: true })),
             ...candidates.map((r, i) => ({ value: `add:${i}`, label: r.name || "?", sub: "加える", checked: true })),
         ],
     });
@@ -1555,12 +1589,13 @@ export async function editAttackTargets(message) {
     };
     const latest = message.getFlag(SYSTEM_ID, "attackCheck");
     if (!canEditAttackTargets(latest)) return;
-    const keep = new Set(picked.keep.filter(i => i < latest.targets.length));
+    const current = latest.targets ?? [];
+    const keep = new Set(picked.keep.filter(i => i < current.length));
     if (!keep.size && !picked.add.length) {
         ui.notifications.warn("対象が1体もいなくなるようには変更できません。");
         return;
     }
-    if (keep.size === latest.targets.length && !picked.add.length) return;
+    if (keep.size === current.length && !picked.add.length) return;
     const added = [];
     for (const ref of picked.add.filter(Boolean)) {
         added.push(await initialTargetEntry(ref, {
@@ -1569,7 +1604,7 @@ export async function editAttackTargets(message) {
             achievement: latest.achievement, insensibleBy: latest.insensibleBy ?? null,
         }));
     }
-    const { targets, remap } = planTargetChange(foundry.utils.deepClone(latest.targets), keep, added);
+    const { targets, remap } = planTargetChange(foundry.utils.deepClone(current), keep, added);
     // リアクションのカードの行番号を付け替える(外した行は番号を外す=判定中でも解決しない)
     for (const m of game.messages.contents) {
         const r = m.getFlag(SYSTEM_ID, "attackReaction");
@@ -1578,7 +1613,8 @@ export async function editAttackTargets(message) {
         if (to === undefined || to === r.targetIndex) continue;
         await m.update({ [`flags.${SYSTEM_ID}.attackReaction.targetIndex`]: to });
     }
-    await applyAttackPatch(message, { targets });
+    // 対象のないカード(open)に対象を加えたら、対象ごとに解決するカード(active)にする
+    await applyAttackPatch(message, { targets, ...(latest.state === "open" ? { state: "active" } : {}) });
 }
 
 /**

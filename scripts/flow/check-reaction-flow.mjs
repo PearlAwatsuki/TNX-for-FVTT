@@ -32,11 +32,11 @@ const flagsOf = message => ({
 
 /**
  * 右クリックメニュー「リアクションを行う」の表示条件(2026-12-12)。対決でない判定のカードで、締切(元の攻撃の
- * ダメージ算出)前、リアクションで失敗していないとき。自分のキャラクターが既にリアクションしていれば出さない。
+ * ダメージ算出)前。判定の結果では閉じない(2026-12-12 計画 タスク9)。自分のキャラクターが既にリアクションしていれば出さない。
  */
 export function canReactToCheck(message) {
     if (!message || !canAcceptCheckReaction(flagsOf(message))) return false;
-    if (TnxCheckFlow.suitMismatchLocked(message) || TnxCheckFlow._damageRolledForCheck(message)) return false;
+    if (TnxCheckFlow._damageRolledForCheck(message)) return false;
     const identity = resolveUserIdentityActor({ warn: false });
     const reactions = message.getFlag(SYSTEM_ID, "checkReaction")?.reactions ?? [];
     return !identity || !reactions.some(r => r.reactorUuid === identity.uuid);

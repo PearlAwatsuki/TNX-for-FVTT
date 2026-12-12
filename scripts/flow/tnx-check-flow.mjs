@@ -456,7 +456,6 @@ export class TnxCheckFlow {
             const actor = game.actors.get(ctx.actorId);
             if (!actor) return "判定するキャストが見つかりません。";
             const attackMessage = game.messages?.get(ctx.reaction.attackMessageId);
-            if (TnxCheckFlow.suitMismatchLocked(attackMessage)) return "スート不一致で不成立の攻撃にはリアクションできません。";
             const active = attackMessage?.getFlag(SYSTEM_ID, "attackCheck");
             const parent = actor.items.get(ctx.sourceItemId);
             // 技能の組み合わせ(アクター内用途)はアクターの側にある。リアクションの一覧で選んだ構成の

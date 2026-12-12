@@ -41,10 +41,11 @@ export function findUnpostedMitigation(messageId, index, cardMods = null, candid
     return null;
 }
 
-/** 社会ダメージの対象行が報酬点軽減を受け付ける状態か(資格は確定時点で判定する)。 */
+/** 社会ダメージの対象行が報酬点軽減を受け付ける状態か(資格は確定時点で判定する)。
+ *  リアクションの成立では出し分けない(2026-12-12 計画 タスク9)。 */
 function mitigationOpen(roll, target, index) {
     return roll?.category === "social" && !roll.applied && !!target && !target.protectedBy
-        && roll.applicationRows?.[index]?.status !== "done" && target.reactionEstablished === true;
+        && roll.applicationRows?.[index]?.status !== "done";
 }
 
 /**

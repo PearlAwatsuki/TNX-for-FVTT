@@ -44,10 +44,7 @@ describe("canAcceptCheckReaction()（受付の可否）", () => {
     });
     it.each([
         ["攻撃・対決のカード", { attackCheck: {} }],
-        ["リアクションで失敗した判定", { checkReaction: { reactions: [{}], failed: true } }],
         ["制御判定", { checkRecheck: { type: "controlCheck" } }],
-        ["ファンブル", { checkResult: { result: { fumble: true } } }],
-        ["スート不一致", { checkResult: { result: { suitMismatch: true } } }],
         ["判定のカードでない", { checkRecheck: null }],
     ])("%s は受け付けない", (_label, over) => {
         expect(canAcceptCheckReaction({ ...base, ...over })).toBe(false);

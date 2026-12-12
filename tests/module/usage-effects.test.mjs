@@ -233,13 +233,13 @@ describe("attackCardEffectMode()（対決判定カードでの効果ブロック
     expect(attackCardEffectMode({ targets: [{ state: "pending" }] })).toBe("attack");
   });
 
-  it("非攻撃対決: 未解決対象が残る間は 'hide'・全対象解決で 'button'", () => {
-    expect(attackCardEffectMode({ isAttack: false, state: "active", targets: [{ state: "hit" }, { state: "pending" }] })).toBe("hide");
+  it("非攻撃対決: 未解決対象が残っていても 'button'(2026-12-12 計画 タスク9)", () => {
+    expect(attackCardEffectMode({ isAttack: false, state: "active", targets: [{ state: "hit" }, { state: "pending" }] })).toBe("button");
     expect(attackCardEffectMode({ isAttack: false, state: "active", targets: [{ state: "hit" }, { state: "miss" }] })).toBe("button");
   });
 
-  it("非攻撃対決（対象なし=オープン・旧形式）: openReaction.resolved で 'button'", () => {
-    expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReaction: { resolved: false } })).toBe("hide");
+  it("非攻撃対決（対象なし=オープン・旧形式）: 未解決でも 'button'(2026-12-12 計画 タスク9)", () => {
+    expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReaction: { resolved: false } })).toBe("button");
     expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReaction: { resolved: true } })).toBe("button");
   });
 

@@ -181,20 +181,13 @@ export function splitEffectsByTiming(effects) {
 /**
  * 対決判定カード(attackCheck フラグ持ち)での効果ブロックの出し分け(KI-028 是正・2026-07-18)。
  * - "attack": 攻撃。一般(命中時)効果はこのカードのボタン・ダメージ時効果はダメージカードのボタン
- * - "button": 非攻撃対決の解決後(または終端状態)。結果カードと同じ手動ボタンを出す(適用判断は卓)
- * - "hide":   非攻撃対決の未解決。フロー終端(2026-07-11 確定)前なのでまだ出さない
+ * - "button": 非攻撃対決。結果カードと同じ手動ボタンを出す(適用判断は卓)
+ * 判定の結果・対象の解決を待たずに常に出す(2026-12-12 計画 タスク9)。
  * @param {object|null} f attackCheck フラグ
- * @returns {"attack"|"button"|"hide"}
+ * @returns {"attack"|"button"}
  */
 export function attackCardEffectMode(f) {
-    if (!f || f.isAttack !== false) return "attack";
-    // 全体の終端状態: 対象ごとの解決が走らないまま終わる(fumble/miss=判定不成立・failed=対決敗北)
-    if (["fumble", "miss", "failed"].includes(f.state)) return "button";
-    // オープンリアクション(2026-07-18 任意・複数化): 明示の確定操作が無い(ライブ成否)ため終端も無い。
-    // ボタンは常時表示し、押す時機は卓判断(v3 原則)
-    if (f.openReactions) return "button";
-    if (f.openReaction) return f.openReaction.resolved === true ? "button" : "hide"; // 旧形式(先着1件)
-    return (f.targets ?? []).every(t => t?.state !== "pending") ? "button" : "hide";
+    return !f || f.isAttack !== false ? "attack" : "button";
 }
 
 /**
@@ -384,8 +377,8 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
 
 /**
  * 効果セクションの描画/適用に使う文脈をカードの種別から解決する(2026-08-30 再設計)。
- * - 攻撃カード(attackCheck): 命中時(hit)エントリのみ・全対象解決後に表示。ダメージ時エントリは
- *   ダメージカードが担う(2026-07-11 ユーザー確定の一本化)。非攻撃対決は attackCardEffectMode に従う。
+ * - 攻撃カード(attackCheck): 命中時(hit)エントリのみ。判定の結果・対象の解決を待たずに出す(2026-12-12 計画
+ *   タスク9)。ダメージ時エントリはダメージカードが担う(2026-07-11 ユーザー確定の一本化)。
  *   対象のあるカードの対象行=対象の行でチェックの付いた対象(カバーはカバー側へ付け替え)。
  *   この欄にはチェックボックスを置かない(mode="fixed"・2026-12-12 計画 タスク8)。
  * - ダメージカード(damageRoll): 対象行=カードの対象(カバー展開済み)。チェックはその場限り(mode="local")。
@@ -394,7 +387,8 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
  * 旧カード互換: データ持ちエントリが無いペイロード(旧・自分のみカード)は何も出さない。
  * 旧 applied/hitApplied 等の適用済みフラグは読まない(カードは状態を主張しない)。
  * @param {ChatMessage} message
- * @returns {{entries:Array, refs:Array<{uuid:string,name:string}>, mode:"fixed"|"local"|"persist", sourceActorUuid:?string}|null}
+ * 対象の行が無いカード(hasTargetRows=false)は、押した時点で押した人がターゲットしているキャラクターへ適用する。
+ * @returns {{entries:Array, refs:Array<{uuid:string,name:string}>, mode:"fixed"|"local"|"persist", hasTargetRows:boolean, sourceActorUuid:?string}|null}
  *   null=このカードには効果セクションを出さない
  */
 function usageEffectTrayContext(message) {
@@ -407,27 +401,27 @@ function usageEffectTrayContext(message) {
     // 対象行: 判定・宣言の対象(ペイロード)。チェックは対象の included に保存する
     let refs = (payload.targets ?? []).map((t, index) => ({ ...t, index, checked: targetIncludedOf(t, { opposed: false }) }));
     let mode = "persist";
+    // 対象の行があるか。無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する
+    let hasTargetRows = refs.length > 0;
     const attackF = message.getFlag(SYSTEM_ID, "attackCheck");
     const damageF = message.getFlag(SYSTEM_ID, "damageRoll");
     if (attackF) {
         const cardMode = attackCardEffectMode(attackF);
-        if (cardMode === "hide") return null;
-        if (cardMode === "attack") {
-            // 命中時効果はこのカード・全対象の解決後に出す
-            entries = splitEffectsByTiming(payload.effects).hit;
-            const resolvedAll = (attackF.targets ?? []).every(t => t?.state !== "pending");
-            if (!resolvedAll) return null;
-        }
+        // 命中時効果はこのカード。判定の結果・対象の解決を待たずに出す(2026-12-12 計画 タスク9)
+        if (cardMode === "attack") entries = splitEffectsByTiming(payload.effects).hit;
         // 対象のあるカードは、対象の行のチェックが適用先(この欄はチェックボックスを持たない)
-        if (cardMode === "attack" || attackF.targets?.length) {
+        if (attackF.targets?.length) {
             refs = includedEffectTargetRefs(attackF.targets, { opposed: true });
             mode = "fixed";
+            hasTargetRows = true;
+        } else if (cardMode === "attack") {
+            refs = [];
+            hasTargetRows = false;
         }
-        // 対象も代償効果も無ければ出さない
-        if (cardMode === "attack" && !refs.length && !entries.some(e => e?.self)) return null;
     } else if (damageF?.targets?.length) {
         refs = damageF.targets.map(t => ({ ...t, checked: true }));
         mode = "local";
+        hasTargetRows = true;
     }
     if (!entries.some(e => e?.data)) return null;
     // 「ウェットの対象には効果がない」(noEffectVsWet・2026-09-01): ウェットの対象行に印を付ける
@@ -449,6 +443,8 @@ function usageEffectTrayContext(message) {
                 ...(wet ? { wet: true } : {}), ...(wet && allGated ? { wetBlocked: true } : {}) };
         }),
         allGated,
+        anyGated,
+        hasTargetRows,
         sourceActorUuid: payload.sourceActorUuid ?? null,
     };
 }
@@ -556,14 +552,25 @@ async function applyUsageEffectsFromTray(message, block) {
     if (!ctx) return;
     const targetEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
     const selfEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self === true);
+    // 対象の行が無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する(2026-12-12 計画 タスク9)
+    let refs = ctx.refs;
+    let picked = null;
+    if (!ctx.hasTargetRows && targetEntries.length) {
+        refs = currentTargetActors().map(a => {
+            const wet = ctx.anyGated && isWetTargetRef(a.uuid);
+            return { uuid: a.uuid, name: a.name, ...(wet ? { wet: true } : {}), ...(wet && ctx.allGated ? { wetBlocked: true } : {}) };
+        });
+        if (!refs.length) { ui.notifications.warn("ターゲットしているキャラクターがいません。"); return; }
+        picked = refs.map(r => ({ uuid: r.uuid, name: r.name }));
+    }
     // ウェット無効(noEffectVsWet)の対象行はチェック不能だが、押下時点の状態でも除外する(二重ガード)
-    const blocked = new Set(ctx.refs.filter(r => r.wetBlocked).map(r => r.uuid));
+    const blocked = new Set(refs.filter(r => r.wetBlocked).map(r => r.uuid));
     // 攻撃・対決判定のカードは対象の行のチェック(カードに保存済み)、それ以外はこの欄のチェック
-    const checked = (ctx.mode === "fixed" ? ctx.refs.map(r => ({ uuid: r.uuid, name: r.name }))
-        : [...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => ({ uuid: cb.dataset.uuid, name: cb.dataset.name })))
+    const checked = (picked ?? (ctx.mode === "fixed" ? ctx.refs.map(r => ({ uuid: r.uuid, name: r.name }))
+        : [...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => ({ uuid: cb.dataset.uuid, name: cb.dataset.name }))))
         .filter(r => !blocked.has(r.uuid));
     // 技能の「ウェットの対象には効果がない」(2026-12-07): ウェットの対象へはその技能の効果を付与しない
-    const wetRefs = new Set(ctx.refs.filter(r => r.wet).map(r => r.uuid));
+    const wetRefs = new Set(refs.filter(r => r.wet).map(r => r.uuid));
     const dryChecked = checked.filter(r => !wetRefs.has(r.uuid));
     const wetChecked = checked.filter(r => wetRefs.has(r.uuid));
     const wetEntries = targetEntries.filter(e => e.noEffectVsWet !== true);

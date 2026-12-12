@@ -52,6 +52,7 @@ import { formatSkillName } from "../core/identification.mjs";
 import { getUserFlagData } from "../core/user-flag-schema.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
+import { currentTargetRefs } from "./target-resolution.mjs";
 import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.mjs";
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
@@ -80,10 +81,6 @@ export function isDamageCardPending() {
 export async function executeDamageCardFromHand(cardId) {
     const ctx = _pending;
     if (!ctx) return false;
-    if (ctx.kind === "roll" && TnxCheckFlow.suitMismatchLocked(ctx.attackMessage)) {
-        await cancelPending();
-        return true;
-    }
     // フォームはカードを出す前に読む(確定後にダイアログを閉じるため)
     const form = ctx.kind === "roll" && ctx.dialog?.element
         ? readRollForm(ctx.dialog.element)
@@ -122,7 +119,6 @@ function readRollForm(el) {
  * @param {ChatMessage} attackMessage 攻撃カードのメッセージ
  */
 export async function openDamageRollDialog(attackMessage) {
-    if (TnxCheckFlow.suitMismatchLocked(attackMessage)) return;
     const f = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
     if (f.damageRolled) { ui.notifications.info("この攻撃のダメージカードは出されています。"); return; }
@@ -195,7 +191,7 @@ export async function openDamageRollDialog(attackMessage) {
     });
     if (_pending === ctx) _pending = null;
     if (ctx.done) return;   // HUD の手札クリックで確定済み
-    if (!chosen || TnxCheckFlow.suitMismatchLocked(attackMessage)) return;
+    if (!chosen) return;
 
     // 山札から出す(=確定トリガー)。失敗・宣言キャンセル時は何も消費せず中断
     const played = await playDamageCardFromDeck();
@@ -249,7 +245,6 @@ async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, pare
  */
 export async function finalizeDamageRoll(ctx, form, played) {
     const { attackMessage, f, attacker, category, attackPower, damageBonusRows, damageTargets, hitTargets } = ctx;
-    if (TnxCheckFlow.suitMismatchLocked(attackMessage)) return;
     const selectedDamageType = (f.damageTypeOptions ?? []).includes(form.damageType) ? form.damageType : f.damageType;
 
     // 用途の適用効果(2026-07-18 確定): 一般(命中時)効果は攻撃カードの効果セクションが担う。
@@ -573,12 +568,11 @@ export function renderDamageCard(message, html) {
             nameEl.classList.add("tnx-recheck-target");
             nameEl.addEventListener("click", () => handleDamageProtectClick(message, i));
         }
-        // 社会ダメージの報酬点による軽減(2026-07-17 ユーザー確定): リアクション判定が成立
-        // (一般定義=ファンブル/スート不一致でなければ成立・勝敗不問)した対象は、適用前まで
-        // 自分の最終ダメージの数字をクリックして報酬点で軽減できる(対象の所有者/RL のみ装飾)
+        // 社会ダメージの報酬点による軽減(2026-07-17 ユーザー確定): 適用前まで最終ダメージの数字を
+        // クリックして報酬点で軽減できる。リアクションの成立では出し分けない(2026-12-12 計画 タスク9)
         const tDoc = resolveSync(t.uuid);
         const tActor = tDoc?.actor ?? tDoc;
-        if (f.category === "social" && t.reactionEstablished === true && !doneRow) {
+        if (f.category === "social" && !doneRow) {
             const num = area.lastElementChild?.querySelector(".tnx-card__field-value--total");
             if (num) {
                 num.classList.add("tnx-recheck-ready", "tnx-recheck-target");
@@ -625,8 +619,7 @@ export function renderDamageCard(message, html) {
             .catch(error => ui.notifications.warn(error?.message ?? String(error))));
         area.appendChild(btn);
     }
-    // 全対象が防がれたら(17-2)適用も追加も無い=状態領域は空のまま(理由の行は残さない。直前に神業カードが出ている)
-    if (dmgTargets.length && !liveTargets.length) return;
+    // 全対象が防がれても(17-2)、対象が無くても、追加と適用は出す(2026-12-12 計画 タスク9)
     // RL 任意付与はカードを出さない(値の直接指定)ため、カードの追加は出さない。誰でも押せる(2026-12-12)
     if (!rlRow) {
         const btn = document.createElement("button");
@@ -637,16 +630,15 @@ export function renderDamageCard(message, html) {
         area.appendChild(btn);
     }
     // ダメージ適用は1ボタン(複数対象一括・2026-07-15): 各自が算出後〜適用前の増強/軽減を切り終えたら押す。
-    // 誰でも押せる(2026-12-12)。押した人が持たない対象は RL が適用する。未適用の対象が残っている間だけ出す
-    const canApply = liveIdx.some(i => f.applicationRows?.[i]?.status !== "done");
-    if (!dmgTargets.length) {
-        line(area, "tnx-card__result-note", "対象未選択（適用は手動で行ってください）");
-    } else if (canApply) {
+    // 誰でも押せる(2026-12-12)。押した人が持たない対象は RL が適用する。防がれていない対象をすべて適用し終えたら出さない。
+    // 対象の無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する(2026-12-12 計画 タスク9)
+    const allApplied = liveIdx.length > 0 && liveIdx.every(i => f.applicationRows?.[i]?.status === "done");
+    if (!allApplied) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tnx-chat-btn";
         btn.innerHTML = '<i class="fas fa-burst"></i> ダメージ適用';
-        btn.addEventListener("click", () => openMitigationDialog(message));
+        btn.addEventListener("click", () => applyDamageFromCard(message));
         area.appendChild(btn);
         // 別のダメージとして適用(2026-07-16 ユーザー確定): 展開式で他系統のチャートへ適用する導線。
         // 軽減は元系統のまま行い、軽減後の値を選んだ系統のチャートへ流す(常に選べる=RL裁量)。
@@ -661,7 +653,7 @@ export function renderDamageCard(message, html) {
             alt.type = "button";
             alt.className = "tnx-chat-btn";
             alt.innerHTML = `<i class="fas fa-burst"></i> 「${CATEGORY_LABELS[cat]}」ダメージとして適用`;
-            alt.addEventListener("click", () => openMitigationDialog(message, cat));
+            alt.addEventListener("click", () => applyDamageFromCard(message, cat));
             details.appendChild(alt);
         }
         area.appendChild(details);
@@ -746,14 +738,13 @@ function renderMiracleDamageCard(message, html, f, { ledger, area, row, line, es
         if (done) line(area, `tnx-card__result ${done.applied === false ? "tnx-card__result--nodamage" : "tnx-card__result--damage"}`,
             `<i class="fas ${done.applied === false ? "fa-shield-halved" : "fa-burst"}"></i> ${esc(done.applyText ?? "")}`);
     }
-    if (allPrevented) return;
-    if (!dmgTargets.length) { line(area, "tnx-card__result-note", "対象未選択（適用は手動で行ってください）"); return; }
-    if (!liveIdx.some(i => f.applicationRows?.[i]?.status !== "done")) return;
+    // 全対象が防がれても、対象が無くても出す(2026-12-12 計画 タスク9)。防がれていない対象をすべて適用し終えたら出さない
+    if (liveIdx.length > 0 && liveIdx.every(i => f.applicationRows?.[i]?.status === "done")) return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tnx-chat-btn";
     btn.innerHTML = '<i class="fas fa-burst"></i> 適用';
-    btn.addEventListener("click", () => applyMiracleDamage(message));
+    btn.addEventListener("click", () => applyDamageFromCard(message));
     area.appendChild(btn);
 }
 
@@ -898,7 +889,7 @@ async function promptBountyMitigation(message, targetIndex) {
     if (f.applied) { ui.notifications.warn("適用済みのダメージは軽減できません。"); return; }
     if ((f.category || "physical") !== "social") return;
     const t = (f.targets ?? [])[targetIndex];
-    if (!t || t.reactionEstablished !== true) return;
+    if (!t) return;
     if (!await resolveTargetActor(t.uuid)) return;
     // 誰でも押せる。報酬点は押した人が操作しているキャラクターから払う(2026-12-12)
     const actor = resolveUserIdentityActor();
@@ -1240,6 +1231,23 @@ async function appendDamageCard(message, played) {
  * @param {ChatMessage} message
  * @param {"physical"|"mental"|"social"|null} [applyCategory] 差し替え先の系統(チャート)
  */
+/**
+ * ダメージカードの「ダメージ適用」「適用」(2026-12-12 計画 タスク9)。カードに対象が無ければ、押した時点で
+ * 押した人がターゲットしているキャラクターをカードの対象にしてから適用する(ターゲットが無ければ知らせる)。
+ * @param {ChatMessage} message ダメージ・チャットカード
+ * @param {string|null} [applyCategory] 別のダメージとして適用するときの系統
+ */
+async function applyDamageFromCard(message, applyCategory = null) {
+    const f = message.getFlag(SYSTEM_ID, "damageRoll");
+    if (!f || f.applied) return;
+    if (!(f.targets ?? []).length) {
+        const refs = currentTargetRefs();
+        if (!refs.length) { ui.notifications.warn("ターゲットしているキャラクターがいません。"); return; }
+        if (!await applyDamagePatch(message, { targets: buildDamageTargets(refs) })) return;
+    }
+    return openMitigationDialog(message, applyCategory);
+}
+
 async function openMitigationDialog(message, applyCategory = null) {
     const f = message.getFlag(SYSTEM_ID, "damageRoll");
     if (!f || f.applied) return;
@@ -1476,7 +1484,7 @@ export function applyDelegatedDamageRow(data, _user) {
 
 /** ダメージ・カードのフラグを更新する(全クライアントでライブ書き換え)。 */
 export async function applyDamagePatch(message, patch) {
-    await TnxSocketHandler.applyMessagePatch(message, patch, "damageRoll");
+    return TnxSocketHandler.applyMessagePatch(message, patch, "damageRoll");
 }
 
 // ─── 共通ヘルパー ───────────────────────────────────────────────────────────────

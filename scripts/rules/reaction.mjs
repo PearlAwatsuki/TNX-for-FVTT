@@ -123,13 +123,11 @@ export function checkReactionOutcome(rawAchievement, reactions = []) {
 /**
  * 判定カードへリアクションできるか(右クリックメニュー「リアクションを行う」の表示条件・2026-12-12)。
  * 攻撃・対決のカードは自前のリアクション導線を持つので対象外。制御判定は達成値を持たないので対象外。
- * 既にリアクションを受けた判定にも、別のキャラクターがリアクションできる(リアクションで失敗した判定は除く)。
+ * 判定の結果(ファンブル・スート不一致・リアクションで失敗した判定)では閉じない(2026-12-12 計画 タスク9)。
  */
-export function canAcceptCheckReaction({ checkResult, checkRecheck, attackCheck, checkReaction }) {
-    if (!checkResult || !checkRecheck || attackCheck || checkReaction?.failed) return false;
-    if (checkRecheck.type === "controlCheck") return false;
-    const r = checkResult.result ?? {};
-    return r.fumble !== true && r.suitMismatch !== true;
+export function canAcceptCheckReaction({ checkResult, checkRecheck, attackCheck }) {
+    if (!checkResult || !checkRecheck || attackCheck) return false;
+    return checkRecheck.type !== "controlCheck";
 }
 
 /**
