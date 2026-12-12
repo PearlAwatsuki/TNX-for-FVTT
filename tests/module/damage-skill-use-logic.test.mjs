@@ -30,6 +30,24 @@ describe("enumerateDamageSkillOptions(組み合わせの列挙)", () => {
         const options = enumerateDamageSkillOptions({ skills: [a, major], timingKeys: DAMAGE_CARD_TIMINGS });
         expect(options.map(o => o.skillIds.join("+"))).toEqual(["a"]);
     });
+    it("タイミングが「説明」でダメージ修正を持つ技能(〈烈火の如く〉など)は、ほかの技能の組み合わせに足す", () => {
+        const fire = skill("f", { damageBonusSelf: "-(@abilities.passion.value)", timing: timing("explanation"), comboSkill: [{ value: "explanation" }] });
+        const options = enumerateDamageSkillOptions({ skills: [a, fire], timingKeys: DAMAGE_CARD_TIMINGS });
+        expect(options.map(o => o.skillIds.join("+")).sort()).toEqual(["a", "a+f"]);
+    });
+    it("タイミングが「説明」「その他」でダメージ修正を持つ技能(〈免罪符〉〈ナイトホース〉)は、用途があればベースにする", () => {
+        const indulgence = skill("i", { damageBonusSelf: "-(@card + 5)", timing: timing("explanation"),
+            comboSkill: [{ value: "single" }], actions: [checkUsage({ _id: "u4" })] });
+        const horse = skill("h", { damageBonusSelf: "@skill.h.level * 2", timing: [{ value: "other", timingOther: "ダメージ判定の直前" }],
+            comboSkill: [{ value: "single" }], actions: [checkUsage({ _id: "u5" })] });
+        const options = enumerateDamageSkillOptions({ skills: [indulgence, horse], timingKeys: DAMAGE_CARD_TIMINGS });
+        expect(options.map(o => o.skillIds.join("+")).sort()).toEqual(["h", "i"]);
+    });
+    it("タイミングが「説明」でダメージ修正の無い技能は、用途があってもベースにしない", () => {
+        const plainOpen = skill("o", { timing: timing("explanation"), actions: [checkUsage({ _id: "u6" })] });
+        const options = enumerateDamageSkillOptions({ skills: [plainOpen], timingKeys: DAMAGE_CARD_TIMINGS });
+        expect(options).toEqual([]);
+    });
     it("ダメージ修正の無い技能は足さない", () => {
         const plain = skill("p", {});
         const options = enumerateDamageSkillOptions({ skills: [a, plain], timingKeys: DAMAGE_CARD_TIMINGS });

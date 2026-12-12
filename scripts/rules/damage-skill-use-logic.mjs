@@ -19,6 +19,11 @@ const inTiming = (item, timingKeys) => (item.system?.timing ?? []).some(t => tim
 const usedAlone = item => (item.system?.comboSkill ?? []).some(r => r?.value === "single");
 const noCombo = item => (item.system?.noComboTotal ?? item.system?.noCombo) === true;
 const hasDamageModify = item => String(item.system?.damageBonusSelf ?? "").trim() !== "" || item.system?.damageBonusManual === true;
+// タイミングが「説明」「その他」「空欄」の技能(〈烈火の如く〉〈免罪符〉〈ナイトホース〉など)は、ダメージ修正を持てば
+// ダメージのカードから使える。組み合わせのタイミングの条件(timingConflict)でも、これらは制約を持たない
+const OPEN_TIMINGS = new Set(["blank", "other", "explanation"]);
+const openTiming = item => (item.system?.timing ?? []).some(t => OPEN_TIMINGS.has(t?.value || "blank"));
+const eligible = (item, timingKeys) => inTiming(item, timingKeys) || (openTiming(item) && hasDamageModify(item));
 /** カードから使える用途: 判定・宣言(攻撃・リアクションなど行動の用途は含めない)。一覧から隠した用途は除く */
 const usable = usage => ["check", "declaration"].includes(usage?.type) && !usage.hideFromUsageSelection;
 
@@ -44,7 +49,7 @@ export function enumerateDamageSkillOptions({ skills, combos = [], timingKeys = 
     const owned = (skills ?? []).filter(levelOk);
     const byId = id => owned.find(s => s.id === id);
     const extras = owned.filter(s => s.type === "styleSkill" && s.system?.isAction !== true && !usedAlone(s)
-        && inTiming(s, timingKeys) && hasDamageModify(s));
+        && eligible(s, timingKeys) && hasDamageModify(s));
     const options = [];
     const seen = new Set();
     const push = (option, participants, usage) => {
@@ -55,7 +60,7 @@ export function enumerateDamageSkillOptions({ skills, combos = [], timingKeys = 
         options.push({ ...option, executionForm: executionFormOf(usage) });
     };
     for (const owner of owned) {
-        if (!inTiming(owner, timingKeys)) continue;
+        if (!eligible(owner, timingKeys)) continue;
         const usages = (owner.system?.actions ?? []).filter(usable);
         for (const usage of usages) {
             const base = byId(effectiveBaseSkillId(usage, owner)) ?? owner;
@@ -75,7 +80,7 @@ export function enumerateDamageSkillOptions({ skills, combos = [], timingKeys = 
         if (!usable(combo)) continue;
         const ids = [combo.baseSkillRef?.itemId, ...(combo.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
         const participants = ids.map(byId);
-        if (!participants.length || participants.some(p => !p) || !participants.some(p => inTiming(p, timingKeys))) continue;
+        if (!participants.length || participants.some(p => !p) || !participants.some(p => eligible(p, timingKeys))) continue;
         push({ itemId: ids[0], baseId: ids[0], skillIds: ids, usageId: combo._id ?? null, comboId: combo._id ?? null, usageName: "" },
             participants, combo);
     }
