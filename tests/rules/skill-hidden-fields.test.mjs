@@ -30,6 +30,15 @@ describe("非表示になる項目の表", () => {
         expect(hidden).not.toContain("damageType");
         expect(hidden).not.toContain("canStun");
     });
+    it("値を使うときに入力する技能は、式・重複可・対象条件を初期値へ戻す(2026-12-12)", () => {
+        const entries = hiddenStyleSkillFields(base({ damageBonusManual: true }));
+        const byPath = Object.fromEntries(entries.map(e => [e.path, e]));
+        for (const field of ["damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition"]) expect(byPath).toHaveProperty(field);
+        expect(byPath.damageBonusSelf.value).toBe("");
+        expect(byPath.damageBonusSelfStackable.value).toBe(false);
+        expect(byPath.damageBonusSelfCondition.value).toEqual({ kind: "none", mode: "exclude", key: "" });
+        expect(paths(base())).not.toContain("damageBonusSelf");
+    });
     it("対象条件の詳細は条件の種類しだいで隠れる", () => {
         expect(paths(base({ damageBonusSelfCondition: { kind: "wet" } }))).toContain("damageBonusSelfCondition.key");
         expect(paths(base({ damageBonusSelfCondition: { kind: "none" } })))

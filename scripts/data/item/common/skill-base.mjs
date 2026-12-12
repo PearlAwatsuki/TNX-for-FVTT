@@ -12,6 +12,26 @@ import { SystemDataModel } from "../../abstract.mjs";
 import { computeFlagEffectiveValues } from "../helpers.mjs";
 import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
 
+const OLD_REDUCTION_KEYS = ["damageReductionSelf", "damageReductionCategories", "damageReductionSelfStackable"];
+
+/**
+ * リアクションの「ダメージ軽減」(〜2026-12-12)を、ダメージ修正の欄へ負の式で移す。
+ * 両方に値があるときは、タイミングがリアクションなら旧軽減を、それ以外は今のダメージ修正を採る。
+ * @param {object} source 技能の system(更新の差分でもよい)
+ */
+function migrateDamageReduction(source) {
+  if (!OLD_REDUCTION_KEYS.some(key => Object.hasOwn(source, key))) return;
+  const reduction = String(source.damageReductionSelf ?? "").trim();
+  const hasBonus = String(source.damageBonusSelf ?? "").trim() !== "";
+  const reacts = (source.timing ?? []).some(t => t?.value === "action" && t?.actionName === "reaction");
+  if (reduction && (!hasBonus || reacts)) {
+    source.damageBonusSelf = `-(${reduction})`;
+    if (source.damageReductionCategories) source.damageBonusCategories = { ...source.damageReductionCategories };
+    if (source.damageReductionSelfStackable !== undefined) source.damageBonusSelfStackable = source.damageReductionSelfStackable === true;
+  }
+  for (const key of OLD_REDUCTION_KEYS) delete source[key];
+}
+
 export class SkillBaseTemplate extends SystemDataModel {
   /** @override */
   static defineSchema() {
@@ -46,7 +66,9 @@ export class SkillBaseTemplate extends SystemDataModel {
       // 空欄は「武器に従う」。choices を持つ StringField は明示しないと空欄を拒否する。
       damageType: new fields.StringField({ initial: "", blank: true, choices: ["", "reference", "S", "P", "I", "X"] }),
       canStun: new fields.BooleanField({ initial: false }),
-      // 未設定は従来の全系統への供給を維持する。攻撃方法とは独立した適用範囲。
+      // ダメージ修正(2026-12-12 1つの欄にまとめた): 増加は正・軽減は負の式。どこで効くかは技能が加わった用途の
+      // 種類で決まる(攻撃=与えるダメージ・ダメージのカードから使う判定/宣言=そのダメージ・リアクション=成立時の軽減)。
+      // 適用系統は未設定なら全系統。攻撃方法とは独立した適用範囲。
       damageBonusCategories: new fields.SchemaField({
         physical: new fields.BooleanField({ initial: true }),
         mental: new fields.BooleanField({ initial: true }),
@@ -59,6 +81,8 @@ export class SkillBaseTemplate extends SystemDataModel {
         mode: new fields.StringField({ initial: "exclude" }),
         key: new fields.StringField({ initial: "" }),
       }),
+      // 値を使うときに入力する(装備で値が決まる技能など)。オンなら式・重複可・対象条件は持たない
+      damageBonusManual: new fields.BooleanField({ initial: false }),
       // リアクション・カバー・購入(2026-12-08)の資格。リアクションは手段ごとの行動資格、カバーは系統を持つ
       reacts: new fields.BooleanField({ initial: false }),
       covers: new fields.BooleanField({ initial: false }),
@@ -69,13 +93,6 @@ export class SkillBaseTemplate extends SystemDataModel {
       reactionMultiTarget: new fields.BooleanField({ initial: false }),
       // リアクション: 対決不可の判定にもリアクションできる(2026-12-05 用途の設定から技能の許可へ)
       ignoresUnopposable: new fields.BooleanField({ initial: false }),
-      // リアクション: 受けるダメージの軽減(適用系統=攻撃の系統)
-      damageReductionCategories: new fields.SchemaField({
-        physical: new fields.BooleanField({ initial: true }),
-        mental: new fields.BooleanField({ initial: true }),
-        social: new fields.BooleanField({ initial: true }),
-      }),
-      damageReductionSelf: new fields.StringField({ initial: "" }),
       // カバー: 代わりに受けられる攻撃の系統(2026-12-06・〈カバーリング〉=肉体・〈見えざる盾〉=精神・〈替え玉〉=社会)。
       // 参加技能すべてで可の系統だけ有効(usage-skill-sync.mjs)
       coverCategories: new fields.SchemaField({
@@ -83,7 +100,6 @@ export class SkillBaseTemplate extends SystemDataModel {
         mental: new fields.BooleanField({ initial: true }),
         social: new fields.BooleanField({ initial: true }),
       }),
-      damageReductionSelfStackable: new fields.BooleanField({ initial: false }),
       // リアクション: 参加したパリーへの受け値修正
       guardBonusSelf: new fields.StringField({ initial: "" }),
       guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
@@ -112,6 +128,7 @@ export class SkillBaseTemplate extends SystemDataModel {
     if (source.requiresVehicle === true && source.vehicleActions === undefined) {
       source.vehicleActions = [...VEHICLE_SWITCHED_ACTIONS];
     }
+    migrateDamageReduction(source);
     return source;
   }
 

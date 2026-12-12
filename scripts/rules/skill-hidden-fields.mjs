@@ -32,6 +32,10 @@ const keptVehicleActions = s => {
 const SKILL_ACTION_RULES = [
     // 行動: 攻撃の資格を切ると攻撃方法が隠れる
     { hidden: s => !s.dealsDamage, fields: ["attackMethod"] },
+    // ダメージ修正: 値を使うときに入力する技能は、式・重複可・対象条件を持たない(2026-12-12)
+    { hidden: s => s.damageBonusManual === true, fields: [{ path: "damageBonusSelf", value: "" },
+        { path: "damageBonusSelfStackable", value: false },
+        { path: "damageBonusSelfCondition", value: { kind: "none", mode: "exclude", key: "" } }] },
     // 判定(ダメージ): 対象条件の詳細は条件の種類しだい
     { hidden: s => !["style", "works"].includes(s.damageBonusSelfCondition?.kind ?? "none"),
         fields: ["damageBonusSelfCondition.key"] },

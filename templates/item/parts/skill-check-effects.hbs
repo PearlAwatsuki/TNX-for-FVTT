@@ -1,16 +1,9 @@
 {{!-- 組み合わせた判定への修正(一般技能・スタイル技能に共通・「判定」の中)。行動資格から切り離した(2026-12-12 ユーザー指示):
      組み合わせてダメージや達成値を増やすだけの技能は、その行動の資格を持たない --}}
 <div class="skill-switch">
-    <div class="skill-switch__title">ダメージ</div>
+    <div class="skill-switch__title">ダメージ修正</div>
     <div class="skill-switch__body">
-        <div class="form-group">
-            <label>適用系統</label>
-            <div class="skill-traits-flags">
-                <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.physical" {{checked system.damageBonusCategories.physical}}><span>物理</span></label>
-                <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.mental" {{checked system.damageBonusCategories.mental}}><span>精神</span></label>
-                <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.social" {{checked system.damageBonusCategories.social}}><span>社会</span></label>
-            </div>
-        </div>
+        {{#unless system.damageBonusManual}}
         <div class="skill-row">
             <div class="form-group">
                 <label>ダメージ修正（式）</label>
@@ -30,6 +23,22 @@
                 {{/if}}
             </div>
         </div>
+        {{/unless}}
+        <div class="form-group">
+            <label>適用系統</label>
+            <div class="skill-traits-flags">
+                <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.physical" {{checked system.damageBonusCategories.physical}}><span>物理</span></label>
+                <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.mental" {{checked system.damageBonusCategories.mental}}><span>精神</span></label>
+                <label class="outfit-flag"><input type="checkbox" name="system.damageBonusCategories.social" {{checked system.damageBonusCategories.social}}><span>社会</span></label>
+            </div>
+        </div>
+        <label class="usage-toggle-inline"><input type="checkbox" name="system.damageBonusManual" {{checked system.damageBonusManual}}>値を使うときに入力する</label>
+    </div>
+</div>
+
+<div class="skill-switch">
+    <div class="skill-switch__title">ダメージ</div>
+    <div class="skill-switch__body">
         <div class="skill-row">
             <div class="form-group">
                 <label>ダメージ種別（物理）</label>
@@ -57,21 +66,6 @@
                 <input type="text" name="system.guardBonusSelf" value="{{system.guardBonusSelf}}">
             </div>
             <label class="usage-toggle-inline"><input type="checkbox" name="system.guardBonusSelfStackable" {{checked system.guardBonusSelfStackable}}>重複可</label>
-        </div>
-        <div class="form-group">
-            <label>軽減の適用系統</label>
-            <div class="skill-traits-flags">
-                <label class="outfit-flag"><input type="checkbox" name="system.damageReductionCategories.physical" {{checked system.damageReductionCategories.physical}}><span>物理</span></label>
-                <label class="outfit-flag"><input type="checkbox" name="system.damageReductionCategories.mental" {{checked system.damageReductionCategories.mental}}><span>精神</span></label>
-                <label class="outfit-flag"><input type="checkbox" name="system.damageReductionCategories.social" {{checked system.damageReductionCategories.social}}><span>社会</span></label>
-            </div>
-        </div>
-        <div class="skill-row">
-            <div class="form-group">
-                <label>ダメージ軽減（式）</label>
-                <input type="text" name="system.damageReductionSelf" value="{{system.damageReductionSelf}}">
-            </div>
-            <label class="usage-toggle-inline"><input type="checkbox" name="system.damageReductionSelfStackable" {{checked system.damageReductionSelfStackable}}>重複可</label>
         </div>
     </div>
 </div>
