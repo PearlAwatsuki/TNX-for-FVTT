@@ -97,7 +97,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
         if (usage.type === "check") update.modifyDamage = isModD;
         update.damageBonuses = isAtk && Object.keys(raw).some(k => k.startsWith("damageBonusFormula-"))
             ? collectBonusRows(raw, "damageBonus", { withCondition: true }) : usage.damageBonuses ?? [];
-        // damageBonusSelf は攻撃の「ダメージ修正値」/ダメージを修正の「修正値」を兼ねる(2026-07-11)
+        // damageBonusSelf は攻撃の「ダメージ修正値」
         update.damageBonusSelf = isAtk ? (raw["damageBonusSelf"] ?? usage.damageBonusSelf ?? "") : (usage.damageBonusSelf ?? "");
         update.damageBonusSelfStackable = Object.hasOwn(raw, "damageBonusSelfStackable") ? [true, "true", "on"].includes(raw.damageBonusSelfStackable) : usage.damageBonusSelfStackable === true;
         // 自身の修正値の対象条件(2026-09-01 承認・UI は攻撃のみ。非攻撃は残骸をリセット)

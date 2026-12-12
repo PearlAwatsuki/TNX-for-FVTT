@@ -184,7 +184,6 @@ export async function prepareUsageContext(sheet, context) {
     context.isPhysicalAttack   = usage.type === "physicalAttack";
     context.attackWeaponKind   = usage.attackWeaponKind === "ranged" ? "ranged" : "melee";
     // ダメージを修正(2026-07-11→2026-07-17): 汎用の判定タイプのみの使用の仕方フラグ(攻撃はタイプ化で分離)
-    context.isModifyDamage     = usage.type === "check" && usage.modifyDamage === true;
     // 判定モードのラジオ値: 通常/再判定を付与/判定を修正
     // (判定用途に「なし」は無い)
     context.checkMode = usage.modifyCheck === true ? "modify" : "normal";

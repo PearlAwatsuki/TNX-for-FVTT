@@ -1695,11 +1695,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     //   - "recheck"(再判定を付与): 結果カードの達成値クリック=その判定に起動技能を組み合わせた再判定。
     //     宣言用途からの付与は判定でない=参加技能が無いため組み合わせずに再判定する(merge=false・2026-07-13)
     //   - "modify"(判定を修正): 結果カードの達成値クリック=その判定に事後ボーナス/ペナルティを適用
-    //   - "modifyDamage"(ダメージを修正): ダメージカードの攻撃側合計クリック=そのダメージに修正を適用
-    //     (発動処理は damage-flow.handleDamageModifyClick。状態は peekAchievementAction で覗く)
     // 排他(同時に1つ)・同じ用途の再使用でキャンセル。発動条件(失敗時のみ等)は自動強制しない(卓裁定)。
 
-    /** @type {{kind:"recheck"|"modify"|"modifyDamage"|"covering", actorId:string, skillItemId:string, skillName:string, usageId:string, consumeUses:Array, merge:boolean}|null} */
+    /** @type {{kind:"recheck"|"modify"|"covering"|"protect"|"negate"|"evade", actorId:string, skillItemId:string, skillName:string, usageId:string, consumeUses:Array, merge:boolean}|null} */
     static _clickState = null;
 
     static get isGrantPending() { return TnxCheckFlow._clickState !== null; }
@@ -1711,7 +1709,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
     /**
      * クリック待ちモードを開始する。
-     * @param {"recheck"|"modify"|"modifyDamage"} kind
+     * @param {"recheck"|"modify"|"covering"|"protect"|"negate"|"evade"} kind
      * @param {Actor} actor 用途の使用者
      * @param {Item} skill 用途の親技能
      * @param {{usageId?:string, consumeUses?:Array, merge?:boolean}} [opts]
@@ -1729,10 +1727,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             modify: {
                 cancel: "判定の修正をキャンセルしました。",
                 start:  `結果カードの達成値をクリックすると、その判定に「${skill.name}」の修正を適用します（「${skill.name}」をもう一度使用するとキャンセル）。`,
-            },
-            modifyDamage: {
-                cancel: "ダメージの修正をキャンセルしました。",
-                start:  `ダメージ・チャットカードのダメージ（攻撃側合計）をクリックすると、そのダメージに「${skill.name}」の修正を適用します（「${skill.name}」をもう一度使用するとキャンセル）。`,
             },
             covering: {
                 cancel: "カバーをキャンセルしました。",
@@ -1778,7 +1772,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     static async _onGrantAchievementClick(message) {
         const state = TnxCheckFlow._clickState;
         if (!state) return;
-        if (state.kind === "modifyDamage") return; // ダメージクリック待ちは達成値クリックでは発動しない(damage-flow 側)
         if (state.kind === "covering") return;     // カバー待ちの発動点はダメージカードの対象クリック(damage-flow 側)
         if (state.kind === "protect") return;      // 防御(適用前に防ぐ)の発動点はダメージカードの対象行(damage-flow 側)
         if (state.kind === "evade") return;        // 回避の発動点は攻撃カードの自分の対象行(attack-flow 側)

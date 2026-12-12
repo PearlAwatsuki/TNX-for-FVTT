@@ -291,7 +291,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackPower,
                     // 対象なし(RL 手動運用)のときの修正行。対象がいる場合は各対象の bonusRows が正
                     damageBonuses: damageBonusRows,
-                    mods: [],   // 事後修正(modifyDamage 用途・攻撃側合計クリックで適用)
+                    mods: [],   // 事後修正(カードの「技能を使う」で積む)
                     attackSourceName: f.attackSourceName ?? "",
                     diff: f.diff ?? null,
                     achievement: f.achievement ?? null,
@@ -506,7 +506,7 @@ export function renderDamageCard(message, html) {
     // 10上限は恒久軽減(防御力・受け値=対象ごと)の後＝算出の一番最後(2026-07-16 裁定=KI-024)の
     // ため、共有台帳には出さず各対象行の内訳に表示する
     const stunLabel = f.category === "mental" ? "説得" : "スタン";
-    // 事後修正(modifyDamage 用途・攻撃側合計クリックで適用済みの行=算出後〜適用前・対象ごとの
+    // 事後修正(カードの「技能を使う」で積んだ行=算出後〜適用前・対象ごとの
     // 10上限の後に乗る)。上書きは「→N」表記
     for (const m of (f.mods ?? [])) {
         row(ledger, `事後修正（${esc(m.label || "用途")}）`,
@@ -514,15 +514,6 @@ export function renderDamageCard(message, html) {
             "tnx-card__field tnx-card__field--wrap");
     }
     row(ledger, `攻撃側合計${f.stun ? `（${stunLabel}宣言）` : ""}`, String(attackerTotal), "tnx-card__field tnx-card__field--total", "tnx-card__field-value--total");
-    // ダメージクリック待ち(modifyDamage): 適用前のダメージの攻撃側合計をクリック可能に
-    // (達成値クリックと同じ装飾クラス。モード外のクリックは無視)
-    if (!f.applied) {
-        const totalNum = ledger.lastElementChild?.querySelector(".tnx-card__field-value--total");
-        if (totalNum && !totalNum.classList.contains("tnx-recheck-target")) {
-            totalNum.classList.add("tnx-recheck-target");
-            totalNum.addEventListener("click", () => handleDamageModifyClick(message));
-        }
-    }
 
     // ── 状態領域 ──
     // 適用後(複数対象一括): 対象ごとに軽減・最終ダメージ・適用先を表示する
@@ -901,85 +892,6 @@ export async function handleDamageProtectClick(message, srcIndex) {
     const targets = foundry.utils.deepClone(f.targets ?? []);
     for (const i of plan.indices) targets[i] = { ...targets[i], protectedBy: plan.by };
     await applyDamagePatch(message, { targets });
-}
-
-/**
- * ダメージ・チャットカードの攻撃側合計クリック(ダメージクリック待ちモード中)の処理。
- * 用途「ダメージを修正」(modifyDamage)のアイテムロール使用で TnxCheckFlow のクリック待ちに入り、
- * ここで修正値(damageBonusSelf・式。空/評価不能なら手入力)をそのダメージへ適用する
- * (増加=正・軽減=負)。有効なのはダメージ算出後〜適用前(適用済みは警告)。
- * 修正の内訳はフラグ mods に積み、台帳へ「事後修正」行としてライブ描画される。
- * @param {ChatMessage} message ダメージ・チャットカードのメッセージ
- */
-export async function handleDamageModifyClick(message) {
-    const state = TnxCheckFlow.peekAchievementAction("modifyDamage");
-    if (!state) return; // モード外のクリックは無視(通常表示)
-    const f = message.getFlag(SYSTEM_ID, "damageRoll");
-    if (!f) return;
-    if (f.applied) {
-        ui.notifications.warn("適用済みのダメージは修正できません。");
-        return;
-    }
-    const actor = game.actors.get(state.actorId);
-    const skill = actor?.items.get(state.skillItemId);
-    if (!skill) { TnxCheckFlow.cancelAchievementAction(); return; }
-    TnxCheckFlow.cancelAchievementAction();
-
-    // 使用者が命中対象の一人(=防御側)なら、その対象の予定ダメージにだけ効かせる(per-target・2026-07-15
-    // ユーザー確定)。攻撃側/GM 代行は共有の攻撃側合計(全対象の起点)に効かせる。発動方法(攻撃側合計
-    // クリック)は不変。上書きの基準も対象ごと(その対象の攻撃側合計)にする。
-    const targetIndex = (f.targets ?? []).findIndex(t => resolveSync(t.uuid)?.id === actor.id);
-    // 上書きの基準=表示中の攻撃側合計(攻撃側の数字＝共有事後修正込み。10上限・軽減は対象ごとの
-    // 算出に掛かるため基準には含めない)。防御側(命中対象)は**その対象のダメージ修正**
-    // (2026-09-01・対象ごと評価)と自分の事後修正も基準に足す
-    const ownRows = targetIndex >= 0 ? (f.targets[targetIndex].bonusRows ?? null) : null;
-    const totals = damageRollTotals(f, ownRows ? { bonusRows: ownRows } : {});
-    const baseTotal = targetIndex >= 0
-        ? totals.attackerTotal + (f.targets[targetIndex].mods ?? []).reduce((s, m) => s + (Number(m.value) || 0), 0)
-        : totals.attackerTotal;
-
-    // 修正値: 用途のダメージ修正値(式・@item.self=親技能・@card/@diff/@achievement=命中判定由来)。
-    // 空/評価不能/0 は手入力(軽減は負の値)
-    const usage = findUsageById(skill, state.usageId);
-    const targetActor = await resolveTargetActor((f.targets ?? [])[targetIndex >= 0 ? targetIndex : 0]?.uuid);
-    let mod = null;
-    let modLabel = state.skillName;   // 対象条件で無効化されたときは理由を添える(下)
-    const self = await evaluateSelfBonus(usage?.damageBonusSelf ?? "", actor,
-        { diff: f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null },
-        targetActor, skill, usage?.damageBonusSelfCondition ?? null);
-    if (self) {
-        mod = self.value;
-        // 対象条件で無効化された場合(value=0)は理由を帰属名に添えて台帳へ残す
-        if (self.note) modLabel = `${state.skillName}・${self.note}`;
-    }
-    let overrideTo;
-    if (mod === null) {
-        // 手入力は「上書き」チェック可=入力値をそのまま新しい攻撃側合計にする(2026-07-14)
-        const input = await AmountInputDialog.prompt({
-            title: `ダメージの修正: ${skill.name}`,
-            label: "ダメージへの修正値（軽減は負の値）",
-            initialValue: 0, min: -99, max: 99, okLabel: "適用",
-            allowOverride: true, overrideLabel: "上書き（入力値をそのまま新しい攻撃側合計にする）",
-        });
-        if (!input || !Number.isFinite(input.value)) return;
-        if (input.override) { overrideTo = input.value; mod = input.value - baseTotal; }
-        else mod = input.value;
-        if (mod === 0 && overrideTo === undefined) return;
-    }
-
-    // 消費(用途の consumeTargets・クリック待ち開始時に確定したプラン)は適用の確定時
-    if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
-
-    const modRow = { label: modLabel, value: mod, ...(overrideTo !== undefined ? { overrideTo } : {}) };
-    if (targetIndex >= 0) {
-        // 防御側=その対象の mods に積む(対象ごと)
-        const targets = foundry.utils.deepClone(f.targets ?? []);
-        targets[targetIndex].mods = [...(targets[targetIndex].mods ?? []), modRow];
-        await applyDamagePatch(message, { targets });
-    } else {
-        // 攻撃側/GM=共有の攻撃側合計に積む(全対象の起点)
-        await applyDamagePatch(message, { mods: [...(f.mods ?? []), modRow] });
-    }
 }
 
 /**
