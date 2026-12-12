@@ -628,6 +628,16 @@ export function renderDamageCard(message, html) {
     }
 
     const attacker = resolveSync(f.attackerUuid);
+    // 技能を使う(2026-12-12): 誰でも押せる。押した人が操作しているキャラクターの技能でダメージを修正する
+    if (!f.miracle) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tnx-chat-btn tnx-damage-skill-btn";
+        btn.innerHTML = '<i class="fas fa-hand-sparkles"></i> 技能を使う';
+        btn.addEventListener("click", () => import("./damage-skill-use.mjs").then(m => m.openDamageSkillUse(message))
+            .catch(error => ui.notifications.warn(error?.message ?? String(error))));
+        area.appendChild(btn);
+    }
     // 全対象が防がれたら(17-2)適用も追加も無い=状態領域は空のまま(理由の行は残さない。直前に神業カードが出ている)
     if (dmgTargets.length && !liveTargets.length) return;
     // RL 任意付与はカードを出さない(値の直接指定)ため、カードの追加は出さない

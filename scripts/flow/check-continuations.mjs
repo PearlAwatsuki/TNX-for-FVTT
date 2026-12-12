@@ -82,6 +82,18 @@ export const CONTINUATIONS = Object.freeze({
             await completeCoveringFromCheck(cc, result, { coverer: game.actors.get(actorId) ?? null });
         },
     },
+    // ダメージの修正(2026-12-12): ダメージのカードの「技能を使う」で行った判定。成立なら、組み合わせた技能の
+    // ダメージ修正を合算して選んだ対象の修正行へ積む。再判定では、その判定の行を置き換える
+    damageModify: {
+        async apply(cc, result, { suitMismatch, messageId = null, actorId = null } = {}) {
+            const { completeDamageModify } = await import("./damage-skill-use.mjs");
+            await completeDamageModify(cc, result, { suitMismatch, messageId, actorId });
+        },
+        async rerun(cc, result, { messageId = null, actorId = null } = {}) {
+            const { completeDamageModify } = await import("./damage-skill-use.mjs");
+            await completeDamageModify(cc, result, { messageId, actorId, rerun: true });
+        },
+    },
     // 回復(2026-07-13): 成功で選択済みの状態(BS/戦闘不能/負傷)を除去する。治療メニュー起点も
     // この継続に一本化(2026-07-18・旧 ctx.treatment は廃止)。messageId=帰結行を刻む結果カード
     recovery: {

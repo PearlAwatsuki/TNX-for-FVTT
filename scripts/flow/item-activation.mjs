@@ -117,6 +117,12 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         // リアクションの一覧で選んだ組み合わせ(2026-12-12): 用途の構成と違うときは、その構成を書き入れた
         // 保存しない用途が渡される(selectReactionSkill)。資格は判定の直前に最終検証で確かめる
         selectedUsage = reaction.usage;
+    } else if (openExtra.damageModify?.usage) {
+        // ダメージのカードの「技能を使う」で選んだ組み合わせ(2026-12-12): 構成を書き入れた保存しない用途。
+        // 判定の文脈(完了継続 damageModify)には用途そのものは持たせない
+        const { usage, ...rest } = openExtra.damageModify;
+        selectedUsage = usage;
+        openExtra.damageModify = rest;
     } else if (directUsageId) {
         selectedUsage = reactionUsages.find(a => a._id === directUsageId) ?? comboUsage(directUsageId);
         if (!selectedUsage) return;
@@ -256,7 +262,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 文脈で行う判定は対決の入れ子にしない(その判定自体が対決・要求の解決側のため)
     if (executionFormOf(selectedUsage) === "check" && !Number.isFinite(selectedUsage.fixedResult)
         && isOpposedConfrontation(selectedUsage.confrontation)
-        && !openExtra.reaction && !openExtra.covering && !openExtra.requestMessageId) {
+        && !openExtra.reaction && !openExtra.covering && !openExtra.requestMessageId && !openExtra.damageModify) {
         try {
             await useOpposedCheck(item, selectedUsage, openExtra);
         } catch (err) {

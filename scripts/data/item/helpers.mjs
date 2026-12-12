@@ -529,6 +529,24 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
   return [...byIdentity.values(), ...stackables];
 }
 
+/**
+ * ［ダメージ軽減技能］の軽減量(`damage.reductionSkill[.<系統>|.<技能の識別キー>]`・2026-12-12)の寄与一覧。
+ * 判定バフと同じ重複規約(同じ効果は1回分・重複可は例外)。系統はダメージの系統、識別キーは参加した
+ * ［ダメージ軽減技能］のもの。
+ * @param {Array<object>} effects 使う人の effects(正規形・{@link collectActorEffectBuffs})
+ * @param {{category?: string, skillKeys?: string[]}} criteria
+ * @returns {Array<{name:string, value:number}>}
+ */
+export function gatherReductionSkillSources(effects, { category = "", skillKeys = [] } = {}, evaluateValue = Number) {
+  const CATEGORIES = ["physical", "mental", "social"];
+  return _gatherBonusSources(effects, (key) => {
+    const p = parseEffectTargetKey(key);
+    if (p?.scope !== "damageReductionSkill") return false;
+    if (!p.selector) return true;
+    return CATEGORIES.includes(p.selector) ? p.selector === category : skillKeys.includes(p.selector);
+  }, { evaluateValue });
+}
+
 export function gatherCheckBonusSources(effects, criteria, evaluateValue = Number) {
   return _gatherBonusSources(effects, (key) => checkChangeMatches(key, criteria), { evaluateValue });
 }
