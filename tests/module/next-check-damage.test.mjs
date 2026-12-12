@@ -15,7 +15,7 @@ describe("攻撃の判定1回持続はダメージ算出完了で終了する", 
         const effects = new Map([["e", effect]]);
         effects[Symbol.iterator] = effects.values.bind(effects);
         const order = [];
-        const actor = { uuid: "Actor.a", effects, items: [], deleteEmbeddedDocuments: vi.fn(async () => { order.push("expire"); effects.clear(); }) };
+        const actor = { uuid: "Actor.a", isOwner: true, effects, items: [], deleteEmbeddedDocuments: vi.fn(async () => { order.push("expire"); effects.clear(); }) };
         const snapshot = { actorUuid: actor.uuid, entries: captureNextCheckEffects(actor) };
         const oldChat = globalThis.ChatMessage;
         const oldHandlebars = foundry.applications.handlebars;

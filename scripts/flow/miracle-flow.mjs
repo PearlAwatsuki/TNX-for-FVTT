@@ -36,7 +36,8 @@ import { getSessionState } from "../session/session-state.mjs";
 import { listAppearingActors } from "../session/appearance-state.mjs";
 import { applyInterruptGrantForUsage } from "./interrupt-grant.mjs";
 import { grantPurchasedItem } from "./purchase-flow.mjs";
-import { applyAttackPatch, applyAttackTargetPatch } from "./attack-flow.mjs";
+import { applyAttackPatch, applyAttackTargetPatch, resolveUserIdentityActor } from "./attack-flow.mjs";
+import { requestAuthority } from "../core/authority-request.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
 
@@ -152,7 +153,7 @@ export async function handleNegateMiracleDamageClick(message) {
 // ─── 破壊(17-3・《天変地異》《突破》) ────────────────────────────────────────────
 // 効果文「アウトフィットをひとつ［破壊］」。アウトフィットの破壊のみ(トループ壊滅は即死に含める=
 // ユーザー裁定 2026-09-04)。使用→対象解決→未破壊のアウトフィットから1つ選ぶ→神業カードに結果行と
-// 適用ボタン(対象の操作者/RL)→isDestroyed を立てる。キャスト・ゲストへの直接ダメージは無い。
+// 適用ボタン(誰でも)→isDestroyed を立てる。キャスト・ゲストへの直接ダメージは無い。
 // 候補は用途の destroyableCategories(分類ホワイトリスト・空欄不可/初期値=サービス以外の全大分類)
 // で絞る(2026-09-06 ユーザー確定)——神業ごとに壊せる範囲が違う(《天変地異》「住居やヴィークルなど」)。
 
@@ -204,7 +205,7 @@ async function resolveMiracleTargets(actor, usage) {
 }
 
 /**
- * 対象1人を解決する(対象の操作者が後で適用/使用する流れの共通前段)。0人は警告、複数は中止
+ * 対象1人を解決する(カードのボタンで後から適用/使用する流れの共通前段)。0人は警告、複数は中止
  * (「他のキャラクター」「アウトフィットをひとつ」=1人への効果)。トークン uuid はそのアクターへ。
  * @returns {Promise<?Actor>} 中止なら null
  */
@@ -218,16 +219,28 @@ async function resolveSingleTarget(actor, usage) {
     return target;
 }
 
-/** uuid のアクター(トークンならそのアクター)を自分が所有しているか。 */
-function isOwnerOfUuid(uuid) {
-    let target = null;
-    try { const doc = fromUuidSync(uuid); target = doc?.actor ?? doc; } catch { target = null; }
-    return target?.isOwner === true;
+/**
+ * 神業カードの適用(破壊・使用回数+1)を RL に依頼する。ボタンは誰でも押せる(2026-12-12)が、対象の
+ * アクターへの書き込みは持ち主か RL しかできない。
+ */
+async function delegateMiracleCard(message, part) {
+    try {
+        await requestAuthority("miracleCard", { messageId: message.id, part }, applyDelegatedMiracleCard);
+    } catch (error) {
+        ui.notifications.warn(`適用を依頼できませんでした（${error?.message ?? error}）。`);
+    }
 }
 
-/** カードのボタン(適用/使用)を押せるのは対象の操作者か RL。 */
-function isTargetOperator(targetUuid) {
-    return game.user.isGM || isOwnerOfUuid(targetUuid);
+/**
+ * RL が依頼された神業カードの適用を行う(依頼の受け口)。誰でも適用を押せるため、要求者の所有権は問わない。
+ * @param {{messageId:string, part:"destroy"|"addUse"}} data
+ */
+export async function applyDelegatedMiracleCard(data, _user) {
+    const message = game.messages.get(data?.messageId);
+    if (!message?.getFlag(SYSTEM_ID, "miracle")) throw new Error("神業のカードが見つかりません。");
+    if (data.part === "destroy") return void await applyMiracleDestroy(message);
+    if (data.part === "addUse") return void await applyMiracleAddUse(message);
+    throw new Error("適用の内容が不正です。");
 }
 
 // ─── 宣言の効果(17-6): 《神出鬼没》《タイムリー》《買収》《不可知》 ─────────────────────
@@ -329,7 +342,7 @@ export async function useMiracleInsensible(actor, item, usage, { asOther = null 
 
 /**
  * 干渉の使用: 対象1人→(使用回数+1: 対象の神業を1つ選ぶ)→消費→神業カードに結果の段。
- * 適用(+1 の効果を載せる)と使用(神業を使う)は対象の操作者/RL がカードのボタンで行う。
+ * 適用(+1 の効果を載せる)と使用(神業を使う)はカードのボタンで行う(誰でも押せる)。
  * @returns {Promise<boolean>} 発動したか
  */
 export async function useMiracleInterference(actor, item, usage, { asOther = null } = {}) {
@@ -527,7 +540,7 @@ export async function resolveMiracleRewrite(actor, miracle, { free = false } = {
 }
 
 /**
- * 使用回数+1 の適用(神業カードのボタン・対象の操作者/RL): 対象の神業にアクト中の効果を載せる。
+ * 使用回数+1 の適用(神業カードのボタン・誰でも): 対象の神業にアクト中の効果を載せる。
  * 付与コピーの印(grantedFrom=使った神業)を刻み、アクト終了の境界で付与コピーとして失効させる。
  */
 async function applyMiracleAddUse(message) {
@@ -538,34 +551,33 @@ async function applyMiracleAddUse(message) {
     const target = targetDoc?.actor ?? targetDoc;
     const miracle = target?.items?.get(a.miracleId);
     if (!miracle) { ui.notifications.warn("使用回数を増やす神業が見つかりません。"); return; }
-    if (!(game.user.isGM || target.isOwner)) { ui.notifications.warn("適用は対象の操作者（または RL）が行います。"); return; }
+    if (!(game.user.isGM || target.isOwner)) return delegateMiracleCard(message, "addUse");
     const data = buildGrantedEffectDataFrom(addUseEffectSource({ name: mf.name, img: a.img }), a.sourceUuid ?? null);
     await miracle.createEmbeddedDocuments("ActiveEffect", [data]);
     await TnxSocketHandler.applyMessagePatch(message, { [`flags.${SYSTEM_ID}.miracle.addUse.applied`]: true });
 }
 
 /**
- * 神業を使わせる(神業カードのボタン・対象の操作者/RL): 対象の神業を唯一の起動関数で
- * miracleFree 文脈つきで起動する(残回数ゲートも消費も無い)。発動したらカードに使用を記録する。
+ * 神業を使わせる(神業カードのボタン・誰でも): 押した人が操作しているキャラクターの神業を唯一の起動関数で
+ * miracleFree 文脈つきで起動する(残回数ゲートも消費も無い・2026-12-12)。発動したらカードに使用を記録する。
  */
 async function handleMiracleRequestClick(message, miracleId) {
     const mf = message.getFlag(SYSTEM_ID, "miracle");
     const r = mf?.request;
     if (!r || r.used) return;
-    const targetDoc = await fromUuid(r.targetUuid).catch(() => null);
-    const target = targetDoc?.actor ?? targetDoc;
-    const miracle = target?.items?.get(miracleId);
-    if (!miracle) { ui.notifications.warn("使わせる神業が見つかりません。"); return; }
-    if (!(game.user.isGM || target.isOwner)) { ui.notifications.warn("神業の使用は対象の操作者（または RL）が行います。"); return; }
+    const actor = resolveUserIdentityActor();
+    if (!actor) return;
+    const miracle = actor.items?.get(miracleId);
+    if (!miracle) { ui.notifications.warn(`「${actor.name}」はこの神業を持っていません。`); return; }
     const { activateItemCheck } = await import("./item-activation.mjs");
-    const fired = await activateItemCheck(target, miracle, { miracleFree: { messageId: message.id } });
+    const fired = await activateItemCheck(actor, miracle, { miracleFree: { messageId: message.id } });
     if (fired !== true) return;
     await TnxSocketHandler.applyMessagePatch(message, {
         [`flags.${SYSTEM_ID}.miracle.request.used`]: { id: miracle.id, name: miracle.name },
     });
 }
 
-/** 破壊の適用(神業カードのボタン・対象の操作者/RL): アウトフィットの isDestroyed を立てる。 */
+/** 破壊の適用(神業カードのボタン・誰でも): アウトフィットの isDestroyed を立てる。 */
 async function applyMiracleDestroy(message) {
     const mf = message.getFlag(SYSTEM_ID, "miracle");
     const d = mf?.destroy;
@@ -574,7 +586,7 @@ async function applyMiracleDestroy(message) {
     const target = targetDoc?.actor ?? targetDoc;
     const outfit = target?.items?.get(d.itemId);
     if (!outfit) { ui.notifications.warn("破壊するアウトフィットが見つかりません。"); return; }
-    if (!(game.user.isGM || target.isOwner)) { ui.notifications.warn("適用は対象の操作者（または RL）が行います。"); return; }
+    if (!(game.user.isGM || target.isOwner)) return delegateMiracleCard(message, "destroy");
     await outfit.update({ "system.isDestroyed": true });
     await TnxSocketHandler.applyMessagePatch(message, { [`flags.${SYSTEM_ID}.miracle.destroy.applied`]: true });
 }
@@ -870,7 +882,7 @@ export function renderMiracleCard(message, html) {
         head.classList.add("tnx-recheck-target");
         head.addEventListener("click", () => handleNegateMiracleCardClick(message));
     }
-    // 破壊(17-3): 結果行「破壊: 対象のアウトフィット」と適用ボタン(対象の操作者/RL)。適用後はボタンを消す
+    // 破壊(17-3): 結果行「破壊: 対象のアウトフィット」と適用ボタン(誰でも)。適用後はボタンを消す
     const d = mf.destroy;
     if (d && !card.querySelector(".mc-destroy")) {
         const esc = foundry.utils.escapeHTML;
@@ -879,12 +891,12 @@ export function renderMiracleCard(message, html) {
         wrap.className = "mc-destroy";
         wrap.appendChild(cardField("破壊", `${esc(d.targetName)}の「${esc(d.itemName)}」${d.applied ? "（破壊済み）" : ""}`,
             { modifier: "mc-destroy__row" }));
-        if (!d.applied && isTargetOperator(d.targetUuid)) {
+        if (!d.applied) {
             wrap.appendChild(chatButton("fa-burst", "破壊を適用", () => applyMiracleDestroy(message)));
         }
         body.appendChild(wrap);
     }
-    // 使用回数+1(17-4・《ファイト！》): 結果行「使用回数+1: 対象の《神業》」と適用ボタン(対象の操作者/RL)
+    // 使用回数+1(17-4・《ファイト！》): 結果行「使用回数+1: 対象の《神業》」と適用ボタン(誰でも)
     const a = mf.addUse;
     if (a && !card.querySelector(".mc-interfere")) {
         const esc = foundry.utils.escapeHTML;
@@ -892,12 +904,12 @@ export function renderMiracleCard(message, html) {
         const wrap = document.createElement("div");
         wrap.className = "mc-interfere";
         wrap.appendChild(cardField("使用回数+1", `${esc(a.targetName)}の《${esc(a.miracleName)}》${a.applied ? "（適用済み）" : ""}`));
-        if (!a.applied && isTargetOperator(a.targetUuid)) {
+        if (!a.applied) {
             wrap.appendChild(chatButton("fa-plus", "適用", () => applyMiracleAddUse(message)));
         }
         body.appendChild(wrap);
     }
-    // 神業を使わせる(17-4・《プリーズ！》): お願いの段=対象と、その神業ごとのボタン(対象の操作者/RL)。
+    // 神業を使わせる(17-4・《プリーズ！》): お願いの段=対象と、その神業ごとのボタン(誰でも)。
     // 使ったら「使用: 《神業》」に置き換わりボタンは消える(1回のお願い=1回の使用)
     const r = mf.request;
     if (r && !card.querySelector(".mc-interfere")) {
@@ -908,7 +920,7 @@ export function renderMiracleCard(message, html) {
         wrap.appendChild(cardField("お願い", esc(r.targetName)));
         if (r.used) {
             wrap.appendChild(cardField("使用", `《${esc(r.used.name)}》`));
-        } else if (isTargetOperator(r.targetUuid)) {
+        } else {
             for (const m of (r.miracles ?? [])) {
                 wrap.appendChild(chatButton("fa-hand-sparkles", `《${m.name}》を使う`, () => handleMiracleRequestClick(message, m.id)));
             }

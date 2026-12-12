@@ -1,7 +1,8 @@
 /**
  * @fileoverview ダメージの対象行ごとの適用(KI-073・2026-11-27 簡素化)。
  *
- * - 対象の所有者(または RL)が、自分の対象だけを適用する。所有者が混在すれば、それぞれが押す。
+ * - 誰でも適用を押せる(2026-12-12)。押した人が持つ対象は手元で、持たない対象は RL が適用する
+ *   (damage-flow の applyDelegatedDamageRow)。
  * - 効果は冪等にしてある: 負傷は適用ID(damageApplication)で一度だけ作られ、頭数は対象 Actor の
  *   領収記録、派生ドローはドロー記録で重ならない。だから途中で失敗・切断しても「もう一度押す」だけでよく、
  *   適用中／結果不明の状態は持たない。
@@ -12,7 +13,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { commitToMessage, receiptPath, withOwnedActor } from "../core/authority-request.mjs";
 import { observeOperation, requireOperationEvidence } from "../core/operation-contract.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
-import { unpostedMitigation } from "./bounty-spending.mjs";
+import { findUnpostedMitigation } from "./bounty-spending.mjs";
 
 /** 対象行の算出内容。ダイアログを開いた後に台帳が変わったかを見る(他の対象行の完了は含めない)。 */
 export function damageRevision(roll, index) {
@@ -66,7 +67,7 @@ export function applyDamageRow(message, index, revision, input, apply) {
         }
         const doc = await Promise.resolve(fromUuid(target.uuid)).catch(() => null);
         const actor = doc?.actor ?? doc;
-        if (actor && unpostedMitigation(actor, message.id, index, target.mods)) {
+        if (findUnpostedMitigation(message.id, index, target.mods, actor ? [actor] : [])) {
             ui.notifications.warn(`「${target.name}」の報酬点軽減がカードに未記帳です。対象行の軽減をもう一度押して記帳してから適用してください。`);
             return false;
         }

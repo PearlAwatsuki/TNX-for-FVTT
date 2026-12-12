@@ -2,8 +2,8 @@
  * @fileoverview 報酬点の配布カード(フェーズ12・2026-07-20)。
  *
  * ルール上の「前金」(RL から依頼の対価として付与される)の実装 → Bounty_Points.md「RL による配布」。
- * 判定要求と同じアクター登録方式で、カードの対象行のボタンを**そのアクターの所有者**(または RL)が
- * クリックして受け取る。所有者が自分のアクターを更新するため**権限委譲を必要としない**。
+ * 判定要求と同じアクター登録方式で、カードの対象行のボタンを押して受け取る。ボタンは誰でも押せる
+ * (2026-12-12)。押した人がそのアクターを持っていれば自分で更新し、持っていなければ RL に依頼する。
  * カードのフラグ更新だけは非作者なら GM へ委譲する(applyMessagePatch)。
  *
  * 二重受け取りの防止(KI-076・2026-11-27): 受け取りの印を**対象アクターの同じ更新**に入れる
@@ -12,18 +12,13 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { receiptPath, withOwnedActor } from "../core/authority-request.mjs";
+import { receiptPath, requestAuthority, withOwnedActor } from "../core/authority-request.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { nextBountyValue, markBountyReceived, isBountyReceived } from "../rules/bounty-grant.mjs";
 
 
-/** 同期解決(チャット描画は同期のため fromUuidSync を使う)。 */
-function resolveSync(uuid) {
-    try { return uuid ? fromUuidSync(uuid) : null; } catch { return null; }
-}
-
 /**
- * 配布カードのライブ描画。対象行に「受け取る」ボタン(所有者/RL のみ)または受け取り済みを出す。
+ * 配布カードのライブ描画。対象行に「受け取る」ボタン(誰でも)または受け取り済みを出す。
  * @param {ChatMessage} message
  * @param {HTMLElement|jQuery} html
  */
@@ -47,9 +42,7 @@ export function renderBountyGrantCard(message, html) {
             continue;
         }
 
-        const actor = resolveSync(uuid);
-        if (!(game.user.isGM || actor?.isOwner === true)) continue;
-
+        // 誰でも押せる(2026-12-12)。持たないキャラクターの分は RL が足す
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tnx-chat-btn";
@@ -57,6 +50,27 @@ export function renderBountyGrantCard(message, html) {
         btn.addEventListener("click", () => receiveBounty(message, uuid));
         status.appendChild(btn);
     }
+}
+
+/**
+ * 配布カードの報酬点をそのキャラクターに足す(持ち主か RL が実行。誰でも押せるため、依頼された RL は
+ * 要求者の所有権を問わず、自分の権限で書く)。二重に足さないよう、アクターの受け取り印を同じ更新に入れる。
+ * @param {{messageId:string, uuid:string}} data
+ */
+export async function settleBountyGrant({ messageId, uuid }, _user) {
+    const f = game.messages.get(messageId)?.getFlag(SYSTEM_ID, "bountyGrant");
+    if (!f) throw new Error("報酬点の配布カードが見つかりません。");
+    if (!(f.targets ?? []).some(t => t.uuid === uuid)) throw new Error("配布の対象ではありません。");
+    const key = `bountyGrant_${messageId}`;
+    await withOwnedActor(uuid, game.user, async owned => {
+        if (owned.getFlag(SYSTEM_ID, "resourceReceipts")?.[key]) return; // 受け取り済み(カードの記帳だけ残っている)
+        const next = nextBountyValue({
+            bountyBase: owned.system?.bountyBase ?? 0,
+            bounty:     owned.system?.bounty ?? 0,
+            amount:     f.amount,
+        });
+        await owned.update({ "system.bounty": next, [receiptPath(key)]: { kind: "bountyGrant", amount: f.amount } });
+    });
 }
 
 /**
@@ -71,18 +85,15 @@ export async function receiveBounty(message, uuid) {
 
     const actor = await fromUuid(uuid);
     if (!actor) return void ui.notifications.warn("対象のキャストが見つかりません。");
-    if (!(game.user.isGM || actor.isOwner)) return void ui.notifications.warn("このキャストを操作する権限がありません。");
 
-    const key = `bountyGrant_${message.id}`;
-    await withOwnedActor(actor.uuid, game.user, async owned => {
-        if (owned.getFlag(SYSTEM_ID, "resourceReceipts")?.[key]) return; // 受け取り済み(カードの記帳だけ残っている)
-        const next = nextBountyValue({
-            bountyBase: owned.system?.bountyBase ?? 0,
-            bounty:     owned.system?.bounty ?? 0,
-            amount:     f.amount,
-        });
-        await owned.update({ "system.bounty": next, [receiptPath(key)]: { kind: "bountyGrant", amount: f.amount } });
-    });
+    if (game.user.isGM || actor.isOwner) await settleBountyGrant({ messageId: message.id, uuid: actor.uuid });
+    else {
+        try {
+            await requestAuthority("bountyGrant", { messageId: message.id, uuid: actor.uuid }, settleBountyGrant);
+        } catch (error) {
+            return void ui.notifications.warn(`報酬点の受け渡しを依頼できませんでした（${error?.message ?? error}）。`);
+        }
+    }
 
     // 他の対象の受け取りと重なっても消し合わないよう、記帳の直前の印に足す
     const latest = message.getFlag(SYSTEM_ID, "bountyGrant") ?? f;

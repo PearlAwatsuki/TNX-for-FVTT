@@ -15,7 +15,7 @@ describe("報酬点の配布(KI-076)", () => {
         const actor = resourceDoc({ id: "a", uuid: "Actor.a", documentName: "Actor", isOwner: true,
             system: { bountyBase: 3, bounty: 0 }, testUserPermission: u => u.id === player.id });
         const message = resourceDoc({ id: "grant", isAuthor: false,
-            flags: { [SYSTEM_ID]: { bountyGrant: { amount: 3, received: {} } } } });
+            flags: { [SYSTEM_ID]: { bountyGrant: { amount: 3, received: {}, targets: [{ uuid: "Actor.a", name: "a" }] } } } });
         const warn = vi.fn();
         vi.stubGlobal("ui", { notifications: { warn, info: vi.fn(), error: vi.fn() } });
         // RL 不在＝作者でない所有者のカード記帳は依頼できない

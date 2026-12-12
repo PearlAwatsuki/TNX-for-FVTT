@@ -203,15 +203,14 @@ describe("manual result correction", () => {
             .toEqual(["hit", "miss"]);
         dom.window.close();
     });
-    it("permits owners and RL through the menu, with no card buttons", () => {
+    it("permits everyone through the menu, with no card buttons", () => {
         const { dom, message } = fixture();
         document.body.innerHTML = message.content;
         render(message, document.body);
         expect(document.querySelector("button")).toBeNull();
         expect(Flow.canManageCheckResult(message)).toBe(true);
+        // 判定者を持たない人も使える(2026-12-12 計画 タスク7)
         game.actors.get("a").isOwner = false;
-        expect(Flow.canManageCheckResult(message)).toBe(false);
-        game.user.isGM = true;
         expect(Flow.canManageCheckResult(message)).toBe(true);
         expect(Flow.canManageCheckResult(null)).toBe(false);
         dom.window.close();
@@ -279,12 +278,12 @@ describe("manual result correction", () => {
             dom.window.close();
         });
     });
-    it("rejects manual edits from a non-owner before prompting", async () => {
+    it("lets a non-owner open the manual edit", async () => {
         const { dom, message } = fixture();
         game.actors.get("a").isOwner = false;
-        const prompt = vi.spyOn(AmountInputDialog, "prompt");
+        const prompt = vi.spyOn(AmountInputDialog, "prompt").mockResolvedValue(null);
         await Flow.manualEditAchievement(message);
-        expect(prompt).not.toHaveBeenCalled();
+        expect(prompt).toHaveBeenCalled();
         dom.window.close();
     });
 });

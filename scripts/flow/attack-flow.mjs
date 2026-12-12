@@ -796,21 +796,19 @@ export function renderAttackCard(message, html) {
     const anyHit = targets.some(t => t.state === "hit");
     if (isAttack && (!targets.length || (allResolved && anyHit))) {
         if (!f.damageRolled) {
-            const attacker = resolveSync(f.attackerUuid);
-            if (game.user.isGM || attacker?.isOwner) {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "tnx-chat-btn tnx-attack-damage-btn";
-                // RL 固定モードはカードを出さず値を算出する＝文言を分ける(カードモード・通常攻撃は従来どおり)
-                btn.innerHTML = isRl && f.rlGrant?.mode === "fixed"
-                    ? '<i class="fas fa-burst"></i> ダメージを算出'
-                    : '<i class="fas fa-clone"></i> ダメージカードを出す';
-                btn.addEventListener("click", async () => {
-                    const { openDamageRollDialog } = await import("./damage-flow.mjs");
-                    openDamageRollDialog(message);
-                });
-                area.appendChild(btn);
-            }
+            // 誰でも押せる(2026-12-12)。カードは押した人の手札か山札から出す
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "tnx-chat-btn tnx-attack-damage-btn";
+            // RL 固定モードはカードを出さず値を算出する＝文言を分ける(カードモード・通常攻撃は従来どおり)
+            btn.innerHTML = isRl && f.rlGrant?.mode === "fixed"
+                ? '<i class="fas fa-burst"></i> ダメージを算出'
+                : '<i class="fas fa-clone"></i> ダメージカードを出す';
+            btn.addEventListener("click", async () => {
+                const { openDamageRollDialog } = await import("./damage-flow.mjs");
+                openDamageRollDialog(message);
+            });
+            area.appendChild(btn);
         } else {
             addLine("tnx-card__result-note", "（ダメージカードを出しました）");
         }
@@ -842,11 +840,6 @@ function buildReactionButtonRow(attackFlags, { onReact }) {
     btnRow.appendChild(btn);
     wrap.appendChild(btnRow);
     return wrap;
-}
-
-function resolveSync(uuid) {
-    if (!uuid) return null;
-    try { return fromUuidSync(uuid); } catch { return null; }
 }
 
 /**
@@ -933,7 +926,7 @@ export function resolveUserIdentityActor({ warn = true } = {}) {
     const assigned = game.user.character ?? null;
     if (assigned) return assigned;
     if (warn) {
-        ui.notifications.warn("リアクションを行うキャラクターがありません（トークンを選択するか、ユーザーにキャラクターを割り当ててください）。");
+        ui.notifications.warn("操作しているキャラクターがありません（トークンを選択するか、ユーザーにキャラクターを割り当ててください）。");
     }
     return null;
 }
@@ -1150,8 +1143,8 @@ async function reactionUsageFor(reactor, item, option) {
 
 /**
  * リアクションを開始する(シークレットリアクションカードの「リアクション」ボタンから・2026-12-12 1ボタンに統一)。
- * 手段(ドッジ/パリー/リアクション)は一覧で選んだ組み合わせが決める。リアクター(実行アクター)は
- * **カード作成時に固定済み**(attackReaction.reactorUuid)。判定は通常の技能判定フローで行い、
+ * 手段(ドッジ/パリー/リアクション)は一覧で選んだ組み合わせが決める。リアクター(実行アクター)の既定は
+ * カード作成時に固定したもの(attackReaction.reactorUuid)。判定は通常の技能判定フローで行い、
  * 完了時に completeReactionFromCheck が防御合成を再解決する。
  */
 export async function startReaction(reactionMsg) {
@@ -1171,15 +1164,12 @@ export async function startReaction(reactionMsg) {
     const at0 = attackF.targets?.[r.targetIndex];
     if (at0 && at0.state === "miss") { ui.notifications.info("この対象への攻撃は既に回避されています。"); return; }
 
-    // リアクター=カード作成時に固定(2026-07-18)。旧形式カード(reactorUuid なし・大改修前の公開カード)は
-    // 押下時の識別アクター(選択中所有→割り当て)で解決する(表示互換)。権限が無ければ弾く
-    const reactorDoc = r.reactorUuid ? await fromUuid(r.reactorUuid).catch(() => null) : null;
-    const reactor = reactorDoc?.actor ?? reactorDoc ?? (!r.reactorUuid ? resolveUserIdentityActor() : null);
-    if (!reactor) { ui.notifications.warn("リアクターを解決できません。"); return; }
-    if (!game.user.isGM && !reactor.isOwner) {
-        ui.notifications.warn(`「${reactor.name}」を操作する権限がありません。`);
-        return;
-    }
+    // 誰でも押せる(2026-12-12)。カード作成時に固定したリアクター(2026-07-18)が既定の候補で、押した人が
+    // それを操作できなければ、押した人が操作しているキャラクター(選択中所有→割り当て)で行う
+    const fixedDoc = r.reactorUuid ? await fromUuid(r.reactorUuid).catch(() => null) : null;
+    const fixed = fixedDoc?.actor ?? fixedDoc;
+    const reactor = fixed && (game.user.isGM || fixed.isOwner) ? fixed : resolveUserIdentityActor();
+    if (!reactor) return;
 
     const sel = await selectReactionSkill(reactor, attackF.confrontation ?? [], "attack");
     if (!sel) return;

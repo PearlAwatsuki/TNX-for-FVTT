@@ -28,6 +28,19 @@ export function unpostedMitigation(actor, messageId, index, cardMods = null) {
         && r.messageId === messageId && r.index === index && !r.posted && !onCard.has(id)) ?? null;
 }
 
+/**
+ * 対象行の未記帳の報酬点軽減を、払ったキャラクターを問わず探す(支払い元は押した人が操作している
+ * キャラクター=対象とは限らない・2026-12-12)。candidates を先に見て、次にワールドのアクターを見る。
+ * @returns {{actor:Actor, id:string, receipt:object}|null}
+ */
+export function findUnpostedMitigation(messageId, index, cardMods = null, candidates = []) {
+    for (const actor of [...candidates, ...(game.actors?.values?.() ?? [])]) {
+        const found = actor && unpostedMitigation(actor, messageId, index, cardMods);
+        if (found) return { actor, id: found[0], receipt: found[1] };
+    }
+    return null;
+}
+
 /** 社会ダメージの対象行が報酬点軽減を受け付ける状態か(資格は確定時点で判定する)。 */
 function mitigationOpen(roll, target, index) {
     return roll?.category === "social" && !roll.applied && !!target && !target.protectedBy
@@ -55,11 +68,10 @@ export function settleBounty(data, user) {
             eligible = !!original && !recheckBlockReason(original);
         }
         if (mitigation) {
+            // 支払うのは押した人が操作しているキャラクター=対象とは限らない(2026-12-12)
             const roll = game.messages.get(mitigation.messageId)?.getFlag(SYSTEM_ID, "damageRoll");
             const target = roll?.targets?.[mitigation.index];
-            const doc = target && await fromUuid(target.uuid);
-            if (!target || target.uuid !== mitigation.targetUuid || (doc?.actor ?? doc)?.uuid !== uuid)
-                throw new Error("軽減対象が変更されました。");
+            if (!target || target.uuid !== mitigation.targetUuid) throw new Error("軽減対象が変更されました。");
             // 別の軽減を、既存の未記帳決済に重ねない。記帳の再開は対象行の操作で行う。
             if (unpostedMitigation(actor, mitigation.messageId, mitigation.index, target.mods))
                 throw new Error("以前の報酬点軽減がカードに未記帳です。対象行の軽減をもう一度押して記帳してください。");
@@ -79,19 +91,20 @@ export function settleBounty(data, user) {
 
 /**
  * 支払い済みの報酬点軽減を社会ダメージのカードへ記帳する(RL か作者が実行。作者でない所有者は依頼)。
- * 金額は依頼者の申告でなく、対象 Actor の領収記録から読む。同じ決済IDの再記帳は何もしない。
+ * 金額は依頼者の申告でなく、払った Actor(payerUuid・旧依頼は対象)の領収記録から読む。
+ * 同じ決済IDの再記帳は何もしない。
  */
-export function postMitigationLedger({ messageId, index, targetUuid, paymentId }, user) {
+export function postMitigationLedger({ messageId, index, targetUuid, paymentId, payerUuid = null }, user) {
     receiptPath(paymentId);
     return runSerial(`damageLedger:${messageId}`, async () => {
         const message = game.messages.get(messageId);
         const roll = message?.getFlag(SYSTEM_ID, "damageRoll");
         const target = roll?.targets?.[index];
         if (!Number.isSafeInteger(index) || !target || target.uuid !== targetUuid) throw new Error("軽減対象が変更されました。");
-        const doc = await fromUuid(target.uuid);
+        const doc = await fromUuid(payerUuid ?? target.uuid);
         const actor = doc?.actor ?? doc;
         if (actor?.documentName !== "Actor" || (!user.isGM && !actor.testUserPermission(user, "OWNER")))
-            throw new Error("この対象を操作する権限がありません。");
+            throw new Error("報酬点を払ったキャラクターを操作する権限がありません。");
         const receipt = receiptsOf(actor)[paymentId];
         if (receipt?.kind !== "mitigation" || receipt.messageId !== messageId || receipt.index !== index)
             throw new Error("報酬点軽減の支払い記録が見つかりません。");
@@ -132,7 +145,7 @@ export async function postMitigation(actor, id, mitigation) {
     const message = game.messages.get(mitigation.messageId);
     try {
         if (!message) throw new Error("ダメージのカードが見つかりません。");
-        await commitToMessage(message, "bountyLedger", { ...mitigation, paymentId: id }, postMitigationLedger);
+        await commitToMessage(message, "bountyLedger", { ...mitigation, paymentId: id, payerUuid: actor.uuid }, postMitigationLedger);
         await withOwnedActor(actor.uuid, game.user, a => a.update({ [`${receiptPath(id)}.posted`]: true }));
         return true;
     } catch (error) {

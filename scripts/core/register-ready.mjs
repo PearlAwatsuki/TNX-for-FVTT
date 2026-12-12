@@ -15,6 +15,9 @@ import { TnxSocketHandler } from "./tnx-socket-handler.mjs";
 import { registerAuthorityRequests } from "./authority-request.mjs";
 import { settleDamageRow } from "../flow/damage-application.mjs";
 import { postMitigationLedger } from "../flow/bounty-spending.mjs";
+import { applyDelegatedDamageRow } from "../flow/damage-flow.mjs";
+import { applyDelegatedMiracleCard } from "../flow/miracle-flow.mjs";
+import { settleBountyGrant } from "../flow/bounty-grant.mjs";
 import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { TnxCheckDialog } from "../app/tnx-check-dialog.mjs";
 import { sweepEffectScratchItems } from "./effect-authoring.mjs";
@@ -64,11 +67,14 @@ export async function onSystemReady() {
     if (vehicleError) ui.notifications.error(vehicleError, { permanent: true });
 
     // 作者でないチャットカードへの記帳依頼(ダメージ行の完了印・報酬点軽減・汎用パッチ)。資源の支払いは
-    // 所有者が直接行うため依頼に含めない(2026-11-27)。RL の初期化中に届く依頼には応答するが、移行前の
+    // 支払う人が操作しているキャラクターから直接行うため依頼に含めない(2026-11-27)。RL の初期化中に届く依頼には応答するが、移行前の
     // データには書き込まない。
     let authorityReady = false;
+    // 誰でも押せるボタン(2026-12-12)のうち、押した人が持たないアクターへ書き込むもの(ダメージ適用・
+    // 神業カードの適用・報酬点の配布)も RL が代わりに行う
     const handlers = { damageRow: settleDamageRow, bountyLedger: postMitigationLedger,
-        messagePatch: TnxSocketHandler.commitMessagePatch };
+        messagePatch: TnxSocketHandler.commitMessagePatch, damageApply: applyDelegatedDamageRow,
+        miracleCard: applyDelegatedMiracleCard, bountyGrant: settleBountyGrant };
     registerAuthorityRequests(Object.fromEntries(Object.entries(handlers).map(([name, handler]) =>
         [name, async (data, user) => {
             if (!authorityReady) throw new Error("RLの初期化中です。完了後に再試行してください。");

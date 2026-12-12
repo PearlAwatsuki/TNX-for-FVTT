@@ -1286,7 +1286,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 残りの継続(表の並び順が実行順)
         await runContinuations("afterSync");
 
-        if (!ctx.attack?.isAttack) await expireNextCheckEffects(actor, nextCheckExpiry);
+        // 判定者を持たない人の判定(誰でも押せる再判定など)では、判定者の効果を消せないため触らない
+        if (!ctx.attack?.isAttack) { if (actor.isOwner) await expireNextCheckEffects(actor, nextCheckExpiry); }
         else await expireResolvedAttackEffects(resultMessage ?? game.messages.get(ctx.recheckMessageId));
 
         return true;
@@ -1604,10 +1605,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (blocked) { ui.notifications.warn(blocked); return; }
         const actor = game.actors.get(rc.actorId);
         if (!actor) { ui.notifications.warn("再判定するアクターが見つかりません。"); return; }
-        if (!(game.user.isGM || actor.isOwner)) {
-            ui.notifications.warn(`「${actor.name}」の再判定は所有者（または RL）が行います。`);
-            return;
-        }
+        // 誰でも再判定を始められる(2026-12-12)。カードは押した人の手札か山札から出す
         if (!game.user.isGM && !rc.allowRecheck && !granted && !mergeSkill) {
             ui.notifications.warn("この判定には再判定を可能にする能力が必要です。");
             return;
@@ -2037,8 +2035,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * ため制限しない(ダメージ算出後も可)。
      */
     static canManageCheckResult(message) {
-        const rc = message?.getFlag(SYSTEM_ID, "checkRecheck");
-        return !!rc && (game.user.isGM || game.actors.get(rc.actorId)?.isOwner === true);
+        // 誰でも使える(2026-12-12)
+        return !!message?.getFlag(SYSTEM_ID, "checkRecheck");
     }
 
     static suitMismatchLocked(message) {
