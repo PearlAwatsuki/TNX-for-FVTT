@@ -1268,6 +1268,12 @@ export function parseEffectTargetKey(key) {
       }
       return null;
     }
+    // ［ダメージ軽減技能］の軽減量(2026-12-12): damage.reductionSkill[.<系統>|.<技能の識別キー>]。値は正で軽減量を
+    // 増やす。効くのは［ダメージ軽減技能］が参加した用途をダメージのカードの「技能を使う」で使ったときだけで、
+    // 1回の使用につき1回足す(rules/damage-skill-use-logic.mjs の reductionSkillBonus)
+    if (segs[1] === "reductionSkill") {
+      return { scope: "damageReductionSkill", selector: segs.length > 2 ? segs.slice(2).join(".") : null, conditions };
+    }
     // 受けるダメージ軽減の攻撃者条件(2026-07-17): damage.fromStyle.<スタイル識別キー> /
     // damage.fromWorks.<組織識別キー>＝攻撃者がそのスタイル/ワークスを持つとき(vsStyle/vsWorks の対称)
     if ((segs[1] === "fromStyle" || segs[1] === "fromWorks") && segs.length > 2) {

@@ -175,6 +175,9 @@ export function registerEffectConfigInjection() {
                 ...condKinds.map(k => `damage.addTag.${k}`),
                 // 攻撃手段別ダメージ加算(2026-09-24)
                 "damage.dealt.meleeAttack", "damage.dealt.rangedAttack",
+                // ［ダメージ軽減技能］の軽減量(2026-12-12)
+                "damage.reductionSkill", "damage.reductionSkill.physical", "damage.reductionSkill.mental",
+                "damage.reductionSkill.social", "damage.reductionSkill.<key>",
             ];
             // 無視ゲート(§2.11): all / 全BS / 個別BS(全数) / ダメージ由来(全・系統別)
             const ignoreKeys = [

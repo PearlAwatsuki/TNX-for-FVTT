@@ -73,6 +73,8 @@ export function actorEffectKeySuggestions(actor) {
                     add(`system.check.${key}.${action}`, `${item.name} ${action}アクション判定補正 ${key}`);
                 }
                 add(`system.check.${key}.appearance`, `${item.name} 登場判定補正 ${key}`);
+                // ［ダメージ軽減技能］の軽減量(2026-12-12): その技能が参加したときだけ足す
+                if (sys.unique === "damageReduction") add(`system.damage.reductionSkill.${key}`, `${item.name} ダメージ軽減技能の軽減量 ${key}`);
                 add(`system.check.${key}.information`, `${item.name} 情報収集判定補正 ${key}`);
             }
             group("style", sys.style, sys.style);

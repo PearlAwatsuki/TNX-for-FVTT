@@ -11,6 +11,20 @@ describe("AE公開キー", () => {
         expect(toPublicEffectKey(next)).toBe(next);
         expect(toRuntimeEffectKey(next)).toBe(old);
     });
+    it("［ダメージ軽減技能］の軽減量のキーは、実行時系統として読み、公開キーと往復する(2026-12-12)", () => {
+        expect(parseEffectTargetKey("system.damage.reductionSkill")).toMatchObject({ scope: "damageReductionSkill", selector: null });
+        expect(parseEffectTargetKey("system.damage.reductionSkill.physical")).toMatchObject({ scope: "damageReductionSkill", selector: "physical" });
+        expect(parseEffectTargetKey("system.damage.reductionSkill.mikiri")).toMatchObject({ scope: "damageReductionSkill", selector: "mikiri" });
+        expect(toRuntimeEffectKey("system.damage.reductionSkill.mental")).toBe("damage.reductionSkill.mental");
+        expect(toPublicEffectKey("damage.reductionSkill.mental")).toBe("system.damage.reductionSkill.mental");
+    });
+    it("［ダメージ軽減技能］を持つと、その技能の軽減量のキーが候補に出る", () => {
+        const mikiri = { type: "styleSkill", name: "見切り", system: { identificationKey: "mikiri", unique: "damageReduction" } };
+        const other = { type: "styleSkill", name: "他", system: { identificationKey: "other", unique: "none" } };
+        const keys = actorEffectKeySuggestions({ items: [mikiri, other] }).map(r => r.key);
+        expect(keys).toContain("system.damage.reductionSkill.mikiri");
+        expect(keys).not.toContain("system.damage.reductionSkill.other");
+    });
     it("技能専用キーを同じ識別キーのアウトフィットへ転送しない", () => {
         const parsed = parseEffectTargetKey("system.skill.melee.level");
         expect(itemChangeTargets(parsed, { type: "generalSkill", system: { identificationKey: "melee" } })).toBe(true);
