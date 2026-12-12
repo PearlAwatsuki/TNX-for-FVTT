@@ -1,7 +1,9 @@
 import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
-import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications } from "../../scripts/rules/action-qualifications.mjs";
+import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications,
+    effectiveReactionQualifications, qualifiesForReaction, qualificationFlags } from "../../scripts/rules/action-qualifications.mjs";
+import { computeFlagEffectiveValues, resolveItemTotalPath } from "../../scripts/data/item/helpers.mjs";
 import { resolveReactionQualification, findReactionCombination, effectsAllowUnopposable, enumerateReactionOptions,
     reactionMethodsFor, reactionModesFor } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
@@ -389,5 +391,42 @@ describe("リアクションの一覧(組み合わせ・2026-12-12 ユーザー�
     it("対決不可: 許す技能を足した組み合わせだけが並ぶ", () => {
         const shingan = style("shingan", [], { ignoresUnopposable: true, timing: [] });
         expect(list({ skills: [kaihi, shingan], rows: [row("cannot"), row("dodge")] })).toEqual(["dodge:kaihi+shingan"]);
+    });
+});
+
+describe("AE による行動資格のオン/オフ(2026-12-12 ユーザー指示・〈獣の巣〉〈剣圧〉)", () => {
+    // 技能の派生データと同じ手順: 素の資格から資格フラグを導き、実効値(…Total)を作る
+    const prepared = (qualifications, extra = {}) => {
+        const system = { identificationKey: "will", isAction: true, level: 1, suits: { spade: true },
+            actionQualifications: qualifications, actions: [usage], ...extra };
+        system.qualification = qualificationFlags(system);
+        computeFlagEffectiveValues(system);
+        return system;
+    };
+    it("資格フラグは AE の着地(実効値)へ正規化される", () => {
+        expect(resolveItemTotalPath("qualification.escapeBlockReaction")).toBe("qualification.escapeBlockReactionTotal");
+    });
+    it("AE がオンにした資格は照合に入り、素の資格と設定を書く側の判定には入らない", () => {
+        const system = prepared(["mentalReaction"]);
+        expect(effectiveReactionQualifications(system)).toEqual(["mentalReaction"]);
+        system.qualification.escapeBlockReactionTotal = true;
+        expect(effectiveReactionQualifications(system)).toEqual(["mentalReaction", "escapeBlockReaction"]);
+        expect(qualifiesForReaction(system, "escapeBlockReaction")).toBe(true);
+        expect(reactionQualifications(system)).toEqual(["mentalReaction"]);
+        expect(hasReactionQualification(system, "escapeBlockReaction")).toBe(false);
+    });
+    it("AE がオフにした資格は照合から外れる", () => {
+        const system = prepared(["mentalReaction"]);
+        system.qualification.mentalReactionTotal = false;
+        expect(qualifiesForReaction(system, "mentalReaction")).toBe(false);
+    });
+    it("〈獣の巣〉の効果を受けた〈自我〉は、離脱妨害へのリアクションができる", () => {
+        const will = { id: "will", name: "自我", type: "generalSkill", system: prepared(["mentalReaction"]) };
+        const options = { mode: "escapeBlockReaction", rows: [row("escapeBlockReaction")] };
+        expect(resolve(will, [], options).ok).toBe(false);
+        will.system.qualification.escapeBlockReactionTotal = true;
+        expect(resolve(will, [], options).ok).toBe(true);
+        expect(enumerateReactionOptions({ skills: [will], scope: "attack", rows: [row("escapeBlockReaction")] })
+            .map(o => o.mode)).toEqual(["reaction"]);
     });
 });

@@ -1,3 +1,5 @@
+import { QUALIFICATION_LABELS, QUALIFICATION_FLAG_ROOT } from "./action-qualifications.mjs";
+
 /** AEの公開キーと既存の適用パスの対応。保存データの構造には依存しない。 */
 const ABILITIES = ["reason", "passion", "life", "mundane"];
 
@@ -60,6 +62,10 @@ export function actorEffectKeySuggestions(actor) {
             if (key) {
                 for (const attr of ["level", "usesBounty", "suits.spade", "suits.heart", "suits.diamond", "suits.club"]) {
                     add(`system.skill.${key}.${attr}`, `${item.name} ${attr === "level" ? "技能レベル" : attr} ${key}`);
+                }
+                // 行動資格のオン/オフ(2026-12-12): 〈獣の巣〉の〈自我〉のように、効果が続く間その技能に資格を与える
+                for (const [qualification, label] of Object.entries(QUALIFICATION_LABELS)) {
+                    add(`system.skill.${key}.${QUALIFICATION_FLAG_ROOT}.${qualification}`, `${item.name} 行動資格：${label} ${key}`);
                 }
                 add(`system.check.${key}`, `${item.name} 判定補正 ${key}`);
                 // タイミング限定・特殊判定バフの動的サジェスト(2026-09-24)

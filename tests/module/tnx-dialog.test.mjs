@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildSelectionRowsHtml } from "../../scripts/ui/tnx-dialog.mjs";
+import { buildSelectionRowsHtml, buildChoiceButtonsHtml } from "../../scripts/ui/tnx-dialog.mjs";
 import { DISABLED_TRIGGER_CLASS } from "../../scripts/ui/ui-trigger-disable.mjs";
 
 const opt = (over = {}) => ({ value: "a", label: "アイテムA", ...over });
@@ -81,5 +81,27 @@ describe("buildSelectionRowsHtml()", () => {
     expect(buildSelectionRowsHtml([])).toBe("");
     expect(buildSelectionRowsHtml(null)).toBe("");
     expect(buildSelectionRowsHtml([null, opt()])).toContain('value="a"');
+  });
+});
+
+describe("buildChoiceButtonsHtml()（リアクションの組み合わせの一覧・2026-12-12）", () => {
+  const html = buildChoiceButtonsHtml([
+    { label: "", options: [{ value: "0", prefix: "ドッジ：", body: "〈電脳〉+〈ドミネート〉" }, { value: "1", body: "〈自我〉+〈元力⑨：生物〉" }] },
+    { label: "技能の組み合わせ", options: [{ value: "2", prefix: "パリー：", body: "受け流し", tooltip: "パリー：受け流し（〈白兵〉+〈自動防御〉）" }] },
+  ]);
+  it("印と本文を分けて出す(本文だけを小さい文字・…で省略する)", () => {
+    expect(html).toContain('<span class="tnx-choice-btn__prefix">ドッジ：</span><span class="tnx-choice-btn__body">〈電脳〉+〈ドミネート〉</span>');
+    expect(html).not.toContain('tnx-choice-btn__prefix"></span>');
+  });
+  it("ツールチップに全体を出す(指定が無ければ印＋本文)", () => {
+    expect(html).toContain('data-tooltip="ドッジ：〈電脳〉+〈ドミネート〉"');
+    expect(html).toContain('data-tooltip="パリー：受け流し（〈白兵〉+〈自動防御〉）"');
+  });
+  it("見出しは名前のある群だけ・空の群は出さない", () => {
+    expect(html.match(/tnx-choice-group/g)).toHaveLength(1);
+    expect(buildChoiceButtonsHtml([{ label: "技能", options: [] }])).toBe("");
+  });
+  it("値とラベルはエスケープする", () => {
+    expect(buildChoiceButtonsHtml([{ options: [{ value: "a\"b", body: "<b>" }] }])).toContain("&lt;b&gt;");
   });
 });

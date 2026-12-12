@@ -10,7 +10,7 @@
 
 import { SystemDataModel } from "../../abstract.mjs";
 import { computeFlagEffectiveValues } from "../helpers.mjs";
-import { VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
+import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
 
 export class SkillBaseTemplate extends SystemDataModel {
   /** @override */
@@ -144,6 +144,8 @@ export class SkillBaseTemplate extends SystemDataModel {
   prepareDerivedData() {
     super.prepareDerivedData?.();
     this.levelTotal = this.level ?? 0;
+    // 行動資格の真偽フラグ(2026-12-12): 素の値を行動資格から導く。AE の資格フラグはこの実効値へ着地する
+    this[QUALIFICATION_FLAG_ROOT] = qualificationFlags(this);
     // 特性フラグの実効値(フェーズ12): suits.*Total / isActionTotal / usesBountyTotal / noComboTotal 等。
     // AE のオン/オフ上書きはアクターの適用パスが実効側へ効かせる(base 不変)
     computeFlagEffectiveValues(this);

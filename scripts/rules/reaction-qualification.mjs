@@ -1,5 +1,5 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
-import { qualifiesForReaction, reactionQualifications, usableInVehicleState } from "./action-qualifications.mjs";
+import { qualifiesForReaction, effectiveReactionQualifications, usableInVehicleState } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
@@ -175,7 +175,7 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
     allowsUnopposable = false }) {
     const owned = skills.filter(levelOk);
     const named = ["reaction", "open"].includes(mode) ? confrontationSkillRows(rows).map(r => r.key) : [];
-    const providers = owned.filter(s => (s.type === "styleSkill" && !s.system.isAction && reactionQualifications(s.system).length)
+    const providers = owned.filter(s => (s.type === "styleSkill" && !s.system.isAction && effectiveReactionQualifications(s.system).length)
         || named.some(key => matchesKey(s, key)));
     // 対決不可の判定では、対決不可へのリアクションを許す技能を足した構成も探す(資格を与える技能と併せて)
     const initial = [base.id, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
@@ -229,7 +229,7 @@ export function enumerateReactionOptions({ skills, combos = [], scope, rows = []
     const owned = skills.filter(levelOk);
     const named = scope === "check" ? [] : confrontationSkillRows(rows).map(r => r.key);
     const extrasFor = mode => owned.filter(s => s.type === "styleSkill" && !s.system.isAction && !usedAlone(s)
-        && (reactionQualifications(s.system).length || hasReactionTiming(s) || named.some(key => matchesKey(s, key)))
+        && (effectiveReactionQualifications(s.system).length || hasReactionTiming(s) || named.some(key => matchesKey(s, key)))
         && (!comboMethods(s).length || comboMethods(s).includes(mode)));
     const reactionUsage = usage => usage.type === "reaction" && executionFormOf(usage) === "check";
     const listed = usage => reactionUsage(usage) && !usage.hideFromUsageSelection;

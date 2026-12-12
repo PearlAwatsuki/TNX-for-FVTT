@@ -122,18 +122,59 @@ export function hasReactionUsage(system) {
     return (system.actions ?? []).some(u => Object.hasOwn(REACTION_METHOD_LABELS, u.type));
 }
 
-/** 技能の行動資格がその手段を含むか(「リアクション（すべて）」はすべての手段を含む)。アクションかどうかは見ない。 */
+/** 資格ごとの真偽フラグの置き場(system.qualification.<資格キー>)。AE のオン/オフはその実効値(…Total)へ着地する。 */
+export const QUALIFICATION_FLAG_ROOT = "qualification";
+
+/**
+ * 資格ごとの真偽フラグ(素の値)を行動資格の一覧から導く(2026-12-12)。技能の派生データで作り、
+ * AE の特性フラグ(AE_FLAG_PARAMS の qualification.*)の着地の元にする。
+ * @param {object} system 技能の system
+ * @returns {Record<string, boolean>}
+ */
+export function qualificationFlags(system) {
+    const list = reactionQualifications(system);
+    return Object.fromEntries(Object.keys(QUALIFICATION_LABELS).map(key => [key, list.includes(key)]));
+}
+
+/**
+ * 実効の行動資格(2026-12-12 ユーザー指示)。キャラクターの AE が技能の資格フラグをオン/オフしたもの
+ * (〈獣の巣〉〈剣圧〉=使うと効果が続く間〈自我〉〈白兵〉が離脱妨害へのリアクションの資格を得る)を足し引きする。
+ * AE の着地が無い(辞典・直下のアイテム・素のデータ)ときは素の資格のまま。
+ * **照合だけが読む**。設定を書き込む側(技能シート・用途の自動入力・移行)は素の reactionQualifications を読む
+ * (AE で付いた資格を保存データへ書き込まないため)。
+ * @param {object} system 技能の system
+ * @returns {string[]}
+ */
+export function effectiveReactionQualifications(system) {
+    const base = reactionQualifications(system);
+    const flags = system?.[QUALIFICATION_FLAG_ROOT];
+    if (!flags || typeof flags !== "object") return base;
+    const out = new Set(base);
+    for (const key of Object.keys(QUALIFICATION_LABELS)) {
+        const total = flags[`${key}Total`];
+        if (total === true) out.add(key);
+        else if (total === false) out.delete(key);
+    }
+    return [...out];
+}
+
+/**
+ * 技能の行動資格がその手段を含むか(「リアクション（すべて）」はすべての手段を含む)。アクションかどうかは見ない。
+ * 実効の資格(AE で足し引きしたもの)で照合する。
+ */
 export function qualifiesForReaction(system, method) {
-    const qualifications = reactionQualifications(system);
+    const qualifications = effectiveReactionQualifications(system);
     return qualifications.includes(ALL_REACTIONS) || qualifications.includes(method);
 }
 
 /**
  * アクション技能がその手段のリアクションの資格を持つか。資格は技能の行動資格だけで決まり、
  * リアクション用途の有無は見ない(2026-12-05。用途はアイテムから起動する入口)。
+ * 用途の対決欄の自動入力(設定の書き込み)が読むので、素の資格で判定する(AE の資格は入れない)。
  */
 export function hasReactionQualification(system, method) {
-    return system.isAction === true && qualifiesForReaction(system, method);
+    const qualifications = reactionQualifications(system);
+    return system.isAction === true && (qualifications.includes(ALL_REACTIONS) || qualifications.includes(method));
 }
 
 /**

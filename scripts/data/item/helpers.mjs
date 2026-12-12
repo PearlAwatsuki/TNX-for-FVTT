@@ -20,6 +20,7 @@ import { SYSTEM_ID } from "../../constants.mjs";
 import { toRuntimeEffectKey } from "../../rules/ae-public-keys.mjs";
 import { isEnchantment } from "../../rules/ae-kind.mjs";
 import { OUTFIT_TYPES, hasClassification, getMajorCategoryLabel, getMinorCategoryLabel } from "./outfit-categories.mjs";
+import { QUALIFICATION_LABELS, QUALIFICATION_FLAG_ROOT } from "../../rules/action-qualifications.mjs";
 
 /**
  * 旧 uses.value（残り回数）→ uses.spent（消費済み回数）へのデータ移行。
@@ -222,6 +223,9 @@ export const AE_FLAG_PARAMS = Object.freeze([
   // 技能(共通)
   "usesBounty",
   "suits.spade", "suits.heart", "suits.diamond", "suits.club",
+  // 行動資格(2026-12-12 ユーザー指示): 資格ごとの真偽フラグ。技能の派生データが素の値を行動資格から導き
+  // (qualificationFlags)、照合は effectiveReactionQualifications が実効値で読む。設定を書く側は素の資格を読む
+  ...Object.keys(QUALIFICATION_LABELS).map(key => `${QUALIFICATION_FLAG_ROOT}.${key}`),
   // ※ isAction / noCombo は「特性」だが**構造的読み手**(用途チェーン設定・辞典構築)が
   //   フラグを読んで**永続設定を書き込む**ため、実行時 AE 上書きと両立させるには
   //   チェーン再解決の設計が要る(config 書き手は base を読み、実行時解決は実効を読む必要がある)。

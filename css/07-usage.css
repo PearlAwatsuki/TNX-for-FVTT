@@ -1595,6 +1595,56 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     font-size: 0.82em;
 }
 
+/* ── 選択肢ボタンのダイアログ（2026-12-12 ユーザー指示・リアクションの組み合わせの一覧） ──
+   用途ピッカーと同じ縦並びのボタン。「ドッジ：」などの印は普通の大きさ、技能の組み合わせ(本文)は
+   三回り小さくし、なるべく全体が見えるようにする。はみ出す分は末尾を…で省略し、全体はツールチップで出す */
+.tnx-choice-dialog .tnx-choice-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.tnx-choice-dialog .tnx-choice-group {
+    font-size: 0.82em;
+    font-weight: 600;
+    color: var(--tnx2-text-secondary);
+}
+.tnx-choice-dialog .tnx-choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.tnx-choice-dialog .tnx-choice-btn {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+    padding: 6px 10px;
+    background: var(--tnx2-bg-3);
+    border: 1px solid var(--tnx2-border-subtle);
+    border-radius: 4px;
+    color: var(--tnx2-text-primary);
+    cursor: pointer;
+    transition: background 0.15s;
+    text-align: left;
+}
+.tnx-choice-dialog .tnx-choice-btn:hover {
+    background: var(--tnx2-accent-dim, rgba(255, 255, 255, 0.08));
+}
+.tnx-choice-dialog .tnx-choice-btn__prefix {
+    flex: none;
+    white-space: nowrap;
+}
+.tnx-choice-dialog .tnx-choice-btn__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.78em;
+}
+
 /* イベントシーンの起動ダイアログ（14-8・「起動せず実行済みにする」が横並びだと2行に折れる） */
 .tnx-event-dialog .form-footer {
     flex-direction: column;

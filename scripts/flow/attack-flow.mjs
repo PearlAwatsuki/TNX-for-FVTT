@@ -29,7 +29,7 @@ import { SUIT_TO_ABILITY } from "../rules/tnx-check-engine.mjs";
 import { buildUsageCheckContext } from "./usage-check-context.mjs";
 import { resolveUsageTargetRefs, currentTargetRefs } from "./target-resolution.mjs";
 import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
-import { TargetSelectionDialog, ListSelectionDialog, RowChoiceDialog } from "../ui/tnx-dialog.mjs";
+import { ListSelectionDialog, RowChoiceDialog, ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
 import { resolveTargetDefense, resolveOpenReactions, applyManualTargetState, naturalTargetState } from "../rules/reaction.mjs";
@@ -1095,26 +1095,24 @@ export async function selectReactionSkill(reactor, confrontationRows, scope) {
             : "リアクションが可能な技能が存在しません。");
         return null;
     }
-    const labelOf = option => {
+    // ボタンの表示: 「ドッジ：」などの印は普通の大きさ、技能の組み合わせは小さい文字(はみ出しは…で省略)。
+    // ツールチップに全体を出す(2026-12-12 ユーザー指示)。保存した技能の組み合わせは名前と、その技能を出す
+    const toOption = (option, index) => {
         const combo = option.comboId ? (reactor.system.actions ?? []).find(u => u._id === option.comboId) : null;
-        const body = combo ? usageDisplayName(combo, usageParentName(reactor, combo))
-            : formatSkillCombination(option.skillIds.map(id => reactor.items.get(id)).filter(Boolean));
-        return `${REACTION_OPTION_PREFIX[option.mode] ?? ""}${body}${option.usageName ? `（${option.usageName}）` : ""}`;
+        const skillsText = formatSkillCombination(option.skillIds.map(id => reactor.items.get(id)).filter(Boolean));
+        const prefix = REACTION_OPTION_PREFIX[option.mode] ?? "";
+        const body = (combo ? usageDisplayName(combo, usageParentName(reactor, combo)) : skillsText)
+            + (option.usageName ? `（${option.usageName}）` : "");
+        return { value: String(index), prefix, body, tooltip: combo ? `${prefix}${body}（${skillsText}）` : `${prefix}${body}` };
     };
-    const toOption = (option, index) => ({ value: String(index), label: labelOf(option), selected: false });
     const skillOptions = options.map(toOption).filter((_, i) => !options[i].comboId);
     const comboOptions = options.map(toOption).filter((_, i) => options[i].comboId);
-    const picked = await TargetSelectionDialog.prompt({
+    const picked = await ChoiceButtonDialog.prompt({
         title: "リアクション: 使用技能の選択",
-        label: "技能",
-        ...(comboOptions.length
-            ? { groups: [
-                ...(skillOptions.length ? [{ label: "技能", options: skillOptions }] : []),
-                { label: "技能の組み合わせ", options: comboOptions },
-            ] }
-            : { options: skillOptions }),
-        selectLabel: "判定へ",
-        width: 420,
+        groups: comboOptions.length
+            ? [{ label: skillOptions.length ? "技能" : "", options: skillOptions }, { label: "技能の組み合わせ", options: comboOptions }]
+            : [{ label: "", options: skillOptions }],
+        width: 360,
     });
     if (!picked) return null;
     const option = options[Number(picked)];

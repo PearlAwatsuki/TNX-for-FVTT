@@ -331,6 +331,59 @@ export class ListSelectionDialog {
 
 
 /**
+ * 選択肢ボタンの HTML(純粋・テスト対象)。ボタンは「印」(普通の大きさ)と「本文」(小さい文字・はみ出しは
+ * 末尾を…で省略)からなり、ツールチップに全体を出す(2026-12-12 ユーザー指示=リアクションの組み合わせの一覧)。
+ * @param {Array<{label?:string, options:Array<{value:string, prefix?:string, body:string, tooltip?:string}>}>} groups
+ *   群(label が空なら見出しを出さない)
+ * @returns {string}
+ */
+export function buildChoiceButtonsHtml(groups) {
+    const esc = foundry.utils.escapeHTML;
+    return (groups ?? []).filter(g => g?.options?.length).map(group => {
+        const head = group.label ? `<div class="tnx-choice-group">${esc(group.label)}</div>` : "";
+        const buttons = group.options.map(o => {
+            const tip = o.tooltip ?? `${o.prefix ?? ""}${o.body ?? ""}`;
+            return `<button type="button" class="tnx-choice-btn" data-value="${esc(o.value)}" data-tooltip="${esc(tip)}"`
+                + ` aria-label="${esc(tip)}">`
+                + (o.prefix ? `<span class="tnx-choice-btn__prefix">${esc(o.prefix)}</span>` : "")
+                + `<span class="tnx-choice-btn__body">${esc(o.body ?? "")}</span></button>`;
+        }).join("");
+        return `${head}<div class="tnx-choice-list">${buttons}</div>`;
+    }).join("");
+}
+
+/**
+ * 選択肢をボタンで並べ、押したもので決まるダイアログ(2026-12-12 ユーザー指示=リアクションの組み合わせの一覧)。
+ * `<select>` では選択肢の中の文字の大きさを変えられず、長い組み合わせが読めなかったため。
+ * 中止(キャンセル・×)は null。
+ * @param {object} opts
+ * @param {string} opts.title
+ * @param {Array} opts.groups {@link buildChoiceButtonsHtml} の群
+ * @param {number} [opts.width=420]
+ * @returns {Promise<?string>} 押したボタンの値
+ */
+export class ChoiceButtonDialog {
+    static async prompt({ title, groups = [], width = 420 }) {
+        let picked = null;
+        const res = await DialogV2.wait({
+            window:   { title },
+            classes:  ["tokyo-nova", "tnx-dialog", "tnx-choice-dialog"],
+            position: { width },
+            content:  `<div class="tnx-choice-body">${buildChoiceButtonsHtml(groups)}</div>`,
+            buttons:  [{ action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => false }],
+            render: (_event, dialog) => {
+                for (const btn of dialog.element.querySelectorAll(".tnx-choice-btn")) {
+                    btn.addEventListener("click", () => { picked = btn.dataset.value ?? null; dialog.close(); });
+                }
+            },
+            // ボタンで決めたときも閉じる経路を通るので、決めた値はここで返す
+            close: () => (picked === null ? null : { picked }),
+        });
+        return res && typeof res === "object" && "picked" in res ? res.picked : null;
+    }
+}
+
+/**
  * 行ごとに選択肢を1つ選ぶダイアログ(2026-12-07・攻撃カードの対象ごとの勝敗の修正で作った)。
  * ListSelectionDialog は一覧全体で1つ(または複数)を選ぶ形で、行ごとに別の値を選ぶ形には合わない。
  * 中止の判定は ListSelectionDialog と同じく、確定時だけ包んだオブジェクトを返して識別する。

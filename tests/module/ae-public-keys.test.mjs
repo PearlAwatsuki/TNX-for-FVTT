@@ -27,6 +27,11 @@ describe("AE公開キー", () => {
         const rows = actorEffectKeySuggestions({ items: [skill, skill, { ...skill, system: {} }, { type: "weapon", system: { identificationKey: "sword" } }] });
         expect(rows.filter(r => r.key === "system.skill.melee.level")).toEqual([{ key: "system.skill.melee.level", label: "白兵 技能レベル melee" }]);
         expect(rows.some(r => r.key.includes("sword") || r.key.includes("<key>"))).toBe(false);
+        // 行動資格のオン/オフ(2026-12-12): キャラクターの AE から技能の資格フラグへ
+        expect(rows.find(r => r.key === "system.skill.melee.qualification.escapeBlockReaction"))
+            .toEqual({ key: "system.skill.melee.qualification.escapeBlockReaction", label: "白兵 行動資格：離脱妨害へのリアクション melee" });
+        const parsed = parseEffectTargetKey("system.skill.melee.qualification.escapeBlockReaction");
+        expect(parsed).toMatchObject({ scope: "skill", selector: "melee", path: "qualification.escapeBlockReaction", capability: true });
     });
     it("式の技能・能力・アウトフィット参照は実効値を返す", () => {
         const data = buildFormulaData({ system: { life: { value: 3, total: 6 } }, items: [
