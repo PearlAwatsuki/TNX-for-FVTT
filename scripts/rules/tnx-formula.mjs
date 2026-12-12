@@ -103,12 +103,17 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     data.check = { achievement: data.achievement ?? 0, margin: data.diff ?? 0, card: data.card ?? 0 };
     data.skill = {};
     data.outfit = {};
+    // スタイルレベル(2026-12-12): ［SL］＝`@style.<スタイル識別キー>.level`。技能と同じく Item の保存構造
+    // (`@item.<key>.system.level`)を式に出さない
+    data.style = {};
     for (const it of (actor?.items ?? [])) {
         const key = it?.system?.identificationKey;
         if (!key) continue;
         const system = it.getRollData?.()?.system ?? it.system ?? {};
         if (["generalSkill", "styleSkill"].includes(it.type)) {
             data.skill[key] = { ...system, level: system.levelTotal ?? system.level, base: system.level };
+        } else if (it.type === "style") {
+            data.style[key] = { level: Number(system.level) || 0 };
         } else if (OUTFIT_TYPES.has(it.type)) {
             data.outfit[key] = outfitFormulaData(system);
         }

@@ -35,6 +35,17 @@ describe("式キーの移行", () => {
         expect(planFormulaKeyMigration("@item.sword.system.attack.total + @item.self.system.attack.value", { items: [outfit], bearer: outfit }).value)
             .toBe("@outfit.sword.attack.value + @item.attack.base");
     });
+    it("旧スタイル参照のスタイルレベルを @style へ移し、追加の制限の最大値も移す", () => {
+        const style = { _id: "st", type: "style", system: { identificationKey: "mayakashi", level: 2 } };
+        const source = { ...skill, system: { ...skill.system, uses: { max: "@item.mayakashi.system.level",
+            extraLimits: [{ type: "act", max: "@item.self.system.levelTotal + 1", spent: 0 }] } } };
+        const plan = planItemFormulaMigration(source, { items: [style] });
+        expect(plan.issues).toEqual([]);
+        expect(plan.data.system.uses.max).toBe("@style.mayakashi.level");
+        expect(plan.data.system.uses.extraLimits[0].max).toBe("@skill.melee.level + 1");
+        // スタイルの level 以外の旧参照は移さない(未解決として報告)
+        expect(planFormulaKeyMigration("@item.mayakashi.system.isKey", { items: [style] }).issues).toHaveLength(1);
+    });
     it("用途・使用回数だけを書き換え、説明文は変更しない", () => {
         const source = { ...skill, system: { ...skill.system, description: "@diff の説明", uses: { max: "@item.self.system.levelTotal" }, actions: [{ _id: "u", checkBonusSelf: "@card", damageBonuses: [{ formula: "@diff", stackable: true }] }] } };
         const plan = planItemFormulaMigration(source);

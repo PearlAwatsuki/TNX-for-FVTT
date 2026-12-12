@@ -43,4 +43,12 @@ describe("AE公開キー", () => {
         expect(data.outfit.sword.attack.value).toBe(7);
         expect(data.check.margin).toBe(5);
     });
+    it("スタイルレベルを @style.<識別キー>.level で読む(［SL］)", () => {
+        const data = buildFormulaData({ system: {}, items: [
+            { type: "style", system: { identificationKey: "mayakashi", level: 2 } },
+            { type: "styleSkill", system: { identificationKey: "high_speed_sense", level: 1, levelTotal: 1 } },
+        ] });
+        expect(data.style.mayakashi.level).toBe(2);
+        expect(data.skill.mayakashi).toBeUndefined();
+    });
 });
