@@ -11,7 +11,7 @@
  * - オープンリアクション(対象なし対決)=キャラごとに任意でクリック・結果は最高達成値の1件のみ。
  */
 
-import { resolveNoReaction, resolveOpposed, resolveAttackRecheckState } from "./attack-flow.mjs";
+import { resolveNoReaction, resolveOpposed } from "./attack-flow.mjs";
 
 /**
  * リアクション要素。
@@ -130,38 +130,3 @@ export function canAcceptCheckReaction({ checkResult, checkRecheck, attackCheck 
     return checkRecheck.type !== "controlCheck";
 }
 
-/**
- * 対象ごとの勝敗を手で決めた結果(2026-12-07・ロードマップ 6-3)。攻撃カードの右クリックメニュー(RL)で
- * 対象ごとに命中か回避かを選び直したもの(〈呼吸〉〈死の眼光〉〈ミラクルショーダウン〉等の再現)。
- * 解決済み(命中/回避)の対象にだけ効き、リアクションや再判定で計算し直しても残る。リアクションの
- * 受け値・軽減(parryGuard/damageReduction)と差分値は変えない(純関数)。
- * @param {object} t 攻撃カードの対象
- * @returns {object} 手で決めた結果を当てた対象(当てるものが無ければそのまま)
- */
-export function applyManualTargetState(t) {
-    if (t?.manualState !== "hit" && t?.manualState !== "miss") return t;
-    if (t.state !== "hit" && t.state !== "miss") return t;
-    return t.state === t.manualState ? t : { ...t, state: t.manualState };
-}
-
-/**
- * 手で決めた結果を外したときの、判定どおりの勝敗(純関数)。保存済みの防御要素(制御値・リアクション)を
- * 今の攻撃達成値に当て直す。神業による回避・範囲攻撃へのリアクションは回避のまま。
- * @param {object} t 攻撃カードの対象
- * @param {number} achievement 攻撃の達成値
- * @returns {"hit"|"miss"|"pending"}
- */
-export function naturalTargetState(t, achievement) {
-    if (t?.resolution === "miracleEvade" || t?.resolution === "areaCover") return "miss";
-    const composite = Array.isArray(t?.reactions) && (t.reactions.length || t.selfDecision);
-    if (composite) {
-        return resolveTargetDefense(achievement, {
-            controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: t.reactions,
-        }).state;
-    }
-    return resolveAttackRecheckState(
-        { state: "hit", resolution: t?.resolution ?? null, targetValue: t?.controlValue ?? 0,
-            reactionAchievement: t?.reactionAchievement ?? null, targetUuid: t?.uuid ?? null },
-        { achievement, fumble: false, suitMismatch: false },
-    ).state;
-}

@@ -13,7 +13,7 @@ import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { FOCUS_SYSTEM_FLAG, defaultFocusSystemData } from "../focus-system/data.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { manualEditDamage, canManageDamageResult } from "../flow/damage-flow.mjs";
-import { applyAttackPatch, editTargetOutcomes, manualOutcomeTargetIndexes, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
+import { applyAttackPatch, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
 import { canReactToCheck, reactToCheck } from "../flow/check-reaction-flow.mjs";
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 
@@ -99,14 +99,6 @@ export function registerUiInjections() {
                 // (資格を持つ組み合わせの一覧から選ぶ)。対決判定のカード(攻撃を含む)ではカードの「リアクション」と同じ
                 visible: (li) => canReactToCheck(msgOf(li)),
                 onClick: (li) => reactToCheck(msgOf(li)),
-            },
-            {
-                label: "対象ごとの勝敗を修正（手動）",
-                icon: '<i class="fas fa-scale-balanced"></i>',
-                // 対象ごとに命中/回避を選び直す(6-3・RL の最終裁定ツール)。リアクションの受け値と軽減は残る
-                visible: (li) => game.user.isGM
-                    && manualOutcomeTargetIndexes(msgOf(li)?.getFlag(SYSTEM_ID, "attackCheck")).length > 0,
-                onClick: (li) => editTargetOutcomes(msgOf(li)),
             },
             {
                 label: "ダメージを修正（手動）",

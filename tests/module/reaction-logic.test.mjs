@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-const { resolveTargetDefense, resolveOpenReactions, applyManualTargetState, naturalTargetState } =
+const { resolveTargetDefense, resolveOpenReactions } =
   await import("../../scripts/rules/reaction.mjs");
 
 const R = (over = {}) => ({
@@ -156,28 +156,3 @@ describe("resolveTargetDefense() のダメージ軽減", () => {
   });
 });
 
-describe("対象ごとの勝敗を手で決める（6-3）", () => {
-    const dodge = (achievement) => ({ mode: "dodge", achievement, established: true, isSelf: true });
-    it("解決済みの対象にだけ当て、受け値と軽減は変えない", () => {
-        const t = { state: "miss", manualState: "hit", parryGuard: 3, damageReduction: 2 };
-        expect(applyManualTargetState(t)).toEqual({ ...t, state: "hit" });
-        expect(applyManualTargetState({ state: "pending", manualState: "hit" }).state).toBe("pending");
-        expect(applyManualTargetState({ state: "hit" })).toEqual({ state: "hit" });
-    });
-    it("リアクションで計算し直した後に当てても、手で決めた結果が残る", () => {
-        const t = { manualState: "miss", controlValue: 5, selfDecision: "reacted", reactions: [dodge(8)] };
-        const recomputed = { ...t, ...resolveTargetDefense(12, t) };
-        expect(recomputed.state).toBe("hit");
-        expect(applyManualTargetState(recomputed).state).toBe("miss");
-    });
-    it("判定どおりの勝敗は保存済みの防御要素で求め直す", () => {
-        const composite = { selfDecision: "reacted", reactions: [dodge(10)], controlValue: 5 };
-        expect(naturalTargetState(composite, 12)).toBe("hit");
-        expect(naturalTargetState(composite, 10)).toBe("miss");
-        expect(naturalTargetState({ resolution: "none", controlValue: 8 }, 8)).toBe("hit");
-        expect(naturalTargetState({ resolution: "none", controlValue: 9 }, 8)).toBe("miss");
-        expect(naturalTargetState({ resolution: "dodge", reactionAchievement: 11 }, 11)).toBe("miss");
-        expect(naturalTargetState({ resolution: "miracleEvade" }, 30)).toBe("miss");
-        expect(naturalTargetState({ resolution: "areaCover" }, 30)).toBe("miss");
-    });
-});
