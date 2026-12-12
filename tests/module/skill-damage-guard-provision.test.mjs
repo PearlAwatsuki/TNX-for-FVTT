@@ -15,13 +15,13 @@ function actorOf(items) {
     items.get = id => items.find(item => item.id === id);
     return { id: "a", uuid: "Actor.a", system: {}, items, getRollData: () => ({}) };
 }
-let Flow, complete, Socket, coverClick;
+let Flow, complete, Socket;
 beforeAll(async () => {
     foundry.utils.deepClone = structuredClone;
     foundry.applications.api.ApplicationV2 = class {};
     foundry.applications.api.HandlebarsApplicationMixin = Base => Base;
     ({ TnxCheckFlow: Flow } = await import("../../scripts/flow/tnx-check-flow.mjs"));
-    ({ completeReactionFromCheck: complete, handleCoveringClick: coverClick } = await import("../../scripts/flow/attack-flow.mjs"));
+    ({ completeReactionFromCheck: complete } = await import("../../scripts/flow/attack-flow.mjs"));
     ({ TnxSocketHandler: Socket } = await import("../../scripts/core/tnx-socket-handler.mjs"));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Flow._context = null; });
@@ -196,28 +196,6 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         const result = resolveUsageSettings(usage({ type: "check" }), base, () => s);
         expect(result.contributions.damageReductions).toEqual([]);
         expect(result.effective.reactionFailsCheck).toBe(false);
-    });
-});
-
-describe("カバーできる系統(2026-12-06・技能の記載)", () => {
-    const attackMessage = category => ({ id: "m", getFlag: () => ({ category, targets: [{ state: "hit", name: "T" }] }) });
-    it("系統が合わない攻撃はカバーせず、待ち受けを続ける", async () => {
-        const warn = vi.spyOn(ui.notifications, "warn").mockImplementation(() => {});
-        Flow._clickState = { kind: "covering", actorId: "a", skillItemId: "k", skillName: "盾", usageId: "u",
-            usage: { coverCategories: categories(["mental"]) } };
-        vi.stubGlobal("game", { ...globalThis.game, actors: { get: () => { throw new Error("起動してはならない"); } } });
-        await coverClick(attackMessage("physical"), 0);
-        expect(warn).toHaveBeenCalledWith("「盾」では物理攻撃をカバーできません。");
-        expect(Flow.peekAchievementAction("covering")).not.toBeNull();
-        Flow._clickState = null;
-    });
-    it("系統が合う攻撃はカバーの判定へ進む(待ち受けを終える)", async () => {
-        Flow._clickState = { kind: "covering", actorId: "a", skillItemId: "k", skillName: "盾", usageId: "u",
-            usage: { coverCategories: categories(["mental"]) } };
-        vi.stubGlobal("game", { ...globalThis.game, actors: { get: () => ({ items: { get: () => null } }) } });
-        vi.stubGlobal("document", { body: { classList: { add() {}, remove() {} } } });
-        await coverClick(attackMessage("mental"), 0);
-        expect(Flow.peekAchievementAction("covering")).toBeNull();
     });
 });
 

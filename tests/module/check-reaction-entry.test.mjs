@@ -14,7 +14,7 @@ vi.mock("../../scripts/journal/tnx-focus-system-sheet.mjs", () => ({ TnxFocusSys
 vi.mock("../../scripts/app/tnx-record-sheet.mjs", () => ({ TnxRecordSheet: class {} }));
 vi.mock("../../scripts/app/part-slot-preset-app.mjs", () => ({ getPartSlotPreset: () => null }));
 
-let Attack, CheckReaction, Register;
+let Attack, CheckReaction, Register, ChoiceButtonDialog;
 beforeAll(async () => {
     foundry.utils.deepClone = structuredClone;
     foundry.utils.escapeHTML = s => String(s);
@@ -23,6 +23,7 @@ beforeAll(async () => {
     Attack = await import("../../scripts/flow/attack-flow.mjs");
     CheckReaction = await import("../../scripts/flow/check-reaction-flow.mjs");
     Register = await import("../../scripts/core/register-ui-injections.mjs");
+    ({ ChoiceButtonDialog } = await import("../../scripts/ui/tnx-dialog.mjs"));
 });
 afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -102,16 +103,14 @@ describe("対決判定では、項目とカードの「リアクション」ボ�
         const me = actorDoc("c", { isOwner: true });
         const message = messageOf({ attackCheck: opposedCard() });
         table({ actors: [actorDoc("b")], messages: [message], identity: me });
-        const wait = vi.fn(async () => null);
-        foundry.applications.api.DialogV2 = { wait };
+        const pick = vi.spyOn(ChoiceButtonDialog, "prompt").mockResolvedValue(null);
         await reactionMenuItem().onClick(liFor(message));
         const d = await pressButton(message);
         try {
-            await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(2));
+            await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(2));
         } finally { d.window.close(); }
-        const shown = wait.mock.calls.map(([o]) => ({ content: o.content, buttons: o.buttons.map(b => b.label) }));
-        expect(shown).toEqual([{ content: "<p>リアクションする対象を選んでください。</p>", buttons: ["b"] },
-            { content: "<p>リアクションする対象を選んでください。</p>", buttons: ["b"] }]);
+        const shown = pick.mock.calls.map(([o]) => ({ title: o.title, targets: o.groups[0].options.map(x => x.body) }));
+        expect(shown).toEqual([{ title: "リアクション: 対象の選択", targets: ["b"] }, { title: "リアクション: 対象の選択", targets: ["b"] }]);
     });
 
     it("対象のある対決判定で、押した人のキャラクターが対象にいれば、どちらもその対象の行のクリックと同じ", async () => {

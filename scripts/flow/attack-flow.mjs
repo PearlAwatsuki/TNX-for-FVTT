@@ -41,6 +41,7 @@ import { readFlag } from "../data/item/helpers.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
+import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { USAGE_TYPE_LABELS, USAGE_TYPE_DEFS, attackCategoryOf, usageDisplayName, effectiveBaseSkillId,
     defaultConfrontationForType } from "../rules/usage-types.mjs";
 import {
@@ -725,16 +726,12 @@ export function renderAttackCard(message, html) {
                 }
             }
 
-            // 対象行クリック(2026-07-18 大改修): カバー待ち受け中の命中対象クリック=カバー(最優先・
-            // 2026-07-16)、それ以外はリアクションの入口。締切=ダメージカード。
-            // 非対決(制御値即確定)はカバーの命中対象クリックのみ。判定の結果では閉じない(2026-12-12 計画 タスク9)
-            const opposed = isOpposedConfrontation(f.confrontation);
-            const coverable = isAttack && t.state === "hit";
-            // 《不可知》(17-6): 神業以外のリアクション(カバー含む)の入口を出さない(回避の神業は上の捕捉で生きる)
-            if (!f.damageRolled && (opposed || coverable) && !f.insensibleBy) {
+            // 対象行クリック(2026-07-18 大改修)=リアクションの入口。締切=ダメージカード。非対決(制御値即確定)は
+            // 入口なし。判定の結果では閉じない(2026-12-12 計画 タスク9)。カバーは「カバーリング」ボタン(タスク11)
+            // 《不可知》(17-6): 神業以外のリアクションの入口を出さない(回避の神業は上の捕捉で生きる)
+            if (!f.damageRolled && isOpposedConfrontation(f.confrontation) && !f.insensibleBy) {
                 row.classList.add("tnx-attack-clickable");
-                if (coverable) row.classList.add("tnx-attack-coverable");
-                row.addEventListener("click", () => handleTargetRowClick(message, ti));
+                row.addEventListener("click", () => handleTargetRowReactionClick(message, ti));
             }
         }
         area.appendChild(list);
@@ -791,6 +788,17 @@ export function renderAttackCard(message, html) {
         btnRow.appendChild(btn);
         wrap.appendChild(btnRow);
         area.appendChild(wrap);
+    }
+
+    // カバーリング(攻撃のみ・2026-12-12 計画 タスク11): ダメージカードを出す前なら常に出し、誰でも押せる。
+    // 《不可知》(17-6)の行動はカバーもできないので出さない
+    if (isAttack && !f.damageRolled && !f.insensibleBy) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tnx-chat-btn";
+        btn.innerHTML = '<i class="fas fa-user-shield"></i> カバーリング';
+        btn.addEventListener("click", () => handleCoverButtonClick(message));
+        area.appendChild(btn);
     }
 
     // ダメージカードを出す(攻撃のみ): 判定の結果・対象の有無によらず、出す前なら出す(2026-12-12 計画 タスク9)
@@ -959,20 +967,6 @@ export function resolveUserIdentityActor({ warn = true } = {}) {
 // ─── 命中確定(リアクションなし/対決) ─────────────────────────────────────────
 
 /**
- * 対象行クリックのディスパッチ(2026-07-18 大改修)。カバー待ち受け中の命中対象クリック=カバー
- * (最優先・2026-07-16)、それ以外はリアクションの入口(本人=決定/スキップ・他者=代理確認)。
- */
-async function handleTargetRowClick(attackMessage, targetIndex) {
-    const f = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
-    const t = f?.targets?.[targetIndex];
-    if (!t) return;
-    if (TnxCheckFlow.peekAchievementAction("covering") && f.isAttack !== false && t.state === "hit") {
-        return handleCoveringClick(attackMessage, targetIndex);
-    }
-    return handleTargetRowReactionClick(attackMessage, targetIndex);
-}
-
-/**
  * 対象行クリック=リアクションの入口(2026-07-18 ユーザー確定)。
  * - 本人(クリック対象=自分のアクター): 「リアクションを行いますか？」(決定/スキップ・✖=やり直し)。
  *   スキップ=リアクションを放棄して制御値で受ける(即時確定・シークレットカードは出さない)。
@@ -1068,15 +1062,23 @@ export async function handleCardReactionClick(message) {
     if (own >= 0) return handleTargetRowReactionClick(message, own);
     const candidates = targets.flatMap((t, i) => (t.coveredBy ? [] : [{ t, i }]));
     if (!candidates.length) { ui.notifications.info("リアクションできる対象がありません。"); return; }
-    const index = await foundry.applications.api.DialogV2.wait({
-        window: { title: "リアクション" },
-        classes: ["tokyo-nova", "tnx-dialog", "tnx-usage-picker"],
-        position: { width: 320 },
-        content: "<p>リアクションする対象を選んでください。</p>",
-        buttons: candidates.map(({ t, i }) => ({ action: `target-${i}`, label: t.name || "?", callback: () => i })),
-        close: () => null,
+    const index = await pickTargetIndex("リアクション: 対象の選択", candidates);
+    if (index !== null) await handleTargetRowReactionClick(message, index);
+}
+
+/**
+ * 攻撃のカードの対象から1つを選ばせる(リアクション・カバーリングの対象)。中止は null。
+ * @param {string} title
+ * @param {Array<{t:object, i:number}>} candidates 選べる対象と行番号
+ * @returns {Promise<number|null>} 行番号
+ */
+async function pickTargetIndex(title, candidates) {
+    const picked = await ChoiceButtonDialog.prompt({
+        title, width: 320,
+        groups: [{ label: "", options: candidates.map(({ t, i }) => ({ value: String(i), body: t.name || "?" })) }],
     });
-    if (Number.isInteger(index)) await handleTargetRowReactionClick(message, index);
+    const index = picked === null ? NaN : Number(picked);
+    return candidates.some(c => c.i === index) ? index : null;
 }
 
 /**
@@ -1480,34 +1482,68 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
 const COVER_CATEGORY_LABELS = { physical: "物理", mental: "精神", social: "社会" };
 
 /**
- * カバー待ち受け中に、攻撃カードの命中対象がクリックされたときの処理。ダメージ算出の直前=ダメージ
- * カードを出す前(!damageRolled)のみ。その対象を文脈にカバーの判定(唯一の起動関数 `activateItemCheck`・
- * covering 文脈)を起動する。成功で completeCoveringFromCheck が攻撃カードへ印を付ける。モード外の
- * クリックは無視(通常表示)。
+ * 攻撃のカードの「カバーリング」(2026-12-12 計画 タスク11)。ダメージ算出の直前=ダメージカードを出す前のみ。
+ * 押した人が操作しているキャラクターのカバーリング用途(技能の組み合わせを含む)を選び、カバーする対象を選んで、
+ * その対象を文脈にカバーの判定(唯一の起動関数 `activateItemCheck`・covering 文脈)を起動する。
+ * 選べる対象は、カバーされていない全対象から、そのキャラクター自身を除いたもの(命中かどうかは問わない)。
+ * 成功で completeCoveringFromCheck が攻撃カードへ印を付ける。
  * @param {ChatMessage} attackMessage 攻撃カード
- * @param {number} targetIndex attackCheck.targets のインデックス
  */
-export async function handleCoveringClick(attackMessage, targetIndex) {
-    const state = TnxCheckFlow.peekAchievementAction("covering");
-    if (!state) return; // モード外のクリックは無視
+export async function handleCoverButtonClick(attackMessage) {
     const f = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
-    if (!f || f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
-    const t = (f.targets ?? [])[targetIndex];
-    if (!t || t.state !== "hit" || t.coveredBy) return; // 命中していない/カバー済みは対象にしない
-    // カバーできる系統(2026-12-06・技能の記載): 合わない攻撃はカバーせず、待ち受けを続ける(別の攻撃を選べる)
+    if (!f) return;
+    if (f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
+    const actor = resolveUserIdentityActor();
+    if (!actor) return;
+    const options = coveringUsageOptions(actor);
+    if (!options.length) { ui.notifications.warn("カバーに使える技能がありません。"); return; }
+    const candidates = (f.targets ?? []).flatMap((t, i) => (t.coveredBy || t.uuid === actor.uuid ? [] : [{ t, i }]));
+    if (!candidates.length) { ui.notifications.warn("カバーできる対象がありません。"); return; }
+    const option = options.length === 1 ? options[0] : await pickCoveringUsage(options);
+    if (!option) return;
+    // カバーできる系統(2026-12-06・技能の記載): 合わない攻撃はカバーしない
     const category = f.category || "physical";
-    if (state.usage?.coverCategories?.[category] === false) {
-        ui.notifications.warn(`「${state.skillName}」では${COVER_CATEGORY_LABELS[category] ?? ""}攻撃をカバーできません。`);
+    const effective = resolveUsageSettings(option.usage, option.combo ? actor : option.item, id => actor.items.get(id)).effective;
+    if (effective?.coverCategories?.[category] === false) {
+        ui.notifications.warn(`「${option.item.name}」では${COVER_CATEGORY_LABELS[category] ?? ""}攻撃をカバーできません。`);
         return;
     }
-    const actor = game.actors.get(state.actorId);
-    const skill = actor?.items.get(state.skillItemId);
-    if (!skill) { TnxCheckFlow.cancelAchievementAction(); return; }
-    TnxCheckFlow.cancelAchievementAction();
+    const targetIndex = await pickTargetIndex("カバーリング: 対象の選択", candidates);
+    if (targetIndex === null) return;
     const { activateItemCheck } = await import("./item-activation.mjs");
-    await activateItemCheck(actor, skill, {
-        covering: { attackMessageId: attackMessage.id, targetIndex, usageId: state.usageId },
+    await activateItemCheck(actor, option.item, {
+        covering: { attackMessageId: attackMessage.id, targetIndex, usageId: option.usage._id },
     });
+}
+
+/**
+ * キャラクターのカバーリング用途(技能などのアイテムの用途と、アクターの技能の組み合わせ)。
+ * @param {Actor} actor
+ * @returns {Array<{item:Item, usage:object, combo:boolean, label:string}>}
+ */
+function coveringUsageOptions(actor) {
+    const options = [];
+    for (const item of actor.items ?? []) {
+        for (const usage of item.system?.actions ?? []) {
+            if (usage?.type === "covering") options.push({ item, usage, combo: false, label: usageDisplayName(usage, item.name) });
+        }
+    }
+    for (const usage of actor.system?.actions ?? []) {
+        if (usage?.type !== "covering") continue;
+        const item = actor.items.get(usage.baseSkillRef?.itemId);
+        if (item) options.push({ item, usage, combo: true, label: usageDisplayName(usage, usageParentName(actor, usage)) });
+    }
+    return options;
+}
+
+/** カバーリング用途が複数あれば選ばせる。 */
+async function pickCoveringUsage(options) {
+    const picked = await ChoiceButtonDialog.prompt({
+        title: "カバーリング: 使用技能の選択",
+        groups: [{ label: "", options: options.map((o, i) => ({ value: String(i), body: o.label, tooltip: o.label })) }],
+        width: 360,
+    });
+    return picked === null ? null : options[Number(picked)] ?? null;
 }
 
 /**
@@ -1525,8 +1561,9 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
     if (f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
+    // 命中かどうかは問わない(2026-12-12 計画 タスク11)。カバー済みの対象と自分自身はカバーしない
     const t = (f.targets ?? [])[payload.targetIndex];
-    if (!t || t.state !== "hit" || t.coveredBy || !coverer) { ui.notifications.warn("この対象はカバーできません。"); return; }
+    if (!t || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
     const ok = !result.fumble && !suitMismatch && result.success !== false;
     if (!ok) { ui.notifications.info(`「${coverer.name}」のカバーは成立しませんでした。`); return; }
     await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name } });

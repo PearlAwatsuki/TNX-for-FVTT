@@ -1408,17 +1408,6 @@ body.tnx-bottom-hud-expanded #hotbar {
     background: rgb(80 200 130 / 25%);
 }
 
-/* カバー: 待ち受け中に、攻撃カードの命中対象の行をクリックしてカバーできる(2026-07-16・再判定装飾と同じ語彙) */
-.tnx-recheck-grant-pending .tnx-attack-coverable {
-    cursor: pointer;
-    border-radius: 4px;
-    outline: 1px dashed rgb(127 232 172 / 70%);
-    outline-offset: 2px;
-}
-.tnx-recheck-grant-pending .tnx-attack-coverable:hover {
-    background: rgb(80 200 130 / 25%);
-}
-
 /* 段のまとまり(計算内訳など)。余白は本文が持つのでここでは間隔だけ */
 .tnx-card__section,
 .cr-calc-section {

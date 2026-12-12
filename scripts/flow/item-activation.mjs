@@ -165,12 +165,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;
 
-    // カバー(2026-07-16→2026-07-17 タイプ化): アイテムロールで使用したら「カバー待ち受け」に入り、
-    // ダメージカードのカバーする対象クリックで判定を起動する(covering 文脈つきで本関数へ再入=下の
-    // 通常判定へ合流)。再入時(openExtra.covering)はこの分岐を通さず通常判定を行う。
+    // カバー(2026-07-16→2026-07-17 タイプ化→2026-12-12 計画 タスク11): 攻撃のカードの「カバーリング」から、
+    // covering 文脈つきで本関数へ入る(下の通常判定へ合流)。アイテムから使ったときはボタンから使うよう知らせる
     if (selectedUsage.type === "covering" && !openExtra.covering) {
-        // 実効の用途(カバーできる系統を含む)を待ち受けへ渡す
-        TnxCheckFlow.startAchievementAction("covering", actor, item, { usageId: selectedUsage._id, usage: selectedUsage });
+        ui.notifications.info("攻撃のカードの「カバーリング」から使ってください。");
         return;
     }
 
