@@ -1,6 +1,7 @@
 {{!-- 効果セクション(トレイ・2026-08-30 再設計): 「効果」見出しで開閉する折りたたみ。
       初期=展開・「効果を適用」押下で畳む(クライアントローカル・メッセージは書き換えない)。
-      対象行=チェックボックス(既定オン)で適用先を選ぶ。代償効果(self)は「→ 自分」表記で、
+      対象行=チェックボックスで適用先を選ぶ(判定・宣言の対象のチェック=カードに保存・2026-12-12)。
+      攻撃・対決判定のカードは対象の行のチェックに従い、ここにはチェックボックスを置かない(fixed)。代償効果(self)は「→ 自分」表記で、
       同じボタンで使用者へ同時付与される。描画/操作の配線は usage-effects.mjs。 --}}
 <button type="button" class="tnx-effect-tray-toggle" data-action="trayToggle">
     <i class="fas fa-bolt"></i><span>効果</span><i class="fas fa-caret-down tnx-effect-tray-caret"></i>
@@ -8,14 +9,18 @@
 <div class="tnx-effect-tray-content">
     {{#each targets}}
     {{!-- ウェット無効(noEffectVsWet・2026-09-01): 対象行を外してグレーアウト+注記(黙って消さない) --}}
-    {{#if this.wetBlocked}}
+    {{#if this.fixed}}
+    <div class="tnx-effect-target-row{{#if this.wetBlocked}} tnx-trigger-disabled{{/if}}">
+        <span>{{this.name}}{{#if this.wetBlocked}}（ウェット無効）{{/if}}</span>
+    </div>
+    {{else if this.wetBlocked}}
     <label class="tnx-effect-target-row tnx-trigger-disabled">
         <input type="checkbox" disabled data-uuid="{{this.uuid}}" data-name="{{this.name}}">
         <span>{{this.name}}（ウェット無効）</span>
     </label>
     {{else}}
     <label class="tnx-effect-target-row">
-        <input type="checkbox" checked data-uuid="{{this.uuid}}" data-name="{{this.name}}">
+        <input type="checkbox" {{#if this.checked}}checked{{/if}} data-uuid="{{this.uuid}}" data-name="{{this.name}}"{{#if this.persist}} data-index="{{this.index}}"{{/if}}>
         <span>{{this.name}}</span>
     </label>
     {{/if}}

@@ -1165,6 +1165,12 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     flex: 0 0 auto;
     opacity: 0.8;
 }
+/* 効果とダメージの対象にするチェック(2026-12-12 計画 タスク8) */
+.tnx-attack-target__include {
+    flex: 0 0 auto;
+    margin: 0;
+    cursor: pointer;
+}
 /* 名前は行の残りを使い、入りきらなければ末尾を省略する(1行に詰め込まない・2026-09-06 ユーザー指示) */
 .tnx-attack-target__name {
     flex: 1 1 auto;
@@ -1203,7 +1209,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 0 0 0 22px; /* 対象行のアイコン幅ぶん字下げ */
+    padding: 0 0 0 42px; /* 対象行のチェックとアイコンの幅ぶん字下げ */
     font-size: 0.78em;
     color: var(--tnx2-text-secondary);
 }
@@ -1287,6 +1293,10 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     gap: 6px;
     font-size: 0.9em;
     cursor: pointer;
+}
+/* 攻撃・対決判定のカードの適用先(チェックは対象の行にある=ここは表示だけ) */
+div.tnx-effect-target-row {
+    cursor: default;
 }
 
 .tnx-effect-row {

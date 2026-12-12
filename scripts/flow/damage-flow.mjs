@@ -51,6 +51,7 @@ import { unprotectedTargetIndices, defencePreventPlan, miracleResultLabel, mirac
 import { formatSkillName } from "../core/identification.mjs";
 import { getUserFlagData } from "../core/user-flag-schema.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
+import { targetIncludedOf } from "../rules/target-inclusion.mjs";
 import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.mjs";
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
@@ -136,10 +137,11 @@ export async function openDamageRollDialog(attackMessage) {
     // FA(フルオート)の自動加算は廃止(2026-07-18 ユーザー確定)——FA 値は用途のダメージボーナス式で
     // 手動参照する。ダメージダイアログの FA 選択・FA 値加算・弾数消費はすべて撤去。
 
-    // 命中した対象(複数対象一括・2026-07-15)。**ダメージ修正は対象ごとに評価する**
+    // 載せる対象=攻撃カードの対象の行でチェックの付いた対象(2026-12-12 計画 タスク8。0体なら対象なしの
+    // カード)。**ダメージ修正は対象ごとに評価する**
     // (2026-09-01 ユーザー確定=チャットカードが対象行を単位に表示する以上、計算も同じ単位で回す。
     // 旧実装の「先頭の命中対象で近似」は撤廃)。共有なのは判定・カード値・攻撃力・手動修正まで。
-    const hitTargets = (f.targets ?? []).filter(t => t.state === "hit");
+    const hitTargets = (f.targets ?? []).filter(t => targetIncludedOf(t, { opposed: true }));
     // 用途の親アイテム(@item.self の解決に使う。攻撃者所持のアイテム)
     const parentItem = f.sourceItemId ? attacker?.items.get(f.sourceItemId) : null;
     const result = { diff: f.diff, achievement: f.achievement, cardValue: f.cardValue ?? null };
@@ -326,7 +328,7 @@ async function openRlFixedDamage(stagingMessage) {
     if (f.damageRolled) { ui.notifications.info("このダメージは算出済みです。"); return; }
     const attacker = await fromUuid(f.attackerUuid).catch(() => null);
     const category = f.category || "physical";
-    const hitTargets = (f.targets ?? []).filter(t => t.state === "hit");
+    const hitTargets = (f.targets ?? []).filter(t => targetIncludedOf(t, { opposed: true }));
 
     // 固定値のダメージカード。対象行はカバー展開(buildDamageTargets)で作り、RL 由来は rlGrant で持つ
     const damageRoll = buildRlDamageRollFlag({

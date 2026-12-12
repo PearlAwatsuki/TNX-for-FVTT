@@ -54,6 +54,7 @@ import { cardField, cardResult } from "../chat/chat-card.mjs";
 // 攻撃系統の明示表記(2026-07-15 ユーザー指摘: 判定カードで物理/精神/社会攻撃を明示)。
 // ※物理攻撃が与えるのは肉体ダメージ(攻撃名とダメージ名がずれるのは物理のみ)。
 import { restoreReactionDefense, reactionEffectPatch } from "../rules/reaction-effects.mjs";
+import { targetIncludedOf } from "../rules/target-inclusion.mjs";
 
 export const ATTACK_CATEGORY_LABELS = Object.freeze({
     physical: "物理攻撃",
@@ -689,6 +690,7 @@ export function renderAttackCard(message, html) {
                 + `<span class="tnx-attack-target__name">${esc(t.name || "?")}</span>`
                 + `<span class="tnx-attack-target__val">${esc(valueText)}</span>`
                 + `<span class="tnx-attack-target__verdict">${verdict}</span>`);
+            row.prepend(targetIncludeBox(message, f, ti));
             list.appendChild(row);
             // 回避(神業《脱出》・17-2): 回避待ち中は対象行クリックが回避の発動点。モードの判定は同期で
             // 行い、既存のリアクション入口(下のクリック)へ流さない。モード外は素通り
@@ -813,6 +815,25 @@ export function renderAttackCard(message, html) {
             addLine("tnx-card__result-note", "（ダメージカードを出しました）");
         }
     }
+}
+
+/**
+ * 対象の行のチェックボックス(2026-12-12 計画 タスク8)。チェックの付いた対象が、効果の適用先と
+ * ダメージカードに載る対象になる。誰でも付け直せ、外せる(値は対象の included に保存・カードを
+ * 書き換えられなければ RL へ依頼)。ダメージカードを出した後は変えない。
+ */
+function targetIncludeBox(message, f, index) {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.className = "tnx-attack-target__include";
+    box.dataset.index = String(index);
+    box.checked = targetIncludedOf(f.targets[index], { opposed: true });
+    box.disabled = f.damageRolled === true;
+    box.title = "効果とダメージの対象にする";
+    // 行のクリック(リアクション・カバー・回避の入口)には流さない
+    box.addEventListener("click", ev => ev.stopPropagation());
+    box.addEventListener("change", () => applyAttackTargetPatch(message, index, { included: box.checked }));
+    return box;
 }
 
 /**

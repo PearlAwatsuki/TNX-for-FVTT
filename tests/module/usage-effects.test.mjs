@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { JSDOM } from "jsdom";
 
 const { resolveUsageEffectData, splitEffectsByTiming, attackCardEffectMode,
-        prepareUsageEffectPayload, hitEffectTargetRefs, buildGrantedEffectDataFrom } =
+        prepareUsageEffectPayload, includedEffectTargetRefs, buildGrantedEffectDataFrom, renderUsageEffectButton } =
     await import("../../scripts/flow/usage-effects.mjs");
+const { TnxSocketHandler } = await import("../../scripts/core/tnx-socket-handler.mjs");
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 // toObject を持つ簡易 effect / effects コレクション
 const mkEffect = (id, name) => ({ id, name, toObject: () => ({ _id: id, name, disabled: true, transfer: true }) });
@@ -145,34 +148,82 @@ describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-0
   });
 });
 
-describe("hitEffectTargetRefs()（命中時効果の適用先＝命中対象＋カバー付け替え・2026-07-18 是正）", () => {
-  it("hit の対象だけを返す（miss/pending は除外）", () => {
-    const refs = hitEffectTargetRefs([
+describe("includedEffectTargetRefs()（効果の適用先＝チェックの付いた対象＋カバー付け替え・2026-12-12 計画 タスク8）", () => {
+  it("対決判定ではチェックの付いた対象を返す（既定=失敗した対象だけ外れる）", () => {
+    const refs = includedEffectTargetRefs([
       { uuid: "a", name: "A", state: "hit" },
       { uuid: "b", name: "B", state: "miss" },
       { uuid: "c", name: "C", state: "pending" },
-    ]);
-    expect(refs).toEqual([{ uuid: "a", name: "A" }]);
+      { uuid: "d", name: "D", state: "miss", included: true },
+      { uuid: "e", name: "E", state: "hit", included: false },
+    ], { opposed: true });
+    expect(refs.map(r => r.uuid)).toEqual(["a", "c", "d"]);
   });
 
   it("カバー宣言済みの対象はカバーした側へ付け替える（効果もダメージもカバー側＝2026-07-18 裁定）", () => {
-    const refs = hitEffectTargetRefs([
+    const refs = includedEffectTargetRefs([
       { uuid: "a", name: "A", state: "hit", coveredBy: { uuid: "x", name: "X" } },
-    ]);
+    ], { opposed: true });
     expect(refs).toEqual([{ uuid: "x", name: "X" }]);
   });
 
-  it("カバーした側が自分も命中対象なら1件に畳む", () => {
-    const refs = hitEffectTargetRefs([
+  it("カバーした側が自分も対象なら1件に畳む", () => {
+    const refs = includedEffectTargetRefs([
       { uuid: "a", name: "A", state: "hit", coveredBy: { uuid: "x", name: "X" } },
       { uuid: "x", name: "X", state: "hit" },
-    ]);
+    ], { opposed: true });
     expect(refs).toEqual([{ uuid: "x", name: "X" }]);
   });
 
   it("空・null は空配列", () => {
-    expect(hitEffectTargetRefs([])).toEqual([]);
-    expect(hitEffectTargetRefs(null)).toEqual([]);
+    expect(includedEffectTargetRefs([], { opposed: true })).toEqual([]);
+    expect(includedEffectTargetRefs(null, { opposed: true })).toEqual([]);
+  });
+});
+
+describe("効果の適用欄の対象行（2026-12-12 計画 タスク8）", () => {
+  const SYSTEM_ID = "tokyo-nova-axleration";
+  const render = async flags => {
+    const d = new JSDOM('<div class="tnx-card"></div>');
+    vi.stubGlobal("document", d.window.document);
+    vi.stubGlobal("game", { user: { isGM: false }, users: { activeGM: null } });
+    vi.stubGlobal("fromUuidSync", () => null);
+    foundry.utils.deepClone = structuredClone;
+    foundry.applications.handlebars = { renderTemplate: async (_p, data) => data.targets.map(t =>
+      t.fixed ? `<div class="tnx-effect-target-row">${t.name}</div>`
+        : `<label class="tnx-effect-target-row"><input type="checkbox" ${t.checked ? "checked" : ""} data-index="${t.index}" data-uuid="${t.uuid}"></label>`).join("") };
+    const message = { id: "m", getFlag: (_s, key) => flags[key] };
+    await renderUsageEffectButton(message, document.body);
+    return { d, message };
+  };
+  const effects = [{ name: "毒", data: { name: "毒" }, timing: "hit" }];
+
+  it("対決でない判定・宣言では、全対象に付いたチェックボックスを出し、手で外した対象は外れている", async () => {
+    const { d } = await render({ usageEffects: { effects, targets: [{ uuid: "a", name: "A" }, { uuid: "b", name: "B", included: false }] } });
+    try {
+      expect([...document.querySelectorAll("input")].map(i => i.checked)).toEqual([true, false]);
+    } finally { d.window.close(); }
+  });
+
+  it("付け直すと included に保存する", async () => {
+    const patch = vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockResolvedValue(true);
+    const { d } = await render({ usageEffects: { effects, targets: [{ uuid: "a", name: "A" }, { uuid: "b", name: "B", included: false }] } });
+    try {
+      const box = document.querySelectorAll("input")[1];
+      box.checked = true;
+      box.dispatchEvent(new d.window.Event("change", { bubbles: true }));
+      await vi.waitFor(() => expect(patch).toHaveBeenCalled());
+    } finally { d.window.close(); }
+    expect(patch.mock.calls[0][1][`flags.${SYSTEM_ID}.usageEffects.targets`].map(t => t.included)).toEqual([undefined, true]);
+  });
+
+  it("攻撃・対決判定のカードの効果の適用欄は、別にチェックボックスを持たない(対象の行のチェックに従う)", async () => {
+    const attackCheck = { state: "active", targets: [{ uuid: "a", name: "A", state: "hit" }, { uuid: "b", name: "B", state: "miss", included: true }] };
+    const { d } = await render({ usageEffects: { effects, targets: [] }, attackCheck });
+    try {
+      expect(document.querySelectorAll("input")).toHaveLength(0);
+      expect([...document.querySelectorAll(".tnx-effect-target-row")].map(r => r.textContent)).toEqual(["A", "B"]);
+    } finally { d.window.close(); }
   });
 });
 
