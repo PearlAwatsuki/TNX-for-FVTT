@@ -2,7 +2,8 @@ import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
 import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications } from "../../scripts/rules/action-qualifications.mjs";
-import { resolveReactionQualification, findReactionCombination, effectsAllowUnopposable } from "../../scripts/rules/reaction-qualification.mjs";
+import { resolveReactionQualification, findReactionCombination, effectsAllowUnopposable, enumerateReactionOptions,
+    reactionMethodsFor, reactionModesFor } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
 import { StyleSkillDataModel } from "../../scripts/data/item/style-skill.mjs";
 import { USAGE_TYPE_DEFS } from "../../scripts/rules/usage-types.mjs";
@@ -310,5 +311,83 @@ describe("無視する指定技能を技能が持つ(2026-12-06)", () => {
         expect(resolve(dodgeBase, [x], { usage: { ...usage, ignoreComboSkills: ["melee"] } }).ok).toBe(true);
         expect(find(dodgeBase, [dodgeBase, x, allows], { usage: { ...usage, skillRefs: [{ itemId: "x" }, { itemId: "allows" }] } }))
             .toEqual(expect.arrayContaining(["evasion", "x", "allows"]));
+    });
+});
+
+describe("リアクションの一覧(組み合わせ・2026-12-12 ユーザー指示)", () => {
+    const reactTiming = [{ value: "action", actionName: "reaction", processName: "blank", timingOther: "" }];
+    const style = (id, qualifications, extra = {}) => skill(id, qualifications,
+        { isAction: false, actions: [], timing: reactTiming, ...extra }, "styleSkill");
+    const kaihi = skill("kaihi", ["dodge"]);
+    const hakuhei = skill("hakuhei", ["parry"]);
+    const jiga = skill("jiga", ["mentalReaction"]);
+    const cyber = skill("cyber", [], { isAction: false, actions: [{ _id: "c1", type: "check" }] });
+    const genryoku = style("genryoku", ["physicalReaction"], { comboSkill: [row("skillName", "jiga")] });
+    const jidou = style("jidou", [], { comboSkill: [row("parry")] });
+    const dominate = skill("dominate", ["dodge"], { actions: [], timing: reactTiming, comboSkill: [row("skillName", "cyber")] }, "styleSkill");
+    const all = [kaihi, hakuhei, jiga, cyber, genryoku, jidou, dominate];
+    const physical = [row("dodge"), row("parry")];
+    const list = (options) => enumerateReactionOptions({ skills: all, scope: "attack", rows: physical, ...options })
+        .map(o => `${o.mode}:${[...o.skillIds].sort().join("+")}`);
+
+    it("手段: 攻撃と対象の無い対決は、ドッジ・パリーの行があればそれぞれと「リアクション」、判定へは判定へのリアクションだけ", () => {
+        expect(reactionModesFor("attack", physical)).toEqual(["dodge", "parry", "reaction"]);
+        expect(reactionModesFor("open", [row("mentalReaction")])).toEqual(["reaction"]);
+        expect(reactionModesFor("check", [])).toEqual(["check"]);
+    });
+    it("「リアクション」は物理攻撃なら物理攻撃へのリアクションの資格を問う", () => {
+        expect(reactionMethodsFor("reaction", physical)).toEqual(["physicalReaction"]);
+        expect(reactionMethodsFor("reaction", [row("mentalReaction")])).toEqual(["mentalReaction"]);
+        expect(reactionMethodsFor("open", [row("dodge")])).toEqual(["dodge", "physicalReaction"]);
+        expect(reactionMethodsFor("check", [])).toEqual(["checkReaction"]);
+    });
+    it("物理攻撃: 資格を与える技能・技能欄の指定・用途を持たない技能まで、組み合わせで並ぶ", () => {
+        expect(list()).toEqual([
+            "dodge:kaihi",
+            "dodge:cyber+dominate",
+            "parry:hakuhei",
+            "parry:hakuhei+jidou",
+            "reaction:genryoku+jiga",
+        ]);
+    });
+    it("資格の無い技能だけ(〈元力⑨：生物〉の無い〈自我〉)は、物理攻撃への一覧に出ない", () => {
+        expect(list({ skills: [jiga] })).toEqual([]);
+    });
+    it("技能欄が「パリー」の技能は、ドッジの組み合わせに足さない。「単独」の技能は足さない", () => {
+        expect(list({ skills: [kaihi, jidou] })).toEqual(["dodge:kaihi"]);
+        const eye = style("eye", ["physicalReaction"], { comboSkill: [row("single")] });
+        expect(list({ skills: [kaihi, eye] })).toEqual(["dodge:kaihi", "reaction:eye"]);
+    });
+    it("用途を持たない技能は保存しない用途、用途のある技能はその用途で並ぶ", () => {
+        const options = enumerateReactionOptions({ skills: all, scope: "attack", rows: physical });
+        expect(options.find(o => o.baseId === "dominate")).toMatchObject({ itemId: "dominate", usageId: null, comboId: null });
+        expect(options.find(o => o.baseId === "kaihi")).toMatchObject({ itemId: "kaihi", usageId: "u" });
+        // 〈元力⑨：生物〉の組み合わせは、〈自我〉のリアクション用途で起動する
+        expect(options.find(o => o.mode === "reaction")).toMatchObject({ itemId: "jiga", baseId: "jiga", usageId: "u",
+            skillIds: ["jiga", "genryoku"] });
+    });
+    it("精神攻撃: ドッジ・パリーは出ず、〈自我〉と、タイミングの合う技能を足した組み合わせが並ぶ", () => {
+        expect(list({ rows: [row("mentalReaction")] })).toEqual(["reaction:jiga", "reaction:genryoku+jiga"]);
+    });
+    it("判定へのリアクション: 攻撃以外の判定へのリアクションか、すべてのリアクションの資格を持つものだけ", () => {
+        const hideout = style("hideout", ["checkReaction"], { comboSkill: [row("skillName", "jiga")] });
+        const golden = style("golden", ["reaction"], { comboSkill: [row("single")] });
+        expect(enumerateReactionOptions({ skills: [...all, hideout, golden], scope: "check" })
+            .map(o => `${o.mode}:${[...o.skillIds].sort().join("+")}`))
+            .toEqual(["check:hideout+jiga", "check:golden"]);
+    });
+    it("保存された技能の組み合わせは別に並び、使えない手段には出ない", () => {
+        const combo = { _id: "combo", type: "reaction", baseSkillRef: { itemId: "kaihi" }, skillRefs: [] };
+        const options = enumerateReactionOptions({ skills: all, combos: [combo], scope: "attack", rows: physical });
+        expect(options.filter(o => o.comboId === "combo").map(o => o.mode)).toEqual(["dodge"]);
+    });
+    it("レベル0の技能・一覧から隠した用途は並ばない", () => {
+        const zero = skill("zero", ["dodge"], { level: 0 });
+        const hidden = skill("hidden", ["dodge"], { actions: [{ ...usage, hideFromUsageSelection: true }] });
+        expect(list({ skills: [zero, hidden] })).toEqual([]);
+    });
+    it("対決不可: 許す技能を足した組み合わせだけが並ぶ", () => {
+        const shingan = style("shingan", [], { ignoresUnopposable: true, timing: [] });
+        expect(list({ skills: [kaihi, shingan], rows: [row("cannot"), row("dodge")] })).toEqual(["dodge:kaihi+shingan"]);
     });
 });

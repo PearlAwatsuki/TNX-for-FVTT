@@ -12,7 +12,6 @@
  */
 
 import { resolveNoReaction, resolveOpposed, resolveAttackRecheckState } from "./attack-flow.mjs";
-import { confrontationReactionTypes, confrontationSkillRows, confrontationHasCannot } from "./confrontation.mjs";
 
 /**
  * リアクション要素。
@@ -122,46 +121,15 @@ export function checkReactionOutcome(rawAchievement, reactions = []) {
 }
 
 /**
- * 判定カードがリアクションを受け付けられるか(GM メニュー「リアクションを受け付ける」の表示条件)。
+ * 判定カードへリアクションできるか(右クリックメニュー「リアクションを行う」の表示条件・2026-12-12)。
  * 攻撃・対決のカードは自前のリアクション導線を持つので対象外。制御判定は達成値を持たないので対象外。
+ * 既にリアクションを受けた判定にも、別のキャラクターがリアクションできる(リアクションで失敗した判定は除く)。
  */
 export function canAcceptCheckReaction({ checkResult, checkRecheck, attackCheck, checkReaction }) {
-    if (!checkResult || !checkRecheck || attackCheck || checkReaction) return false;
+    if (!checkResult || !checkRecheck || attackCheck || checkReaction?.failed) return false;
     if (checkRecheck.type === "controlCheck") return false;
     const r = checkResult.result ?? {};
     return r.fumble !== true && r.suitMismatch !== true;
-}
-
-/**
- * 対決欄からリアクションボタン構成を導く(2026-07-18 ユーザー確定)。
- * - ドッジ/パリー行=それぞれ専用ボタン。
- * - それ以外のリアクション系行(精神/社会/移動妨害/離脱妨害)・技能名行=**「リアクション」1ボタンに統合**。
- *   資格タイプは該当行のタイプ∪汎用「リアクション」・候補には無印技能名行の列挙技能も加える。
- * - 「リアクション（その他）」=統合リアクションボタンが**無いときだけ**置く(「リアクション、
- *   リアクション」と並ぶ見た目の悪さを避ける裁定の一般形。ドッジ/パリーのみの物理攻撃と
- *   「不可」のみ[対決不可無視の入口]で出る)。
- * @param {Array<{value:string, name?:string}>} rows 対決欄
- * @returns {{cannot:boolean, dodge:boolean, parry:boolean,
- *   reaction: {types:string[], skillKeys:string[]}|null, other:boolean}}
- */
-export function reactionButtonPlan(rows) {
-    const types = confrontationReactionTypes(rows);
-    const dodge = types.includes("dodge");
-    const parry = types.includes("parry");
-    const unifiedTypes = types.filter(t => t !== "dodge" && t !== "parry");
-    const skillRows = confrontationSkillRows(rows);
-    const reaction = (unifiedTypes.length || skillRows.length)
-        ? {
-            // 汎用「リアクション」タイプは常に資格に含める(行に汎用行があっても重複しない)
-            types: [...new Set([...unifiedTypes, "reaction"])],
-            skillKeys: skillRows.filter(r => !r.asterisk).map(r => r.key),
-        }
-        : null;
-    return {
-        cannot: confrontationHasCannot(rows),
-        dodge, parry, reaction,
-        other: !reaction,
-    };
 }
 
 /**

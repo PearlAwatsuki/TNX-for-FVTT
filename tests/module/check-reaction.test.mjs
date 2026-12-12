@@ -39,9 +39,12 @@ describe("canAcceptCheckReaction()（受付の可否）", () => {
     it("通常の判定・リアクションの判定のカードは受け付けられる", () => {
         expect(canAcceptCheckReaction(base)).toBe(true);
     });
+    it("既にリアクションを受けた判定にも、別のキャラクターがリアクションできる(2026-12-12)", () => {
+        expect(canAcceptCheckReaction({ ...base, checkReaction: { reactions: [{}], failed: false } })).toBe(true);
+    });
     it.each([
         ["攻撃・対決のカード", { attackCheck: {} }],
-        ["受付済み", { checkReaction: { reactions: [] } }],
+        ["リアクションで失敗した判定", { checkReaction: { reactions: [{}], failed: true } }],
         ["制御判定", { checkRecheck: { type: "controlCheck" } }],
         ["ファンブル", { checkResult: { result: { fumble: true } } }],
         ["スート不一致", { checkResult: { result: { suitMismatch: true } } }],

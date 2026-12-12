@@ -4,6 +4,7 @@ import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./sk
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
+import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
 
 const levelOk = item => Number(item.system.levelTotal ?? item.system.level) >= 1;
 const normalize = item => ({ ...item.system, id: item.id, identificationKey: item.system.identificationKey || item.id });
@@ -24,6 +25,23 @@ export function effectsAllowUnopposable(effects) {
         if (e.flags?.[SYSTEM_ID]?.ignoresUnopposable === true) return true;
     }
     return false;
+}
+
+/**
+ * 選んだ手段で資格を問うリアクションの種類(純関数)。
+ * - "reaction": 対決欄のドッジ・パリー以外の手段。ドッジかパリーの行があれば(物理攻撃)、物理攻撃への
+ *   リアクションを加える(2026-12-12 ユーザー指示=物理攻撃へのリアクションも「リアクション」一つに統一)
+ * - "open": 対決欄のすべての手段(物理攻撃なら物理攻撃へのリアクションも)
+ * - "check": 攻撃以外の判定へのリアクション(対決でない判定へのリアクション・2026-12-12)
+ * - それ以外: その手段だけ
+ */
+export function reactionMethodsFor(mode, rows = []) {
+    const types = confrontationReactionTypes(rows);
+    const physical = types.includes("dodge") || types.includes("parry") ? ["physicalReaction"] : [];
+    if (mode === "open") return [...types, ...physical];
+    if (mode === "reaction") return [...types.filter(t => t !== "dodge" && t !== "parry"), ...physical];
+    if (mode === "check") return ["checkReaction"];
+    return [mode];
 }
 
 /**
@@ -72,13 +90,12 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     if (mode === "other") return { ok: true, reason: null };
     const required = asteriskSkillKeys(rows);
     if (required.some(key => !skills.some(s => matchesKey(s, key)))) return fail("対決欄の必須技能が不足しています。");
-    if (!required.length && !["reaction", "open"].includes(mode) && rows.length
+    if (!required.length && !["reaction", "open", "check"].includes(mode) && rows.length
         && !confrontationReactionTypes(rows).includes(mode))
         return fail("対決欄で許可されていないリアクション手段です。");
     const named = (mode === "reaction" || mode === "open")
         && confrontationSkillRows(rows).some(r => !r.asterisk && skills.some(s => matchesKey(s, r.key)));
-    const methods = mode === "open" ? confrontationReactionTypes(rows)
-        : mode === "reaction" ? confrontationReactionTypes(rows).filter(t => !["dodge", "parry"].includes(t)) : [mode];
+    const methods = reactionMethodsFor(mode, rows);
     // ※は従来どおり指定技能による入口。統合ボタンの無印技能も独立の対決条件。
     // 資格はベースの技能(アクションかどうかを問わない)と、組み合わせた非アクションのスタイル技能から得る。
     // 一般技能は、ヴィークルの状態でその手段に使えるものだけ(2026-12-12)
@@ -98,22 +115,17 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     return { ok: true, reason: null };
 }
 
-/** 所持技能から合法な構成が存在するかを探索する。保存用途への補完・書込みは行わない。 */
-export function findReactionCombination({ base, skills, usage, mode, rows = [], hasVehicle = false, operateSkillKey = "",
-    allowsUnopposable = false }) {
-    const owned = skills.filter(levelOk);
+/**
+ * 組み合わせの探索(内部)。start の各構成から、必須の組み合わせ技能と選択の組み合わせ技能を補いながら
+ * 合法な構成を探す。all=true なら合法な構成をすべて、でなければ最初の1つだけ返す。
+ * @returns {string[][]} 合法な構成(技能 id の配列・ベースが先頭)
+ */
+function searchCombinations({ base, owned, usage, mode, rows, hasVehicle, operateSkillKey, allowsUnopposable, starts, all }) {
     const pool = owned.map(normalize);
-    const initial = [base.id, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
     const required = mode === "other" ? [] : asteriskSkillKeys(rows);
-    const named = ["reaction", "open"].includes(mode) ? confrontationSkillRows(rows).map(r => r.key) : [];
-    const providers = owned.filter(s => (s.type === "styleSkill" && !s.system.isAction && reactionQualifications(s.system).length)
-        || named.some(key => matchesKey(s, key)));
-    // 対決不可の判定では、対決不可へのリアクションを許す技能を足した構成も探す(資格を与える技能と併せて)
-    const unopposable = confrontationHasCannot(rows) && !usage.ignoresUnopposable && !allowsUnopposable
-        ? owned.filter(s => s.system.ignoresUnopposable === true) : [];
-    const starts = [initial, ...unopposable.map(s => [...initial, s.id])];
-    const queue = starts.flatMap(start => [start, ...providers.map(s => [...start, s.id])]);
+    const queue = [...starts];
     const seen = new Set();
+    const found = [];
     while (queue.length) {
         const ids = new Set(queue.shift());
         let missingChoices = null;
@@ -144,7 +156,117 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
         if (missingChoices) { for (const id of missingChoices) queue.push([...ids, id]); continue; }
         const participants = [...ids].map(id => owned.find(s => s.id === id)).filter(Boolean);
         const result = resolveReactionQualification({ base, participants, usage, mode, rows, hasVehicle, operateSkillKey, allowsUnopposable });
-        if (result.ok) return participants.map(s => s.id);
+        if (!result.ok) continue;
+        found.push(participants.map(s => s.id));
+        if (!all) break;
     }
-    return null;
+    return found;
+}
+
+/** 起点の構成: 用途の構成と、対決不可の判定ではそれに対決不可へのリアクションを許す技能を足したもの。 */
+function startingSets({ initial, owned, usage, rows, allowsUnopposable }) {
+    const unopposable = confrontationHasCannot(rows) && !usage.ignoresUnopposable && !allowsUnopposable
+        ? owned.filter(s => s.system.ignoresUnopposable === true) : [];
+    return [initial, ...unopposable.map(s => [...initial, s.id])];
+}
+
+/** 所持技能から合法な構成が存在するかを探索する。保存用途への補完・書込みは行わない。 */
+export function findReactionCombination({ base, skills, usage, mode, rows = [], hasVehicle = false, operateSkillKey = "",
+    allowsUnopposable = false }) {
+    const owned = skills.filter(levelOk);
+    const named = ["reaction", "open"].includes(mode) ? confrontationSkillRows(rows).map(r => r.key) : [];
+    const providers = owned.filter(s => (s.type === "styleSkill" && !s.system.isAction && reactionQualifications(s.system).length)
+        || named.some(key => matchesKey(s, key)));
+    // 対決不可の判定では、対決不可へのリアクションを許す技能を足した構成も探す(資格を与える技能と併せて)
+    const initial = [base.id, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
+    const starts = startingSets({ initial, owned, usage, rows, allowsUnopposable })
+        .flatMap(start => [start, ...providers.map(s => [...start, s.id])]);
+    return searchCombinations({ base, owned, usage, mode, rows, hasVehicle, operateSkillKey, allowsUnopposable,
+        starts, all: false })[0] ?? null;
+}
+
+/** 技能のタイミングがリアクションを明示しているか(「-」・その他・解説参照は含めない)。 */
+const hasReactionTiming = skill => (skill.system.timing ?? [])
+    .some(t => t?.value === "action" && t.actionName === "reaction");
+
+/** 技能欄の「ドッジ」「パリー」(その手段の判定と組み合わせる技能)。 */
+const comboMethods = skill => (skill.system.comboSkill ?? []).map(r => r?.value).filter(v => v === "dodge" || v === "parry");
+/** 技能欄が「単独」(他の技能と組み合わせずに使う技能)。 */
+const usedAlone = skill => (skill.system.comboSkill ?? []).some(r => r?.value === "single");
+
+/**
+ * リアクションの入口で選べる手段(純関数・2026-12-12 ユーザー指示)。入口は「リアクション」一つで、
+ * 一覧に「ドッジ：」「パリー：」の印を付けた組み合わせを並べる。
+ * - "attack"(攻撃・対決の対象として)・"open"(対象の無い対決): 対決欄にドッジ・パリーがあればそれぞれと、
+ *   「リアクション」(それ以外の手段。物理攻撃なら物理攻撃へのリアクション)
+ * - "check"(対決でない判定へ): 攻撃以外の判定へのリアクションだけ
+ */
+export function reactionModesFor(scope, rows = []) {
+    if (scope === "check") return ["check"];
+    const types = confrontationReactionTypes(rows);
+    return [...["dodge", "parry"].filter(m => types.includes(m)), "reaction"];
+}
+
+/** 用途を持たない技能でリアクションするときの、保存しない用途の形(探索と検証に使う最小限)。 */
+export const SYNTHETIC_REACTION_USAGE = Object.freeze({ _id: null, type: "reaction", skillRefs: [], confrontation: [] });
+
+/**
+ * リアクションに使える技能の組み合わせの一覧(純関数・2026-12-12 ユーザー指示「一覧には組み合わせを出すべき」)。
+ * 手段ごとに、レベル1以上の各技能をベースにして、合法な組み合わせを探す。
+ * - 技能の用途: リアクション用途(判定)があればそれ、無ければ保存しない用途(用途を持たない技能でもよい)。
+ *   用途のベースは effectiveBaseSkillId(非アクション技能の用途はベースに別の技能を指せる)。
+ * - 組み合わせ: ベースと用途の構成、必須・選択の組み合わせ技能を補ったもの、そこへ1つ技能を足したもの。
+ *   足す技能は非アクションのスタイル技能で、資格を与えるもの・対決欄の技能名・タイミングがリアクションのもの。
+ *   技能欄が「ドッジ」「パリー」の技能は、その手段の組み合わせにだけ足す。技能欄が「単独」の技能は足さない。
+ *   リアクション用途をすべて一覧から隠した技能は、その技能だけでは並ばない。
+ * - 検証は resolveReactionQualification(最終検証と同じ関数)。同じ手段・同じ技能の構成は1件にまとめる。
+ * - 保存された技能の組み合わせ(アクター内用途)は、その構成(必須の組み合わせ技能を補う)で別に並べる。
+ * @returns {Array<{mode:string, itemId:string, baseId:string, skillIds:string[], usageId:?string, comboId:?string,
+ *   usageName:string}>} itemId=起動する技能(用途の持ち主)。skillIds はベースが先頭
+ */
+export function enumerateReactionOptions({ skills, combos = [], scope, rows = [], hasVehicle = false,
+    operateSkillKey = "", allowsUnopposable = false }) {
+    const owned = skills.filter(levelOk);
+    const named = scope === "check" ? [] : confrontationSkillRows(rows).map(r => r.key);
+    const extrasFor = mode => owned.filter(s => s.type === "styleSkill" && !s.system.isAction && !usedAlone(s)
+        && (reactionQualifications(s.system).length || hasReactionTiming(s) || named.some(key => matchesKey(s, key)))
+        && (!comboMethods(s).length || comboMethods(s).includes(mode)));
+    const reactionUsage = usage => usage.type === "reaction" && executionFormOf(usage) === "check";
+    const listed = usage => reactionUsage(usage) && !usage.hideFromUsageSelection;
+    const common = { owned, rows, hasVehicle, operateSkillKey, allowsUnopposable };
+    const options = [];
+    const seen = new Set();
+    for (const mode of reactionModesFor(scope, rows)) {
+        const extras = extrasFor(mode);
+        for (const owner of owned) {
+            const actions = owner.system.actions ?? [];
+            const stored = actions.filter(listed);
+            const usages = stored.length ? stored : actions.some(reactionUsage) ? [] : [SYNTHETIC_REACTION_USAGE];
+            for (const usage of usages) {
+                const base = owned.find(s => s.id === (usage._id ? effectiveBaseSkillId(usage, owner) : owner.id));
+                if (!base) continue;
+                const initial = [...new Set([base.id, owner.id, ...(usage.skillRefs ?? []).map(r => r.itemId)])].filter(Boolean);
+                const starts = startingSets({ initial, owned, usage, rows, allowsUnopposable })
+                    .flatMap(start => [start, ...extras.filter(s => !start.includes(s.id)).map(s => [...start, s.id])]);
+                for (const skillIds of searchCombinations({ ...common, base, usage, mode, starts, all: true })) {
+                    const key = `${mode}:${stored.length > 1 ? usage._id : ""}:${[...skillIds].sort().join("|")}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    options.push({ mode, itemId: owner.id, baseId: base.id, skillIds, usageId: usage._id ?? null, comboId: null,
+                        usageName: stored.length > 1 ? (usage.name ?? "") : "" });
+                }
+            }
+        }
+        for (const combo of combos) {
+            if (!listed(combo)) continue;
+            const base = owned.find(s => s.id === combo.baseSkillRef?.itemId);
+            if (!base) continue;
+            const initial = [base.id, ...(combo.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
+            const starts = startingSets({ initial, owned, usage: combo, rows, allowsUnopposable });
+            const skillIds = searchCombinations({ ...common, base, usage: combo, mode, starts, all: false })[0];
+            if (skillIds) options.push({ mode, itemId: base.id, baseId: base.id, skillIds, usageId: combo._id, comboId: combo._id,
+                usageName: "" });
+        }
+    }
+    return options;
 }

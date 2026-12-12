@@ -2,11 +2,14 @@
  * @fileoverview 判定へのリアクション(ロードマップ 6-5)。
  *
  * 〈魔女の叫び〉〈オーヴァーロード〉〈黄金の精神〉〈隠れ家〉〈キープオフ〉のように、攻撃・対決でない判定
- * (リアクションの判定を含む)へリアクションする技能のための導線。どの判定にリアクションできるかは技能の
- * 効果文の領分なので、RL が GM メニュー「リアクションを受け付ける（手動）」でそのカードを開く。
+ * (リアクションの判定を含む)へリアクションする技能のための導線。
  *
- * - 受付: カードにフラグ checkReaction = { reactions: [], achievement(リアクション前の達成値), failed } を置く。
- * - リアクション: カードの「リアクション」ボタン(キャラごとに1回)→技能選択→通常の判定(オープンリアクション)。
+ * - 入口: 判定カードの右クリックメニュー「リアクションを行う」(2026-12-12 ユーザー指示で1段に。以前は RL が
+ *   「リアクションを受け付ける（手動）」でカードを開き、カードの「リアクション」ボタンを押す2段だった)。
+ * - 技能: 「攻撃以外の判定へのリアクション」(またはすべてのリアクション)の資格を持つ組み合わせの一覧から選ぶ。
+ *   無ければ「リアクションが可能な技能が存在しません。」と知らせる。
+ * - 受付: 最初のリアクションで、カードにフラグ checkReaction = { reactions: [], achievement(リアクション前の
+ *   達成値), failed } を置く。キャラごとに1回。
  * - 勝敗: オープンリアクションと同じ受動有利(成立の最高達成値1件と比べる)。リアクションが勝てば判定自体が
  *   失敗し、達成値は 0 になる(checkReactionOutcome)。適用は事後修正の再計算(_applyCheckModify)に乗せる。
  *   そこから継続処理が再実行されるので、リアクションの判定が負ければ元の攻撃は再解決される。
@@ -27,48 +30,54 @@ const flagsOf = message => ({
     checkReaction: message?.getFlag(SYSTEM_ID, "checkReaction") ?? null,
 });
 
-/** GM メニュー「リアクションを受け付ける（手動）」の表示条件。締切(元の攻撃のダメージ算出)後は出さない。 */
-export function canOpenCheckReaction(message) {
-    if (!game.user.isGM || !message) return false;
-    if (!canAcceptCheckReaction(flagsOf(message))) return false;
-    return !TnxCheckFlow.suitMismatchLocked(message) && !TnxCheckFlow._damageRolledForCheck(message);
+/**
+ * 右クリックメニュー「リアクションを行う」の表示条件(2026-12-12)。対決でない判定のカードで、締切(元の攻撃の
+ * ダメージ算出)前、リアクションで失敗していないとき。自分のキャラクターが既にリアクションしていれば出さない。
+ */
+export function canReactToCheck(message) {
+    if (!message || !canAcceptCheckReaction(flagsOf(message))) return false;
+    if (TnxCheckFlow.suitMismatchLocked(message) || TnxCheckFlow._damageRolledForCheck(message)) return false;
+    const identity = resolveUserIdentityActor({ warn: false });
+    const reactions = message.getFlag(SYSTEM_ID, "checkReaction")?.reactions ?? [];
+    return !identity || !reactions.some(r => r.reactorUuid === identity.uuid);
 }
 
-/** 判定カードをリアクションの受付状態にする。 */
-export async function openCheckReaction(message) {
-    if (!canOpenCheckReaction(message)) return;
-    const result = message.getFlag(SYSTEM_ID, "checkResult")?.result ?? {};
-    // success: 目標値の無い判定の成否(普通は null)。リアクションの失敗が外れたときに戻す値
-    await TnxSocketHandler.applyMessagePatch(message, {
-        [`flags.${SYSTEM_ID}.checkReaction`]: { reactions: [], achievement: Number(result.achievement) || 0,
-            success: result.success ?? null, failed: false },
-    });
-}
-
-/** カードの「リアクション」ボタン。識別アクター(選択中所有→割り当て)が技能を選んで判定する。 */
-export async function handleCheckReactionClick(message) {
-    const f = message.getFlag(SYSTEM_ID, "checkReaction");
-    if (!f) return;
-    if (f.failed) { ui.notifications.info("この判定は既にリアクションで失敗しています。"); return; }
+/**
+ * 「リアクションを行う」。識別アクター(選択中所有→割り当て)が組み合わせの一覧から選んで判定する。
+ * 最初のリアクションでカードをリアクションの受付状態にする。
+ */
+export async function reactToCheck(message) {
+    if (!canAcceptCheckReaction(flagsOf(message))) {
+        ui.notifications.info("この判定にはリアクションできません。");
+        return;
+    }
     if (TnxCheckFlow._damageRolledForCheck(message)) {
         ui.notifications.info("ダメージカードを出した後はリアクションできません。");
         return;
     }
     const identity = resolveUserIdentityActor();
     if (!identity) return;
-    if ((f.reactions ?? []).some(r => r.reactorUuid === identity.uuid)) {
+    if ((message.getFlag(SYSTEM_ID, "checkReaction")?.reactions ?? []).some(r => r.reactorUuid === identity.uuid)) {
         ui.notifications.info(`「${identity.name}」は既にリアクションしています。`);
         return;
     }
-    // どの技能がこの判定にリアクションできるかは効果文の領分=資格では絞らない(対決欄も持たない)
-    const sel = await selectReactionSkill(identity, [], "other");
+    const sel = await selectReactionSkill(identity, [], "check");
     if (!sel) return;
+    if (!message.getFlag(SYSTEM_ID, "checkReaction")) {
+        const result = message.getFlag(SYSTEM_ID, "checkResult")?.result ?? {};
+        // success: 目標値の無い判定の成否(普通は null)。リアクションの失敗が外れたときに戻す値
+        await TnxSocketHandler.applyMessagePatch(message, {
+            [`flags.${SYSTEM_ID}.checkReaction`]: { reactions: [], achievement: Number(result.achievement) || 0,
+                success: result.success ?? null, failed: false },
+        });
+    }
     const { activateItemCheck } = await import("./item-activation.mjs");
-    await activateItemCheck(identity, sel.skill, {
+    await activateItemCheck(identity, sel.item, {
         ...(sel.usageId ? { usageId: sel.usageId } : {}),
         reaction: {
             reactionMessageId: null, attackMessageId: message.id, targetIndex: null,
-            open: true, mode: "other", selectionMode: "other", confrontation: [], parryGuard: 0,
+            open: true, mode: "reaction", selectionMode: "check", confrontation: [], parryGuard: 0,
+            ...(sel.usage ? { usage: sel.usage } : {}),
             activeUsageType: "", activeAttackCategory: "",
             reactorUuid: identity.uuid, reactorName: identity.name, isSelf: false,
         },
@@ -107,7 +116,7 @@ export async function completeCheckReaction(message, payload, result, { suitMism
     await TnxCheckFlow._applyCheckModify(message, { checkReactions: reactions });
 }
 
-/** 受付中・リアクション済みの判定カードの描画(フラグ checkReaction からライブ描画)。 */
+/** リアクション済みの判定カードの描画(フラグ checkReaction からライブ描画)。リアクションの入口は右クリックメニュー。 */
 export function renderCheckReactionCard(message, html) {
     const f = message.getFlag(SYSTEM_ID, "checkReaction");
     if (!f || !html) return;
@@ -134,21 +143,6 @@ export function renderCheckReactionCard(message, html) {
     if (effective && !f.failed && !isReactionCard && !hasBanner) {
         area.appendChild(cardResult(`<i class="fas fa-check"></i> 判定成功<span class="tnx-card__result-note">対決勝利</span>`,
             { modifier: "tnx-card__result--success" }));
-    }
-    if (!f.failed && !TnxCheckFlow._damageRolledForCheck(message)) {
-        const identity = resolveUserIdentityActor({ warn: false });
-        const already = identity && (f.reactions ?? []).some(r => r.reactorUuid === identity.uuid);
-        if (!already) {
-            const wrap = document.createElement("div");
-            wrap.className = "tnx-reaction-actions";
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "tnx-chat-btn";
-            btn.textContent = "リアクション";
-            btn.addEventListener("click", () => handleCheckReactionClick(message));
-            wrap.appendChild(btn);
-            area.appendChild(wrap);
-        }
     }
     if (area.childElementCount) body.appendChild(area);
 }

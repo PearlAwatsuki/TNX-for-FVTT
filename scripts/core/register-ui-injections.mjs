@@ -14,7 +14,7 @@ import { FOCUS_SYSTEM_FLAG, defaultFocusSystemData } from "../focus-system/data.
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { manualEditDamage, canManageDamageResult } from "../flow/damage-flow.mjs";
 import { applyAttackPatch, editTargetOutcomes, manualOutcomeTargetIndexes, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
-import { canOpenCheckReaction, openCheckReaction } from "../flow/check-reaction-flow.mjs";
+import { canReactToCheck, reactToCheck } from "../flow/check-reaction-flow.mjs";
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 
 export function registerUiInjections() {
@@ -93,12 +93,12 @@ export function registerUiInjections() {
                 onClick: (li) => editAttackTargets(msgOf(li)),
             },
             {
-                label: "リアクションを受け付ける（手動）",
+                label: "リアクションを行う",
                 icon: '<i class="fas fa-shield-halved"></i>',
                 // 攻撃・対決でない判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)。
-                // どの判定に受け付けるかは技能の効果文の領分なので RL が開く
-                visible: (li) => canOpenCheckReaction(msgOf(li)),
-                onClick: (li) => openCheckReaction(msgOf(li)),
+                // 2026-12-12 ユーザー指示で1段に(資格を持つ組み合わせの一覧から選ぶ)
+                visible: (li) => canReactToCheck(msgOf(li)),
+                onClick: (li) => reactToCheck(msgOf(li)),
             },
             {
                 label: "対象ごとの勝敗を修正（手動）",

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-const { resolveTargetDefense, resolveOpenReactions, reactionButtonPlan, applyManualTargetState, naturalTargetState } =
+const { resolveTargetDefense, resolveOpenReactions, applyManualTargetState, naturalTargetState } =
   await import("../../scripts/rules/reaction.mjs");
 
 const R = (over = {}) => ({
@@ -145,63 +145,6 @@ describe("resolveOpenReactions()（オープンリアクションの最高値解
     const r = resolveOpenReactions(5, [R({ achievement: 9, established: false })]);
     expect(r.effective).toBeNull();
     expect(r.failed).toBe(false);
-  });
-});
-
-describe("reactionButtonPlan()（対決欄→リアクションボタン構成・2026-07-18）", () => {
-  const row = (value, name = "") => ({ value, name });
-
-  it("物理攻撃の既定（ドッジ+パリー）= ドッジ/パリー/その他・統合リアクションなし", () => {
-    const p = reactionButtonPlan([row("dodge"), row("parry")]);
-    expect(p.dodge).toBe(true);
-    expect(p.parry).toBe(true);
-    expect(p.reaction).toBeNull();
-    expect(p.other).toBe(true);
-  });
-
-  it("精神攻撃（リアクション（精神攻撃）行）= 「リアクション」1つ（系統∪汎用）・その他なし", () => {
-    const p = reactionButtonPlan([row("mentalReaction")]);
-    expect(p.dodge).toBe(false);
-    expect(p.reaction).toEqual({ types: ["mentalReaction", "reaction"], skillKeys: [] });
-    expect(p.other).toBe(false);
-  });
-
-  it("移動（リアクション（移動妨害）行）= 「リアクション」1つ（手段∪汎用）", () => {
-    const p = reactionButtonPlan([row("moveBlockReaction")]);
-    expect(p.reaction).toEqual({ types: ["moveBlockReaction", "reaction"], skillKeys: [] });
-    expect(p.other).toBe(false);
-  });
-
-  it("無印技能名行= 「リアクション」（列挙技能∪汎用）に統合", () => {
-    const p = reactionButtonPlan([row("skillName", "key.a"), row("skillNameAsterisk", "key.b")]);
-    expect(p.reaction).toEqual({ types: ["reaction"], skillKeys: ["key.a"] });
-    expect(p.other).toBe(false);
-  });
-
-  it("ドッジ＋技能名行= ドッジと「リアクション」が並ぶ・その他はなし（重複回避）", () => {
-    const p = reactionButtonPlan([row("dodge"), row("skillName", "key.a")]);
-    expect(p.dodge).toBe(true);
-    expect(p.reaction).not.toBeNull();
-    expect(p.other).toBe(false);
-  });
-
-  it("「不可」のみ= マスク表示＋その他のみ（対決不可無視の入口）", () => {
-    const p = reactionButtonPlan([row("cannot")]);
-    expect(p.cannot).toBe(true);
-    expect(p.dodge).toBe(false);
-    expect(p.reaction).toBeNull();
-    expect(p.other).toBe(true);
-  });
-
-  it("汎用「リアクション」行= 統合ボタン（汎用と重複しない）", () => {
-    const p = reactionButtonPlan([row("reaction")]);
-    expect(p.reaction).toEqual({ types: ["reaction"], skillKeys: [] });
-    expect(p.other).toBe(false);
-  });
-
-  it("汎用行＋精神行= タイプは重複なしの和集合", () => {
-    const p = reactionButtonPlan([row("mentalReaction"), row("reaction")]);
-    expect(p.reaction.types).toEqual(["mentalReaction", "reaction"]);
   });
 });
 

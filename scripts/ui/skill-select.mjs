@@ -46,3 +46,13 @@ export function buildSkillOptions(items, { defaultName = "" } = {}) {
         return { value: s.id, label: formatSkillName(s.name), selected };
     });
 }
+
+/**
+ * 技能の組み合わせの表示(「〈電脳〉+〈ドミネート〉」)。一般技能 → スタイル技能の順(orderSkills)で並べ、
+ * 各技能は formatSkillName で整形して「+」でつなぐ(2026-12-12 ユーザー指示の書式)。
+ * @param {Item[]} items 組み合わせの技能
+ * @returns {string}
+ */
+export function formatSkillCombination(items) {
+    return orderSkills(items).map(s => formatSkillName(s.name)).join("+");
+}

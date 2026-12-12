@@ -113,7 +113,11 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return usage && (!reaction || reactionEligible(usage)) ? usage : null;
     };
     let selectedUsage;
-    if (directUsageId) {
+    if (reaction?.usage) {
+        // リアクションの一覧で選んだ組み合わせ(2026-12-12): 用途の構成と違うときは、その構成を書き入れた
+        // 保存しない用途が渡される(selectReactionSkill)。資格は判定の直前に最終検証で確かめる
+        selectedUsage = reaction.usage;
+    } else if (directUsageId) {
         selectedUsage = reactionUsages.find(a => a._id === directUsageId) ?? comboUsage(directUsageId);
         if (!selectedUsage) return;
     } else if (openExtra.covering?.usageId) {

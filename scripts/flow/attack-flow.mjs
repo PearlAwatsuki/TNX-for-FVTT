@@ -22,7 +22,7 @@
  */
 
 import { REACTION_METHOD_LABELS } from "../rules/action-qualifications.mjs";
-import { findReactionCombination, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { enumerateReactionOptions, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { SUIT_TO_ABILITY } from "../rules/tnx-check-engine.mjs";
@@ -32,16 +32,17 @@ import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
 import { TargetSelectionDialog, ListSelectionDialog, RowChoiceDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
-import { resolveTargetDefense, resolveOpenReactions, reactionButtonPlan, applyManualTargetState, naturalTargetState } from "../rules/reaction.mjs";
+import { resolveTargetDefense, resolveOpenReactions, applyManualTargetState, naturalTargetState } from "../rules/reaction.mjs";
 import { evaluateBonusRows, evaluateSelfBonus } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
-import { buildSkillOptions } from "../ui/skill-select.mjs";
-import { usageParentName } from "../core/usage-derivation.mjs";
+import { formatSkillCombination } from "../ui/skill-select.mjs";
+import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
-import { USAGE_TYPE_LABELS, attackCategoryOf, usageDisplayName, executionFormOf } from "../rules/usage-types.mjs";
+import { USAGE_TYPE_LABELS, USAGE_TYPE_DEFS, attackCategoryOf, usageDisplayName, effectiveBaseSkillId,
+    defaultConfrontationForType } from "../rules/usage-types.mjs";
 import {
     confrontationHasCannot, isOpposedConfrontation,
 } from "../rules/confrontation.mjs";
@@ -817,21 +818,15 @@ export function renderAttackCard(message, html) {
 }
 
 /**
- * 対決欄からリアクション手段のボタン列を作る(シークレットリアクションカード用・2026-07-18 大改修)。
- * 構成は reactionButtonPlan(純ロジック)が正:
- * - ドッジ/パリー行=専用ボタン。
- * - 系統別リアクション行(精神/社会/移動妨害等)・技能名行・汎用行=**「リアクション」1ボタンに集約**
- *   (資格=該当行のタイプ∪汎用「リアクション」タイプ∪列挙技能・2026-07-18 ユーザー確定)。
- * - 「リアクション（その他）」=統合ボタンが無いときだけ(資格ゲートなしの自由技能選択)。
+ * シークレットリアクションカードのボタン列(2026-12-12 ユーザー指示で「リアクション」1ボタンに統一)。
+ * ドッジ・パリーを含むすべての手段は、押した後の一覧から組み合わせ(「ドッジ：〈回避〉」など)で選ぶ
+ * (selectReactionSkill)。資格を持つ組み合わせが無ければ押したときに知らせる。
  * 「リアクションしない」ボタンは廃止(スキップは対象行クリックのダイアログが担う)。
- * 導線は隠さず、資格(用途タイプの所持・不可マスク)は押下時に判定して弾く(2026-07-17 ユーザー確定)。
  */
-function buildReactionButtonRow(attackFlags, { onMode }) {
-    const rows = attackFlags.confrontation ?? [];
-    const plan = reactionButtonPlan(rows);
+function buildReactionButtonRow(attackFlags, { onReact }) {
     const wrap = document.createElement("div");
     wrap.className = "tnx-reaction-actions";
-    if (plan.cannot) {
+    if (confrontationHasCannot(attackFlags.confrontation ?? [])) {
         const note = document.createElement("div");
         note.className = "tnx-attack-pending-note";
         note.textContent = "対決不可";
@@ -839,18 +834,12 @@ function buildReactionButtonRow(attackFlags, { onMode }) {
     }
     const btnRow = document.createElement("div");
     btnRow.className = "tnx-attack-btn-row";
-    const addBtn = (label, handler) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "tnx-chat-btn";
-        btn.textContent = label;
-        btn.addEventListener("click", handler);
-        btnRow.appendChild(btn);
-    };
-    if (plan.dodge) addBtn(MODE_LABELS.dodge, () => onMode("dodge"));
-    if (plan.parry) addBtn(MODE_LABELS.parry, () => onMode("parry"));
-    if (plan.reaction) addBtn(MODE_LABELS.reaction, () => onMode("reaction"));
-    if (plan.other) addBtn(MODE_LABELS.other, () => onMode("other"));
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tnx-chat-btn";
+    btn.textContent = MODE_LABELS.reaction;
+    btn.addEventListener("click", onReact);
+    btnRow.appendChild(btn);
     wrap.appendChild(btnRow);
     return wrap;
 }
@@ -915,12 +904,11 @@ export function renderReactionCard(message, html) {
         return;
     }
 
-    // 未解決(シークレット・2026-07-18): リアクション手段のボタンを表示する(ドッジ/パリー/
-    // リアクション/リアクション（その他）=対決欄からの導出は buildReactionButtonRow)。
-    // リアクターはカード作成時に固定済み(f.reactorUuid)。資格は押下時に判定して弾く
+    // 未解決(シークレット・2026-07-18): 「リアクション」ボタンを表示する(2026-12-12 1ボタンに統一)。
+    // リアクターはカード作成時に固定済み(f.reactorUuid)。資格は押下時の一覧で判定する
     const attackF = game.messages.get(f.attackMessageId)?.getFlag(SYSTEM_ID, "attackCheck");
     const wrap = buildReactionButtonRow(attackF ?? { confrontation: [] }, {
-        onMode: (mode) => startReaction(message, mode),
+        onReact: () => startReaction(message),
     });
     const note = document.createElement("div");
     note.className = "tnx-attack-pending-note";
@@ -1079,49 +1067,45 @@ function seedLegacyTarget(t) {
     }
 }
 
-/** 選択済みの手段を実行できるアクション技能を、成立し得る組み合わせまで含めて提示する。
- * 実参加の資格はカード実行前に同じ純粋関数で再検証する。用途・技能は変更しない。
- * 技能の組み合わせ(アクター内用途)も同じダイアログで選べる(2026-11-30 ユーザー指示)。押した手段で
- * 使えない組み合わせは、技能の候補と同じ規則で外す。
+/** 一覧の手段の印(「リアクション」と判定へのリアクションは印を付けない・2026-12-12 ユーザー指示の書式)。 */
+const REACTION_OPTION_PREFIX = Object.freeze({ dodge: "ドッジ：", parry: "パリー：" });
+
+/**
+ * リアクションに使う組み合わせを一覧から選ぶ(2026-12-12 ユーザー指示「一覧には組み合わせを出すべき」)。
+ * 一覧は enumerateReactionOptions(純関数)が作り、最終検証と同じ関数で確かめた組み合わせだけが並ぶ。
+ * 表示は「ドッジ：〈電脳〉+〈ドミネート〉」「〈自我〉+〈元力⑨：生物〉」の形。保存された技能の組み合わせ
+ * (アクター内用途)は別の群に並べる。選べるものが無ければ知らせて null。
+ * @param {Actor} reactor リアクションするキャラクター
+ * @param {Array} confrontationRows 相手の判定の対決欄
+ * @param {"attack"|"open"|"check"} scope 攻撃・対決の対象として/対象の無い対決/対決でない判定
+ * @returns {Promise<?{item:Item, mode:string, usageId:?string, usage:?object, rows:Array}>}
+ *   usage=一覧の組み合わせが用途の構成と違うときの、保存しない用途(起動はこれで行う)
  */
-export async function selectReactionSkill(reactor, confrontationRows, mode) {
+export async function selectReactionSkill(reactor, confrontationRows, scope) {
     const vehicle = preparedVehicle(reactor);
     const rows = confrontationRows ?? [];
-    const operateSkillKey = vehicle?.system.operateSkillKey ?? "";
-    const cannot = confrontationHasCannot(rows);
     const skills = reactor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type));
     // 受けている効果が対決不可へのリアクションを許していれば、対決不可でも候補に出す(〈運命の輪Ⅱ〉など)
     const allowsUnopposable = effectsAllowUnopposable(reactor.effects);
-    const usageEligible = (base, usage) => executionFormOf(usage) === "check"
-        && (mode === "other" || usage.type === "reaction")
-        && !!findReactionCombination({ base, skills, usage, mode, rows, hasVehicle: !!vehicle, operateSkillKey, allowsUnopposable });
-    const eligibleUsages = skill => (skill.system.actions ?? []).filter(usage =>
-        !usage.hideFromUsageSelection && usageEligible(skill, usage));
-    // ベースはアクション技能に限らない(組み合わせにアクション技能が無ければ非アクション技能がベース)
-    const candidates = skills.filter(s => eligibleUsages(s).length)
-        .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-    // 技能の組み合わせもアイテムの用途と同じ規則(タイプ・資格・タイミングの条件)で拾う(2026-12-05。
-    // 以前は保存されたタイミングがリアクションのものだけを拾い、タイミング「-」の組み合わせが落ちていた)
-    const combos = (reactor.system.actions ?? []).filter(usage => {
-        if (usage.hideFromUsageSelection) return false;
-        const base = skills.find(s => s.id === usage.baseSkillRef?.itemId);
-        return !!base && usageEligible(base, usage);
-    });
-
-    if (!candidates.length && !combos.length) {
-        ui.notifications.warn(cannot && !allowsUnopposable
+    const options = enumerateReactionOptions({ skills, combos: reactor.system.actions ?? [], scope, rows,
+        hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "", allowsUnopposable });
+    if (!options.length) {
+        ui.notifications.warn(confrontationHasCannot(rows) && !allowsUnopposable
             ? "この判定は対決不可のため、リアクションできません。"
-            : "リアクションに使用できる技能・技能の組み合わせがありません。");
+            : "リアクションが可能な技能が存在しません。");
         return null;
     }
-
-    const COMBO_PREFIX = "combo:";
-    const skillOptions = buildSkillOptions(candidates);
-    const comboOptions = combos.map(usage => ({ value: `${COMBO_PREFIX}${usage._id}`,
-        label: usageDisplayName(usage, usageParentName(reactor, usage)), selected: false }));
+    const labelOf = option => {
+        const combo = option.comboId ? (reactor.system.actions ?? []).find(u => u._id === option.comboId) : null;
+        const body = combo ? usageDisplayName(combo, usageParentName(reactor, combo))
+            : formatSkillCombination(option.skillIds.map(id => reactor.items.get(id)).filter(Boolean));
+        return `${REACTION_OPTION_PREFIX[option.mode] ?? ""}${body}${option.usageName ? `（${option.usageName}）` : ""}`;
+    };
+    const toOption = (option, index) => ({ value: String(index), label: labelOf(option), selected: false });
+    const skillOptions = options.map(toOption).filter((_, i) => !options[i].comboId);
+    const comboOptions = options.map(toOption).filter((_, i) => options[i].comboId);
     const picked = await TargetSelectionDialog.prompt({
-        title: `${MODE_LABELS[mode] ?? "リアクション"}: 使用技能の選択`,
-        // 何を選ぶかはタイトル(「…: 使用技能の選択」)が示すので、欄の名前だけにする(文で書くと折り返していた)
+        title: "リアクション: 使用技能の選択",
         label: "技能",
         ...(comboOptions.length
             ? { groups: [
@@ -1130,29 +1114,49 @@ export async function selectReactionSkill(reactor, confrontationRows, mode) {
             ] }
             : { options: skillOptions }),
         selectLabel: "判定へ",
+        width: 420,
     });
     if (!picked) return null;
-    if (picked.startsWith(COMBO_PREFIX)) {
-        const usage = combos.find(u => u._id === picked.slice(COMBO_PREFIX.length));
-        const base = usage ? reactor.items.get(usage.baseSkillRef.itemId) : null;
-        if (!base) return null;
-        return { skill: base, usageId: usage._id, rows: confrontationRows ?? [] };
-    }
-    const skillId = picked;
-    const skill = reactor.items.get(skillId);
-    if (!skill) return null;
-
-    const matches = eligibleUsages(skill);
-    return { skill, usageId: matches.length === 1 ? matches[0]._id : null, rows: confrontationRows ?? [] };
+    const option = options[Number(picked)];
+    const item = option ? reactor.items.get(option.itemId) : null;
+    if (!item) return null;
+    return { item, mode: option.mode, rows, ...(await reactionUsageFor(reactor, item, option)) };
 }
 
 /**
- * リアクションを開始する(シークレットリアクションカードの手段ボタンから・2026-07-18 大改修)。
- * mode="dodge"/"parry"/"reaction"(統合)/"other"(資格ゲートなし)。リアクター(実行アクター)は
+ * 一覧で選んだ組み合わせで起動する用途。用途の構成どおりならその用途 id、違えば(資格を与える技能を足した・
+ * 用途を持たない技能でリアクションする)構成を書き入れた保存しない用途を作る。作り方は技能の組み合わせの
+ * 作成(createComboUsage)と同じで、消費・効果は deriveUsageAutoFill で参加技能から導く。
+ */
+async function reactionUsageFor(reactor, item, option) {
+    const combo = option.comboId ? (reactor.system.actions ?? []).find(u => u._id === option.comboId) : null;
+    const stored = combo ?? (option.usageId ? (item.system.actions ?? []).find(u => u._id === option.usageId) : null);
+    const own = stored ? [effectiveBaseSkillId(stored, combo ? reactor : item), item.id,
+        ...(stored.skillRefs ?? []).map(r => r.itemId)].filter(Boolean) : [item.id];
+    const same = new Set(own).size === option.skillIds.length && option.skillIds.every(id => own.includes(id));
+    if (stored && same) return { usageId: stored._id, usage: null };
+    const skillRefs = option.skillIds.filter(id => id !== option.baseId && id !== item.id).map(itemId => ({ itemId }));
+    const entry = stored
+        ? { ...foundry.utils.deepClone(stored), _id: foundry.utils.randomID(), skillRefs }
+        : {
+            _id: foundry.utils.randomID(), settingsVersion: 1, type: "reaction", name: "", description: "",
+            timing: { value: "blank", actionName: "blank", processName: "blank", timingOther: "" },
+            target: "blank", effects: [], baseSkillRef: { itemId: option.baseId }, skillRefs, weaponRefs: [],
+            damageType: "", checkBonuses: [], damageBonuses: [], confrontation: defaultConfrontationForType("reaction"),
+            requiresVehicle: false, consumeTargets: [],
+            ...(USAGE_TYPE_DEFS.reaction?.selectableForm ? { executionForm: "check" } : {}),
+        };
+    foundry.utils.mergeObject(entry, await deriveUsageAutoFill(combo ? reactor : item, entry));
+    return { usageId: null, usage: entry };
+}
+
+/**
+ * リアクションを開始する(シークレットリアクションカードの「リアクション」ボタンから・2026-12-12 1ボタンに統一)。
+ * 手段(ドッジ/パリー/リアクション)は一覧で選んだ組み合わせが決める。リアクター(実行アクター)は
  * **カード作成時に固定済み**(attackReaction.reactorUuid)。判定は通常の技能判定フローで行い、
  * 完了時に completeReactionFromCheck が防御合成を再解決する。
  */
-export async function startReaction(reactionMsg, mode) {
+export async function startReaction(reactionMsg) {
     const r = reactionMsg.getFlag(SYSTEM_ID, "attackReaction");
     if (!r || r.resolved) return;
     const attackMsg = game.messages.get(r.attackMessageId);
@@ -1179,21 +1183,19 @@ export async function startReaction(reactionMsg, mode) {
         return;
     }
 
-    const sel = await selectReactionSkill(reactor, attackF.confrontation ?? [], mode);
+    const sel = await selectReactionSkill(reactor, attackF.confrontation ?? [], "attack");
     if (!sel) return;
 
     // 受け値は用途確定後に item-activation が usage.weaponRefs だけから解決する。
-    // 戦闘タブの設定はここでは参照しない。
-
     // 起動は唯一の起動関数へ集約(2026-07-15 ユーザー確定)。用途・コンボ・消費・判定ボーナス・適用効果は
     // シートの技能クリックと全く同じ処理で解決し、ここではリアクション文脈だけを注入する
-    // (組み合わせの可否はユーザー/RL が決めるものでシステムは制限しない)。
     const { activateItemCheck } = await import("./item-activation.mjs");
-    await activateItemCheck(reactor, sel.skill, {
+    await activateItemCheck(reactor, sel.item, {
         ...(sel.usageId ? { usageId: sel.usageId } : {}),
         reaction: {
             reactionMessageId: reactionMsg.id, attackMessageId: r.attackMessageId,
-            targetIndex: r.targetIndex, open: false, mode, confrontation: sel.rows,
+            targetIndex: r.targetIndex, open: false, mode: sel.mode, confrontation: sel.rows,
+            ...(sel.usage ? { usage: sel.usage } : {}),
             activeUsageType: attackF.usageType ?? "", activeAttackCategory: attackF.category ?? "",
             reactorUuid: reactor.uuid, reactorName: reactor.name, isSelf: r.isSelf === true,
         },
@@ -1202,9 +1204,8 @@ export async function startReaction(reactionMsg, mode) {
 
 /**
  * オープンリアクションの「リアクション」ボタン(対決判定カード上・2026-07-18 任意・複数化)。
- * **押下で直接リアクションを起動する**(2026-07-19 ユーザー是正=シークレットカードを挟まない。
- * 手段はこの1ボタンに集約済みで、中継カードは選択も秘匿も担わない無機能の段だった)。
- * 識別アクター(選択中所有→割り当て)を解決し、技能選択→判定へ直行する(キャラごとに1回)。
+ * **押下で直接リアクションを起動する**(2026-07-19 ユーザー是正=シークレットカードを挟まない)。
+ * 識別アクター(選択中所有→割り当て)を解決し、組み合わせの一覧→判定へ直行する(キャラごとに1回)。
  * 結果はリアクターごとの**通常の判定結果カード**(カード値・能力値等の計算内訳つき・公開)として
  * TnxCheckFlow が投稿し、対決の帰結はこの対決判定カードにライブ表示される。
  */
@@ -1225,11 +1226,13 @@ export async function handleOpenReactionClick(attackMsg) {
     const sel = await selectReactionSkill(identity, f.confrontation ?? [], "open");
     if (!sel) return;
     const { activateItemCheck } = await import("./item-activation.mjs");
-    await activateItemCheck(identity, sel.skill, {
+    await activateItemCheck(identity, sel.item, {
         ...(sel.usageId ? { usageId: sel.usageId } : {}),
         reaction: {
             reactionMessageId: null, attackMessageId: attackMsg.id, targetIndex: null,
-            open: true, mode: "reaction", selectionMode: "open", confrontation: sel.rows, parryGuard: 0,
+            // 対象の無い対決は受け値を使わない(従来どおり mode は「リアクション」)。資格は選んだ手段で確かめる
+            open: true, mode: "reaction", selectionMode: sel.mode, confrontation: sel.rows, parryGuard: 0,
+            ...(sel.usage ? { usage: sel.usage } : {}),
             activeUsageType: f.usageType ?? "", activeAttackCategory: f.category ?? "",
             reactorUuid: identity.uuid, reactorName: identity.name, isSelf: false,
         },
