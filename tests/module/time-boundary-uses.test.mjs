@@ -163,3 +163,10 @@ describe("複数の制限の戻し(2026-12-12)", () => {
             .toEqual([{ _id: "x", "system.uses.extraLimits": [{ type: "cut", max: "1", spent: 0 }] }]);
     });
 });
+
+describe("「1メインプロセスに1回」(2026-12-12)", () => {
+    it("メインプロセス終了で戻る", () => {
+        expect(planItemBoundaryUpdates([withUses("m", "mainProcess", 1)], TNX_BOUNDARIES.mainProcessEnd))
+            .toEqual([{ _id: "m", "system.uses.spent": 0 }]);
+    });
+});

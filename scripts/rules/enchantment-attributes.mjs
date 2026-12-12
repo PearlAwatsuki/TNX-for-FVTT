@@ -36,7 +36,7 @@ export const ENCHANTMENT_ATTRIBUTES = Object.freeze({
     ...Object.fromEntries(Object.entries({ preserveExp: "常備化経験点", appearancePenalty: "危険値", hack: "電脳制御値", defence: "防御力", controlMod: "制御値修正", speedFactor: "移動力", passenger: "乗員数", cycle: "サイクル", combatSpeedMod: "CS修正" })
         .map(([p, label]) => [`system.${p}.mode`, mode(`${p}.mode`, `${label}の方式`, ["none", "value"])])),
     "system.uses.isLimit": bool("uses.isLimit", "使用回数を制限"),
-    "system.uses.type": choice("uses.type", "使用回数の回復区分", { "": "なし", act: "アクト", scene: "シーン", cut: "カット" }),
+    "system.uses.type": choice("uses.type", "使用回数の回復区分", { "": "なし", act: "アクト", scene: "シーン", cut: "カット", mainProcess: "メインプロセス" }),
     "system.ammo.isLimit": bool("ammo.isLimit", "弾数を制限"),
     "system.exclusive": rows("exclusive", "専用条件"),
     "system.description": text("description", "説明", true),

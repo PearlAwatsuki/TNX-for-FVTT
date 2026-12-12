@@ -148,11 +148,13 @@ export class TnxSkillUtils {
                 "explanation":        "解説参照",
                 "other":              "その他"
             },
+            // メインプロセス(2026-12-12): 「1メインプロセスに1回」。メインプロセス終了の境界は登場中の全員に起きる
             usesType: {
                 "":      "-",
                 "act":   "アクト",
                 "scene": "シーン",
-                "cut":   "カット"
+                "cut":   "カット",
+                "mainProcess": "メインプロセス"
             }
         };
     }
