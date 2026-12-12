@@ -2629,6 +2629,30 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
 
 .usage-field--formula input { text-align: left; }
 
+/* 使用回数の追加の制限(2026-12-12): 第1の制限と同じ2カラムの行を、区切り線を挟んで並べる */
+.tokyo-nova.sheet.item .tnx-form-field > .form-group.tnx-uses-extra {
+    border-top: 1px dashed var(--tnx2-border-subtle);
+    padding-top: 6px;
+}
+.tnx-uses-extra__type {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.tnx-uses-extra__type select { flex: 1; min-width: 0; }
+.tnx-uses-extra-del,
+.tnx-uses-extra-add {
+    cursor: pointer;
+    color: var(--tnx2-text-muted);
+}
+.tokyo-nova.sheet.item .tnx-form-field > .form-group.tnx-uses-extra-add-row {
+    display: flex;
+    justify-content: flex-end;
+    font-size: 0.85em;
+}
+.tokyo-nova.sheet.view-mode .tnx-uses-extra-add-row,
+.tokyo-nova.sheet.view-mode .tnx-uses-extra-del { display: none; }
+
 .skill-level-container {
     display: flex;
     align-items: center;

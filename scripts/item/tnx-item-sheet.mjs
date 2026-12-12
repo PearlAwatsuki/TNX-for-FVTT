@@ -16,6 +16,7 @@ import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
 import { styleSkillAttackType, SKILL_ATTACK_METHODS } from "../rules/style-skill-usage-defaults.mjs";
 import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
+import { blankExtraLimit } from "../data/item/uses.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -247,6 +248,14 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         }
     }
 
+    /** 使用回数の追加の制限の行(保存値の写し。派生の maxTotal は含めない)。 */
+    _extraLimitRows() {
+        const rows = this.item._source?.system?.uses?.extraLimits;
+        return (Array.isArray(rows) ? rows : []).map(row => ({
+            type: row?.type ?? "", max: String(row?.max ?? ""), spent: Number(row?.spent) || 0,
+        }));
+    }
+
     /** @override */
     _onRender(context, _options) {
         super._onRender?.(context, _options);
@@ -284,6 +293,33 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             btn.dataset.action = "toggleEditMode";
             btn.innerHTML = '<i class="fa-solid fa-eye tnx-view-icon"></i><i class="fa-solid fa-pen tnx-edit-icon"></i>';
             header.prepend(btn);
+        }
+
+        // 使用回数の追加の制限(2026-12-12): 行の欄は配列全体を送る(1行だけの更新は他の行を消すため)。
+        // 技能シートのプルダウン一括リスナより先に登録されるので、ここで止める
+        for (const input of el.querySelectorAll('[name^="system.uses.extraLimits."]')) {
+            input.addEventListener("change", (event) => {
+                event.stopImmediatePropagation();
+                const match = event.currentTarget.name.match(/^system\.uses\.extraLimits\.(\d+)\.(type|max|spent)$/);
+                if (!match) return;
+                const list = this._extraLimitRows();
+                const row = list[Number(match[1])];
+                if (!row) return;
+                row[match[2]] = match[2] === "spent" ? Math.max(0, Math.trunc(Number(event.currentTarget.value) || 0)) : event.currentTarget.value;
+                this._update({ "system.uses.extraLimits": list });
+            });
+        }
+        el.querySelector(".tnx-uses-extra-add")?.addEventListener("click", (event) => {
+            event.preventDefault();
+            this._update({ "system.uses.extraLimits": [...this._extraLimitRows(), blankExtraLimit()] });
+        });
+        for (const btn of el.querySelectorAll(".tnx-uses-extra-del")) {
+            btn.addEventListener("click", (event) => {
+                event.preventDefault();
+                const list = this._extraLimitRows();
+                list.splice(Number(event.currentTarget.dataset.index), 1);
+                this._update({ "system.uses.extraLimits": list });
+            });
         }
 
         for (const input of el.querySelectorAll("[data-action-qualification]")) {

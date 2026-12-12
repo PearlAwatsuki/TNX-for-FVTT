@@ -9,7 +9,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { usesMaxTotalOf, usesMaxBaseOf } from "../data/item/uses.mjs";
+import { usesMaxTotalOf, usesMaxBaseOf, usesRemainingOf } from "../data/item/uses.mjs";
 import { conditionDisplayName } from "./conditions.mjs";
 import { isOutfitDestroyed, isOutfitServiceImmune } from "../data/item/helpers.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
@@ -445,7 +445,8 @@ export function miracleRewriteCandidates(items, miracle) {
         if (!isRewriteConfigured(cfg)) continue;
         if (!cfg.targetKey || cfg.targetKey !== (miracle.system?.identificationKey ?? "")) continue;
         // 使用回数の制限が無い技能は常に使える(残回数ゲートは制限ありのときだけ)
-        if (item.system?.uses?.isLimit === true && !miracleUseGate(item.system).ok) continue;
+        // (制限が複数あれば、どの制限にも残りがあるとき——2026-12-12)
+        if (item.system?.uses?.isLimit === true && !((usesRemainingOf(item.system)?.remaining ?? 0) > 0)) continue;
         out.push(item);
     }
     return out;

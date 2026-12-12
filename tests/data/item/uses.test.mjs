@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
 const { resolveUsesMax, migrateUsesMaxToString, usesMaxTotalOf, usesMaxBaseOf,
-        computeUsesMaxTotalForActor, clampUsesMaxTotalForActor } =
+        computeUsesMaxTotalForActor, clampUsesMaxTotalForActor,
+        usesLimitsOf, usesRemainingOf, usesSpendUpdate } =
   await import("../../../scripts/data/item/uses.mjs");
 
 describe("resolveUsesMax()（使用回数の最大値＝数値または式の実効値解決）", () => {
@@ -142,5 +143,58 @@ describe("clampUsesMaxTotalForActor()（AE 適用後の 0clamp・整数化）", 
     clampUsesMaxTotalForActor(fakeActor([ok, plain]));
     expect(ok.uses.maxTotal).toBe(2);
     expect(plain.uses).toBeUndefined();
+  });
+});
+
+describe("複数の制限(2026-12-12・使用は全ての制限で共有)", () => {
+  // 〈運命の輪Ⅱ〉「1シーンに1回、1アクトに［レベル＋1］回」(レベル2)
+  const wheel = (sceneSpent, actSpent) => ({ uses: { isLimit: true, type: "scene", max: "1", maxTotal: 1, spent: sceneSpent,
+    extraLimits: [{ type: "act", max: "@skill.wheel_of_fate_2.level + 1", maxTotal: 3, spent: actSpent }] } });
+
+  it("制限の一覧は第1の制限と追加の制限", () => {
+    expect(usesLimitsOf(wheel(0, 0))).toEqual([
+      { index: 0, type: "scene", max: 1, spent: 0 },
+      { index: 1, type: "act", max: 3, spent: 0 },
+    ]);
+  });
+
+  it("残りは制限ごとの残りの最小", () => {
+    expect(usesRemainingOf(wheel(0, 0))).toEqual({ remaining: 1, max: 1 });
+    expect(usesRemainingOf(wheel(1, 1))).toEqual({ remaining: 0, max: 1 });
+    // シーンが替わってシーンの制限が戻っても、アクトの制限を使い切っていれば残り0
+    expect(usesRemainingOf(wheel(0, 3))).toEqual({ remaining: 0, max: 3 });
+  });
+
+  it("1回の使用はどの制限の消費済みも1つ増やす", () => {
+    expect(usesSpendUpdate(wheel(0, 1), 1)).toEqual({
+      "system.uses.spent": 1,
+      "system.uses.extraLimits": [{ type: "act", max: "@skill.wheel_of_fate_2.level + 1", spent: 2 }],
+    });
+  });
+
+  it("消費済みは制限ごとに0〜最大値に収める(回復=負の量も)", () => {
+    expect(usesSpendUpdate(wheel(1, 3), 1)["system.uses.extraLimits"][0].spent).toBe(3);
+    expect(usesSpendUpdate(wheel(1, 3), -5)).toEqual({
+      "system.uses.spent": 0,
+      "system.uses.extraLimits": [{ type: "act", max: "@skill.wheel_of_fate_2.level + 1", spent: 0 }],
+    });
+  });
+
+  it("最大値の空の追加の行は制限に数えない", () => {
+    const sys = { uses: { isLimit: true, type: "act", max: "2", maxTotal: 2, spent: 0, extraLimits: [{ type: "scene", max: "", spent: 0 }] } };
+    expect(usesLimitsOf(sys)).toEqual([{ index: 0, type: "act", max: 2, spent: 0 }]);
+  });
+
+  it("第1の最大値が空で追加の制限だけあるときは、第1を0回と読まない", () => {
+    const sys = { uses: { isLimit: true, type: "", max: "", spent: 0, extraLimits: [{ type: "scene", max: "1", maxTotal: 1, spent: 0 }] } };
+    expect(usesRemainingOf(sys)).toEqual({ remaining: 1, max: 1 });
+  });
+
+  it("制限が無ければ null", () => {
+    expect(usesRemainingOf({ uses: { isLimit: false, max: "", spent: 0 } })).toBeNull();
+  });
+
+  it("追加の制限が無いアイテムの更新は従来どおり消費済みだけ", () => {
+    expect(usesSpendUpdate({ uses: { isLimit: true, max: "2", maxTotal: 2, spent: 0 } }, 1)).toEqual({ "system.uses.spent": 1 });
   });
 });

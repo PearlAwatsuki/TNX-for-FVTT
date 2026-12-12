@@ -45,7 +45,7 @@ import { BaseTemplate } from "./common/base.mjs";
 import { UsageTemplate } from "./common/usage.mjs";
 import { SkillBaseTemplate } from "./common/skill-base.mjs";
 import { migrateUsesValueToSpent } from "./helpers.mjs";
-import { migrateUsesMaxToString, computeUsesMaxTotal } from "./uses.mjs";
+import { migrateUsesMaxToString, computeUsesMaxTotal, usesSchemaField } from "./uses.mjs";
 import { resolveLevelRef } from "../../core/style-skill-acquisition.mjs";
 
 export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, UsageTemplate, SkillBaseTemplate) {
@@ -214,13 +214,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // 使用回数(outfitBase.uses と同型だが styleSkill 固有の別フィールド)
       // spent = 消費済み回数(D&D 方式)。残り = max - spent
       // max は**数値も式も受け入れる**(2026-08-09「1シーンにレベル回」等)。実効値は派生 uses.maxTotal(uses.mjs)
-      uses: new fields.SchemaField({
-        isLimit: new fields.BooleanField({ initial: false }),
-        spent:   new fields.NumberField({ initial: 0 }),
-        max:     new fields.StringField({ initial: "" }),
-        type:    new fields.StringField({ initial: "" }),
-        maxTotal:new fields.NumberField({ required: false, nullable: true }), // V14: AE適用先
-      }),
+      // 追加の制限 extraLimits(2026-12-12・期間の違う制限を複数持つ。使用は全制限で共有)
+      uses: usesSchemaField(fields),
 
       identificationKey: new fields.StringField({ initial: "" }),
 
@@ -309,7 +304,9 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
   prepareDerivedData() {
     super.prepareDerivedData?.();
     // 制限の有無は最大値の入力から決める。0や評価結果0の式も「制限あり」。
-    this.uses.isLimit = String(this.uses.max ?? "").trim() !== "";
+    // 追加の制限だけに最大値があっても「制限あり」(2026-12-12)
+    this.uses.isLimit = String(this.uses.max ?? "").trim() !== ""
+      || (this.uses.extraLimits ?? []).some(row => String(row?.max ?? "").trim() !== "");
     this._applyLevelRef();
     computeUsesMaxTotal(this);
   }

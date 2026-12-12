@@ -82,7 +82,123 @@ export function computeUsesMaxTotal(system, actor = null) {
     if (!system?.uses) return;
     const bearer = system.parent ?? null; // DataModel の parent = Item(`@item.self` の供給元)
     const data = buildFormulaData(actor, null, bearer);
-    system.uses.maxTotal = resolveUsesMax(system.uses.max, (f) => evaluateFormulaSync(f, data));
+    const evaluate = (f) => evaluateFormulaSync(f, data);
+    system.uses.maxTotal = resolveUsesMax(system.uses.max, evaluate);
+    // 追加の制限(2026-12-12)。AE の着地先は第1の制限だけなので、ここで確定した値がそのまま実効値
+    for (const row of (Array.isArray(system.uses.extraLimits) ? system.uses.extraLimits : [])) {
+        if (row) row.maxTotal = resolveUsesMax(row.max, evaluate);
+    }
+}
+
+// ─── 複数の制限(2026-12-12 ユーザー指示) ─────────────────────────────────────────
+//
+// 「1シーンに1回、1アクトに［レベル＋1］回」のように期間の違う制限を複数持つ。第1の制限は従来どおり
+// `uses.type`/`uses.max`/`uses.spent`(式の参照 `@skill.<key>.uses.*`・AE の着地先 `uses.maxTotal` は
+// こちら)、2つ目以降は `uses.extraLimits` の行(`{type, max, spent}`)。
+// **使用は全ての制限で共有する**——1回使うと、どの制限の消費済みも1つ増える。残りは制限ごとの
+// (最大値−消費済み)の最も小さいもの。消費済みを制限ごとに持つのは、期間の境界で戻すのがその期間の
+// 制限だけだから(シーンの終わりにアクトの制限の消費済みまで戻すと、アクトの上限が効かなくなる)。
+
+/** 追加の制限の空行。 */
+export function blankExtraLimit() {
+    return { type: "", max: "", spent: 0 };
+}
+
+/**
+ * 追加の制限の行の実効の最大値(派生前の生データなら素値を数値として読む)。
+ * @param {{max?: string|number, maxTotal?: number}|null|undefined} row
+ * @returns {number}
+ */
+function extraLimitMaxOf(row) {
+    if (Number.isFinite(row?.maxTotal)) return row.maxTotal;
+    const plain = parsePlainNumber(row?.max);
+    return plain !== null ? Math.max(0, Math.floor(plain)) : 0;
+}
+
+/** 追加の制限のうち、最大値が入っている行(空の行は制限として数えない)。 */
+function activeExtraLimits(uses) {
+    return (Array.isArray(uses?.extraLimits) ? uses.extraLimits : [])
+        .map((row, index) => ({ row, index }))
+        .filter(({ row }) => String(row?.max ?? "").trim() !== "");
+}
+
+/**
+ * アイテムの使用回数の制限の一覧(第1の制限＋最大値の入った追加の制限)。
+ * 第1の制限は、使用回数の制限があるとき(`isLimit`)に入る。ただし第1の最大値が空で追加の制限だけが
+ * あるときは入れない(空の最大値を「0回」と読んで止めないため)。
+ * @param {object|null|undefined} system
+ * @returns {Array<{index: number, type: string, max: number, spent: number}>} index: 0=第1・n=追加の n 行目+1
+ */
+export function usesLimitsOf(system) {
+    const uses = system?.uses;
+    if (!uses || uses.isLimit !== true) return [];
+    const extras = activeExtraLimits(uses);
+    const out = [];
+    if (String(uses.max ?? "").trim() !== "" || !extras.length) {
+        out.push({ index: 0, type: uses.type ?? "", max: usesMaxTotalOf(system), spent: Number(uses.spent) || 0 });
+    }
+    for (const { row, index } of extras) {
+        out.push({ index: index + 1, type: row.type ?? "", max: extraLimitMaxOf(row), spent: Number(row.spent) || 0 });
+    }
+    return out;
+}
+
+/**
+ * 残りの使用回数(制限ごとの残りの最小)と、その最小を決めている制限の最大値。制限が無ければ null。
+ * @param {object|null|undefined} system
+ * @returns {{remaining: number, max: number}|null}
+ */
+export function usesRemainingOf(system) {
+    let best = null;
+    for (const limit of usesLimitsOf(system)) {
+        const remaining = Math.max(0, limit.max - limit.spent);
+        if (!best || remaining < best.remaining) best = { remaining, max: limit.max };
+    }
+    return best;
+}
+
+/**
+ * 使用(amount 正=消費・負=回復)を全ての制限に適用する更新(各制限の消費済みを 0〜最大値に収める)。
+ * @param {object|null|undefined} system
+ * @param {number} amount
+ * @returns {Record<string, unknown>} item.update 用
+ */
+export function usesSpendUpdate(system, amount) {
+    const uses = system?.uses ?? {};
+    const clamp = (next, max) => Math.max(0, Math.min(max, next));
+    const update = { "system.uses.spent": clamp((Number(uses.spent) || 0) + amount, usesMaxTotalOf(system)) };
+    const extras = Array.isArray(uses.extraLimits) ? uses.extraLimits : [];
+    if (extras.length) {
+        update["system.uses.extraLimits"] = extras.map(row => ({
+            type: row?.type ?? "", max: String(row?.max ?? ""),
+            spent: String(row?.max ?? "").trim() === "" ? (Number(row?.spent) || 0)
+                : clamp((Number(row?.spent) || 0) + amount, extraLimitMaxOf(row)),
+        }));
+    }
+    return update;
+}
+
+/**
+ * 期間の境界で戻す制限の更新。rankOf(type) が 0 でなく boundaryRank 以下の制限の消費済みを 0 にする。
+ * 変わらなければ空のオブジェクト。
+ * @param {object|null|undefined} system
+ * @param {(type: string) => number} rankOf 制限の期間 → 深さ(0=戻さない)
+ * @param {number} boundaryRank
+ * @returns {Record<string, unknown>}
+ */
+export function usesResetUpdate(system, rankOf, boundaryRank) {
+    const uses = system?.uses ?? {};
+    const resets = (type) => { const r = rankOf(type); return !!(boundaryRank && r && r <= boundaryRank); };
+    const update = {};
+    if (resets(uses.type) && (Number(uses.spent) || 0) > 0) update["system.uses.spent"] = 0;
+    const extras = Array.isArray(uses.extraLimits) ? uses.extraLimits : [];
+    if (extras.some(row => resets(row?.type ?? "") && (Number(row?.spent) || 0) > 0)) {
+        update["system.uses.extraLimits"] = extras.map(row => ({
+            type: row?.type ?? "", max: String(row?.max ?? ""),
+            spent: resets(row?.type ?? "") ? 0 : (Number(row?.spent) || 0),
+        }));
+    }
+    return update;
 }
 
 /**
@@ -106,4 +222,24 @@ export function clampUsesMaxTotalForActor(actor) {
         if (!uses) continue;
         uses.maxTotal = Number.isFinite(uses.maxTotal) ? Math.max(0, Math.floor(uses.maxTotal)) : 0;
     }
+}
+
+/**
+ * 使用回数の欄のスキーマ(スタイル技能・アウトフィット共通)。第1の制限＋追加の制限(2026-12-12)。
+ * @param {typeof foundry.data.fields} fields
+ * @returns {foundry.data.fields.SchemaField}
+ */
+export function usesSchemaField(fields) {
+    return new fields.SchemaField({
+        isLimit:  new fields.BooleanField({ initial: false }),
+        type:     new fields.StringField({ initial: "" }),
+        max:      new fields.StringField({ initial: "" }),
+        spent:    new fields.NumberField({ initial: 0 }),
+        maxTotal: new fields.NumberField({ required: false, nullable: true }), // V14: AE適用先
+        extraLimits: new fields.ArrayField(new fields.SchemaField({
+            type:  new fields.StringField({ initial: "" }),
+            max:   new fields.StringField({ initial: "" }),
+            spent: new fields.NumberField({ initial: 0 }),
+        })),
+    });
 }

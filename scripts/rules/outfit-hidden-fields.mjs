@@ -146,7 +146,7 @@ export function hiddenOutfitFields(system, env = {}) {
     if (slots) add("slots", slots);
 
     // 使用回数: 回数・種別は「使用回数制限」がオンのときだけ
-    if (!s.uses?.isLimit) { add("uses.type"); add("uses.max"); add("uses.spent"); }
+    if (!s.uses?.isLimit) { add("uses.type"); add("uses.max"); add("uses.spent"); add("uses.extraLimits"); }
 
     // 部位: 行の中は種別しだい。選択候補は「選択」の行があるときだけ。装備先はオプションのときだけ
     const part = mapRows(s.part, resetPartRow);

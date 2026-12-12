@@ -1,0 +1,37 @@
+{{!-- 使用回数の追加の制限(2026-12-12・スタイル技能とアウトフィットの共用)。
+     「1シーンに1回、1アクトに3回」のように期間の違う制限を複数持つ。使用は全ての制限で共有する
+     (1回使うと、どの制限の消費済みも1つ増える)。消費済みを制限ごとに持つのは、期間の境界で戻すのが
+     その期間の制限だけだから。 --}}
+{{!-- 行は第1の制限と同じく .tnx-form-field 直下の .form-group として並べる(ラベル列＋入力列の2カラム) --}}
+{{#each system.uses.extraLimits as |row idx|}}
+<div class="form-group tnx-uses-extra">
+    <label>種別（制限{{add idx 2}}）</label>
+    <div class="tnx-uses-extra__type">
+        <select name="system.uses.extraLimits.{{idx}}.type" {{#if ../usesSharedWithOwner}}disabled{{/if}}>
+            {{selectOptions ../options.usesType selected=row.type}}
+        </select>
+        <a class="tnx-uses-extra-del" data-index="{{idx}}" title="この制限を削除"><i class="fas fa-trash"></i></a>
+    </div>
+</div>
+<div class="form-group usage-limit-group">
+    <label>使用回数</label>
+    <div class="usage-inputs">
+        <div class="usage-field">
+            <label>消費済み</label>
+            <input type="number" name="system.uses.extraLimits.{{idx}}.spent" value="{{row.spent}}" {{#if ../usesSharedWithOwner}}disabled{{/if}}>
+        </div>
+        <span class="usage-separator">/</span>
+        <div class="usage-field usage-field--formula">
+            <label>最大値</label>
+            <input type="text" name="system.uses.extraLimits.{{idx}}.max" value="{{row.max}}"
+                   placeholder="数値 または 式"
+                   {{#if ../usesSharedWithOwner}}disabled{{/if}}>
+        </div>
+    </div>
+</div>
+{{/each}}
+{{#unless usesSharedWithOwner}}
+<div class="form-group tnx-uses-extra-add-row">
+    <a class="tnx-uses-extra-add" title="期間の違う制限を追加（使用は全ての制限で共有）"><i class="fas fa-plus"></i> 制限を追加</a>
+</div>
+{{/unless}}

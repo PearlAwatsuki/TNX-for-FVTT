@@ -49,7 +49,7 @@ export { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS } from "../part-he
 import { getMajorCategoryChoices, getMinorCategoryChoices, LEGACY_CATEGORY_MAP, hasClassification, outfitClassifications } from "../outfit-categories.mjs";
 import { modeValueField, migrateUsesValueToSpent, computeItemEffectiveValues } from "../helpers.mjs";
 import { applyModificationsToTotals } from "../modification-params.mjs";
-import { migrateUsesMaxToString, computeUsesMaxTotal } from "../uses.mjs";
+import { migrateUsesMaxToString, computeUsesMaxTotal, usesSchemaField } from "../uses.mjs";
 
 /**
  * 部位行の種別(フェーズ10・2026-06-26 確定)。公式の「部位」指定を自由入力 + フラグで表現する。
@@ -225,13 +225,8 @@ export class OutfitBaseTemplate extends SystemDataModel {
       })),
       // spent = 消費済み回数（D&D 方式）。残り = max - spent
       // max は**数値も式も受ける**(2026-08-09「最大レベル回」)。実効値は派生 uses.maxTotal(uses.mjs)
-      uses: new fields.SchemaField({
-        isLimit: new fields.BooleanField({ initial: false }),
-        type:    new fields.StringField({ initial: "" }),
-        max:     new fields.StringField({ initial: "" }),
-        spent:   new fields.NumberField({ initial: 0 }),
-        maxTotal:new fields.NumberField({ required: false, nullable: true }), // V14: AE適用先
-      }),
+      // 追加の制限 extraLimits(2026-12-12・期間の違う制限を複数持つ。使用は全制限で共有)
+      uses: usesSchemaField(fields),
       parentItemId:   new fields.StringField({ initial: "" }),
       parentSlotKind: new fields.StringField({ initial: "" }),
       combineGroupId: new fields.StringField({ initial: "" }),

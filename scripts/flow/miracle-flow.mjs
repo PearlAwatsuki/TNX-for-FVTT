@@ -22,6 +22,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { applyConsumptionPlan, resolveConsumeRowsForActor, promptConsumption } from "./usage-consumption.mjs";
+import { usesSpendUpdate } from "../data/item/uses.mjs";
 import { resolveUsageTargetRefs, currentTargetActors } from "./target-resolution.mjs";
 import { vehicleOutfit } from "../session/vehicle-state.mjs";
 import { TargetSelectionDialog, AmountInputDialog } from "../ui/tnx-dialog.mjs";
@@ -520,7 +521,8 @@ export async function resolveMiracleRewrite(actor, miracle, { free = false } = {
         kind = "miracle";
     }
     // 技能の使用(使用回数の消費)。回数制限を持たない技能は消費しない
-    if (skill.system?.uses?.isLimit === true) await skill.update(miracleConsumeUpdate(skill.system));
+    // (制限が複数あれば全ての制限で1つ消費する——2026-12-12)
+    if (skill.system?.uses?.isLimit === true) await skill.update(usesSpendUpdate(skill.system, 1));
     return { uuid: source.uuid, name: source.name, source, kind, via: miracleRewriteVia(skill) };
 }
 

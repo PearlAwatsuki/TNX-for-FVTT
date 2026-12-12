@@ -37,7 +37,7 @@
  * 識別キーのアイテムへ解決を差し替える(resolveConsumeRows の getItem 差し替えで実現)。
  */
 
-import { usesMaxTotalOf } from "../data/item/uses.mjs";
+import { usesRemainingOf, usesSpendUpdate } from "../data/item/uses.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
@@ -58,15 +58,15 @@ export { ATTACK_WEAPON_TARGETS };
  * @type {Record<string, {label: string, enabled: Function, remaining: Function, max: Function, update: Function}>}
  */
 const ITEM_RESOURCES = {
-    // 最大値は**数値も式も受ける**ため、素値でなく実効値(usesMaxTotalOf)を読む(2026-08-09)
+    // 最大値は**数値も式も受ける**ため、素値でなく実効値を読む(2026-08-09)。制限は複数ありうる
+    // (2026-12-12): 残りは制限ごとの残りの最小、表示の最大値はその最小を決めている制限のもの。
+    // 使用は全ての制限で共有する(1回の消費でどの制限の消費済みも増える)
     uses: {
         label:     "使用回数",
         enabled:   (sys) => sys?.uses?.isLimit === true,
-        remaining: (sys) => Math.max(0, usesMaxTotalOf(sys) - (sys?.uses?.spent ?? 0)),
-        max:       (sys) => usesMaxTotalOf(sys),
-        update:    (sys, amount) => ({
-            "system.uses.spent": clampCounter((sys?.uses?.spent ?? 0) + amount, usesMaxTotalOf(sys)),
-        }),
+        remaining: (sys) => usesRemainingOf(sys)?.remaining ?? 0,
+        max:       (sys) => usesRemainingOf(sys)?.max ?? 0,
+        update:    (sys, amount) => usesSpendUpdate(sys, amount),
     },
     ammo: {
         label:     "残弾",

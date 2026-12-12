@@ -135,3 +135,31 @@ describe("改造のアクト終了リセット（16-4 是正・KI-045）", () =>
         expect(planItemBoundaryUpdates([modded("a", [])], TNX_BOUNDARIES.actEnd)).toEqual([]);
     });
 });
+
+describe("複数の制限の戻し(2026-12-12)", () => {
+    // 〈運命の輪Ⅱ〉「1シーンに1回、1アクトに［レベル＋1］回」
+    const wheel = (sceneSpent, actSpent) => ({
+        id: "w", type: "styleSkill",
+        system: { uses: { isLimit: true, type: "scene", max: "1", spent: sceneSpent,
+            extraLimits: [{ type: "act", max: "3", spent: actSpent }] } },
+    });
+
+    it("シーンの境界ではシーンの制限だけ戻り、アクトの制限の消費済みは残る", () => {
+        expect(planItemBoundaryUpdates([wheel(1, 2)], TNX_BOUNDARIES.exit))
+            .toEqual([{ _id: "w", "system.uses.spent": 0 }]);
+    });
+
+    it("アクトの境界では両方戻る", () => {
+        expect(planItemBoundaryUpdates([wheel(1, 2)], TNX_BOUNDARIES.actEnd))
+            .toEqual([{ _id: "w", "system.uses.spent": 0,
+                "system.uses.extraLimits": [{ type: "act", max: "3", spent: 0 }] }]);
+    });
+
+    it("追加の制限だけが戻るときは追加の制限だけを書く", () => {
+        const item = { id: "x", type: "styleSkill",
+            system: { uses: { isLimit: true, type: "act", max: "3", spent: 1,
+                extraLimits: [{ type: "cut", max: "1", spent: 1 }] } } };
+        expect(planItemBoundaryUpdates([item], TNX_BOUNDARIES.cutEnd))
+            .toEqual([{ _id: "x", "system.uses.extraLimits": [{ type: "cut", max: "1", spent: 0 }] }]);
+    });
+});

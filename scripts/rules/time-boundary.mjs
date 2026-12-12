@@ -20,6 +20,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { CONDITION_KINDS, conditionDisplayName, getConditionKinds } from "./conditions.mjs";
+import { usesResetUpdate } from "../data/item/uses.mjs";
 
 /** 適用の起点になる境界。グルーがフックから解決してこの値で呼ぶ。 */
 export const TNX_BOUNDARIES = Object.freeze({
@@ -170,8 +171,8 @@ export function planItemGrantExpiry(items, boundary) {
  * @param {object|null|undefined} item
  * @returns {number} 0 = 境界では戻さない
  */
-function usesResetRank(item) {
-    const rank = DURATION_RANK[item?.system?.uses?.type];
+function usesResetRank(item, type = item?.system?.uses?.type) {
+    const rank = DURATION_RANK[type];
     if (rank) return rank;
     return item?.type === "miracle" ? DURATION_RANK.act : 0;
 }
@@ -207,10 +208,8 @@ export function planItemBoundaryUpdates(items, boundary) {
     const updates = [];
     for (const item of (items ?? [])) {
         const patch = {};
-        const rank = usesResetRank(item);
-        if (boundaryRank && rank && rank <= boundaryRank && (Number(item.system?.uses?.spent) || 0) > 0) {
-            patch["system.uses.spent"] = 0;
-        }
+        // 制限ごとに、その期間の境界で戻す(2026-12-12・複数の制限)
+        Object.assign(patch, usesResetUpdate(item?.system, (type) => usesResetRank(item, type), boundaryRank));
         const quantity = item?.system?.quantity;
         if (boundary === TNX_BOUNDARIES.actEnd && item?.system?.isConsumption === true
             && quantity && (Number(quantity.value) || 0) < (Number(quantity.max) || 0)) {

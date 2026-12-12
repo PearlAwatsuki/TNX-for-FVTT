@@ -634,6 +634,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                     update["system.uses.spent"] = 0;
                     update["system.uses.max"]   = "";  // StringField(式可・2026-08-09)
                     update["system.uses.type"]  = "";
+                    update["system.uses.extraLimits"] = [];  // 追加の制限(2026-12-12)
                 }
                 this._update(update);
             });
