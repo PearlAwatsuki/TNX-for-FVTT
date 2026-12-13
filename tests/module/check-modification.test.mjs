@@ -121,6 +121,18 @@ describe("manual result correction", () => {
         expect(data.content).toBe("new result");
         dom.window.close();
     });
+    it("再判定は、作者でない人の依頼を RL が書き込むときも事後修正を消す", async () => {
+        const { dom, message, patch } = fixture(8, { checkMods: { rows: [{ label: "事後修正", value: 3 }] } });
+        game.messages = new Map([["m", message]]);
+        vi.spyOn(Flow, "_renderResultContent").mockResolvedValue("new result");
+        await Flow._applyRecheckReplacement({ ctx: { recheckMessageId: "m", actorId: "a", targetValue: 10 },
+            card: { id: "new" }, suit: "spade", result: { achievement: 12, success: true } });
+        const update = vi.fn();
+        game.messages.set("m", { ...message, update });
+        await TnxSocketHandler.commitMessagePatch({ messageId: "m", patch: patch.mock.lastCall[1] });
+        expect(update.mock.lastCall[0]).toHaveProperty(["flags.tokyo-nova-axleration.checkMods"]);
+        dom.window.close();
+    });
     it("requires an ability for an owner's recheck and accepts a declaration grant", async () => {
         const { dom, message } = fixture(0);
         message.getFlag("", "checkRecheck").allowRecheck = false;

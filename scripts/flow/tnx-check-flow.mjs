@@ -1394,7 +1394,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         const patch = {
             [`flags.${SYSTEM_ID}.checkRecheck.rechecked`]: true,
-            flags: { [SYSTEM_ID]: { checkMods: forcedDeletion() } },
+            // RL が代わりに書き込むとき(commitMessagePatch)は自スコープのパス形式のキーだけを通す
+            [`flags.${SYSTEM_ID}.checkMods`]: forcedDeletion(),
             [`flags.${SYSTEM_ID}.checkResult`]: { actorId: ctx.actorId, result: replacement },
         };
         if (ctx.reaction) patch[`flags.${SYSTEM_ID}.checkRecheck.reaction`] = structuredClone(ctx.reaction);
