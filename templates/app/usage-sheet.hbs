@@ -282,6 +282,34 @@
                  選択のブロック=[アイテム/AR]→(アイテム時)[このアイテム自身/各アイテム]→[使用回数/残弾/個数]。
                  資源の段は「使用回数だけ」のアイテムでは出さない(1択の段を挟まない)。
                  見た目はスタイル技能の対決/技能ブロック(tnx-combo-card)を踏襲 --}}
+            {{!-- この用途の使用回数(2026-12-13): アイテムの使用回数とは別に、この用途だけで数える。
+                 最大値が空なら制限なし。消費は消費先「この用途の使用回数」から --}}
+            <fieldset class="tnx-fieldset">
+                <legend>この用途の使用回数</legend>
+                <div class="tnx-form-field">
+                    <div class="form-group">
+                        <label>種別</label>
+                        <select name="uses.type" {{#unless editable}}disabled{{/unless}}>
+                            {{selectOptions skillOpts.usesType selected=usage.uses.type}}
+                        </select>
+                    </div>
+                    <div class="form-group usage-limit-group">
+                        <label>使用回数</label>
+                        <div class="usage-inputs">
+                            <div class="usage-field">
+                                <label>消費済み</label>
+                                <input type="number" name="uses.spent" value="{{usage.uses.spent}}" min="0" {{#unless editable}}disabled{{/unless}}>
+                            </div>
+                            <span class="usage-separator">/</span>
+                            <div class="usage-field usage-field--formula">
+                                <label>最大値</label>
+                                <input type="text" name="uses.max" value="{{usage.uses.max}}" {{#unless editable}}disabled{{/unless}}>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </fieldset>
+
             <fieldset class="tnx-fieldset usage-consume-section">
                 <legend>
                     消費

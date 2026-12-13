@@ -46,6 +46,11 @@ export async function submitUsageForm(sheet, event, form, formData) {
         targetValueOther:  raw["targetValueOther"]  ?? usage.targetValueOther,
 
         // リアクション用途の追加挙動(2026-07-15・全用途で保持)
+        // この用途の使用回数(2026-12-13)
+        "uses.type":  raw["uses.type"] ?? usage.uses?.type ?? "",
+        "uses.max":   String(raw["uses.max"] ?? usage.uses?.max ?? ""),
+        "uses.spent": Math.max(0, Math.trunc(Number(raw["uses.spent"] ?? usage.uses?.spent ?? 0)) || 0),
+
         reactionAreaAttack:  raw["reactionAreaAttack"]  ?? usage.reactionAreaAttack,
         reactionFailsAttack: raw["reactionFailsAttack"] ?? usage.reactionFailsAttack,
     };

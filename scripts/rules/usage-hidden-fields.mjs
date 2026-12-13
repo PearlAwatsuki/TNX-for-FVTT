@@ -96,6 +96,8 @@ function resetRows(usage) {
             if (row?.type === "actionRank") {
                 return row.itemId !== "" || row.resource !== "uses" ? { ...row, itemId: "", resource: "uses" } : row;
             }
+            // 「この用途の使用回数」は資源を選ばない(使用回数)
+            if (row?.itemId === "@usage") return row.resource === "uses" ? row : { ...row, resource: "uses" };
             if (!row || !Object.hasOwn(ATTACK_WEAPON_TARGETS, row.itemId ?? "")) return row;
             if (usage.type !== "physicalAttack") return { ...row, itemId: "", resource: "uses" };
             const resource = attackWeaponTargetResource(row.itemId);

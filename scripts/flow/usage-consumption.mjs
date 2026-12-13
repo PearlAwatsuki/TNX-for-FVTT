@@ -37,7 +37,8 @@
  * 識別キーのアイテムへ解決を差し替える(resolveConsumeRows の getItem 差し替えで実現)。
  */
 
-import { usesRemainingOf, usesSpendUpdate } from "../data/item/uses.mjs";
+import { usesRemainingOf, usesSpendUpdate, resolveUsesMax } from "../data/item/uses.mjs";
+import { buildFormulaData, evaluateFormulaSync } from "../rules/tnx-formula.mjs";
 import { formatSkillName } from "../core/identification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
@@ -48,6 +49,27 @@ import { ListSelectionDialog, confirmDialog, noticeDialog } from "../ui/tnx-dial
 import { arFloorAllows } from "../rules/combat-progression.mjs";
 
 export { ATTACK_WEAPON_TARGETS };
+
+/** 消費先「この用途の使用回数」(用途が単独で持つ使用回数・2026-12-13)。itemId のセンチネル → 表示名 */
+export const USAGE_USES_TARGET = Object.freeze({ "@usage": "この用途の使用回数" });
+
+/**
+ * 用途の使用回数を消費した用途の配列(その用途の消費済みを 0〜最大値に収める。元の配列は変えない)。
+ * @param {Array<object>} actions 用途の配列
+ * @param {string} usageId
+ * @param {number} amount 正=消費・負=回復
+ * @param {number} max 最大値(評価済み)
+ * @returns {Array<object>}
+ */
+export function usageUsesSpendActions(actions, usageId, amount, max) {
+    return (actions ?? []).map(usage => usage?._id !== usageId ? usage
+        : { ...usage, uses: { ...(usage.uses ?? {}), spent: Math.max(0, Math.min(max, (Number(usage.uses?.spent) || 0) + amount)) } });
+}
+
+/** 用途の使用回数の最大値(式は用途を持つ文書のデータで評価。評価できなければ 0)。 */
+function usageUsesMax(usage, evaluate) {
+    return resolveUsesMax(String(usage?.uses?.max ?? "").trim(), evaluate ?? (() => NaN));
+}
 
 /**
  * 消費できるアイテム資源(2026-07-19)。使用回数・残弾・個数の3つ。
@@ -193,7 +215,15 @@ export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
     return formatSkillName(item?.name ?? dictNames?.[key] ?? key);
 }
 
-export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons } = {}) {
+export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage } = {}) {
+    // 用途の使用回数(2026-12-13): 用途を持つ文書(アイテムか、組み合わせならアクター)の上で数える。分身でも差し替えない
+    const usageCtx = usage?._id ? (() => {
+        const onItem = parentItem?.system?.actions?.some?.(u => u?._id === usage._id);
+        const host = onItem ? parentItem : (actor?.system?.actions?.some?.(u => u?._id === usage._id) ? actor : null);
+        const stored = host?.system?.actions?.find(u => u?._id === usage._id) ?? usage;
+        return { usage: stored, usageHostId: host === actor ? "" : (host?.id ?? parentItem?.id ?? ""),
+            evaluate: (f) => evaluateFormulaSync(f, buildFormulaData(actor, null, host === actor ? null : (host ?? parentItem))) };
+    })() : {};
     // AR は実行アクター自身の戦闘リソース(分身でも本体へ差し替えない)。メインプロセスの行動者か、
     // このプロセスの終了時に消費が決まっている分(pending)も渡す(2026-11-27)
     const ar = actor?.system?.actionRank ?? null;
@@ -210,6 +240,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
             actionRank,
             bounty: bountyData,
             attackWeapons,
+            ...usageCtx,
         });
     }
     const ownerItems = owner.items.contents ?? [];
@@ -230,6 +261,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
         actionRank,
         bounty: bountyData,
         attackWeapons,
+        ...usageCtx,
     });
     for (const row of rows) {
         if (row.itemId && redirectedIds.has(row.itemId)) {
@@ -254,7 +286,8 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
  * @returns {Array<object>} 解決済み行。消費可能行は kind/remaining/maxDisplay を持つ。
  *          inert=true は無害な no-op(親に制限なし等)、problem は設定不備(消費されない)
  */
-export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = null, bounty = null, attackWeapons } = {}) {
+export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = null, bounty = null, attackWeapons,
+    usage = null, usageHostId = undefined, evaluate = null } = {}) {
     return (targets ?? []).flatMap((t) => {
         const type = t.type || "item";
         const rawAmount = Number(t.amount);
@@ -297,6 +330,19 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
         }
         // 使用武器の残弾(2026-12-09): 攻撃に使う武器ごとの行に開く。通常の射撃は FA 不可の武器、
         // フルオート射撃は FA 可能な武器(実効値)。減らす武器が無ければ無消費
+        // この用途の使用回数(2026-12-13): 用途の uses(max が空なら制限なし=無消費)。行の itemId は用途を持つ
+        // アイテム(組み合わせはアクター=空)、usageId で用途を指す
+        if (Object.hasOwn(USAGE_USES_TARGET, t.itemId ?? "")) {
+            const hostId = usageHostId ?? parentItem?.id ?? "";
+            if (!usage?._id || String(usage.uses?.max ?? "").trim() === "") {
+                return [{ type, amount, resource: "uses", key: "@usage:uses", itemId: "@usage", label: USAGE_USES_TARGET["@usage"], inert: true }];
+            }
+            const max = usageUsesMax(usage, evaluate);
+            return [{ type, kind: "usageUses", amount, resource: "uses", key: `${hostId || "actor"}:usage:${usage._id}`,
+                itemId: hostId, usageId: usage._id, label: parentItem?.name ?? "",
+                resourceLabel: USAGE_USES_TARGET["@usage"],
+                remaining: Math.max(0, max - (Number(usage.uses?.spent) || 0)), maxDisplay: max }];
+        }
         // 使用武器の個数(2026-12-13): 使用武器のうち消費アイテムのもの(使い捨ての武器)ごとの行に開く
         if (Object.hasOwn(ATTACK_WEAPON_TARGETS, t.itemId ?? "")) {
             const resource = attackWeaponTargetResource(t.itemId);
@@ -361,6 +407,7 @@ export function buildConsumptionPlan(rows, checkedKeys, fallbackActorId) {
             actorId: row.targetActorId ?? fallbackActorId,
             itemId:  row.itemId,
             kind:    row.kind,
+            ...(row.usageId ? { usageId: row.usageId } : {}),
             amount:  row.amount,
         });
     }
@@ -497,7 +544,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
 export function settleUsageCost({ uuid, id, rows }, user) {
     const path = receiptPath(id);
     return withOwnedActor(uuid, user, async actor => {
-        const signature = JSON.stringify(rows.map(r => [r.kind, r.itemId ?? null, r.amount]));
+        const signature = JSON.stringify(rows.map(r => [r.kind, r.itemId ?? null, r.amount, ...(r.usageId ? [r.usageId] : [])]));
         const previous = actor.getFlag(SYSTEM_ID, "resourceReceipts")?.[id];
         if (previous && (previous.kind !== "cost" || previous.signature !== signature || previous.user !== user.id))
             throw new Error("用途コストの決済IDが一致しません。");
@@ -505,16 +552,36 @@ export function settleUsageCost({ uuid, id, rows }, user) {
         const recorded = () => actor.getFlag(SYSTEM_ID, "resourceReceipts")?.[id];
         try {
             const totals = new Map();
-            for (const { kind, itemId, amount } of rows) {
-                if (!Number.isSafeInteger(amount) || !(kind === "ar" || kind === "bounty" || Object.hasOwn(ITEM_RESOURCES, kind)))
+            for (const { kind, itemId, amount, usageId } of rows) {
+                if (!Number.isSafeInteger(amount) || !(kind === "ar" || kind === "bounty" || kind === "usageUses" || Object.hasOwn(ITEM_RESOURCES, kind)))
                     throw new Error("用途コストが不正です。");
-                const key = JSON.stringify([kind, Object.hasOwn(ITEM_RESOURCES, kind) ? itemId : null]);
+                const key = JSON.stringify(kind === "usageUses" ? [kind, itemId ?? "", usageId ?? ""]
+                    : [kind, Object.hasOwn(ITEM_RESOURCES, kind) ? itemId : null]);
                 totals.set(key, (totals.get(key) ?? 0) + amount);
             }
             const actorUpdate = {};
             const items = new Map();
             for (const [key, amount] of totals) {
-                const [kind, itemId] = JSON.parse(key);
+                const [kind, itemId, usageId] = JSON.parse(key);
+                if (kind === "usageUses") {
+                    // 用途の使用回数(2026-12-13): 用途を持つ文書(アイテム、空ならアクター)の system.actions を更新する
+                    const host = itemId ? actor.items.get(itemId) : actor;
+                    if (itemId && host?.getFlag(SYSTEM_ID, "resourceReceipts")?.[id]?.signature === signature) continue;
+                    if (!itemId && previous) continue;
+                    const pending = itemId ? items.get(itemId) : actorUpdate;
+                    const actions = pending?.["system.actions"] ?? host?.system?.actions;
+                    const usage = actions?.find?.(u => u?._id === usageId);
+                    const max = usageUsesMax(usage, (f) => evaluateFormulaSync(f, buildFormulaData(actor, null, itemId ? host : null)));
+                    if (!usage || String(usage.uses?.max ?? "").trim() === "" || Math.max(0, max - (Number(usage.uses?.spent) || 0)) < amount)
+                        throw new Error(`${host?.name ?? itemId}の${USAGE_USES_TARGET["@usage"]}を確定できません。`);
+                    const next = usageUsesSpendActions(actions, usageId, amount, max);
+                    if (itemId) {
+                        const update = items.get(itemId) ?? { _id: itemId, [path]: { signature } };
+                        update["system.actions"] = next;
+                        items.set(itemId, update);
+                    } else actorUpdate["system.actions"] = next;
+                    continue;
+                }
                 if (kind === "ar") {
                     if (previous || amount === 0) continue;
                     // 負の量は獲得(〈リブート〉「【AR】に＋1する」)。カット進行外は AR を持たないので何もしない
@@ -581,7 +648,7 @@ export async function applyConsumptionPlan(plan) {
         const id = row.paymentId ??= fallbackId;
         const key = JSON.stringify([uuid, id]);
         if (!groups.has(key)) groups.set(key, { uuid, id, rows: [] });
-        groups.get(key).rows.push({ kind: row.kind, itemId: row.itemId ?? null, amount: row.amount });
+        groups.get(key).rows.push({ kind: row.kind, itemId: row.itemId ?? null, ...(row.usageId ? { usageId: row.usageId } : {}), amount: row.amount });
     }
     // 所有者が自分の Actor・Item へ直接支払う(RL 不要・2026-11-27 ユーザー裁定)。同じ計画の再試行は
     // 領収記録で支払い済みの分を飛ばすため、二重に徴収しない。

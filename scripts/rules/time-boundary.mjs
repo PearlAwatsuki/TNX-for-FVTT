@@ -20,7 +20,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { CONDITION_KINDS, conditionDisplayName, getConditionKinds } from "./conditions.mjs";
-import { usesResetUpdate, usesTypeOf } from "../data/item/uses.mjs";
+import { usesResetUpdate, usesTypeOf, usageUsesResetActions } from "../data/item/uses.mjs";
 
 /** 適用の起点になる境界。グルーがフックから解決してこの値で呼ぶ。 */
 export const TNX_BOUNDARIES = Object.freeze({
@@ -185,9 +185,13 @@ function usesResetRank(item, type = usesTypeOf(item?.system)) {
  * @returns {Record<string, string>} `Actor.update` 用の patch
  */
 export function planActorBoundaryUpdates(system, boundary) {
-    if (boundary !== TNX_BOUNDARIES.actEnd) return {};
-    if (!system?.host?.uuid) return {};
-    return { "system.host.uuid": "", "system.host.name": "" };
+    const patch = {};
+    // アクターが持つ用途(技能の組み合わせ)の使用回数(2026-12-13)
+    const actions = usageUsesResetActions(system?.actions, (type) => DURATION_RANK[type] ?? 0, BOUNDARY_RANK[boundary]);
+    if (actions) patch["system.actions"] = actions;
+    if (boundary !== TNX_BOUNDARIES.actEnd) return patch;
+    if (!system?.host?.uuid) return patch;
+    return { ...patch, "system.host.uuid": "", "system.host.name": "" };
 }
 
 /**
@@ -210,6 +214,9 @@ export function planItemBoundaryUpdates(items, boundary) {
         const patch = {};
         // 制限ごとに、その期間の境界で戻す(2026-12-12・複数の制限)
         Object.assign(patch, usesResetUpdate(item?.system, (type) => usesResetRank(item, type), boundaryRank));
+        // 用途が単独で持つ使用回数(2026-12-13)
+        const actions = usageUsesResetActions(item?.system?.actions, (type) => DURATION_RANK[type] ?? 0, boundaryRank);
+        if (actions) patch["system.actions"] = actions;
         const quantity = item?.system?.quantity;
         if (boundary === TNX_BOUNDARIES.actEnd && item?.system?.isConsumption === true
             && quantity && (Number(quantity.value) || 0) < (Number(quantity.max) || 0)) {

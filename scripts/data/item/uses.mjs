@@ -216,6 +216,28 @@ export function usesResetUpdate(system, rankOf, boundaryRank) {
 }
 
 /**
+ * 用途が単独で持つ使用回数(2026-12-13)を、期間の境界で戻した用途の配列(戻すものが無ければ null)。
+ * 用途の `uses` は `{type, max, spent}`(max が空なら制限なし)。
+ * @param {Array<object>|null|undefined} actions 用途の配列
+ * @param {(type: string) => number} rankOf 期間の深さ
+ * @param {number} boundaryRank 境界の深さ
+ * @returns {Array<object>|null}
+ */
+export function usageUsesResetActions(actions, rankOf, boundaryRank) {
+    if (!Array.isArray(actions) || !boundaryRank) return null;
+    let changed = false;
+    const next = actions.map(usage => {
+        const uses = usage?.uses;
+        if (!uses || !(Number(uses.spent) > 0)) return usage;
+        const r = rankOf(uses.type ?? "");
+        if (!r || r > boundaryRank) return usage;
+        changed = true;
+        return { ...usage, uses: { ...uses, spent: 0 } };
+    });
+    return changed ? next : null;
+}
+
+/**
  * 所有アイテムすべての `uses.maxTotal` を**アクター文脈込みで**再評価する
  * (`_applyEffectBuffs` の**直前**に呼ぶ)。アイテム単体の段では引けなかった
  * `@system.*` / `@item.<識別キー>.*` がここで解決される。

@@ -458,6 +458,14 @@ export class UsageTemplate extends SystemDataModel {
                     //   amount:   消費量(可変・既定1)。負値は回復(リロードの表現)。0 は実行時に無視。
                     // 既定は空(2026-07-17 ユーザー指示=旧・無条件の「親×1」既定行は全廃)。
                     // 旧 type(parent/itemUses/miracleUses/ammo)は migrateData で item+resource へ移行。
+                    // 用途が単独で持つ使用回数(2026-12-13 ユーザー指示「用途が単独で持つ使用回数もあるべき」)。
+                    // アイテムの使用回数とは別に数える。max(式可)が空なら制限なし。消費は消費先「この用途の
+                    // 使用回数」(itemId "@usage")から、戻しは期間の境界で(rules/time-boundary.mjs)
+                    uses: new fields.SchemaField({
+                        type:  new fields.StringField({ initial: "" }),
+                        max:   new fields.StringField({ initial: "" }),
+                        spent: new fields.NumberField({ initial: 0, min: 0, integer: true }),
+                    }),
                     consumeTargets: new fields.ArrayField(
                         new fields.SchemaField({
                             type:     new fields.StringField({ initial: "item" }),

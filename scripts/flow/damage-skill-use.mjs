@@ -61,7 +61,7 @@ export async function openDamageSkillUse(message) {
 
     if (option.executionForm === "declaration") {
         // 宣言: 判定を行わない。消費は使用時に確定する
-        const rows = resolveConsumeRowsForActor(actor, item, effective.consumeTargets);
+        const rows = resolveConsumeRowsForActor(actor, item, effective.consumeTargets, { usage: effective });
         const plan = await promptConsumption(actor, rows, { name: item.name });
         if (plan === null) return;
         await applyConsumptionPlan(plan);

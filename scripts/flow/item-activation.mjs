@@ -337,7 +337,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             }
         }
         const kind = { prevent: "protect", negate: "negate", evade: "evade" }[action] ?? "protect";
-        const rows = resolveConsumeRowsForActor(actor, item, selectedUsage.consumeTargets);
+        const rows = resolveConsumeRowsForActor(actor, item, selectedUsage.consumeTargets, { usage: selectedUsage });
         const plan = await promptConsumption(actor, rows, { name: item.name });
         if (plan === null) return;
         TnxCheckFlow.startAchievementAction(kind, actor, item, {
@@ -471,7 +471,7 @@ export async function useDeclarationUsage(actor, item, usage, { asOther = null }
 
     // 分身は本体側カウンターへ差し替えて共有(Troops.md)。神業の既定消費は起動関数で用途に
     // 補われて届く(17-1)
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
     if (plan === null) return;
     await applyConsumptionPlan(plan);

@@ -78,7 +78,9 @@ export async function duplicateComboUsage(actor, usageId) {
         const index = actions.findIndex(u => u._id === usageId);
         if (index < 0) return null;
         const source = actions[index];
+        // 用途の使用回数の消費済みは複製に持ち越さない(2026-12-13)
         const copy = { ...foundry.utils.deepClone(source), _id: foundry.utils.randomID(),
+            ...(source.uses ? { uses: { ...foundry.utils.deepClone(source.uses), spent: 0 } } : {}),
             name: `${usageDisplayName(source, usageParentName(actor, source))}(コピー)` };
         actions.splice(index + 1, 0, copy);
         return actions;

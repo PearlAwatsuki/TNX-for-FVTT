@@ -239,7 +239,7 @@ export async function useRecovery(item, usage, prebound = null, { asOther = null
 
     // 宣言形(判定なし・実行形式は用途の設定=2026-07-17): 消費(使用時に確定・適用)→即除去
     if (executionFormOf(usage) !== "check") {
-        const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+        const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
         const usesPlan = await promptConsumption(actor, rows, { name: item.name });
         if (usesPlan === null) return;
         await applyConsumptionPlan(usesPlan);

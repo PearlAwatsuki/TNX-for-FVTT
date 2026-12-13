@@ -21,7 +21,7 @@ import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS,
 import { isAttackType, isReactionType, isMiracleType, executionFormOf, usageDisplayName } from "../rules/usage-types.mjs";
 import { USAGE_CONFRONTATION_OPTIONS } from "../rules/confrontation.mjs";
 import { formatSkillName, itemDisplayName } from "../core/identification.mjs";
-import { CONSUME_SKILL_KEY_PREFIX, consumeTargetItem, consumeKeyTargetName } from "../flow/usage-consumption.mjs";
+import { CONSUME_SKILL_KEY_PREFIX, consumeTargetItem, consumeKeyTargetName, USAGE_USES_TARGET } from "../flow/usage-consumption.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
 import { RANGE_SPAN_CAPABLE, normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
 import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from "../core/usage-derivation.mjs";
@@ -701,6 +701,8 @@ export async function prepareUsageContext(sheet, context) {
                 .filter(i => i.id !== parentId && hasAnyRes(i))
                 .map(i => ({ id: i.id, name: itemDisplayName(i) })) // 技能は 〈〉 整形
                 .sort((a, b) => a.name.localeCompare(b.name, "ja")),
+            // この用途の使用回数(2026-12-13)
+            { id: "@usage", name: USAGE_USES_TARGET["@usage"] },
             // 物理攻撃は「その攻撃に使う武器」の残弾・個数を消費先にできる(2026-12-09・個数は 2026-12-13)
             ...(usage.type === "physicalAttack"
                 ? Object.entries(ATTACK_WEAPON_TARGETS).map(([id, name]) => ({ id, name }))
@@ -720,7 +722,8 @@ export async function prepareUsageContext(sheet, context) {
             const isActorResource = isActionRank || isBounty;
             const weaponTarget = !isActorResource && isAttackWeaponTarget(t.itemId);
             const keyTarget = !isActorResource && isKeyTarget(t.itemId);
-            const selectedItem = isActorResource || weaponTarget ? null
+            const usageUsesTarget = !isActorResource && Object.hasOwn(USAGE_USES_TARGET, t.itemId ?? "");
+            const selectedItem = isActorResource || weaponTarget || usageUsesTarget ? null
                 : (t.itemId ? consumeTargetItem(actor, t.itemId) : (sheet._parentIsActor ? null : sheet._item));
             const known = isActorResource || keyTarget || !t.itemId || itemCandidates.some(o => o.id === t.itemId);
             const amount = Number(t.amount);

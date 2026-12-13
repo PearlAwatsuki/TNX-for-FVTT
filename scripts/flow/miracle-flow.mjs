@@ -109,7 +109,7 @@ export async function useMiracleDamage(actor, item, usage, { asOther = null } = 
     const category = usage.type === "miracleSocial" ? "social" : (usage.killCategory || "physical");
     const refs = await resolveMiracleTargets(actor, usage);
     if (!refs) return false;
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
     // 系統「トループの壊滅」は結果が壊滅しかない=選ぶものが無いので結果の選択を出さない
@@ -172,7 +172,7 @@ export async function useMiracleDestroy(actor, item, usage, { asOther = null } =
     if (!target) return false;
     const candidates = listDestroyableOutfits(target, usage).filter(i => !vehicleItem || i.uuid === vehicleItem.uuid);
     if (!candidates.length) { ui.notifications.warn(`「${target.name}」に破壊できるアウトフィットがありません。`); return false; }
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
     const picked = await TargetSelectionDialog.prompt({
@@ -262,7 +262,7 @@ export async function useMiracleSwap(actor, item, usage, { asOther = null } = {}
     const hostDoc = await fromUuid(hostUuid).catch(() => null);
     const host = hostDoc?.actor ?? hostDoc;
     if (!host) { ui.notifications.warn("宿主のアクターが見つかりません。"); return false; }
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
     await applyConsumptionPlan(plan);
@@ -301,7 +301,7 @@ export async function applyMiracleSwapDelegated({ actorUuid, hostUuid } = {}) {
 export async function useMiracleAcquire(actor, item, usage, { uuid, asOther = null } = {}) {
     const doc = await fromUuid(uuid).catch(() => null);
     if (!doc) { ui.notifications.warn("入手するアウトフィットを解決できませんでした。"); return false; }
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
     await applyConsumptionPlan(plan);
@@ -322,7 +322,7 @@ export async function useMiracleAcquire(actor, item, usage, { uuid, asOther = nu
  * @returns {Promise<boolean>} 発動したか
  */
 export async function useMiracleInsensible(actor, item, usage, { asOther = null } = {}) {
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
     await applyConsumptionPlan(plan);
@@ -363,7 +363,7 @@ export async function useMiracleInterference(actor, item, usage, { asOther = nul
             if (!picked) return false;
         }
     }
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets);
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
     await applyConsumptionPlan(plan);
