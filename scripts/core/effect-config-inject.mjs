@@ -301,16 +301,6 @@ export function registerEffectConfigInjection() {
         const anchor = root.querySelector('[name="transfer"], [name="disabled"]')?.closest(".form-group");
         if (anchor) anchor.after(group);
         else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(group);
-        // 組み合わせても重複しない(アウトフィットの銭蜘蛛など・2026-12-07): 合致した行を合算せず、最も効果の大きい1行だけ
-        // を採る(_gatherBonusSources)。後続の欄はこの欄の後ろへ並ぶ
-        const noComboStack = document.createElement("div");
-        noComboStack.classList.add("form-group", "tnx-no-combo-stack-field");
-        noComboStack.innerHTML = `
-            <label>組み合わせても重複しない</label>
-            <div class="form-fields">
-                <input type="checkbox" name="flags.${SYSTEM_ID}.noComboStack" ${app.document?.getFlag?.(SYSTEM_ID, "noComboStack") === true ? "checked" : ""}>
-            </div>`;
-        group.after(noComboStack);
 
         // 持続時間タブに TNX の持続を注入する(15-1・2026-08-29 ユーザー裁定「そもそも持続時間タブが
         // あるはずなので、そこにプルダウンを追加する。上書きでも良い」)。Foundry 標準のラウンド/秒は
@@ -479,7 +469,7 @@ export function registerEffectConfigInjection() {
             // 対決不可へのリアクションの許可(2026-12-09・〈運命の輪Ⅱ〉〈コールディフェンス〉): 受けている
             // キャラクターは対決不可にもリアクションできる(技能の同名の欄と同じ意味。照合は effectsAllowUnopposable)
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-ignores-unopposable-field", "対決不可にもリアクション可", "ignoresUnopposable"));
-            const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-no-combo-stack-field");
+            const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-stackable-field");
             let prev = after;
             for (const g of blockGroups) {
                 if (prev) prev.after(g); else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(g);

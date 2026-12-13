@@ -208,19 +208,23 @@ describe("gatherCheckBonusSources()（チャット内訳）", () => {
     ]);
   });
 
-  it("「組み合わせても重複しない」効果は、合致した行のうち最も有利な1行だけ", () => {
-    const keys = { type: "skill", skillKeys: ["perception", "cyber"] };
-    const rows = [{ key: "check.perception", value: "1" }, { key: "check.stealth", value: "1" }, { key: "check.cyber", value: "2" }];
-    expect(gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", changes: rows }], keys)).toEqual([{ name: "銭蜘蛛", value: 3 }]);
-    expect(gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", noComboStack: true, changes: rows }], keys))
+  // 「重複可」1つにまとめた規則(2026-12-13 ユーザー指示): 1つの効果から1回の判定が受ける修正は1回分。
+  // 銭蜘蛛の実データ(check.perception・check.stealth・check.cybertech が各 +1)で〈知覚〉と〈電脳〉を組み合わせる
+  const spider = [{ key: "check.perception", value: "1" }, { key: "check.stealth", value: "1" }, { key: "check.cybertech", value: "1" }];
+  const comboKeys = { type: "skill", skillKeys: ["perception", "cybertech"] };
+  it("「重複可」の無い効果は、組み合わせた判定で複数の行に当たっても最も有利な1行だけ", () => {
+    expect(gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", changes: spider }], comboKeys)).toEqual([{ name: "銭蜘蛛", value: 1 }]);
+  });
+
+  it("「重複可」の効果は、当たった行を全て足す", () => {
+    expect(gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", stackable: true, changes: spider }], comboKeys))
       .toEqual([{ name: "銭蜘蛛", value: 2 }]);
   });
 
-  it("「組み合わせても重複しない」効果の式の内訳も採った1行だけ", () => {
-    const keys = { type: "skill", skillKeys: ["perception", "cyber"] };
+  it("「重複可」の無い効果の式の内訳も採った1行だけ", () => {
     const evaluate = Object.assign(v => Number(v), { describe: v => ({ formula: v }) });
-    const [entry] = gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛", noComboStack: true,
-      changes: [{ key: "check.perception", value: "1" }, { key: "check.cyber", value: "2" }] }], keys, evaluate);
+    const [entry] = gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛",
+      changes: [{ key: "check.perception", value: "1" }, { key: "check.cybertech", value: "2" }] }], comboKeys, evaluate);
     expect(entry.value).toBe(2);
     expect(entry.formulaRows.map(r => r.formula)).toEqual(["2"]);
   });
@@ -349,7 +353,7 @@ describe("damageTakenChangeMatches() / gatherDamageTakenSources()（受けるダ
     expect(damageTakenChangeMatches("damage.dealt", crit)).toBe(false); // 攻撃側キーは対象外
   });
 
-  it("寄与: 効果内の該当行は合算・同一 identity のインスタンスは最も効果の大きい(最小)1つ・stackable は累積", () => {
+  it("寄与: 重複可でない効果は当たった行のうち最も効果の大きい(最小)1行・同一 identity のインスタンスも最小の1つ・stackable は累積", () => {
     const effs = [
       { identity: "guard", name: "鉄壁", changes: [{ key: "damage.taken", value: "-2" }, { key: "damage.taken.S", value: "-5" }] },
       { identity: "guard", name: "鉄壁", changes: [{ key: "damage.taken", value: "-3" }] },
@@ -359,18 +363,18 @@ describe("damageTakenChangeMatches() / gatherDamageTakenSources()（受けるダ
       { identity: "miss", name: "対象外", changes: [{ key: "damage.fromStyle.tatara", value: "-9" }] },
     ];
     expect(gatherDamageTakenSources(effs, crit)).toEqual([
-      { name: "鉄壁", value: -7 },   // 行の合算(-2-5)がインスタンス値。同 identity の -3 より効果大
+      { name: "鉄壁", value: -5 },   // 当たった行(-2・-5)のうち最小の1行(2026-12-13 指示)。同 identity の -3 より効果大
       { name: "呪い", value: 2 },
       { name: "対カブキ", value: -4 },
       { name: "重ねがけ", value: -1 },
     ]);
   });
 
-  it("taken と fromStyle が同一効果に併記されたら、どちらもその効果の内容として効く（合算・2026-07-17 裁定）", () => {
+  it("taken と fromStyle が同一効果に併記されても、重複可でなければ最も効果の大きい1行だけ（2026-12-13 指示で 2026-07-17 の合算を改めた）", () => {
     const effs = [
       { identity: "dual", name: "複合軽減", changes: [{ key: "damage.taken", value: "-2" }, { key: "damage.fromStyle.kabuki", value: "-6" }] },
     ];
-    expect(gatherDamageTakenSources(effs, crit)).toEqual([{ name: "複合軽減", value: -8 }]);
+    expect(gatherDamageTakenSources(effs, crit)).toEqual([{ name: "複合軽減", value: -6 }]);
   });
 });
 
@@ -401,12 +405,12 @@ describe("collectActorEffectBuffs()（アクター＋所有アイテムの effec
     expect(out).toHaveLength(2);
     expect(out[0]).toMatchObject({ identity: "a1", name: "自前", stackable: false });
     expect(out[1]).toMatchObject({ identity: "eid", name: "装備", stackable: true });
-    expect(out[0].noComboStack).toBe(false);
+    expect(out[0]).not.toHaveProperty("noComboStack");
   });
 
-  it("「組み合わせても重複しない」を引き継ぐ", () => {
+  it("旧フラグ「組み合わせても重複しない」(noComboStack)は読まない", () => {
     const actor = { effects: [{ id: "a1", name: "銭蜘蛛", active: true, flags: { "tokyo-nova-axleration": { noComboStack: true } }, changes: [] }], items: [] };
-    expect(collectActorEffectBuffs(actor)[0].noComboStack).toBe(true);
+    expect(collectActorEffectBuffs(actor)[0]).not.toHaveProperty("noComboStack");
   });
 });
 

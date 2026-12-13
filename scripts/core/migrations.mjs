@@ -163,6 +163,14 @@ export const MIGRATIONS = Object.freeze([
             }
         },
     },
+    {
+        version: 11,
+        name: "AE の「組み合わせても重複しない」を「重複可」にまとめる(旧フラグを消す)",
+        run: async () => {
+            const { removeNoComboStackFlags } = await import("./no-combo-stack-migration.mjs");
+            await removeNoComboStackFlags(game);
+        },
+    },
 ]);
 
 /** 未登録の設定を読んでも落ちないようにする(旧ゲートは将来削除されうる)。 */

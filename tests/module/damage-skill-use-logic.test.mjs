@@ -116,8 +116,7 @@ describe("gatherReductionSkillSources(［ダメージ軽減技能］の軽減量
         expect(values(effects, { category: "social", skillKeys: [] })).toEqual([1]);
     });
     it("同じ効果は1回分(重複可でなければ当たった行のうち大きい1行・同じ AE は大きいほう)", () => {
-        const one = effect("a", [{ key: "system.damage.reductionSkill", value: "1" }, { key: "system.damage.reductionSkill.physical", value: "3" }],
-            { noComboStack: true });
+        const one = effect("a", [{ key: "system.damage.reductionSkill", value: "1" }, { key: "system.damage.reductionSkill.physical", value: "3" }]);
         expect(values([one], { category: "physical", skillKeys: [] })).toEqual([3]);
         expect(values([effect("x", [{ key: "system.damage.reductionSkill", value: "2" }]),
             { ...effect("x", [{ key: "system.damage.reductionSkill", value: "5" }]), instance: "x2" }], { category: "physical", skillKeys: [] })).toEqual([5]);
