@@ -34,6 +34,12 @@ import { useModification } from "./modification-flow.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
 
+/** 攻撃のカードでカバーする対象を、判定の対象の形({uuid,name})にする。 */
+function coveringTargetRefs(cover) {
+    const t = game.messages.get(cover?.attackMessageId)?.getFlag(game.system.id, "attackCheck")?.targets?.[cover?.targetIndex];
+    return t ? [{ uuid: t.uuid, name: t.name }] : [];
+}
+
 /** ダメージのカードで選んだ対象の行を、判定の対象の形({uuid,name})にする。 */
 function damageModifyTargetRefs(cc) {
     const targets = game.messages.get(cc?.messageId)?.getFlag(game.system.id, "damageRoll")?.targets ?? [];
@@ -420,8 +426,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 攻撃/NPC取得/回復の専用フローも同じ前段を通る(2026-07-16 一本化)
     const base = await buildUsageCheckContext(actor, item, selectedUsage, {
         effectTargetOverride,
-        // ダメージのカードから使う判定: 対象はカードで選んだ対象の行(トークンのターゲットを求めない)
-        ...(openExtra.damageModify ? { presetTargetRefs: damageModifyTargetRefs(openExtra.damageModify) } : {}),
+        // ダメージのカードから使う判定は、カードで選んだ対象の行。攻撃のカードの「カバーリング」は、カバーする対象。
+        // どちらもトークンのターゲットを求めない
+        ...(openExtra.damageModify ? { presetTargetRefs: damageModifyTargetRefs(openExtra.damageModify) }
+            : openExtra.covering ? { presetTargetRefs: coveringTargetRefs(openExtra.covering) } : {}),
         // HUD情報収集はゴースト単独でも可能。対象解決層まで明示的に伝える。
         allowGhostWithoutDrone: !!openExtra.infoGathering,
     });

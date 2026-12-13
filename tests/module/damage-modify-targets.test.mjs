@@ -41,6 +41,16 @@ describe("ダメージのカードから使う判定の対象", () => {
         expect(ctxMock).toHaveBeenCalledWith(actor, item, expect.objectContaining({ _id: "u" }),
             expect.objectContaining({ presetTargetRefs: [{ uuid: "Actor.b", name: "乙" }] }));
     });
+    it("攻撃のカードの「カバーリング」から使う判定では、カバーする対象を判定の対象として渡す", async () => {
+        const { actor, item } = fixture();
+        const attack = { id: "atk", getFlag: (scope, key) => key === "attackCheck"
+            ? { targets: [{ uuid: "Actor.c", name: "丙" }, { uuid: "Actor.d", name: "丁" }] } : undefined };
+        game.messages.set("atk", attack);
+        item.system.actions[0].type = "covering";
+        await activate(actor, item, { usageId: "u", covering: { attackMessageId: "atk", targetIndex: 1, usageId: "u" } });
+        expect(ctxMock).toHaveBeenCalledWith(actor, item, expect.objectContaining({ _id: "u" }),
+            expect.objectContaining({ presetTargetRefs: [{ uuid: "Actor.d", name: "丁" }] }));
+    });
     it("ダメージのカードからでない判定では、対象を渡さない", async () => {
         const { actor, item } = fixture();
         await activate(actor, item, { usageId: "u" });
