@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalFormulaReference, formulaReferenceKeys, selectFormulaContributions, appendFormulaContribution } from "../../scripts/rules/formula-duplicates.mjs";
+import { canonicalFormulaReference, formulaReferenceKeys, selectFormulaContributions } from "../../scripts/rules/formula-duplicates.mjs";
 const actor = { uuid: "Actor.a", items: [] };
 const row = (formula, value, stackable = false) => ({ name: formula, value, stackable, referenceKeys: formulaReferenceKeys(formula, { actor }) });
 describe("式の直接参照の重複不可", () => {
@@ -49,13 +49,5 @@ describe("式の直接参照の重複不可", () => {
     });
     it("被ダメージ修正は最も低い修正値が有利", () => {
         expect(selectFormulaContributions([row("-@abilities.life.value", -5), row("-@system.life.total - 3", -8)], { pick: "min" }).total).toBe(-8);
-    });
-    it("事後に有利な式が追加されたら差額だけを加える", () => {
-        const first = selectFormulaContributions([row("@abilities.life.value+3", 8)]);
-        const added = appendFormulaContribution({ baseline: [], sources: first.sources }, row("@system.life.total+5", 10));
-        expect(added.delta).toBe(2);
-        expect(added.snapshot.sources.map(s => s.value)).toEqual([0, 10]);
-        const smaller = appendFormulaContribution(added.snapshot, row("@abilities.life.value+1", 6));
-        expect(smaller.delta).toBe(0);
     });
 });

@@ -115,14 +115,3 @@ export function selectFormulaContributions(rows, { baseline = [], pick = "max" }
     return { total: results.reduce((sum, row) => sum + row.value, 0), sources: results };
 }
 
-/** 事後修正でも既存の入力欄と比較し、最終合計の差だけを既存台帳へ足す。 */
-export function appendFormulaContribution(snapshot, row, { pick = "max" } = {}) {
-    const previous = snapshot?.sources ?? [];
-    const baseline = snapshot?.baseline ?? [];
-    const result = selectFormulaContributions([...previous, row], { baseline, pick });
-    return {
-        delta: result.total - previous.reduce((sum, source) => sum + source.value, 0),
-        snapshot: { baseline, sources: result.sources },
-        contribution: result.sources.at(-1),
-    };
-}
