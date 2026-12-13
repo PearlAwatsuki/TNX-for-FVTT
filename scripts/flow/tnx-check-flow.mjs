@@ -1808,7 +1808,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * manual: GMメニュー「達成値を修正(手動)」からの裁定ツール経路({label, mod} 確定済み・
      * 消費なし・ダメージ算出後も制限しない=2026-07-14)。
      */
-    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null, unlockMismatch = false } = {}) {
+    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null, unlockMismatch = false, provided = null } = {}) {
+        // provided: 右クリックメニュー「技能を使う」(2026-12-13)で、組み合わせた技能の判定の修正を合算した値
+        // ({mod, label})。0・評価できないときは手入力
         // unlockMismatch: GM メニュー「スート不一致を解除（手動）」(unlockSuitMismatch)。不一致を外して手動修正を適用する
         if (unlockMismatch && !(manual && game.user.isGM && TnxCheckFlow.suitMismatchLocked(message))) return;
         if (!unlockMismatch && TnxCheckFlow.suitMismatchLocked(message)) {
@@ -1848,6 +1850,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         } else if (manual) {
             // 手動修正(GMメニュー「達成値を修正」): 差分/上書きは呼び出し側で確定済み
             ({ mod, label, overrideTo } = manual);
+        } else if (provided && Number.isFinite(provided.mod) && provided.mod !== 0) {
+            mod = provided.mod;
+            label = provided.label ?? skill?.name ?? "";
         } else {
             // 修正値: 用途の判定修正値(式・@item.self=親技能)を評価。空/評価不能/0 は手入力
             // (手入力は「上書き」チェック可=入力値をそのまま新しい達成値にする・2026-07-14)

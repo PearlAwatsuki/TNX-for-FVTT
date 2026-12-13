@@ -171,6 +171,14 @@ describe("manual result correction", () => {
         expect(patch.mock.calls[0][1]["flags.tokyo-nova-axleration.checkResult.result.achievement"]).toBe(22);
         dom.window.close();
     });
+    it("技能で修正するときは、技能が出した値を技能の名前で積む(〈声援〉・2026-12-13)", async () => {
+        const { dom, message, patch } = fixture(8);
+        await Flow._applyCheckModify(message, { actor: { id: "a" }, skill: { name: "声援" }, provided: { mod: 4, label: "声援" } });
+        const updated = patch.mock.calls[0][1];
+        expect(updated["flags.tokyo-nova-axleration.checkResult.result.achievement"]).toBe(12);
+        expect(updated["flags.tokyo-nova-axleration.checkMods"].rows).toEqual([{ label: "声援", value: 4 }]);
+        dom.window.close();
+    });
     it("keeps an established zero editable", async () => {
         const { dom, message, patch } = fixture(0);
         expect(Flow.recheckBlockReason(message)).toBeNull();

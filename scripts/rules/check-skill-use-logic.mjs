@@ -1,0 +1,37 @@
+/**
+ * @fileoverview 判定のカードの右クリックメニュー「技能を使う」で出す用途(2026-12-13)。
+ *
+ * 〈声援〉「“あなた以外の対象がなんらかの判定を行なった時”に使用する。その判定の達成値に＋［レベル×2］する」の
+ * ように、出た判定の達成値を後から修正する技能を使う。ダメージのカードの「技能を使う」と同じく、押した人が操作して
+ * いるキャラクターの技能から選ぶ。ここは DOM・game に触れない部分。
+ */
+
+const SKILL_TYPES = new Set(["generalSkill", "styleSkill"]);
+/** 判定の後に使う技能のタイミング(「“…判定を行なった時”に使用する」は解説参照) */
+const OPEN_TIMINGS = new Set(["blank", "other", "explanation"]);
+
+const levelOk = item => Number(item.system?.levelTotal ?? item.system?.level) >= 1;
+const openTiming = item => {
+    const rows = item.system?.timing ?? [];
+    return !rows.length || rows.some(t => OPEN_TIMINGS.has(t?.value || "blank"));
+};
+const hasCheckModify = item => String(item.system?.checkBonusSelf ?? "").trim() !== "";
+const usable = usage => usage?.type === "declaration" && !usage.hideFromUsageSelection;
+
+/**
+ * 判定のカードから使える技能の用途の一覧。判定の修正(式)を持ち、タイミングが解説参照・その他・空欄の、
+ * レベル1以上の技能の宣言の用途。
+ * @param {object[]} skills キャラクターのアイテム
+ * @returns {Array<{itemId:string, usageId:string, usageName:string}>}
+ */
+export function enumerateCheckSkillOptions(skills) {
+    const options = [];
+    for (const item of skills ?? []) {
+        if (!SKILL_TYPES.has(item?.type) || !levelOk(item) || !openTiming(item) || !hasCheckModify(item)) continue;
+        const usages = (item.system?.actions ?? []).filter(usable);
+        for (const usage of usages) {
+            options.push({ itemId: item.id, usageId: usage._id ?? "", usageName: usages.length > 1 ? (usage.name ?? "") : "" });
+        }
+    }
+    return options;
+}

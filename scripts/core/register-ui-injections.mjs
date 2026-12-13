@@ -15,6 +15,7 @@ import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { manualEditDamage, canManageDamageResult } from "../flow/damage-flow.mjs";
 import { applyAttackPatch, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
 import { canReactToCheck, reactToCheck } from "../flow/check-reaction-flow.mjs";
+import { canUseSkillOnCheck, openCheckSkillUse } from "../flow/check-skill-use.mjs";
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 
 export function registerUiInjections() {
@@ -77,6 +78,13 @@ export function registerUiInjections() {
                         && (game.user.isGM || !m.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21);
                 },
                 onClick: (li) => TnxCheckFlow.manualEditAchievement(msgOf(li)),
+            },
+            {
+                label: "技能を使う",
+                icon: '<i class="fas fa-hand-sparkles"></i>',
+                // 判定の達成値を後から修正する技能(〈声援〉など・2026-12-13)。ダメージのカードの「技能を使う」と同じく誰でも
+                visible: (li) => canUseSkillOnCheck(msgOf(li)),
+                onClick: (li) => openCheckSkillUse(msgOf(li)),
             },
             {
                 label: "スート不一致を解除（手動）",
