@@ -151,6 +151,12 @@ export class WeaponDataModel extends SystemDataModel.mixin(
         mode: new fields.StringField({ initial: "exclude" }),
         key: new fields.StringField({ initial: "" }),
       }),
+      // 攻撃の相手への修正(2026-12-13): この武器が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
+      // 対象の防御力に加える(rules/opposing-mods.mjs)。防御力はヴィークルの防御力だけにもできる
+      opposingParryGuardBonus: new fields.StringField({ initial: "" }),
+      opposingDodgeBonus: new fields.StringField({ initial: "" }),
+      targetDefenceBonus: new fields.StringField({ initial: "" }),
+      targetDefenceVehicleOnly: new fields.BooleanField({ initial: false }),
     };
   }
 

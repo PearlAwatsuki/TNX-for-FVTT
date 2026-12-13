@@ -56,6 +56,28 @@ export function addCharacterDefence(defence, characterDefence) {
 }
 
 /**
+ * 攻撃の修正(攻撃の記録の opposingMods・2026-12-13)を加えた、対象の防御力(純関数)。
+ * ヴィークルの防御力だけの修正は、ヴィークルの防御力に足して最低0にする(ヴィークルが無ければ乗らない)。
+ * 全体の修正は合計に足し、結果は最低0。修正が無ければ従来の防御力(防具の合計＋キャラクターの防御力)。
+ * @param {Iterable<object>} items 防御力を出すアイテム(vehicleDefenceItems)
+ * @param {{S?:number,P?:number,I?:number}|undefined} characterDefence アクターの system.characterDefence
+ * @param {string} damageType
+ * @param {{all?:Array<{value:number}>, vehicle?:Array<{value:number}>}} [mods]
+ * @returns {number}
+ */
+export function defenceAgainstAttack(items, characterDefence, damageType, { all = [], vehicle = [] } = {}) {
+    const list = [...(items ?? [])];
+    const add = rows => (rows ?? []).reduce((s, r) => s + (Number(r?.value) || 0), 0);
+    const vehicles = list.filter(i => i.type === "vehicle");
+    const rest = defenceForType(addCharacterDefence(aggregateDefence(list.filter(i => i.type !== "vehicle")), characterDefence), damageType);
+    if (!["S", "P", "I"].includes(damageType)) return 0;
+    let vehicleDefence = defenceForType(aggregateDefence(vehicles), damageType);
+    const hasVehicle = vehicles.some(i => i.system?.isPrepared || readFlag(i.system ?? {}, "noPrepareRequired"));
+    if (hasVehicle) vehicleDefence = Math.max(0, vehicleDefence + add(vehicle));
+    return Math.max(0, rest + vehicleDefence + add(all));
+}
+
+/**
  * ダメージ種別に対応する防御力を返す(X は対応防御力が無く軽減なし=0・Damage_Rules)。
  * @param {{S:number,P:number,I:number}} defence
  * @param {string} damageType "S"|"P"|"I"|"X"|""

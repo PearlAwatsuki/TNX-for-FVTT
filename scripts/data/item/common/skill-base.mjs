@@ -103,6 +103,12 @@ export class SkillBaseTemplate extends SystemDataModel {
       // リアクション: 参加したパリーへの受け値修正
       guardBonusSelf: new fields.StringField({ initial: "" }),
       guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      // 攻撃の相手への修正(2026-12-13): この技能が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
+      // 対象の防御力に加える(rules/opposing-mods.mjs)。防御力はヴィークルの防御力だけにもできる
+      opposingParryGuardBonus: new fields.StringField({ initial: "" }),
+      opposingDodgeBonus: new fields.StringField({ initial: "" }),
+      targetDefenceBonus: new fields.StringField({ initial: "" }),
+      targetDefenceVehicleOnly: new fields.BooleanField({ initial: false }),
       // 購入の修正: 参加した購入でアウトフィットを改造して入手するときの改造値
       acquisitionModification: new fields.StringField({ initial: "" }),
     };

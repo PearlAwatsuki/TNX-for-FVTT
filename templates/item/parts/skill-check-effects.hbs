@@ -52,6 +52,28 @@
     </div>
 </div>
 
+{{!-- 攻撃の相手への修正(2026-12-13): この技能が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・対象の防御力に加える --}}
+<div class="skill-switch">
+    <div class="skill-switch__title">攻撃の相手への修正</div>
+    <div class="skill-switch__body">
+        <div class="form-group">
+            <label>相手のパリーの受け値修正（式）</label>
+            <input type="text" name="system.opposingParryGuardBonus" value="{{system.opposingParryGuardBonus}}">
+        </div>
+        <div class="form-group">
+            <label>相手のドッジの達成値修正（式）</label>
+            <input type="text" name="system.opposingDodgeBonus" value="{{system.opposingDodgeBonus}}">
+        </div>
+        <div class="skill-row">
+            <div class="form-group">
+                <label>対象の防御力修正（式）</label>
+                <input type="text" name="system.targetDefenceBonus" value="{{system.targetDefenceBonus}}">
+            </div>
+            <label class="usage-toggle-inline"><input type="checkbox" name="system.targetDefenceVehicleOnly" {{checked system.targetDefenceVehicleOnly}}>ヴィークルの防御力だけ</label>
+        </div>
+    </div>
+</div>
+
 <div class="skill-switch">
     <div class="skill-switch__title">リアクション</div>
     <div class="skill-switch__body">

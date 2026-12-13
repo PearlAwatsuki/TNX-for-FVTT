@@ -155,6 +155,32 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
                     categories: { physical: true, mental: false, social: false }, manual: false, skillKind: "" } : {}) });
         }
     }
+    // 攻撃の相手への修正(2026-12-13): 攻撃の用途で、参加した技能と使用武器の欄を行にする。評価は攻撃の判定のとき
+    // 攻撃する側で行う(rules/opposing-mods.mjs)。用途自身はこの欄を持たない
+    const opposing = { opposingParryGuardBonus: "opposingParryGuardBonuses", opposingDodgeBonus: "opposingDodgeBonuses",
+        targetDefenceBonus: "targetDefenceBonuses" };
+    for (const rows of Object.values(opposing)) effective[rows] = [];
+    if (isAttackType(local.type) && !reaction) {
+        const providers = [...skills.map(item => ({ item, kind: "skill" })), ...(weapons ?? []).map(item => ({ item, kind: "weapon" }))];
+        for (const { item, kind } of providers) {
+            const data = item?.system ?? {};
+            const source = data.identificationKey ?? "";
+            for (const [field, rows] of Object.entries(opposing)) {
+                const formula = String(data[field] ?? "").trim();
+                if (!formula) continue;
+                const self = kind === "skill" && item.id === parent.id;
+                if (!self && !source && /@item\.self\b/.test(formula)) {
+                    diagnostics.push({ code: "missing-formula-key", error: true, itemId: item.id,
+                        message: `「${item.name ?? item.id}」の修正式には識別キーが必要です。` });
+                    continue;
+                }
+                effective[rows].push({ source, label: item.name ?? item.id,
+                    formula: self ? formula : formula.replace(/@item\.self\b/g, () => `@item.${source}`),
+                    origin: { kind, itemId: item.id, field },
+                    ...(field === "targetDefenceBonus" ? { vehicleOnly: data.targetDefenceVehicleOnly === true } : {}) });
+            }
+        }
+    }
     // source is attribution, never ownership. Even identical manual rows are preserved.
     for (const rows of ["checkBonuses", "damageBonuses", "guardBonuses", "damageReductions"]) {
         effective[rows] = [...(local[rows] ?? []).map((row, index) => ({ ...copy(row),

@@ -51,6 +51,7 @@ import { loadSkillClassByKey } from "../dictionary/skill-dictionary.mjs";
 import { postMovementCard, buildMovementCardContent } from "./vehicle-move.mjs";
 import { resolveOpenReactions, checkReactionOutcome, CHECK_REACTION_FAILURE } from "../rules/reaction.mjs";
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
+import { evaluateOpposingMods, opposingDodgeSources } from "../rules/opposing-mods.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { AmountInputDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
@@ -278,6 +279,10 @@ export class TnxCheckFlow {
             damageBonusSelfCondition: supplied.damageBonusSelfCondition,
             damageType: supplied.damageType || ctx.attack.weaponDamageType || ctx.attack.damageType,
             damageTypeOptions: supplied.damageTypeOptions,
+            // 攻撃の相手への修正(2026-12-13): 参加した技能・使用武器の欄の行
+            opposingParryGuardBonuses: supplied.opposingParryGuardBonuses ?? [],
+            opposingDodgeBonuses: supplied.opposingDodgeBonuses ?? [],
+            targetDefenceBonuses: supplied.targetDefenceBonuses ?? [],
             ...(ctx.attack.category === "physical" && ctx.attack.weaponCanStun !== undefined
                 ? { stunCapable: ctx.attack.weaponCanStun || supplied.canStun === true } : {}),
         });
@@ -906,7 +911,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             skillKeys,
         });
         const jamSource = TnxCheckFlow._computeJammingSource(actor, conditions, upward);
-        const all = [...sources, ...condSources, ...(jamSource ? [jamSource] : [])];
+        // 攻撃する側からのドッジの達成値の修正(2026-12-13): 攻撃の記録で数値になったものを修正行として加える
+        const attackFlags = ctx.reaction?.attackMessageId
+            ? globalThis.game?.messages?.get?.(ctx.reaction.attackMessageId)?.getFlag?.(SYSTEM_ID, "attackCheck") : null;
+        const all = [...sources, ...condSources, ...(jamSource ? [jamSource] : []), ...opposingDodgeSources(attackFlags, ctx.reaction)];
         return { total: all.reduce((s, e) => s + e.value, 0), sources: all };
     }
 
@@ -1248,6 +1256,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill・2026-12-13)。判定中に足した技能も含む
         if (ctx.attack?.isAttack) ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
         if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
+        // 攻撃の相手への修正(2026-12-13): 攻撃する側の式をここで数値にし、攻撃の記録に載せる
+        if (ctx.attack?.isAttack) ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result,
+            actor.items?.get?.(ctx.sourceItemId) ?? null);
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す
         // (成否保留・リアクション導線つき・12-2。attack-flow は本フローを import するため動的 import)。
@@ -1474,7 +1485,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             patch[`flags.${SYSTEM_ID}.attackCheck.state`] = overall;
             patch[`flags.${SYSTEM_ID}.attackCheck.targets`] = newTargets;
             for (const key of ["damageBonuses", "damageBonusSelf", "damageBonusSelfStackable",
-                "damageBonusSelfCondition", "damageType", "damageTypeOptions"]) {
+                "damageBonusSelfCondition", "damageType", "damageTypeOptions", "opposingMods"]) {
                 if (ctx.attack[key] !== undefined) patch[`flags.${SYSTEM_ID}.attackCheck.${key}`] = ctx.attack[key];
             }
             if (ctx.attack.isAttack) patch[`flags.${SYSTEM_ID}.attackCheck.nextCheckExpiry`] = result.nextCheckExpiry;

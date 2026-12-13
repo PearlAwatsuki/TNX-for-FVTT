@@ -56,6 +56,7 @@ import { cardField, cardResult } from "../chat/chat-card.mjs";
 // ※物理攻撃が与えるのは肉体ダメージ(攻撃名とダメージ名がずれるのは物理のみ)。
 import { restoreReactionDefense, reactionEffectPatch } from "../rules/reaction-effects.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
+import { opposingParryGuard } from "../rules/opposing-mods.mjs";
 
 export const ATTACK_CATEGORY_LABELS = Object.freeze({
     physical: "物理攻撃",
@@ -182,6 +183,10 @@ export async function useAttack(item, usage) {
             // 対象条件(2026-09-01 承認): 自身の修正値の条件と「ウェットの対象には効果がない」
             // (行の条件は damageBonuses の各行が運ぶ)
             damageBonusSelfCondition: usage.damageBonusSelfCondition ?? null,
+            // 攻撃の相手への修正(2026-12-13): 参加した技能・使用武器の欄の行(rules/opposing-mods.mjs)
+            opposingParryGuardBonuses: usage.opposingParryGuardBonuses ?? [],
+            opposingDodgeBonuses: usage.opposingDodgeBonuses ?? [],
+            targetDefenceBonuses: usage.targetDefenceBonuses ?? [],
             noEffectVsWet: usage.noEffectVsWet === true,
             sourceItemId: item.id,
             attackWeaponIds,
@@ -1361,8 +1366,10 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         if (reactor) rows.push(...gatherParryGuardSources(collectActorEffectBuffs(reactor),
             createEffectBonusEvaluator(reactor, { result, withReferences: true })));
         const selected = selectFormulaContributions(rows);
-        parryGuardBonusSources = selected.sources;
-        resolvedParryGuard = Math.max(0, (Number(payload.parryGuardBase) || 0) + selected.total);
+        // 攻撃する側からの受け値の修正(2026-12-13・攻撃の記録で数値になったもの)。結果は最低0
+        const opposing = f.opposingMods?.parryGuard ?? [];
+        parryGuardBonusSources = [...selected.sources, ...opposing];
+        resolvedParryGuard = opposingParryGuard(Math.max(0, (Number(payload.parryGuardBase) || 0) + selected.total), opposing);
     }
     // 受けるダメージの軽減(技能の設定・攻撃の系統で絞る)。受け値と同じく判定の成立で効く
     let damageReduction = 0;

@@ -26,7 +26,7 @@ import { openDamageDraw } from "./damage-draw.mjs";
 import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { applyDamageChartResult } from "./condition-resolution.mjs";
-import { aggregateDefence, addCharacterDefence, defenceForType, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
+import { defenceAgainstAttack, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
 import { vehicleDefenceItems } from "../session/vehicle-state.mjs";
 import { vehicleDamageCategory } from "../rules/vehicle.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
@@ -293,6 +293,8 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     cardValue: f.cardValue ?? null,   // 命中判定のカード値(式の @card 用)
                     consumed: f.consumed ?? {},       // 用途の消費行で消費した点数(式の @consumed 用)
                     attackSkillStyles: f.attackSkillStyles ?? [],   // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)
+                    // 攻撃する側からの対象の防御力の修正(2026-12-13)。all=全体・vehicle=ヴィークルの防御力だけ
+                    opposingDefence: { all: f.opposingMods?.defence ?? [], vehicle: f.opposingMods?.vehicleDefence ?? [] },
                     cards: [played],
                     manualMod: form.manualMod,
                     stun: (category === "physical" || category === "mental") && f.stunDeclared === true,
@@ -1156,7 +1158,7 @@ function targetPlannedPreview(f, t) {
     // 防御力・受け値は「ダメージ算出」の一部＝各キャラの最終ダメージに含めて表示する(2026-07-16 ユーザー確定)
     let defence = 0;
     if (actor && category === "physical") {
-        const dv = defenceForType(addCharacterDefence(aggregateDefence(vehicleDefenceItems(actor)), actor.system?.characterDefence), f.damageType);
+        const dv = defenceAgainstAttack(vehicleDefenceItems(actor), actor.system?.characterDefence, f.damageType, f.opposingDefence ?? {});
         if (dv) defence = dv;
     }
     const parry = Number(t.parryGuard) || 0;
@@ -1308,7 +1310,7 @@ async function openMitigationDialog(message, applyCategory = null) {
                 wetNullified: true, ownBonusRows: [] };
         }
         if (category === "physical") {
-            const dv = defenceForType(addCharacterDefence(aggregateDefence(vehicleDefenceItems(r.actor)), r.actor.system?.characterDefence), f.damageType);
+            const dv = defenceAgainstAttack(vehicleDefenceItems(r.actor), r.actor.system?.characterDefence, f.damageType, f.opposingDefence ?? {});
             if (dv) { auto += dv; parts.push(`防御力(${f.damageType || "?"}) −${dv}`); }
         }
         if (r.parryGuard) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }
