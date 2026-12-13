@@ -470,6 +470,10 @@ export function checkChangeMatches(key, criteria) {
     if (criteria.checkSubKind !== p.kind) return false;
     // エリア限定: p.area が null でなければ criteria.appearanceArea が一致する必要がある
     if (p.kind === "appearance" && p.area !== null && p.area !== criteria.appearanceArea) return false;
+    // 社会下位区分の技能による登場判定(check.society.<区分>.appearance)
+    if (p.societyClass) {
+      return criteria.type === "skill" && (criteria.skills ?? []).some(s => s.societyClass === p.societyClass);
+    }
     // 技能キー指定なし(check.all.*): 全技能に合致
     if (!p.selector) return true;
     // 技能キー指定あり: 技能判定のみ照合
@@ -1246,6 +1250,10 @@ export function parseEffectTargetKey(key) {
     // すべて(技能の societyClass で照合。「あらゆる社会」はプレフィックス形 check.society_* が担う)
     // check.unique.<特殊の値>(スタイル技能の「特殊」・例 troopAcquire=トループ取得技能)/
     // check.comboSkill.single(「技能：単独」のスタイル技能)(2026-12-13)
+    // check.society.<下位区分>.appearance(2026-12-13): その社会下位区分の技能による登場判定
+    if (x === "society" && segs.length === 4 && segs[3] === "appearance") {
+      return { scope: "specialCheck", kind: "appearance", area: null, societyClass: segs[2], conditions };
+    }
     // check.general.alone(2026-12-13): 一般技能1つだけで、組み合わせない判定
     if (x === "general" && segs.length === 3 && segs[2] === "alone") {
       return { scope: "skillCheck", group: "generalAlone", conditions };

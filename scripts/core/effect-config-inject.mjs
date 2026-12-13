@@ -145,6 +145,8 @@ export function registerEffectConfigInjection() {
                 "check.<key>", "check.style.<key>", "check.works.<key>", "check.unique.<key>", "check.comboSkill.single", "check.general.alone",
                 "check.society.nation", "check.society.city",
                 "check.society.industry", "check.society.organization",
+                "check.society.nation.appearance", "check.society.city.appearance",
+                "check.society.industry.appearance", "check.society.organization.appearance",
                 // 攻撃系・タイミング系の固定判定補正(2026-09-24)
                 "check.physicalAttack", "check.mentalAttack", "check.socialAttack",
                 "check.meleeAttack", "check.rangedAttack",
