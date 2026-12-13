@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 
-// ダメージのカードの「技能を使う」(2026-12-12 計画 タスク5)
+// ダメージのカードの「このダメージを修正する技能を使う」(2026-12-12 計画 タスク5)
 let renderDamageCard, completeDamageModify, Socket;
 beforeAll(async () => {
     foundry.utils.deepClone = structuredClone;
@@ -54,11 +54,11 @@ describe("カードのボタン", () => {
         try {
             renderDamageCard({ id: "damage", getFlag: () => ({ category: "physical", cards: [{ name: "カード", value: 8 }],
                 targets: [target("Actor.b", "対象")], ...roll }) }, document.body);
-            return !!document.querySelector(".tnx-damage-skill-btn");
+            return document.querySelector(".tnx-damage-skill-btn")?.textContent.trim() ?? false;
         } finally { dom.window.close(); }
     };
-    it("通常のカードには、GM でなくても「技能を使う」を出す", () => {
-        expect(render({})).toBe(true);
+    it("通常のカードには、GM でなくても「このダメージを修正する技能を使う」を出す", () => {
+        expect(render({})).toBe("このダメージを修正する技能を使う");
     });
     it("神業のダメージカードと、適用済みのカードには出さない", () => {
         expect(render({ miracle: { name: "神の御言葉" }, miracleResult: "dead" })).toBe(false);
@@ -127,5 +127,25 @@ describe("completeDamageModify", () => {
         const reduced = fixture({ effects });
         await completeDamageModify(cc([row("甲", "-3", { skillKind: "reduction", source: "mikiri" })]), success);
         expect(modsOf(reduced.roll).map(m => [m.label, m.value])).toEqual([["甲", -3], ["探偵覚悟", -2]]);
+    });
+});
+
+describe("選ぶ画面の題", () => {
+    const skill = (id, extra = {}) => ({ id, type: "styleSkill", name: id, system: { identificationKey: id, level: 1, levelTotal: 1,
+        damageBonusSelf: "-3", timing: [{ value: "explanation" }], comboSkill: [], target: "multi", ...extra,
+        actions: [{ _id: `u-${id}`, type: "declaration", settingsVersion: 1, consumeTargets: [] }] } });
+    it("技能は「ダメージを修正する技能を選ぶ」、対象は「ダメージを修正する対象を選ぶ」で選ばせる", async () => {
+        const { actor, message } = fixture();
+        const skills = [skill("甲"), skill("乙", { noCombo: true })];
+        actor.items = Object.assign(skills, { get: id => skills.find(s => s.id === id) ?? null });
+        actor.isOwner = true;
+        vi.stubGlobal("canvas", { tokens: { controlled: [{ actor }] } });
+        const { ChoiceButtonDialog, ListSelectionDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
+        const choice = vi.spyOn(ChoiceButtonDialog, "prompt").mockResolvedValue("0");
+        const list = vi.spyOn(ListSelectionDialog, "prompt").mockResolvedValue(null);
+        const { openDamageSkillUse } = await import("../../scripts/flow/damage-skill-use.mjs");
+        await openDamageSkillUse(message);
+        expect(choice.mock.calls[0][0].title).toBe("ダメージを修正する技能を選ぶ");
+        expect(list.mock.calls[0][0].title).toBe("ダメージを修正する対象を選ぶ");
     });
 });

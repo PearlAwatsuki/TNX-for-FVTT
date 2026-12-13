@@ -1285,7 +1285,7 @@ export function parseEffectTargetKey(key) {
       return null;
     }
     // ［ダメージ軽減技能］の軽減量(2026-12-12): damage.reductionSkill[.<系統>|.<技能の識別キー>]。値は正で軽減量を
-    // 増やす。効くのは［ダメージ軽減技能］が参加した用途をダメージのカードの「技能を使う」で使ったときだけで、
+    // 増やす。効くのは［ダメージ軽減技能］が参加した用途をダメージのカードの「このダメージを修正する技能を使う」で使ったときだけで、
     // 1回の使用につき1回足す(rules/damage-skill-use-logic.mjs の reductionSkillBonus)
     if (segs[1] === "reductionSkill") {
       return { scope: "damageReductionSkill", selector: segs.length > 2 ? segs.slice(2).join(".") : null, conditions };

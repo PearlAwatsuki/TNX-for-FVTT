@@ -286,7 +286,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackPower,
                     // 対象なし(RL 手動運用)のときの修正行。対象がいる場合は各対象の bonusRows が正
                     damageBonuses: damageBonusRows,
-                    mods: [],   // 事後修正(カードの「技能を使う」で積む)
+                    mods: [],   // 事後修正(カードの「このダメージを修正する技能を使う」で積む)
                     attackSourceName: f.attackSourceName ?? "",
                     diff: f.diff ?? null,
                     achievement: f.achievement ?? null,
@@ -498,7 +498,7 @@ export function renderDamageCard(message, html) {
     // 10上限は恒久軽減(防御力・受け値=対象ごと)の後＝算出の一番最後(2026-07-16 裁定=KI-024)の
     // ため、共有台帳には出さず各対象行の内訳に表示する
     const stunLabel = f.category === "mental" ? "説得" : "スタン";
-    // 事後修正(カードの「技能を使う」で積んだ行=算出後〜適用前・対象ごとの
+    // 事後修正(カードの「このダメージを修正する技能を使う」で積んだ行=算出後〜適用前・対象ごとの
     // 10上限の後に乗る)。上書きは「→N」表記
     for (const m of (f.mods ?? [])) {
         row(ledger, `事後修正（${esc(m.label || "用途")}）`,
@@ -609,12 +609,12 @@ export function renderDamageCard(message, html) {
         }
     }
 
-    // 技能を使う(2026-12-12): 誰でも押せる。押した人が操作しているキャラクターの技能でダメージを修正する
+    // 「このダメージを修正する技能を使う」(2026-12-12): 誰でも押せる。押した人が操作しているキャラクターの技能でダメージを修正する
     if (!f.miracle) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tnx-chat-btn tnx-damage-skill-btn";
-        btn.innerHTML = '<i class="fas fa-hand-sparkles"></i> 技能を使う';
+        btn.innerHTML = '<i class="fas fa-hand-sparkles"></i> このダメージを修正する技能を使う';
         btn.addEventListener("click", () => import("./damage-skill-use.mjs").then(m => m.openDamageSkillUse(message))
             .catch(error => ui.notifications.warn(error?.message ?? String(error))));
         area.appendChild(btn);

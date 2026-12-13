@@ -1809,7 +1809,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * 消費なし・ダメージ算出後も制限しない=2026-07-14)。
      */
     static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null, unlockMismatch = false, provided = null } = {}) {
-        // provided: 右クリックメニュー「技能を使う」(2026-12-13)で、組み合わせた技能の判定の修正を合算した値
+        // provided: 右クリックメニュー「この判定の達成値を修正する技能を使う」(2026-12-13)で、組み合わせた技能の判定の修正を合算した値
         // ({mod, label})。0・評価できないときは手入力
         // unlockMismatch: GM メニュー「スート不一致を解除（手動）」(unlockSuitMismatch)。不一致を外して手動修正を適用する
         if (unlockMismatch && !(manual && game.user.isGM && TnxCheckFlow.suitMismatchLocked(message))) return;

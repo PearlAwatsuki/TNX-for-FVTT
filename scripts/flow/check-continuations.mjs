@@ -82,7 +82,7 @@ export const CONTINUATIONS = Object.freeze({
             await completeCoveringFromCheck(cc, result, { coverer: game.actors.get(actorId) ?? null });
         },
     },
-    // ダメージの修正(2026-12-12): ダメージのカードの「技能を使う」で行った判定。成立なら、組み合わせた技能の
+    // ダメージの修正(2026-12-12): ダメージのカードの「このダメージを修正する技能を使う」で行った判定。成立なら、組み合わせた技能の
     // ダメージ修正を合算して選んだ対象の修正行へ積む。再判定では、その判定の行を置き換える
     damageModify: {
         async apply(cc, result, { suitMismatch, messageId = null, actorId = null } = {}) {
@@ -94,7 +94,7 @@ export const CONTINUATIONS = Object.freeze({
             await completeDamageModify(cc, result, { messageId, actorId, rerun: true });
         },
     },
-    // 判定のカードの「技能を使う」で、判定をする技能(技能：単独の〈声援〉など・2026-12-13): 成立したら元の判定に
+    // 判定のカードの「この判定の達成値を修正する技能を使う」で、判定をする技能(技能：単独の〈声援〉など・2026-12-13): 成立したら元の判定に
     // 修正を積む。再判定・修正では失敗→成功になったときだけ積む(成功→失敗は表示のみ)
     checkModify: {
         rerunOnSuccessOnly: true,

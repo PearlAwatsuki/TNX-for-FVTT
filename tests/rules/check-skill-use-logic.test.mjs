@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { enumerateCheckSkillOptions, isOwnCheckModifyRow } from "../../scripts/rules/check-skill-use-logic.mjs";
 
-// 判定のカードの右クリックメニュー「技能を使う」で出す用途(〈声援〉「“あなた以外の対象がなんらかの判定を行なった時”に
+// 判定のカードの右クリックメニュー「この判定の達成値を修正する技能を使う」で出す用途(〈声援〉「“あなた以外の対象がなんらかの判定を行なった時”に
 // 使用する。その判定の達成値に＋［レベル×2］する」)
 const skill = (id, { level = 1, cb = "@skill.x.level * 2", timing = "explanation", actions = [{ _id: `${id}u`, type: "declaration" }], type = "styleSkill" } = {}) => ({
     id, type, name: id, system: { level, levelTotal: level, checkBonusSelf: cb, timing: [{ value: timing }], actions },

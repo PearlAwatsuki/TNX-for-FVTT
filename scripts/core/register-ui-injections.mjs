@@ -80,9 +80,9 @@ export function registerUiInjections() {
                 onClick: (li) => TnxCheckFlow.manualEditAchievement(msgOf(li)),
             },
             {
-                label: "技能を使う",
+                label: "この判定の達成値を修正する技能を使う",
                 icon: '<i class="fas fa-hand-sparkles"></i>',
-                // 判定の達成値を後から修正する技能(〈声援〉など・2026-12-13)。ダメージのカードの「技能を使う」と同じく誰でも
+                // 判定の達成値を後から修正する技能(〈声援〉など・2026-12-13)。ダメージのカードの「このダメージを修正する技能を使う」と同じく誰でも
                 visible: (li) => canUseSkillOnCheck(msgOf(li)),
                 onClick: (li) => openCheckSkillUse(msgOf(li)),
             },

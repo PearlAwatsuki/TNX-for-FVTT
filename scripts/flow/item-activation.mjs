@@ -47,7 +47,7 @@ function damageModifyTargetRefs(cc) {
     return (cc?.targetIndices ?? []).map(i => targets[i]).filter(Boolean).map(t => ({ uuid: t.uuid, name: t.name }));
 }
 
-/** 判定のカードの「技能を使う」でする判定の対象は、元の判定をした人({uuid,name})。 */
+/** 判定のカードの「この判定の達成値を修正する技能を使う」でする判定の対象は、元の判定をした人({uuid,name})。 */
 function checkModifyTargetRefs(cc) {
     const actorId = game.messages.get(cc?.messageId)?.getFlag(game.system.id, "checkResult")?.actorId;
     const actor = actorId ? game.actors.get(actorId) : null;
@@ -138,7 +138,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         // 保存しない用途が渡される(selectReactionSkill)。資格は判定の直前に最終検証で確かめる
         selectedUsage = reaction.usage;
     } else if (openExtra.damageModify?.usage) {
-        // ダメージのカードの「技能を使う」で選んだ組み合わせ(2026-12-12): 構成を書き入れた保存しない用途。
+        // ダメージのカードの「このダメージを修正する技能を使う」で選んだ組み合わせ(2026-12-12): 構成を書き入れた保存しない用途。
         // 判定の文脈(完了継続 damageModify)には用途そのものは持たせない
         const { usage, ...rest } = openExtra.damageModify;
         selectedUsage = usage;
@@ -184,7 +184,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;
-    // 判定のカードの「技能を使う」でする判定(2026-12-13): その技能自身の判定の修正は元の判定へ積む値なので、この判定には入れない
+    // 判定のカードの「この判定の達成値を修正する技能を使う」でする判定(2026-12-13): その技能自身の判定の修正は元の判定へ積む値なので、この判定には入れない
     if (openExtra.checkModify) {
         selectedUsage = { ...selectedUsage, checkBonuses: (selectedUsage.checkBonuses ?? []).filter(r => !isOwnCheckModifyRow(r, item.id)) };
     }

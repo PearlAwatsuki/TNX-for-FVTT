@@ -1,5 +1,5 @@
 /**
- * @fileoverview ダメージのカードの「技能を使う」(2026-12-12 ユーザー指示・計画 タスク5)。
+ * @fileoverview ダメージのカードの「このダメージを修正する技能を使う」(2026-12-12 ユーザー指示・計画 タスク5)。
  *
  * 誰でも押せる。押した人が操作しているキャラクター(GM 権限なら選択中のトークン)の用途を、リアクションの
  * 一覧と同じく組み合わせも並べて出し、修正する対象を選ばせ、判定(または宣言)をする。判定が成立したら、
@@ -29,7 +29,7 @@ const SKILL_TYPES = ["generalSkill", "styleSkill"];
 const targetModeOf = usage => (usage?.target === "self" ? "self" : usage?.target === "single" ? "single" : "multi");
 
 /**
- * 「技能を使う」ボタン。
+ * 「このダメージを修正する技能を使う」ボタン。
  * @param {ChatMessage} message ダメージのカード
  */
 export async function openDamageSkillUse(message) {
@@ -88,7 +88,7 @@ async function pickOption(actor, options) {
     const skillOptions = options.map(toOption).filter((_, i) => !options[i].comboId);
     const comboOptions = options.map(toOption).filter((_, i) => options[i].comboId);
     const picked = await ChoiceButtonDialog.prompt({
-        title: "技能を使う: 使用技能の選択",
+        title: "ダメージを修正する技能を選ぶ",
         groups: comboOptions.length
             ? [{ label: skillOptions.length ? "技能" : "", options: skillOptions }, { label: "技能の組み合わせ", options: comboOptions }]
             : [{ label: "", options: skillOptions }],
@@ -124,7 +124,7 @@ async function pickTargets(f, actor, targetMode) {
     if (selectable.length === 1) return [selectable[0].index];
     const multi = targetMode === "multi";
     const picked = await ListSelectionDialog.prompt({
-        title: "技能を使う: 修正する対象",
+        title: "ダメージを修正する対象を選ぶ",
         options: choices.map(c => ({ value: String(c.index), label: c.label, ...(c.selectable ? {} : { disabled: c.reason }) })),
         multi, min: 1,
     });

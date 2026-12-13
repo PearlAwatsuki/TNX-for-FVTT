@@ -1,8 +1,8 @@
 /**
- * @fileoverview 判定のカードの右クリックメニュー「技能を使う」(2026-12-13)。
+ * @fileoverview 判定のカードの右クリックメニュー「この判定の達成値を修正する技能を使う」(2026-12-13)。
  *
  * 〈声援〉「“あなた以外の対象がなんらかの判定を行なった時”に使用する。その判定の達成値に＋［レベル×2］する」の
- * ように、出た判定の達成値を後から修正する技能を使う。ダメージのカードの「技能を使う」と同じく誰でも使え、押した人が
+ * ように、出た判定の達成値を後から修正する技能を使う。ダメージのカードの「このダメージを修正する技能を使う」と同じく誰でも使え、押した人が
  * 操作しているキャラクターの技能から選ぶ。値はその技能の判定の修正(式)を使う人のデータで出し、評価できなければ
  * 手入力。修正の適用・消費・成否の出し直しは「達成値を修正」と同じ処理(_applyCheckModify)。
  * 判定の用途(技能：単独。その技能だけで判定する)は、判定した人を対象にその判定をし(消費は判定の流れで行う)、
@@ -30,7 +30,7 @@ export function canUseSkillOnCheck(message) {
 }
 
 /**
- * 「技能を使う」。
+ * 「この判定の達成値を修正する技能を使う」。
  * @param {ChatMessage} message 判定のカード
  */
 export async function openCheckSkillUse(message) {
@@ -83,7 +83,7 @@ export async function completeCheckModify(cc, result, { suitMismatch = false, ac
 
 async function pickOption(actor, options) {
     const picked = await ChoiceButtonDialog.prompt({
-        title: "技能を使う: 使用技能の選択",
+        title: "達成値を修正する技能を選ぶ",
         groups: [{ label: "", options: options.map((o, i) => {
             const body = itemDisplayName(actor.items.get(o.itemId)) + (o.usageName ? `（${o.usageName}）` : "");
             return { value: String(i), body, tooltip: body };

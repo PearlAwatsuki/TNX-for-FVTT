@@ -147,3 +147,17 @@ describe("canReactToCheck()", () => {
         expect(CheckReaction.canReactToCheck(messageOf({ attackCheck: opposedCard({ state: "fumble" }) }))).toBe(true);
     });
 });
+
+describe("判定のカードの右クリックメニューの名前", () => {
+    it("達成値を修正する技能を使う項目は「この判定の達成値を修正する技能を使う」と出す", () => {
+        table();
+        const hooks = {};
+        vi.stubGlobal("Hooks", { on: (name, fn) => { hooks[name] = fn; }, once: () => {} });
+        Register.registerUiInjections();
+        const options = [];
+        hooks.getChatMessageContextOptions(null, options);
+        const labels = options.map(o => o.label);
+        expect(labels).toContain("この判定の達成値を修正する技能を使う");
+        expect(labels).not.toContain("技能を使う");
+    });
+});
