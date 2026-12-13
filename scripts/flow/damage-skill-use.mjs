@@ -174,7 +174,9 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         const resolved = await fromUuid(t.uuid).catch(() => null);
         const targetActor = resolved?.actor ?? resolved ?? null;
         const { sources } = await evaluateBonusRows(formulaRows, actor, result, null, targetActor, parentItem, { withReferences: true });
-        const selected = selectFormulaContributions([...sources, ...manual]);
+        // 軽減(負の値)どうしの重複では、軽減の大きいほうが有利
+        const reducing = sources.some(s => s.value < 0) && !sources.some(s => s.value > 0);
+        const selected = selectFormulaContributions([...sources, ...manual], { pick: reducing ? "min" : "max" });
         let bonus = 0;
         let bonusLabel = "";
         // ［ダメージ軽減技能］が参加し、合計が軽減(負)のときだけ、軽減量を増やす AE を1回足す

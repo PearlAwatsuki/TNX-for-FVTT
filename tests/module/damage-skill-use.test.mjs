@@ -86,6 +86,11 @@ describe("completeDamageModify", () => {
         await completeDamageModify(cc([row("甲", "-@card"), row("乙", "-@card")]), success);
         expect(modsOf(roll)).toEqual([expect.objectContaining({ value: -4 })]);
     });
+    it("同じ式キーの軽減が重なれば、軽減の大きいほうを採る", async () => {
+        const { roll } = fixture();
+        await completeDamageModify(cc([row("甲", "-@card"), row("乙", "-@card+-2")]), success);
+        expect(modsOf(roll)).toEqual([expect.objectContaining({ label: "乙", value: -6 })]);
+    });
     it("系統の合わない行は足さない", async () => {
         const { roll } = fixture({ roll: { category: "mental" } });
         await completeDamageModify(cc([row("甲", "-3", { categories: { physical: true, mental: false, social: true } }), row("乙", "-1")]), success);
