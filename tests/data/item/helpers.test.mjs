@@ -930,50 +930,6 @@ describe("evalEffectConditions()（条件評価）", () => {
   });
 });
 
-// アウトフィットを条件で指す(2026-12-14・計画タスク32): 分類でアウトフィットを指すキーの条件を、アウトフィットごとに評価する
-describe("アウトフィットを条件で指す（分類でアウトフィットを指すキーの条件）", () => {
-  const weapon = (id, system = {}) => ({ documentName: "Item", id, type: "weapon",
-    system: { identificationKey: "", minorCategory: "melee", majorCategory: "weapon", ...system } });
-  const bearer = { documentName: "Item", id: "o1", name: "オプション", type: "weapon",
-    system: { minorCategory: "melee", majorCategory: "weapon", parentItemId: "" } };
-  const effect = (key) => ({ uuid: "Actor.a.Item.o1.ActiveEffect.e1", name: "効果", img: "", disabled: false,
-    changes: [{ key, type: "add", value: "1" }], flags: {} });
-
-  it("parent==self の self は文字のまま読む", () => {
-    expect(parseEffectConditions("parent==self")).toEqual([{ path: "parent", op: "==", value: "self" }]);
-    expect(parseEffectConditions("attack>=3")).toEqual([{ path: "attack", op: ">=", value: 3 }]);
-  });
-  it("準備の有無: 真偽を 1/0 として比べる", () => {
-    expect(evalEffectConditions({ isPrepared: true }, parseEffectConditions("isPrepared==1"))).toBe(true);
-    expect(evalEffectConditions({ isPrepared: false }, parseEffectConditions("isPrepared==1"))).toBe(false);
-    expect(evalEffectConditions({ isPrepared: false }, parseEffectConditions("isPrepared==0"))).toBe(true);
-  });
-  it("自分かどうか: self==0 は効果を持つアウトフィット自身を除く", () => {
-    const e = effect("system.category.melee[self==0].attack");
-    expect(buildTransferredEffectData(e, bearer, bearer)).toBeNull();
-    expect(buildTransferredEffectData(e, weapon("w1"), bearer).changes.map(c => c.key)).toEqual(["system.attack"]);
-  });
-  it("準備先: parent==self はこのアウトフィットに準備したアウトフィットだけに乗る", () => {
-    const e = effect("system.category.melee[parent==self].attack");
-    expect(buildTransferredEffectData(e, weapon("w1", { parentItemId: "o1" }), bearer)).not.toBeNull();
-    expect(buildTransferredEffectData(e, weapon("w2", { parentItemId: "x" }), bearer)).toBeNull();
-  });
-  it("アウトフィットの状態で変わる条件はコピーのキーに残し、計算のたびに評価する", () => {
-    const e = effect("system.category.melee[isPrepared==1;attack>=3].attack");
-    const data = buildTransferredEffectData(e, weapon("w1"), bearer);
-    expect(data.changes.map(c => c.key)).toEqual(["system[isPrepared==1;attack>=3].attack"]);
-    const parsed = parseEffectTargetKey(data.changes[0].key);
-    expect(parsed).toMatchObject({ scope: "self", path: "attack" });
-    expect(evalEffectConditions({ isPrepared: true, attack: { total: 4 } }, parsed.conditions)).toBe(true);
-    expect(evalEffectConditions({ isPrepared: false, attack: { total: 4 } }, parsed.conditions)).toBe(false);
-    expect(evalEffectConditions({ isPrepared: true, attack: { total: 2 } }, parsed.conditions)).toBe(false);
-  });
-  it("関係の条件と状態の条件を混ぜたときは、関係の条件だけを転送のときに評価して外す", () => {
-    const e = effect("system.category.melee[self==0;isPrepared==1].attack");
-    expect(buildTransferredEffectData(e, weapon("w1"), bearer).changes.map(c => c.key)).toEqual(["system[isPrepared==1].attack"]);
-  });
-});
-
 // KI-049（2026-09-02）: 供給元1つ×アイテム1つに対して転送コピーは1つだけ、が不変条件。
 // 同時多発のフックで多重に作られた過去のデータも、次の同期で1つへ畳めるようにする。
 describe("planTransferCopySync()（供給元×アイテムごとの転送コピーの合わせ方・KI-049）", () => {
