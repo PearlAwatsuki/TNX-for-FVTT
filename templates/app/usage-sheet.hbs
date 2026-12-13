@@ -216,6 +216,15 @@
                     <span class="usage-info-line">{{#if isAcquireExtraMode}}なし（判定を行いません）{{else if (eq npcAcquireMode "bunshin")}}10 固定（達成値10以上で呼び出し成功）{{else}}なし（達成値がそのまま人数/エニグマポイント）{{/if}}</span>
                 </div>
                 {{/unless}}
+                {{!-- 判定の種類(2026-12-13): 正体を看破する判定 等。その種類の判定への修正が乗る --}}
+                {{#if showCheckKind}}
+                <div class="usage-form-row">
+                    <label class="usage-field-label">判定の種類</label>
+                    <select name="checkKind" {{#unless editable}}disabled{{/unless}}>
+                        {{selectOptions checkKindOptions selected=usage.checkKind}}
+                    </select>
+                </div>
+                {{/if}}
 
                 </div>
             </fieldset>

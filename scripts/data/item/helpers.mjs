@@ -487,6 +487,10 @@ export function checkChangeMatches(key, criteria) {
   if (p.scope === "withAbilityCheck") {
     return (criteria.type === "skill" || criteria.type === "ability") && criteria.ability === p.ability;
   }
+  // 判定の種類(check.kind.*・2026-12-13): 能力値判定+技能判定。制御判定は対象外
+  if (p.scope === "kindCheck") {
+    return (criteria.type === "skill" || criteria.type === "ability") && !!criteria.checkKind && criteria.checkKind === p.kind;
+  }
   if (criteria.type === "ability") return p.scope === "abilityCheck" && p.ability === criteria.ability;
   if (criteria.type === "control") return p.scope === "controlCheck" && p.ability === criteria.ability;
   if (criteria.type === "skill") {
@@ -709,6 +713,15 @@ export function gatherConditionMagnitudeSources(effects, scope, kind, evaluateVa
   return _gatherBonusSources(effects, (key) => {
     const p = parseEffectTargetKey(key);
     return p?.scope === scope && p.selector === kind;
+  }, { evaluateValue });
+}
+
+/** 判定の種類の制御値への加算(system.control.<種類>・2026-12-13)。目標値になる制御値の持ち主の効果から読む。 */
+export function gatherControlKindSources(effects, kind, evaluateValue = Number) {
+  if (!kind) return [];
+  return _gatherBonusSources(effects, (key) => {
+    const p = parseEffectTargetKey(key);
+    return p?.scope === "controlKind" && p.selector === kind;
   }, { evaluateValue });
 }
 
@@ -1261,6 +1274,10 @@ export function parseEffectTargetKey(key) {
     if (x === "society" && segs.length === 4 && segs[3] === "appearance") {
       return { scope: "specialCheck", kind: "appearance", area: null, societyClass: segs[2], conditions };
     }
+    // check.kind.<種類>(2026-12-13): その種類の判定(正体を看破する判定 等・rules/check-kinds.mjs)
+    if (x === "kind") {
+      return segs.length === 3 ? { scope: "kindCheck", kind: segs[2], conditions } : null;
+    }
     // check.general.alone(2026-12-13): 一般技能1つだけで、組み合わせない判定
     if (x === "general" && segs.length === 3 && segs[2] === "alone") {
       return { scope: "skillCheck", group: "generalAlone", conditions };
@@ -1440,6 +1457,11 @@ export function parseEffectTargetKey(key) {
   // 自分がパリーしたときの受け値への加算(2026-12-13): system.guard.parry。パリーの成立時に受け手の効果から読む。
   // 品自身の受け値 system.guard.value(素のキー)とは別
   if (ns === "guard" && after.join(".") === "parry") return { scope: "parryGuard", conditions };
+  // その種類の判定で自分の制御値が目標値になるときの加算(2026-12-13): system.control.<種類>。
+  // 能力値の制御値(system.control.<能力値>)とは別
+  if (ns === "control" && after.length === 1 && !ABILITY_NAMES.includes(after[0])) {
+    return { scope: "controlKind", selector: after[0], conditions };
+  }
   switch (ns) {
     case "ability": return after.length ? { scope: "ability", path: after.join("."), conditions } : null;
     case "control": return after.length ? { scope: "control", path: after.join("."), conditions } : null;

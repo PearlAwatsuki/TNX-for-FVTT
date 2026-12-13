@@ -53,6 +53,7 @@ import { resolveOpenReactions, checkReactionOutcome, CHECK_REACTION_FAILURE } fr
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
 import { evaluateOpposingMods, opposingDodgeSources } from "../rules/opposing-mods.mjs";
 import { evaluateResourceChanges } from "../rules/resource-changes.mjs";
+import { controlTargetValue } from "../rules/check-kinds.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { AmountInputDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
@@ -68,6 +69,8 @@ import { expireNextCheckEffects, expireResolvedAttackEffects } from "../core/nex
  * @property {string}        skillLabel       - 表示用技能名 "〈電脳〉+〈ハッキング〉" 等
  * @property {string[]}      validSuits       - 使用可能スート ["spade","heart"] 等
  * @property {number|null}   targetValue      - 目標値（未決定は null）
+ * @property {string|null}   [checkKind]      - 判定の種類（rules/check-kinds.mjs・なしは null）
+ * @property {{uuid:string,name:string}|null} [controlTargetRef] - 目標値になる制御値を持つ対象
  * @property {string|null}   requestMessageId - RL 要求 ChatMessage ID（自発判定は null）
  */
 
@@ -1143,6 +1146,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         // 能力値コンテキストを先に構築（報酬点プレビュー計算と本計算で共用）
         const abilitiesCtx = suitMismatch ? null : TnxCheckFlow._buildAbilitiesCtx(actor);
+
+        // 目標値「制御値」の用途(2026-12-13): 対象の、出したスートの能力値の制御値に、この判定の種類への
+        // 加算(system.control.<種類>)を足して目標値にする
+        if (ctx.controlTargetRef && !suitMismatch && ctx.type !== "controlCheck") {
+            const target = await fromUuid(ctx.controlTargetRef.uuid).catch(() => null);
+            if (target) ctx.targetValue = controlTargetValue(target, SUIT_TO_ABILITY[suit], ctx.checkKind ?? null).value;
+        }
         // 判定バフ(check 時・同一効果の重複適用不可)を算出。内訳(sources)はチャットの内訳表示に使う
         const cardNumeric = cardCheckValue === "FIXED_21" ? 11 : (Number.isFinite(cardCheckValue) ? cardCheckValue : 0);
         const partial = { cardValue: cardNumeric, consumed: consumedAmounts };

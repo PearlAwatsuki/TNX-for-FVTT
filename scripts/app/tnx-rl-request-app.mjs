@@ -45,6 +45,7 @@ async function requestSkillLabel(keys) {
 }
 import { toCheckRequestTargets } from '../rules/target-picker.mjs';
 import { promptTargetToken } from "../flow/target-resolution.mjs";
+import { CHECK_KINDS } from "../rules/check-kinds.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { resolveDesignationResponse } from "../flow/designation-response.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
@@ -96,7 +97,7 @@ export async function postCheckRequest({
     checkType = "skillCheck", identificationKey = "", skillLabel = "",
     identificationKeys = null,
     validSuits = [], targetValue = null, targetValueHidden = false,
-    description = "", targets = [], extra = {},
+    description = "", targets = [], extra = {}, checkKind = null,
 } = {}) {
     // 指定技能は複数ありうる(FS判定の支援判定=2026-07-21)。単数の呼び出しはそのまま通す
     const keys = identificationKeys?.length ? [...identificationKeys]
@@ -112,6 +113,8 @@ export async function postCheckRequest({
             targetValueHidden: false,
             description,
             targets,
+            // 判定の種類(2026-12-13・rules/check-kinds.mjs)
+            checkKindLabel: CHECK_KINDS[checkKind] ?? "",
         }
     );
     return ChatMessage.create({
@@ -128,6 +131,7 @@ export async function postCheckRequest({
                     targetValueHidden,
                     description,
                     targets,
+                    checkKind: CHECK_KINDS[checkKind] ? checkKind : null,
                     results: {},
                     status: "pending",
                     ...extra,
@@ -176,6 +180,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             presetGroups,
             checkTypes,
             ABILITY_OPTIONS,
+            checkKindOptions: { "": "なし", ...CHECK_KINDS },
         };
     }
 
@@ -313,6 +318,13 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const abilitySection = el.querySelector(".ability-section");
         if (skillSection)   skillSection.hidden   = !isSkill;
         if (abilitySection) abilitySection.hidden =  isSkill;
+        // 判定の種類(2026-12-13): 制御判定では出さない。隠すときは「なし」に戻す
+        const kindSection = el.querySelector(".check-kind-section");
+        if (kindSection) {
+            kindSection.hidden = checkType === "controlCheck";
+            const kind = kindSection.querySelector("[name=checkKind]");
+            if (kindSection.hidden && kind) kind.value = "";
+        }
     }
 
     // ─── フォーム送信ハンドラ ─────────────────────────────────────────────────
@@ -359,6 +371,10 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const targetValue        = Number.isFinite(rawTn) && rawTn > 0 ? rawTn : null;
         const targetValueHidden  = form.querySelector("[name=targetValueHidden]")?.checked ?? false;
 
+        // 判定の種類(2026-12-13): 制御判定では選ばない
+        const rawKind = form.querySelector("[name=checkKind]")?.value ?? "";
+        const checkKind = checkType !== "controlCheck" && CHECK_KINDS[rawKind] ? rawKind : null;
+
         // 説明文
         const description = form.querySelector("[name=description]")?.value?.trim() ?? "";
 
@@ -372,7 +388,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
         await postCheckRequest({
             checkType, identificationKeys, skillLabel, validSuits,
-            targetValue, targetValueHidden, description, targets,
+            targetValue, targetValueHidden, description, targets, checkKind,
         });
         await this.close();
     }
@@ -417,6 +433,8 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const resolved = await resolveDesignatedSkillResponse(actor, requestKeys);
             if (!resolved) return;
             const extra = { requestMessageId: messageId, targetValue: targetValue ?? null };
+            // 判定の種類(2026-12-13): 要求で選んだ種類は用途の種類より優先する
+            if (flagData.checkKind) extra.checkKind = flagData.checkKind;
             if (resolved.usageId) extra.usageId = resolved.usageId;
             if (resolved.substitution) {
                 extra.substitution = resolved.substitution;
@@ -450,6 +468,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             validSuits:      flagSuits?.length ? [...flagSuits] : [...ALL_SUITS],
             targetValue:     targetValue ?? null,
             requestMessageId: messageId,
+            checkKind:       flagData.checkKind ?? null,
             // 制御判定要求が controlNegate(BS の無効/降格)由来の場合、完了継続で結果を適用する
             controlNegate:   flagData.controlNegate ?? null,
         });

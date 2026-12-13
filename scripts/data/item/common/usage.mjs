@@ -430,6 +430,10 @@ export class UsageTemplate extends SystemDataModel {
                     guardBonusSelf: new fields.StringField({ initial: "" }),
                     guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
 
+                    // 判定の種類(2026-12-13・rules/check-kinds.mjs): 正体を看破する判定 等。空=なし。
+                    // 購入の判定は用途の種類で分かるので選ばない
+                    checkKind: new fields.StringField({ initial: "" }),
+
                     // 【AR】・【CSカレント】の増減(2026-12-13・rules/resource-changes.mjs)。消費とは別の設定
                     resourceChanges: resourceChangeRowsField(fields),
 

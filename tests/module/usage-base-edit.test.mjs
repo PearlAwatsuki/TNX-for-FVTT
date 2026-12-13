@@ -41,6 +41,13 @@ describe("editing an action base", () => {
         await sheet._enforceComboRequirements();
         expect(effectiveBaseSkillId(sheet.usage, parent)).toBe("");
     });
+    it("判定の種類を保存する(2026-12-13)", async () => {
+        const { sheet } = fixture();
+        sheet.usage.timing = {};
+        sheet._promptTrimCombos = vi.fn();
+        await submitUsageForm(sheet, {}, {}, { object: { checkKind: "unmask" } });
+        expect(sheet.usage.checkKind).toBe("unmask");
+    });
     it("does not lock the selector because of the chosen base itself", () => {
         const { sheet } = fixture();
         expect(sheet._resolveComboChain().baseLocked).toBe(true);

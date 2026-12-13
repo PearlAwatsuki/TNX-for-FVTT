@@ -7,6 +7,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
+import { CHECK_KINDS } from "../rules/check-kinds.mjs";
 import { resolveUsageSettings, diagnoseUsageSettings, derivedUsageFields } from "../rules/usage-skill-sync.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
@@ -235,6 +236,9 @@ export async function prepareUsageContext(sheet, context) {
     context.showVehicleRef = usage.requiresVehicle === true;
     // 「ヴィークル準備時」トグルを判定セクションに出すか(判定を行う用途・固定値判定を除く)
     context.showRequiresVehicleToggle = context.isCheckType && !context.isFixedCheck;
+    // 判定の種類(2026-12-13): 判定を行う用途で選ぶ。購入の用途は種類で分かるので出さない
+    context.showCheckKind = context.isCheckType && usage.type !== "purchase";
+    context.checkKindOptions = { "": "なし", ...CHECK_KINDS };
     if (context.showVehicleRef) {
         const vehicles = (sheet._ownerActor?.items ?? [])
             .filter(i => i.type === "vehicle" && i.system.isPrepared);

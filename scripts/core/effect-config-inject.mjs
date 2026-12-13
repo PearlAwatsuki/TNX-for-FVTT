@@ -23,6 +23,7 @@ import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey, parseEnchantmentAttrib
 import { syncEnchantmentRowEditor } from "../ui/enchantment-rows.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
 import { itemDisplayName } from "./identification.mjs";
+import { CHECK_KINDS } from "../rules/check-kinds.mjs";
 
 /** AE 設定シートへの注入を登録する(init から呼ぶ)。 */
 export function registerEffectConfigInjection() {
@@ -152,6 +153,8 @@ export function registerEffectConfigInjection() {
                 "check.meleeAttack", "check.rangedAttack",
                 "check.dodge", "check.parry", "check.reaction",
                 "check.all.appearance", "check.all.information",
+                // 判定の種類(2026-12-13・rules/check-kinds.mjs)
+                ...Object.keys(CHECK_KINDS).map(k => `check.kind.${k}`),
             ];
             // 値バフ①キャラクター(§2.1): 能力値/制御値/CS/AR/生身ダメージ種別
             const charValueKeys = [
@@ -161,6 +164,8 @@ export function registerEffectConfigInjection() {
                 "system.ar.max",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.guard.parry",
+                // その種類の判定で自分の制御値が目標値になるときの加算(2026-12-13)
+                ...Object.keys(CHECK_KINDS).map(k => `system.control.${k}`),
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
                     .flatMap(([k]) => [`system.condition.dealt.${k}`, `system.condition.taken.${k}`]),
                 "system.baseAttack.damageType",

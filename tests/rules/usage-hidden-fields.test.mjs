@@ -52,7 +52,7 @@ describe("hiddenUsageFields()", () => {
     });
     it("治療・NPC取得の宣言形は、参加技能と「判定」の欄を戻す(判定形・宣言タイプでは戻さない)", () => {
         const decl = paths({ type: "treatment", executionForm: "declaration" });
-        expect(decl).toEqual(expect.arrayContaining(["baseSkillRef", "skillRefs", "ignoreComboSkills", "checkBonusSelf", "checkBonuses", "requiresVehicle"]));
+        expect(decl).toEqual(expect.arrayContaining(["baseSkillRef", "skillRefs", "ignoreComboSkills", "checkBonusSelf", "checkBonuses", "requiresVehicle", "checkKind"]));
         expect(paths({ type: "treatment", executionForm: "check", requiresVehicle: true })).not.toContain("skillRefs");
         // 宣言タイプは作成時から参加技能の欄を持たない(切り替えで隠れる項目ではない)
         expect(paths({ type: "declaration", executionForm: "check" })).not.toContain("checkBonusSelf");

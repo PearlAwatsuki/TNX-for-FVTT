@@ -33,6 +33,7 @@ const CHECK_SECTION = [
     { path: "checkBonusSelf", value: "" },
     { path: "checkBonusSelfStackable", value: false },
     { path: "checkBonuses", value: () => [] },
+    { path: "checkKind", value: "" },
 ];
 
 /**
