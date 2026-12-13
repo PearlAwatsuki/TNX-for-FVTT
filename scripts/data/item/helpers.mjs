@@ -1327,6 +1327,14 @@ export function parseEffectTargetKey(key) {
     // ダメージタグ改変(2026-07-12 ユーザー確定・支配タグ): チャート適用時にタグ(戦闘不能等)を
     // 置換/追加する**対象側** AE。damage.replaceTag.<元タグ>=新タグ / damage.addTag.<元タグ>=追加タグ
     // (値=CONDITION_KINDS のタグキー。例 damage.replaceTag.stupor=dominated・damage.addTag.erased=dominated)
+    // ダメージチャートの項目を番号で置き換える(案10・2026-12-14): damage.replaceEntry.<チャート>.<番号>
+    // =自分が受けるダメージ / damage.dealtReplaceEntry.<チャート>.<番号>=この武器を使った攻撃で相手に与えるダメージ。
+    // 値=置き換えた後に受ける状態のキー(「,」区切りで複数)
+    if ((segs[1] === "replaceEntry" || segs[1] === "dealtReplaceEntry") && segs.length === 4) {
+      const number = Number(segs[3]);
+      if (!["physical", "mental", "social"].includes(segs[2]) || !Number.isInteger(number) || number < 1 || number > 21) return null;
+      return { scope: "chartEntry", side: segs[1] === "replaceEntry" ? "taken" : "dealt", category: segs[2], number, conditions };
+    }
     if ((segs[1] === "replaceTag" || segs[1] === "addTag") && segs.length > 2) {
       return {
         scope: "damageTag",

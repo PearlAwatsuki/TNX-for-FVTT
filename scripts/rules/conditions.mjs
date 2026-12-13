@@ -150,11 +150,23 @@ export function getConditionKind(effect) {
  * @param {object} effect ActiveEffect(name / active / statuses / flags / id)
  * @returns {Array<object>}
  */
+/**
+ * 項目を置き換えた負傷(案10・entryReplacedBy)の定義: その項目の効果(付ける状態・負傷そのものの効果)を外し、
+ * 名前と分類だけ残す。効果は置き換えた状態が担う。
+ * @param {?object} def
+ * @param {?string[]} replacedBy
+ * @returns {?object}
+ */
+export function entryReplacedDef(def, replacedBy) {
+  if (!def || def.type !== "wound" || !replacedBy?.length) return def;
+  return { label: def.label, group: def.group, img: def.img, type: def.type };
+}
+
 export function readConditions(effect) {
   const f = effect?.flags?.[SYSTEM_ID] ?? {};
   const perKind = f.conditions ?? {};
   return getConditionKinds(effect).map(kind => {
-    const def = CONDITION_KINDS[kind] ?? null;
+    const def = entryReplacedDef(CONDITION_KINDS[kind] ?? null, f.entryReplacedBy);
     const v = perKind[kind] ?? {};
     // 効果量: 固定(fixedMagnitude)があればそれ。無ければ可変フラグ。
     const magnitude = def?.fixedMagnitude !== undefined

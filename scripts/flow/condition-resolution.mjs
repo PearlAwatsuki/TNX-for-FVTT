@@ -16,6 +16,8 @@ import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
 import { CONDITION_KINDS, conditionDisplayName, readConditions } from '../rules/conditions.mjs';
 import { cardField, cardResult } from '../chat/chat-card.mjs';
 import { getDamageChartKind } from '../data/damage-chart.mjs';
+import { collectActorEffectBuffs } from '../data/item/helpers.mjs';
+import { gatherChartEntryReplacements, resolveChartEntryReplacement } from '../rules/chart-entry-replace.mjs';
 import { conditionNeedsDraw, drawResultFlags, negateOutcome } from '../rules/condition-resolution.mjs';
 import { idKeyPrefix, ONOMASTIC_TYPES } from '../dictionary/skill-dictionary.mjs';
 import { ListSelectionDialog } from '../ui/tnx-dialog.mjs';
@@ -36,10 +38,14 @@ export { conditionNeedsDraw, drawResultFlags, negateOutcome };
  * @param {number} value 最終ダメージ(チャート参照値は min(value,21)、0=付与なし)
  * @returns {Promise<?ActiveEffect>} 付与した負傷状態(0/不正は null)
  */
-export async function applyDamageChartResult(actor, category, value, { persuade = false, extraFlags = null } = {}) {
+export async function applyDamageChartResult(actor, category, value, { persuade = false, extraFlags = null, entryDealt = null } = {}) {
   const kind = getDamageChartKind(category, value);
   if (!kind || !actor) return null;
   const def = CONDITION_KINDS[kind];
+  // 項目の置き換え(案10): 攻撃に使った武器の効果(entryDealt)→受ける側の効果の順。負傷に記し、
+  // 付ける状態はフック(item-transfer)が置き換える
+  const entryReplacedBy = resolveChartEntryReplacement(category, value, {
+    dealt: entryDealt ?? {}, taken: gatherChartEntryReplacements(collectActorEffectBuffs(actor), "taken") });
   // extraFlags(17-3): 神業由来の印(fromMiracle)等を負傷に刻む。カスケード(createActiveEffect フック)が
   // 付与する戦闘不能・BS にも同じ印が伝わる
   // 治療の目標値算出(「それ以外＝そのダメージの数値」)のため、発生時のダメージ値と系統を負傷に保存する。
@@ -50,7 +56,7 @@ export async function applyDamageChartResult(actor, category, value, { persuade 
   const data = {
     name: conditionDisplayName(kind), img: def?.img, statuses: [kind],
     flags: { [SYSTEM_ID]: { conditionKind: kind, hideFromList: true, woundValue: value, woundCategory: category,
-      ...(persuade ? { persuade: true } : {}), ...(extraFlags ?? {}) } },
+      ...(persuade ? { persuade: true } : {}), ...(entryReplacedBy ? { entryReplacedBy } : {}), ...(extraFlags ?? {}) } },
   };
   const create = async () => {
     const effect = (await observeOperation(() => actor.createEmbeddedDocuments("ActiveEffect", [data]),

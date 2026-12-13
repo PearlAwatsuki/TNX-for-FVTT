@@ -9,6 +9,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { defaultWeaponKindForCategory } from "../data/item/common/outfit-base.mjs";
+import { buildReplacedEntryEffectsData } from "../rules/chart-entry-replace.mjs";
 import { CONDITION_KINDS, getEffectiveConditions, getConditionKinds, buildInflictedEffectsData, applyDamageTagMods, readConditions, blocksMainProcess, actorCannotMainProcess } from "../rules/conditions.mjs";
 import { gatherDamageTagMods, parseEffectTargetKey, buildTransferredEffectData, planTransferCopySync, transferCopyIsCurrent, isOutfitItem, planCapabilityTransferCleanup } from "../data/item/helpers.mjs";
 import { runSerial } from "./serial-queue.mjs";
@@ -153,7 +154,9 @@ export function registerItemTransferHooks() {
         if (game.user.id !== userId) return;
         const actor = effect.parent;
         if (!actor || actor.documentName !== "Actor") return;
-        const rankWounds = getConditionKinds(effect).filter(kind => CONDITION_KINDS[kind]?.actionRankLoss);
+        // 項目を置き換えた負傷(案10)は、その項目の効果(AR の減少を含む)を持たない
+        const rankWounds = effect.flags?.[SYSTEM_ID]?.entryReplacedBy?.length ? []
+            : getConditionKinds(effect).filter(kind => CONDITION_KINDS[kind]?.actionRankLoss);
         if (rankWounds.length && actor.system?.actionRank) await applyWoundActionRank(actor, effect, rankWounds);
 
         // 1. カスケード: inflicts の別状態を付与(状態のみ・hideFromList)。
@@ -174,7 +177,10 @@ export function registerItemTransferHooks() {
         const data = [];
         const seen = new Set();
         for (const kind of getConditionKinds(effect)) {
-            let list = buildInflictedEffectsData(kind, { hidden: true });
+            // 項目の置き換え(案10): 負傷に記された状態を、その項目が付ける状態の代わりに付ける
+            const replacedBy = srcIsWound ? effect.flags?.[SYSTEM_ID]?.entryReplacedBy : null;
+            let list = replacedBy?.length ? buildReplacedEntryEffectsData(replacedBy, { hidden: true })
+                : buildInflictedEffectsData(kind, { hidden: true });
             if (tagMods) list = applyDamageTagMods(list, tagMods);
             for (const d of list) {
                 const ik = d.statuses[0];

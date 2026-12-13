@@ -21,6 +21,7 @@
  *   (applyMessagePatch・2026-07-16 一本化)。
  */
 
+import { gatherChartEntryReplacements } from "../rules/chart-entry-replace.mjs";
 import { observeOperation, requireOperationEvidence } from "../core/operation-contract.mjs";
 import { openDamageDraw } from "./damage-draw.mjs";
 import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
@@ -294,6 +295,10 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     cardValue: f.cardValue ?? null,   // 命中判定のカード値(式の @card 用)
                     consumed: f.consumed ?? {},       // 用途の消費行で消費した点数(式の @consumed 用)
                     attackSkillStyles: f.attackSkillStyles ?? [],   // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)
+                    // 攻撃に使った武器の効果による、相手のダメージチャートの項目の置き換え(案10・damage.dealtReplaceEntry)
+                    chartEntryReplace: gatherChartEntryReplacements((f.attackWeaponIds ?? [])
+                        .map(id => attacker?.items?.get(id)).filter(Boolean)
+                        .flatMap(w => Array.from(w.effects ?? []).filter(e => !e.disabled)), "dealt"),
                     // 攻撃する側からの対象の防御力の修正(2026-12-13)。all=全体・vehicle=ヴィークルの防御力だけ
                     opposingDefence: { all: f.opposingMods?.defence ?? [], vehicle: f.opposingMods?.vehicleDefence ?? [] },
                     cards: [played],
@@ -1451,6 +1456,7 @@ async function applyNormalRowEffect(message, f, srcIndex, actor, confirmed) {
     const applyText = await applyDamageToTarget(actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
         persuade: confirmed.persuade, extraFlags: { damageApplication: `${message.id}:${srcIndex}`,
             ...(f.insensibleBy ? { fromMiracle: true } : {}) },
+        entryDealt: f.chartEntryReplace ?? null, // 攻撃に使った武器の効果によるチャートの項目の置き換え(案10)
     });
     return { ...confirmed, applyText };
 }
@@ -1529,7 +1535,7 @@ function describeDamagePreview(target, category, final, stage) {
  * 対象へダメージを適用する(型分岐・12-4)。適用内容の説明文を返す。
  * @returns {Promise<string>}
  */
-export async function applyDamageToTarget(target, category, final, stage, { persuade = false, extraFlags = null } = {}) {
+export async function applyDamageToTarget(target, category, final, stage, { persuade = false, extraFlags = null, entryDealt = null } = {}) {
     if (target.type === "vehicle") {
         ui.notifications.warn("ヴィークル自体には通常ダメージを適用しません。乗員を対象にするか、アウトフィット破壊可能な効果を使用してください。");
         return "ヴィークル: 通常ダメージの適用対象外";
@@ -1555,18 +1561,23 @@ export async function applyDamageToTarget(target, category, final, stage, { pers
     // cast/guest: チャート参照→負傷状態付与(フェーズ9 既存機構。BS カスケード等が連動)
     if (final <= 0) return "ダメージ 0（負傷なし）";
     const progress = extraFlags?.damageApplication && target.getFlag(SYSTEM_ID, "resourceReceipts")?.[`draw_${extraFlags.damageApplication.replaceAll(":", "_")}`];
-    if (!progress) await applyDamageChartResult(target, category, final, { persuade, extraFlags });
+    const wound = !progress ? await applyDamageChartResult(target, category, final, { persuade, extraFlags, entryDealt })
+        : target.effects.find(e => extraFlags?.damageApplication && e.flags?.[SYSTEM_ID]?.damageApplication === extraFlags.damageApplication);
     const kind = getDamageChartKind(category, stage);
     const woundLabel = kind ? conditionDisplayName(kind) : "";
+    // 項目を置き換えた(案10)ときは、その項目の効果(派生ダメージを含む)は起きない
+    const replacedBy = wound?.flags?.[SYSTEM_ID]?.entryReplacedBy ?? null;
+    const replacedText = replacedBy?.length
+        ? `（効果を${replacedBy.map(k => conditionDisplayName(k, { quote: true })).join("")}に変更）` : "";
 
     // 派生ダメージ(社会9→精神・社会19→肉体 等): チャート効果が別ダメージを発生させる場合、
     // その派生は軽減不可・直接ダメージ扱い(Damage_Rules 2026-07-09)。同じ対象へ続けて適用する
-    const derived = kind ? CONDITION_KINDS[kind]?.derivedDamage : null;
+    const derived = kind && !replacedBy?.length ? CONDITION_KINDS[kind]?.derivedDamage : null;
     let derivedText = "";
     if (derived && (target.type === "cast" || target.type === "guest")) {
         derivedText = await applyDerivedDamage(target, derived, extraFlags?.damageApplication);
     }
-    return `${CATEGORY_LABELS[category] ?? category}ダメージチャート${woundLabel ? `「${woundLabel}」` : ""}を適用${derivedText}`;
+    return `${CATEGORY_LABELS[category] ?? category}ダメージチャート${woundLabel ? `「${woundLabel}」` : ""}を適用${replacedText}${derivedText}`;
 }
 
 /**

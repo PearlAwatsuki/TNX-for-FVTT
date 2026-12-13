@@ -186,6 +186,8 @@ export function registerEffectConfigInjection() {
                 "damage.vsWet", "damage.vsWet.physical", "damage.vsWet.mental", "damage.vsWet.social",
                 "damage.vsNotWet", "damage.vsNotWet.physical", "damage.vsNotWet.mental", "damage.vsNotWet.social",
                 ...condKinds.map(k => `damage.replaceTag.${k}`),
+                // ダメージチャートの項目を番号で置き換える(案10・2026-12-14)。受ける側 / この武器を使った攻撃
+                ...["physical", "mental", "social"].flatMap(c => [`damage.replaceEntry.${c}.<番号>`, `damage.dealtReplaceEntry.${c}.<番号>`]),
                 ...condKinds.map(k => `damage.addTag.${k}`),
                 // 攻撃手段別ダメージ加算(2026-09-24)
                 "damage.dealt.meleeAttack", "damage.dealt.rangedAttack",
