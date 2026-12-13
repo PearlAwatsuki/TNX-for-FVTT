@@ -1089,10 +1089,32 @@ async function applySelfSkip(attackMessage, targetIndex) {
     if (!t || t.selfDecision) return;
     seedLegacyTarget(t);
     t.selfDecision = "skipped";
-    Object.assign(t, resolveTargetDefense(f.achievement, {
-        controlValue: t.controlValue, selfDecision: "skipped", reactions: t.reactions,
-    }));
+    if (!targetStateLocked(f, t)) {
+        Object.assign(t, resolveTargetDefense(f.achievement, {
+            controlValue: t.controlValue, selfDecision: "skipped", reactions: t.reactions,
+        }));
+    }
     await applyAttackPatch(attackMessage, { targets });
+}
+
+/**
+ * 判定そのものの失敗(ファンブル・スート不一致・移動失敗・打ち消し)。リアクションやスキップで覆さない。
+ * @param {object} f attackCheck フラグ
+ * @returns {boolean}
+ */
+function wholeCheckFailed(f) {
+    return ["fumble", "miss"].includes(f?.state) || (f?.state === "failed" && !!f.failedReason);
+}
+
+/**
+ * 対象の状態をリアクション・スキップで書き換えないか。判定そのものの失敗と、神業で回避した対象は、
+ * 決断やリアクションを記録するだけにする(2026-12-12 計画 仕様9: 入口は結果で閉じない)。
+ * @param {object} f attackCheck フラグ
+ * @param {object} t 対象の行
+ * @returns {boolean}
+ */
+function targetStateLocked(f, t) {
+    return wholeCheckFailed(f) || !!t?.evadedBy;
 }
 
 /**
@@ -1215,15 +1237,9 @@ export async function startReaction(reactionMsg) {
     const attackF = attackMsg?.getFlag(SYSTEM_ID, "attackCheck");
     if (!attackF) { ui.notifications.warn("対決判定カードが見つかりません。"); return; }
     if (attackF.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
-    if (["fumble", "miss", "failed"].includes(attackF.state)) {
-        ui.notifications.info("この判定は既に失敗しています。");
-        return;
-    }
+    // 判定の結果(失敗・回避済み)では止めない(2026-12-12 計画 仕様9)。対象の状態は完了時に守る
     // 対象の変更(6-4)で攻撃から外された対象へのリアクションは行わない
     if (r.targetIndex === null) { ui.notifications.info("このリアクションの対象は、対象の変更で攻撃から外されました。"); return; }
-    // 既に回避確定(範囲攻撃へのリアクション/攻撃を失敗させる等)の対象は再解決しない(2026-07-15)
-    const at0 = attackF.targets?.[r.targetIndex];
-    if (at0 && at0.state === "miss") { ui.notifications.info("この対象への攻撃は既に回避されています。"); return; }
 
     // 誰でも押せる(2026-12-12)。カード作成時に固定したリアクター(2026-07-18)が既定の候補で、押した人が
     // それを操作できなければ、押した人が操作しているキャラクター(選択中所有→割り当て)で行う
@@ -1393,7 +1409,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         }
         const { failed } = resolveOpenReactions(f.achievement, list);
         // 判定そのものの失敗(ファンブル・スート不一致・移動失敗・打ち消し)はリアクションで覆さない
-        const keepState = ["fumble", "miss"].includes(f.state) || (f.state === "failed" && !!f.failedReason);
+        const keepState = wholeCheckFailed(f);
         await applyAttackPatch(attackMsg, { ...(keepState ? {} : { state: failed ? "failed" : "open" }), openReactions: list });
         return;
     }
@@ -1409,8 +1425,6 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
             list[idx] = entry;
         } else {
             if (allowResolved) return; // 再解決対象が見つからない
-            // 既に回避確定(範囲攻撃へのリアクション等)の対象は再解決しない(2026-07-15 ガード維持)
-            if (t.state === "miss") return;
             if (entry.reactorUuid && list.some(r => r.reactorUuid === entry.reactorUuid)) return;
             list.push(entry);
         }
@@ -1418,10 +1432,12 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
 
         // 防御合成(2026-07-18 裁定): 制御値(本人スキップ時)＋本人・代理の各リアクション(独立対決・
         // 受動有利)の全要素を破って命中。表示=最高達成値の適用1件・受け値=成立パリー最大1つ・
-        // 成立ゲート(社会軽減)=代理でも成立で開く
-        Object.assign(t, resolveTargetDefense(f.achievement, {
-            controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: list,
-        }));
+        // 成立ゲート(社会軽減)=代理でも成立で開く。判定の失敗・神業の回避は記録だけにする
+        if (!targetStateLocked(f, t)) {
+            Object.assign(t, resolveTargetDefense(f.achievement, {
+                controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: list,
+            }));
+        }
 
         // 複数対象: 選んだ他の対象それぞれへのリアクションとしても扱う。勝てば回避、負けても
         // パリーの受け値・ダメージ軽減はその対象に効く(通常のリアクションと同じ防御合成)
@@ -1436,6 +1452,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
             else if (entry.reactorUuid && other.reactions.some(r => r.reactorUuid === entry.reactorUuid)) continue;
             else other.reactions.push(copy);
             if (copy.isSelf) other.selfDecision = "reacted";
+            if (targetStateLocked(f, other)) continue;
             Object.assign(other, resolveTargetDefense(f.achievement, {
                 controlValue: other.controlValue, selfDecision: other.selfDecision ?? null, reactions: other.reactions,
             }));
