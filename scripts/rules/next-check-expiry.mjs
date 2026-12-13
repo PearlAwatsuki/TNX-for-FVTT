@@ -47,7 +47,9 @@ export function checkCriteria(actor, ctx, ability) {
     if (ctx.type === "abilityCheck" || !ctx.skillIds?.length) return { type: "ability", ability, ...usageExtra };
     // ability: カードのスートで決まった能力値(check.withAbility.* の照合用・2026-12-13)
     return { type: "skill", ability, ...usageExtra, skills: ctx.skillIds.map(id => actor.items.get(id)).filter(item => item?.system?.identificationKey)
-        .map(({ system }) => ({ key: system.identificationKey, style: system.style ?? "",
+        .map(({ type, system }) => ({ key: system.identificationKey, style: system.style ?? "",
+            // 技能の品の種類(check.general.alone の照合用・2026-12-13)
+            itemType: type,
             organization: system.special?.works?.organization ?? "",
             // スタイル技能の「特殊」と「組み合わせ」の値(check.unique.* / check.comboSkill.*・2026-12-13)
             unique: system.unique ?? "",

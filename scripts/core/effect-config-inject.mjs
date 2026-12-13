@@ -142,7 +142,7 @@ export function registerEffectConfigInjection() {
                 ...abilities.map(a => `check.${a}`),
                 ...abilities.map(a => `controlCheck.${a}`),
                 ...abilities.map(a => `check.withAbility.${a}`),
-                "check.<key>", "check.style.<key>", "check.works.<key>", "check.unique.<key>", "check.comboSkill.single",
+                "check.<key>", "check.style.<key>", "check.works.<key>", "check.unique.<key>", "check.comboSkill.single", "check.general.alone",
                 "check.society.nation", "check.society.city",
                 "check.society.industry", "check.society.organization",
                 // 攻撃系・タイミング系の固定判定補正(2026-09-24)
