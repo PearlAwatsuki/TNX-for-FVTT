@@ -195,7 +195,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
         update.consumeTargets = consumeIdxs.map(i => {
             const type = raw[`consumeType-${i}`] || "item";
             const isItem = type === "item";
-            const rawAmount = Number(raw[`consumeAmount-${i}`]);
+            const rawAmount = String(raw[`consumeAmount-${i}`] ?? "").trim();
             // 資源セレクトは2択以上のときだけ描画される(使用回数のみのアイテムでは出ない)。
             // 未描画=非表示なので使用回数へ戻す(非表示になる項目は戻す・2026-12-06 ユーザー方針)
             const resource = isItem ? (raw[`consumeResource-${i}`] ?? "uses") : "uses";
@@ -204,8 +204,10 @@ export async function submitUsageForm(sheet, event, form, formData) {
                 // AR は対象アイテムを持たない。item は空="このアイテム自身"
                 itemId: isItem ? (raw[`consumeItem-${i}`] ?? "") : "",
                 resource,
-                // 消費数はロックしない(2026-07-18): 0/負値(=回復)も許容。未入力(NaN)のみ 1
-                amount: Number.isFinite(rawAmount) ? rawAmount : 1,
+                // 消費数は式(2026-12-13)。0/負値(=回復)も許容(2026-07-18)。未入力のみ 1
+                amount: rawAmount || "1",
+                // 解決前／解決後は判定を行う用途だけが描画する。未描画は解決前(非表示の項目は戻す)
+                timing: raw[`consumeTiming-${i}`] === "after" ? "after" : "before",
             };
         });
         // 種別/対象/資源の変更は選択欄の出し入れ(資源セレクトの有無)を伴うため再描画する

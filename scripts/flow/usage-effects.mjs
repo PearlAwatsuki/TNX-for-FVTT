@@ -49,12 +49,12 @@ import { targetIncludedOf } from "../rules/target-inclusion.mjs";
  */
 export function grantCheckResult(message, uuid) {
     const check = message?.getFlag?.(SYSTEM_ID, "checkResult")?.result;
-    if (check) return { diff: check.diff ?? null, achievement: check.achievement ?? null, cardValue: check.cardValue ?? null };
+    if (check) return { diff: check.diff ?? null, achievement: check.achievement ?? null, cardValue: check.cardValue ?? null, consumed: check.consumed ?? {} };
     const f = message?.getFlag?.(SYSTEM_ID, "attackCheck") ?? message?.getFlag?.(SYSTEM_ID, "damageRoll");
     if (!f) return null;
     const row = (f.targets ?? []).find(t => t?.uuid === uuid && Number.isFinite(t.diff))
         ?? (f.targets ?? []).find(t => t?.coveredBy?.uuid === uuid && Number.isFinite(t.diff));
-    return { diff: row?.diff ?? f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null };
+    return { diff: row?.diff ?? f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {} };
 }
 
 

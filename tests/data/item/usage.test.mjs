@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MockStringField, MockNumberField, MockSchemaField, MockArrayField, MockBooleanField } from "../../setup.mjs";
+import { MockStringField, MockSchemaField, MockArrayField, MockBooleanField } from "../../setup.mjs";
 
 const { UsageTemplate } = await import("../../../scripts/data/item/common/usage.mjs");
 
@@ -18,7 +18,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
       expect(entry.consumeTargets.element).toBeInstanceOf(MockSchemaField);
     });
 
-    it("行は type(initial 'item') / itemId / resource(initial 'uses') / amount(initial 1・整数・負値可=回復) を持つ", () => {
+    it("行は type(initial 'item') / itemId / resource(initial 'uses') / amount(式の文字列・initial \"1\"・負値可=回復) を持つ", () => {
       const row = entry.consumeTargets.element.fields;
       expect(row.type).toBeInstanceOf(MockStringField);
       expect(row.type.options.initial).toBe("item");
@@ -26,11 +26,9 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
       expect(row.itemId.options.initial).toBe("");
       expect(row.resource).toBeInstanceOf(MockStringField);
       expect(row.resource.options.initial).toBe("uses");
-      expect(row.amount).toBeInstanceOf(MockNumberField);
-      expect(row.amount.options.initial).toBe(1);
-      // 負値=回復(リロードの表現)のため min は設けない
-      expect(row.amount.options.min).toBeUndefined();
-      expect(row.amount.options.integer).toBe(true);
+      // 消費数は式(2026-12-13)。負値=回復(リロードの表現)も書ける
+      expect(row.amount).toBeInstanceOf(MockStringField);
+      expect(row.amount.options.initial).toBe("1");
     });
 
     it("migrateData: 旧 type(parent/itemUses/miracleUses/ammo/actionRank) → item/resource へ移行", () => {
@@ -42,11 +40,11 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
         { type: "actionRank", itemId: "", amount: 1 },
       ] }] });
       expect(src.actions[0].consumeTargets).toEqual([
-        { type: "item", itemId: "", resource: "uses", amount: 1 },
-        { type: "item", itemId: "s1", resource: "uses", amount: 2 },
-        { type: "item", itemId: "m1", resource: "uses", amount: 1 },
-        { type: "item", itemId: "w1", resource: "ammo", amount: -3 },
-        { type: "actionRank", itemId: "", resource: "uses", amount: 1 },
+        { type: "item", itemId: "", resource: "uses", amount: "1" },
+        { type: "item", itemId: "s1", resource: "uses", amount: "2" },
+        { type: "item", itemId: "m1", resource: "uses", amount: "1" },
+        { type: "item", itemId: "w1", resource: "ammo", amount: "-3" },
+        { type: "actionRank", itemId: "", resource: "uses", amount: "1" },
       ]);
     });
 
@@ -56,8 +54,8 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
         { type: "item", itemId: "s1", resource: "uses", amount: 2 },
       ] }] });
       expect(src.actions[0].consumeTargets).toEqual([
-        { type: "item", itemId: "", resource: "ammo", amount: -6 },
-        { type: "item", itemId: "s1", resource: "uses", amount: 2 },
+        { type: "item", itemId: "", resource: "ammo", amount: "-6" },
+        { type: "item", itemId: "s1", resource: "uses", amount: "2" },
       ]);
     });
   });
@@ -121,7 +119,7 @@ describe("UsageTemplate.migrateData()（消費先設定・2026-07-17 親×1互�
     const source = UsageTemplate.migrateData({
       actions: [{ _id: "a1", type: "check", consumeTargets: [{ type: "item", itemId: "", resource: "uses", amount: 1 }] }],
     });
-    expect(source.actions[0].consumeTargets).toEqual([{ type: "item", itemId: "", resource: "uses", amount: 1 }]);
+    expect(source.actions[0].consumeTargets).toEqual([{ type: "item", itemId: "", resource: "uses", amount: "1" }]);
   });
 });
 

@@ -28,6 +28,7 @@ import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from ".
 import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-parameters.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
+import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
 
 // ─── ダメージ修正の対象条件(2026-09-01 承認・照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
@@ -714,6 +715,9 @@ export async function prepareUsageContext(sheet, context) {
         const keyTargetNames = (usage.consumeTargets ?? []).some(t => isKeyTarget(t?.itemId))
             ? await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]) : {};
         const TYPE_LABELS = { item: "アイテム", actionRank: "AR", bounty: "報酬点" };
+        // 消費行の解決前／解決後(2026-12-13): 判定を行う用途だけが選べる
+        const timingSelectable = consumeTimingSelectable(usage);
+        context.consumeTimingSelectable = timingSelectable;
         context.consumeRows = (usage.consumeTargets ?? []).map((t, idx) => {
             const type = t.type || "item";
             const resource = ["ammo", "quantity"].includes(t.resource) ? t.resource : "uses";
@@ -726,7 +730,6 @@ export async function prepareUsageContext(sheet, context) {
             const selectedItem = isActorResource || weaponTarget || usageUsesTarget ? null
                 : (t.itemId ? consumeTargetItem(actor, t.itemId) : (sheet._parentIsActor ? null : sheet._item));
             const known = isActorResource || keyTarget || !t.itemId || itemCandidates.some(o => o.id === t.itemId);
-            const amount = Number(t.amount);
             // 資源セレクトは「使用回数だけ」のアイテムでは描画しない(1択の段を挟まない)。
             // 残弾/個数を持つアイテムは選択肢が1つでも描画する——出さないと既定の
             // 「使用回数」から変更できず、その資源を消費先に指定できなくなる
@@ -745,8 +748,12 @@ export async function prepareUsageContext(sheet, context) {
                 isActorResource,
                 isItem: !isActorResource,
                 itemId: t.itemId ?? "",
-                // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復)も許容。未設定のみ 1
-                amount: Number.isFinite(amount) ? amount : 1,
+                // 消費数は式(2026-12-13)。0/負値(=回復・獲得)も許容(2026-07-18 ユーザー確定)。空は 1
+                amount: String(t.amount ?? "").trim() || "1",
+                timingOptions: timingSelectable
+                    ? [{ value: "before", label: "解決前" }, { value: "after", label: "解決後" }]
+                        .map(o => ({ ...o, selected: o.value === (t.timing === "after" ? "after" : "before") }))
+                    : null,
                 typeOptions: Object.entries(TYPE_LABELS)
                     .map(([value, label]) => ({ value, label, selected: value === type })),
                 itemOptions: [

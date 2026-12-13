@@ -448,7 +448,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const usage = this.usage;
         if (!usage) return;
         // 既定行=「このアイテム自身」の使用回数×1(2026-07-18 再編)
-        await this._patchUsage({ consumeTargets: [...(usage.consumeTargets ?? []), { type: "item", itemId: "", resource: "uses", amount: 1 }] });
+        await this._patchUsage({ consumeTargets: [...(usage.consumeTargets ?? []), { type: "item", itemId: "", resource: "uses", amount: "1", timing: "before" }] });
         this.render({ force: true });
     }
 
@@ -467,8 +467,11 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const usage = this.usage;
         if (!usage || !(usage.consumeTargets ?? [])[idx]) return;
         const rows = foundry.utils.deepClone(usage.consumeTargets);
-        // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復)も許容(クランプ・0スキップなし)
-        rows[idx].amount = (Number(rows[idx].amount) || 0) + delta;
+        // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復)も許容(クランプ・0スキップなし)。
+        // 式(2026-12-13)は増減できない(数だけ)
+        const text = String(rows[idx].amount ?? "").trim() || "1";
+        if (!/^-?\d+$/.test(text)) return;
+        rows[idx].amount = String(Number(text) + delta);
         await this._patchUsage({ consumeTargets: rows });
         this.render({ force: true });
     }

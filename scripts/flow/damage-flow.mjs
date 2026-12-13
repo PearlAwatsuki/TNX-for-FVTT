@@ -31,7 +31,7 @@ import { vehicleDefenceItems } from "../session/vehicle-state.mjs";
 import { vehicleDamageCategory } from "../rules/vehicle.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
-import { applyConsumptionPlan } from "./usage-consumption.mjs";
+import { applyConsumptionPlan, consumeAfterResolution } from "./usage-consumption.mjs";
 import { getDamageChartKind } from "../data/damage-chart.mjs";
 import { CONDITION_KINDS, conditionDisplayName, isWetActor } from "../rules/conditions.mjs";
 import { availableBounty, spendBounty, unpostedMitigation, findUnpostedMitigation, postMitigation } from "./bounty-spending.mjs";
@@ -140,7 +140,7 @@ export async function openDamageRollDialog(attackMessage) {
     const hitTargets = (f.targets ?? []).filter(t => targetIncludedOf(t, { opposed: true }));
     // 用途の親アイテム(@item.self の解決に使う。攻撃者所持のアイテム)
     const parentItem = f.sourceItemId ? attacker?.items.get(f.sourceItemId) : null;
-    const result = { diff: f.diff, achievement: f.achievement, cardValue: f.cardValue ?? null };
+    const result = { diff: f.diff, achievement: f.achievement, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {} };
 
     // 対象行(カバー展開済み)を先に作り、その各行＝被弾者ごとにダメージ修正を評価する
     const damageTargets = buildDamageTargets(hitTargets);
@@ -291,6 +291,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     diff: f.diff ?? null,
                     achievement: f.achievement ?? null,
                     cardValue: f.cardValue ?? null,   // 命中判定のカード値(式の @card 用)
+                    consumed: f.consumed ?? {},       // 用途の消費行で消費した点数(式の @consumed 用)
                     cards: [played],
                     manualMod: form.manualMod,
                     stun: (category === "physical" || category === "mental") && f.stunDeclared === true,
@@ -304,7 +305,16 @@ export async function finalizeDamageRoll(ctx, form, played) {
         },
     });
 
-    await applyAttackPatch(attackMessage, { damageRolled: true });
+    // 解決後の消費(2026-12-13): 攻撃はダメージが確定した今。外れた攻撃はダメージを出さないので消費しない。
+    // ダメージを出し直しても二度は払わない(afterConsumed)
+    const consumeAfter = f.afterConsume && !f.afterConsumed && attacker && (hitTargets.length || !(f.targets?.length));
+    await applyAttackPatch(attackMessage, { damageRolled: true, ...(consumeAfter ? { afterConsumed: true } : {}) });
+    if (consumeAfter) {
+        const attackWeapons = (f.attackWeaponIds ?? []).map(id => attacker.items?.get(id)).filter(Boolean);
+        await consumeAfterResolution(attacker, f.afterConsume,
+            { diff: f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {} },
+            { attackWeapons });
+    }
     // 攻撃の判定はダメージ算出までを含む。算出結果の保存後に初めて失効させる。攻撃者を持たない人が
     // 出したときは、攻撃カードの更新を受けた RL 側(registerNextCheckExpiryHooks)が失効させる
     if (attacker?.isOwner) await expireNextCheckEffects(attacker, f.nextCheckExpiry);

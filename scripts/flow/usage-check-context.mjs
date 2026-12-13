@@ -19,6 +19,7 @@ import { formatSkillName } from "../core/identification.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { isMajorActionTiming } from "../rules/combat-turn-order.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
+import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
 
 /**
  * 技能ベース用途(check)の参加技能を解決する。ベース技能(用途の baseSkillRef 優先・未設定は親アイテム)＋
@@ -206,7 +207,9 @@ export async function buildUsageCheckContext(actor, item, usage, {
 
     // 使用回数の消費を確認(用途の消費先設定＝consumeTargets 由来・11-6。残量不足でチェック時は
     // ブロック)。分身は本体側カウンターへ差し替えて共有(Troops.md)。確定した平プランは判定実行時に適用
-    const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { attackWeapons, usage });
+    // 解決後の行(2026-12-13)は、解決前／解決後を選べる用途だけが持つ
+    const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { attackWeapons, usage,
+        allowAfter: consumeTimingSelectable(usage) });
     const usesPlan = await promptConsumption(actor, consumeRows, { name: item.name,
         majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
     if (usesPlan === null) return null;
@@ -234,6 +237,7 @@ export async function buildUsageCheckContext(actor, item, usage, {
         targetValueFromUsage: true,
         usageTargetValueExtra: targetValueExtra ?? {},
         consumeUses:     usesPlan,
+        consumeTargetCount: (usage.consumeTargets ?? []).length,   // @consumed.<行番号> の行の数
         requestMessageId: null,
         usageSettingsInput: usage.usageSettingsInput,
         checkBonuses:    usage.checkBonuses ?? [],

@@ -342,15 +342,22 @@
                                 </select>
                                 {{/if}}
                                 {{/unless}}
-                                {{!-- 消費数(グリッドのセル・ラベル付き)。値のロックはしない(0/負値=回復も可・2026-07-18) --}}
+                                {{!-- 消費数(グリッドのセル・ラベル付き)。式も書ける(2026-12-13)。値のロックはしない(0/負値=回復も可・2026-07-18) --}}
                                 <div class="usage-consume-amount">
                                     <label>消費数</label>
                                     <div class="number-input-spinner" title="消費数（負値=回復）">
                                         <button type="button" data-action="decrementConsumeAmount" data-row-index="{{row.idx}}" class="tnx-btn" {{#unless @root.editable}}disabled{{/unless}}>-</button>
-                                        <input type="number" name="consumeAmount-{{row.idx}}" value="{{row.amount}}" {{#unless @root.editable}}disabled{{/unless}}>
+                                        <input type="text" name="consumeAmount-{{row.idx}}" value="{{row.amount}}" {{#unless @root.editable}}disabled{{/unless}}>
                                         <button type="button" data-action="incrementConsumeAmount" data-row-index="{{row.idx}}" class="tnx-btn" {{#unless @root.editable}}disabled{{/unless}}>+</button>
                                     </div>
                                 </div>
+                                {{#if row.timingOptions}}
+                                <select name="consumeTiming-{{row.idx}}" {{#unless @root.editable}}disabled{{/unless}}>
+                                    {{#each row.timingOptions}}
+                                    <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+                                    {{/each}}
+                                </select>
+                                {{/if}}
                             </div>
                             {{#if @root.editable}}
                             <a class="tnx-combo-del" data-action="consumeRowDelete" data-row-index="{{row.idx}}" title="削除"><i class="fas fa-trash"></i></a>

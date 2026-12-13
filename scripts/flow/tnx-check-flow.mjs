@@ -38,7 +38,8 @@ import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gat
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
 import { getUserFlagData } from '../core/user-flag-schema.mjs';
-import { applyConsumptionPlan, deriveConsumeTargets, resolveConsumeRowsForActor, promptConsumption } from './usage-consumption.mjs';
+import { applyConsumptionPlan, deriveConsumeTargets, resolveConsumeRowsForActor, promptConsumption, consumedAmountsOf,
+    afterConsumptionApplies, consumeAfterResolution } from './usage-consumption.mjs';
 import { formatSkillName } from '../core/identification.mjs';
 import { buildCheckCardContext } from '../chat/check-card-context.mjs';
 import { updateCheckResultContent } from "../chat/update-check-result.mjs";
@@ -1069,7 +1070,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // メジャーアクションは、その分の AR と同時に払う用途のコストの AR を合わせて0未満にならないこと
         // (2026-11-27 ユーザー確定)。起動時にも確かめているが、カードを出すまでに AR が変わることがある
         if (!ctx.isRecheck && !ctx.majorChecked && isMajorActionTiming(ctx.usageTiming)) {
-            const arCost = (ctx.consumeUses ?? []).filter(r => r.kind === "ar" && r.actorId === actor.id)
+            const arCost = (ctx.consumeUses ?? []).filter(r => r.kind === "ar" && !r.after && r.actorId === actor.id)
                 .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
             if (!TnxCombat.canPerformMajorAction(actor, { arCost })) {
                 if (fromDeck) {
@@ -1082,11 +1083,20 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             }
             ctx.majorChecked = true;
         }
+        // 消費行の解決前／解決後(2026-12-13): 解決前の行だけを今払う。解決後の行は成否が決まって効果が
+        // 確定した時(攻撃はダメージの確定時)に、判定の結果を入れて量を決め直して払う。再判定は解決後の消費を起こさない
+        const beforeUses = (ctx.consumeUses ?? []).filter(r => !r.after);
+        const afterUses = ctx.isRecheck ? [] : (ctx.consumeUses ?? []).filter(r => r.after);
+        const afterConsume = afterUses.length ? { itemId: ctx.sourceItemId ?? "", usageId: ctx.sourceUsageId ?? "",
+            rows: afterUses.map(r => ({ index: r.index, key: r.key, ...(Number.isFinite(r.anyValue) ? { anyValue: r.anyValue } : {}) })) } : null;
+        // 消費した点数(@consumed.<行番号>)。用途自身の消費行の分。再判定は元の判定の値を引き継ぐ
+        if (!ctx.isRecheck) ctx.consumedAmounts = consumedAmountsOf((ctx.baseConsumeUses ?? []).filter(r => !r.after), ctx.consumeTargetCount ?? 0);
+        const consumedAmounts = ctx.consumedAmounts ?? {};
         // 支払いの再試行中は同じカードと計画を保持する。手札・メジャー行動の確定は支払い後。
-        if (ctx.consumeUses?.length) {
+        if (beforeUses.length) {
             if (ctx.settlingCost) return false;
             ctx.settlingCost = true;
-            try { await applyConsumptionPlan(ctx.consumeUses); }
+            try { await applyConsumptionPlan(beforeUses); }
             catch {
                 if (fromDeck) {
                     try { await card.recall(); }
@@ -1125,7 +1135,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const abilitiesCtx = suitMismatch ? null : TnxCheckFlow._buildAbilitiesCtx(actor);
         // 判定バフ(check 時・同一効果の重複適用不可)を算出。内訳(sources)はチャットの内訳表示に使う
         const cardNumeric = cardCheckValue === "FIXED_21" ? 11 : (Number.isFinite(cardCheckValue) ? cardCheckValue : 0);
-        const partial = { cardValue: cardNumeric };
+        const partial = { cardValue: cardNumeric, consumed: consumedAmounts };
         const checkInfo  = suitMismatch ? { total: 0, sources: [] } : TnxCheckFlow._computeCheckBonus(actor, ctx, SUIT_TO_ABILITY[suit], { result: partial, withReferences: true });
         let checkBonus = checkInfo.total;
         // 用途の判定ボーナス(達成値へ加算する式・2026-07-10)。①用途自身の修正値(専用欄・親アイテム名で
@@ -1202,6 +1212,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         result.suitMismatch = suitMismatch;
         result.formulaContributions = { baseline: checkInfo.baseline ?? [], sources: checkInfo.sources };
+        result.consumed = consumedAmounts;
 
         // 代用判定(2026-07-09): 指定と別の技能で判定した事実を結果に載せ、
         // 結果カードと要求カードの両方に明示する(可否・修正の裁定は卓)
@@ -1232,6 +1243,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         result.nextCheckExpiry = nextCheckExpiry;
         // 攻撃はダメージ算出まで未解決。実体を残し、消費対象だけをカードへ運ぶ。
         if (ctx.attack?.isAttack) ctx.attack.nextCheckExpiry = nextCheckExpiry;
+        // 消費した点数はダメージの式でも読む。攻撃の解決後の消費はダメージの確定時に行う(damage-flow)
+        if (ctx.attack) ctx.attack.consumed = consumedAmounts;
+        if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す
         // (成否保留・リアクション導線つき・12-2。attack-flow は本フローを import するため動的 import)。
@@ -1287,6 +1301,11 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         // 残りの継続(表の並び順が実行順)
         await runContinuations("afterSync");
+
+        // 解決後の消費(2026-12-13): 攻撃以外は結果が出た今。成功したとき(目標値の無い判定はファンブル等を除く)
+        if (afterConsume && !ctx.attack?.isAttack && afterConsumptionApplies(result)) {
+            await consumeAfterResolution(actor, afterConsume, result);
+        }
 
         // 判定者を持たない人の判定(誰でも押せる再判定など)では、判定者の効果を消せないため触らない
         if (!ctx.attack?.isAttack) { if (actor.isOwner) await expireNextCheckEffects(actor, nextCheckExpiry); }
@@ -1542,6 +1561,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             checkBonusSelfStackable: ctx.checkBonusSelfStackable === true,
             sourceItemId:    ctx.sourceItemId ?? "",
             sourceUsageId:   ctx.sourceUsageId ?? "",
+            consumedAmounts: ctx.consumedAmounts ?? {},
             substitution:    ctx.substitution ?? null,
             manualMod:       ctx.manualMod ?? 0,
             requestMessageId: ctx.requestMessageId ?? null,
@@ -1657,6 +1677,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             targetValue:     rc.targetValue,
             editableTargetValue: rc.editableTargetValue === true,
             consumeUses,     // 元判定の消費は済み。付与用途の消費プランのみ(通常の再判定は空)
+            consumedAmounts: rc.consumedAmounts ?? {},   // 元の判定で消費した点数(@consumed)
             requestMessageId: rc.requestMessageId,
             checkBonuses:    supplied.checkBonuses,
             usageSettingsInput: supplied.usageSettingsInput,

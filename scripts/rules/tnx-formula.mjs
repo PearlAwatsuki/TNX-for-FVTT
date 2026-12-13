@@ -25,14 +25,16 @@ import { preparedVehicle } from "../session/vehicle-state.mjs";
  * 判定結果(checkResult.result)から式評価用のデータオブジェクトを作る(Foundry 非依存)。
  * card=判定に使用したカードの値(N◎VA数字・2026-07-11)。カードプレイ後(判定ボーナス評価時)から
  * 参照できる(diff/achievement は判定確定後のみ=それ以前は 0)。
- * @param {{diff?: number|null, achievement?: number|null, cardValue?: number|null}} result
- * @returns {{diff: number, achievement: number, card: number}}
+ * consumed=用途の消費行で実際に消費した点数(行の配列番号ごと・2026-12-13)。`@consumed.<行番号>` で読む。
+ * @param {{diff?: number|null, achievement?: number|null, cardValue?: number|null, consumed?: object}} result
+ * @returns {{diff: number, achievement: number, card: number, consumed: object}}
  */
 export function buildCheckFormulaData(result) {
     return {
         diff:        Number.isFinite(result?.diff) ? result.diff : 0,
         achievement: Number.isFinite(result?.achievement) ? result.achievement : 0,
         card:        Number.isFinite(result?.cardValue) ? result.cardValue : 0,
+        consumed:    { ...(result?.consumed ?? {}) },
     };
 }
 

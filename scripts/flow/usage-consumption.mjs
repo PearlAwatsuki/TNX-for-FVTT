@@ -45,7 +45,7 @@ import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
 import { ammoMaxTotalOf, readFlag } from "../data/item/helpers.mjs";
 import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
-import { ListSelectionDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
+import { ListSelectionDialog, AmountInputDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { arFloorAllows } from "../rules/combat-progression.mjs";
 
 export { ATTACK_WEAPON_TARGETS };
@@ -215,7 +215,11 @@ export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
     return formatSkillName(item?.name ?? dictNames?.[key] ?? key);
 }
 
-export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage } = {}) {
+export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage, anyValues = {}, allowAfter = false,
+    formulaResult = null } = {}) {
+    // 消費数の式(2026-12-13): 実行アクターと用途の親アイテムで評価する。解決後は判定の結果(formulaResult)も入る
+    const amountCtx = { anyValues, allowAfter,
+        evaluateAmount: (f) => evaluateFormulaSync(f, buildFormulaData(actor, formulaResult, parentItem)) };
     // 用途の使用回数(2026-12-13): 用途を持つ文書(アイテムか、組み合わせならアクター)の上で数える。分身でも差し替えない
     const usageCtx = usage?._id ? (() => {
         const onItem = parentItem?.system?.actions?.some?.(u => u?._id === usage._id);
@@ -241,6 +245,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
             bounty: bountyData,
             attackWeapons,
             ...usageCtx,
+            ...amountCtx,
         });
     }
     const ownerItems = owner.items.contents ?? [];
@@ -262,6 +267,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
         bounty: bountyData,
         attackWeapons,
         ...usageCtx,
+        ...amountCtx,
     });
     for (const row of rows) {
         if (row.itemId && redirectedIds.has(row.itemId)) {
@@ -287,13 +293,8 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
  *          inert=true は無害な no-op(親に制限なし等)、problem は設定不備(消費されない)
  */
 export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = null, bounty = null, attackWeapons,
-    usage = null, usageHostId = undefined, evaluate = null } = {}) {
-    return (targets ?? []).flatMap((t) => {
-        const type = t.type || "item";
-        const rawAmount = Number(t.amount);
-        // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復・使用回数の回復も可)を許容。
-        // 未設定(NaN)のみ 1。0 は実行時 no-op(適用で何も起きない)
-        const amount = Number.isFinite(rawAmount) ? rawAmount : 1;
+    usage = null, usageHostId = undefined, evaluate = null, evaluateAmount = null, anyValues = {}, allowAfter = false } = {}) {
+    const resolveTarget = (t, type, amount) => {
         // AR の消費(2026-07-12・2026-11-27 改訂): 対象アイテムを持たない=実行アクターの AR(行動時に減る)。
         // カット進行外(inCombat でない)は AR を消費できない=残量 0 扱いで原則ブロック。
         // **AR を0未満になるように消費することはできない**(基本原則): 払える量(remaining)は、今の AR から
@@ -384,7 +385,113 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
             remaining: res.remaining(item.system),
             maxDisplay: res.max(item.system),
         };
+    };
+    return (targets ?? []).flatMap((t, position) => {
+        const type = t.type || "item";
+        // 消費数は式(2026-12-13): 0/負値(=回復・獲得)も許容(2026-07-18 ユーザー確定)。空は 1。
+        // 行は配列番号(index)を持つ(@consumed.<行番号> の識別)。@any は使用時に点数を決める(anyValues)。
+        // 解決後(after)は判定を行う用途の判定の経路だけ(allowAfter)。それ以外は解決前として扱う
+        const index = Number.isInteger(t.index) ? t.index : position;
+        const after = allowAfter && t.timing === "after";
+        const anyValue = Number.isFinite(anyValues?.[index]) ? anyValues[index] : null;
+        // 判定の結果を読む解決後の量は、使用時には決めない(Foundry は判定前の @achievement 等を 0 と評価する)
+        const resultBound = after && RESULT_REFERENCE.test(String(t.amount ?? ""));
+        const evaluateAt = (v) => resultBound
+            ? (/@any\b/.test(String(t.amount)) && v === null ? { amount: null, needsAny: true } : { amount: null })
+            : resolveConsumeAmount(t.amount, evaluateAmount, v);
+        const resolved = evaluateAt(anyValue);
+        return [resolveTarget(t, type, resolved.amount)].flat().map(row => {
+            const next = { ...row, index };
+            if (after) next.after = true;
+            if (anyValue !== null) next.anyValue = anyValue;
+            if (resolved.needsAny) {
+                next.needsAny = true;
+                next.resolveAny = (v) => evaluateAt(v).amount;
+            }
+            // 解決後の行は判定の結果を参照できる(判定前に評価できなくても設定不備にしない)
+            if (resolved.error && !after && !row.inert && !row.problem) next.problem = "amount";
+            return next;
+        });
     });
+}
+
+/** 判定の結果を読む参照キー(解決後の量だけが使える) */
+const RESULT_REFERENCE = /@(achievement|diff|card|consumed)\b/;
+
+/**
+ * 消費行の消費数(式)を評価する(2026-12-13)。数・数字の文字列はそのまま、空は 1。
+ * `@any` を含む式は点数(anyValue)が決まるまで量を持たない(needsAny)。評価できない式は error。端数は切り捨て
+ * @param {string|number} formula
+ * @param {((formula:string) => number|null)|null} evaluate
+ * @param {number|null} [anyValue] 使用時に決めた任意の点数
+ * @returns {{amount:number|null, needsAny?:true, error?:true}}
+ */
+export function resolveConsumeAmount(formula, evaluate, anyValue = null) {
+    if (typeof formula === "number") return { amount: Number.isFinite(formula) ? Math.trunc(formula) || 0 : 1 };
+    const text = String(formula ?? "").trim();
+    if (!text) return { amount: 1 };
+    if (/^-?\d+$/.test(text)) return { amount: Number(text) };
+    const hasAny = /@any\b/.test(text);
+    if (hasAny && !Number.isFinite(anyValue)) return { amount: null, needsAny: true };
+    const value = evaluate?.(hasAny ? text.replace(/@any\b/g, `(${Math.trunc(anyValue)})`) : text);
+    return Number.isFinite(value) ? { amount: Math.trunc(value) || 0 } : { amount: null, error: true };
+}
+
+/**
+ * 解決前に消費した点数を、用途の消費行の配列番号ごとに足す(`@consumed.<行番号>`・2026-12-13)。
+ * 消費しなかった行(チェックを外した・資源を持たない)は 0。使用武器ごとに開いた行は合計する
+ * @param {Array<object>} plan 消費の計画(行は index を持つ)
+ * @param {number} count 用途の消費行の数
+ * @returns {Record<number, number>}
+ */
+export function consumedAmountsOf(plan, count = 0) {
+    const out = {};
+    for (let i = 0; i < count; i++) out[i] = 0;
+    for (const row of plan ?? []) {
+        if (row?.after || !Number.isInteger(row?.index)) continue;
+        out[row.index] = (out[row.index] ?? 0) + (Number(row.amount) || 0);
+    }
+    return out;
+}
+
+/**
+ * 解決後の消費を行うか(2026-12-13)。成功したとき。目標値の無い判定(成否が決まらない)は、
+ * ファンブルとスート不一致を除いて行う
+ * @param {{success?:boolean|null, fumble?:boolean, suitMismatch?:boolean}|null} result
+ * @returns {boolean}
+ */
+export function afterConsumptionApplies(result) {
+    if (!result || result.fumble || result.suitMismatch) return false;
+    return result.success !== false;
+}
+
+/**
+ * 解決後の消費の計画(2026-12-13)。判定の結果で評価し直した行のうち、使用時に同意した行(index と key)だけ。
+ * 足りない行・量の決まらない行は消費せずに skipped へ回す(システムは止めない・戻すのは卓)。量 0 は何もしない
+ * @param {Array<object>} rows 結果を入れて解決し直した行
+ * @param {Array<{index:number, key:string}>} agreed 使用時に同意した解決後の行
+ * @param {string} fallbackActorId
+ * @returns {{plan: Array<object>, skipped: Array<object>}}
+ */
+export function buildAfterConsumptionPlan(rows, agreed, fallbackActorId) {
+    const keys = new Set((agreed ?? []).map(r => `${r.index}|${r.key}`));
+    const plan = [];
+    const skipped = [];
+    for (const row of rows ?? []) {
+        if (row.inert || !row.kind) continue;
+        if (!keys.has(`${row.index}|${row.key ?? row.itemId}`)) continue;
+        if (row.problem || !Number.isFinite(row.amount) || (row.remaining ?? 0) < row.amount) { skipped.push(row); continue; }
+        if (row.amount === 0) continue;
+        plan.push({
+            actorId: row.targetActorId ?? fallbackActorId,
+            itemId:  row.itemId,
+            kind:    row.kind,
+            ...(row.usageId ? { usageId: row.usageId } : {}),
+            amount:  row.amount,
+            index:   row.index,
+        });
+    }
+    return { plan, skipped };
 }
 
 /**
@@ -402,13 +509,18 @@ export function buildConsumptionPlan(rows, checkedKeys, fallbackActorId) {
     for (const row of rows) {
         if (row.inert || row.problem || !row.kind) continue;
         if (!checkedKeys.has(row.key ?? row.itemId)) continue;
-        if ((row.remaining ?? 0) < row.amount) return { shortage: row };
+        // 解決後の行は、足りるかどうかを解決後に見る(2026-12-13)
+        if (!row.after && !Number.isFinite(row.amount)) continue;
+        if (!row.after && (row.remaining ?? 0) < row.amount) return { shortage: row };
         plan.push({
             actorId: row.targetActorId ?? fallbackActorId,
             itemId:  row.itemId,
             kind:    row.kind,
             ...(row.usageId ? { usageId: row.usageId } : {}),
             amount:  row.amount,
+            ...(Number.isInteger(row.index) ? { index: row.index } : {}),
+            ...(Number.isFinite(row.anyValue) ? { anyValue: row.anyValue } : {}),
+            ...(row.after ? { after: true, key: row.key ?? row.itemId } : {}),
         });
     }
     return { plan };
@@ -443,13 +555,33 @@ export function consumptionTitle(rows) {
  * @returns {Promise<Array<object>|null>} 消費プラン(空=消費なし)。null=キャンセル/ブロック
  */
 export async function promptConsumption(actor, rows, { name = "", majorAction = false } = {}) {
+    // 任意の点数(@any・2026-12-13): 先に行ごとの点数を決める(使用武器ごとに開いた行は同じ点数)
+    const anyByIndex = new Map();
+    for (const r of (rows ?? []).filter(r => r.needsAny && !r.inert && !r.problem && r.kind)) {
+        if (anyByIndex.has(r.index)) continue;
+        const label = r.kind === "ar" || r.kind === "bounty" ? `消費する${r.label}`
+            : `「${r.label}」から消費する${r.resourceLabel ?? "使用回数"}`;
+        const value = await AmountInputDialog.prompt({ title: name ? `${label}: ${name}` : label, label,
+            initialValue: 1, min: 0, max: 999, okLabel: "決定" });
+        if (value === null) return null;
+        anyByIndex.set(r.index, value);
+    }
+    if (anyByIndex.size) {
+        rows = rows.map(r => {
+            if (!r.needsAny || !anyByIndex.has(r.index)) return r;
+            const { needsAny: _n, resolveAny, ...rest } = r;
+            const anyValue = anyByIndex.get(r.index);
+            const amount = resolveAny(anyValue);
+            return { ...rest, anyValue, amount, ...(amount === null && !r.after ? { problem: "amount" } : {}) };
+        });
+    }
     const consumable = (rows ?? []).filter(r => !r.inert && !r.problem && r.kind);
     const title = name ? `${consumptionTitle(rows)}: ${name}` : consumptionTitle(rows);
     const problems   = (rows ?? []).filter(r => r.problem);
     // AR の消費は0未満にできない(基本原則・2026-11-27 ユーザー確定)。行えない場合はダイアログを出して止める
     // (消費チェックを外して実行する経路にはしない)。メインプロセスの行動者は、その手番中は AR をコストにする
     // 用途を使えない。メジャーアクション(majorAction)は、その分の AR も合わせて0未満にならないこと。
-    const arRow = consumable.find(r => r.kind === "ar" && r.amount > 0 && !r.outOfCombat);
+    const arRow = consumable.find(r => r.kind === "ar" && !r.after && r.amount > 0 && !r.outOfCombat);
     if (arRow?.asMain) {
         await noticeDialog({ title: "AR を消費できません",
             content: "<p>メインプロセス中は、AR を消費する能力を使用できません。</p>" });
@@ -470,10 +602,13 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
     const PROBLEM_LABEL = {
         notFound: "対象が見つかりません",
+        amount:   "消費数の式を評価できません",
     };
     // ラベルは**素のテキスト**で組む(エスケープは ListSelectionDialog が行う)
     const options = consumable.map(r => {
         const amountLabel = r.amount > 1 ? `×${r.amount}` : "";
+        // 解決後の行(2026-12-13): 成否が決まって効果が確定した時に消費する。量は結果で決まることがある
+        const afterLabel = r.after ? "（解決後）" : "";
         const sharedLabel = r.shared ? `（本体「${r.sharedOwnerName}」と共有）` : "";
         // AR 行は資源名でなくアクターの AR を消費する文言にする。
         // 資源名は行が持つ(使用回数/残弾)。消費(正)/回復(負=リロード等)で文言を分ける
@@ -482,14 +617,17 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
             value:   r.key ?? r.itemId,
             checked: true,
             // 負の量の AR は獲得(確定で AR へ足す・カット進行外は何もしない・2026-12-07)
-            label: r.kind === "ar"
-                ? (r.amount < 0 ? `AR を獲得×${-r.amount}` : `AR を消費${amountLabel || "×1"}`)
-                : r.kind === "bounty"
-                    // 負の量は報酬点の獲得(確定で報酬点へ足す・2026-12-07)
-                    ? (r.amount < 0 ? `報酬点を獲得×${-r.amount}` : `報酬点を消費${amountLabel || "×1"}`)
-                    : r.amount < 0
-                        ? `「${r.label}」の${resLabel}を回復${r.amount < -1 ? `×${-r.amount}` : ""}${sharedLabel}`
-                        : `「${r.label}」の${resLabel}を消費${amountLabel}${sharedLabel}`,
+            // 量が判定の結果で決まる解決後の行は、消費か獲得かもまだ決まらない
+            label: r.amount === null
+                ? `${r.kind === "ar" || r.kind === "bounty" ? r.label : `「${r.label}」の${resLabel}`}（解決後・量は判定の結果で決まる）${sharedLabel}`
+                : (r.kind === "ar"
+                    ? (r.amount < 0 ? `AR を獲得×${-r.amount}` : `AR を消費×${r.amount}`)
+                    : r.kind === "bounty"
+                        // 負の量は報酬点の獲得(確定で報酬点へ足す・2026-12-07)
+                        ? (r.amount < 0 ? `報酬点を獲得×${-r.amount}` : `報酬点を消費×${r.amount}`)
+                        : r.amount < 0
+                            ? `「${r.label}」の${resLabel}を回復${r.amount < -1 ? `×${-r.amount}` : ""}${sharedLabel}`
+                            : `「${r.label}」の${resLabel}を消費${amountLabel}${sharedLabel}`) + afterLabel,
             // カット進行外は消費不可(残量 0 扱い=原則ブロック)である旨を残量欄に示す
             trailing: r.kind === "ar" && r.outOfCombat
                 ? (r.amount < 0 ? "カット進行外（獲得しない）" : "カット進行外（消費不可）")
@@ -499,7 +637,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
                     : r.kind === "bounty" && r.amount < 0
                         ? `現在 ${r.remaining}`
                         : `残り ${r.remaining}/${r.maxDisplay}`,
-            trailingWarn: r.remaining < r.amount,
+            trailingWarn: !r.after && r.remaining < r.amount,
         };
     });
     // 消費先を解決できない行は選ばせず、注記として並べる
@@ -637,6 +775,44 @@ export function settleUsageCost({ uuid, id, rows }, user) {
             throw error;
         }
     });
+}
+
+/**
+ * 解決後の消費を行う(2026-12-13)。用途の消費行のうち使用時に同意した解決後の行を、判定の結果を入れて
+ * 解決し直して消費する。足りない行は消費せずに知らせる(システムは止めない・戻すのは卓)
+ * @param {Actor} actor 用途を使った人
+ * @param {{itemId:string, usageId:string, rows:Array<{index:number, key:string, anyValue?:number}>}} after
+ * @param {object} result 判定の結果(@achievement・@diff・@card・@consumed の元)
+ * @param {{attackWeapons?: Array<Item>}} [opts]
+ */
+export async function consumeAfterResolution(actor, after, result, { attackWeapons = [] } = {}) {
+    if (!actor || !after?.rows?.length) return;
+    const item = after.itemId ? (actor.items.get(after.itemId) ?? null) : null;
+    const usage = (item?.system?.actions ?? []).find(u => u?._id === after.usageId)
+        ?? (actor.system?.actions ?? []).find(u => u?._id === after.usageId) ?? null;
+    if (!usage) {
+        ui.notifications.warn("用途が見つからないため、解決後の消費を行いませんでした。");
+        return;
+    }
+    const indexes = new Set(after.rows.map(r => r.index));
+    const targets = (usage.consumeTargets ?? []).map((t, index) => ({ ...t, index })).filter(t => indexes.has(t.index));
+    const anyValues = Object.fromEntries(after.rows.filter(r => Number.isFinite(r.anyValue)).map(r => [r.index, r.anyValue]));
+    const rows = resolveConsumeRowsForActor(actor, item, targets, { attackWeapons, usage, anyValues, formulaResult: result });
+    const { plan, skipped } = buildAfterConsumptionPlan(rows, after.rows, actor.id);
+    for (const s of skipped) {
+        const what = s.kind === "ar" || s.kind === "bounty" ? s.label : `「${s.label}」の${s.resourceLabel ?? "使用回数"}`;
+        ui.notifications.warn(Number.isFinite(s.amount)
+            ? `${what}が足りないため、解決後の消費を行いませんでした（残り ${s.remaining}・消費 ${s.amount}）。`
+            : `${what}の消費数の式を評価できないため、解決後の消費を行いませんでした。`);
+    }
+    if (!plan.length) return;
+    const paymentId = foundry.utils.randomID();
+    try {
+        await applyConsumptionPlan(plan.map(row => ({ ...row, paymentId,
+            actorUuid: row.actorId === actor.id ? actor.uuid : game.actors.get(row.actorId)?.uuid })));
+    } catch (error) {
+        console.error("TNX | 解決後の消費に失敗しました", error);
+    }
 }
 
 export async function applyConsumptionPlan(plan) {

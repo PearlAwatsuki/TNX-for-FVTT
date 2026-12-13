@@ -268,7 +268,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
         { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: true } },
       );
       const { plan } = buildConsumptionPlan([row], new Set(["@ar"]), "actor1");
-      expect(plan).toEqual([{ actorId: "actor1", itemId: "@ar", kind: "ar", amount: 1 }]);
+      expect(plan).toEqual([{ actorId: "actor1", itemId: "@ar", kind: "ar", amount: 1, index: 0 }]);
     });
 
     it("AR を0未満にはできない: 2の消費は AR が2あれば払える・終了時に決まっている分があれば足りない（2026-11-27）", () => {
@@ -338,7 +338,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
         { parentItem: skill("p1"), getItem: () => null, bounty: { bountyBase: 10, bounty: 0 } },
       );
       const { plan } = buildConsumptionPlan([row], new Set(["@bounty"]), "actor1");
-      expect(plan).toEqual([{ actorId: "actor1", itemId: "@bounty", kind: "bounty", amount: 3 }]);
+      expect(plan).toEqual([{ actorId: "actor1", itemId: "@bounty", kind: "bounty", amount: 3, index: 0 }]);
     });
 
     it("resolveConsumeRowsForActor でアクターの報酬点(bountyBase + bounty)が解決される", () => {

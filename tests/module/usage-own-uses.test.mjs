@@ -34,7 +34,7 @@ describe("消費先「この用途の使用回数」", () => {
         const rows = resolveConsumeRows([{ type: "item", itemId: "@usage", resource: "uses", amount: 1 }],
             { parentItem: parent([u]), getItem: () => null, usage: u });
         expect(buildConsumptionPlan(rows, new Set(["p1:usage:u1"]), "a1").plan)
-            .toEqual([{ actorId: "a1", itemId: "p1", kind: "usageUses", usageId: "u1", amount: 1 }]);
+            .toEqual([{ actorId: "a1", itemId: "p1", kind: "usageUses", usageId: "u1", amount: 1, index: 0 }]);
     });
     it("消費後は spent が1(他の用途は変えない)", () => {
         const u1 = usage("u1", { type: "act", max: "1", spent: 0 }), u2 = usage("u2", { type: "act", max: "1", spent: 0 });

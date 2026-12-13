@@ -131,6 +131,17 @@ describe("消費先「使用武器」の行(2026-12-09)", () => {
     });
 });
 
+describe("消費行の解決前／解決後(2026-12-13)", () => {
+    it("判定を行わない用途では解決前に戻す", () => {
+        const usage = { type: "declaration", consumeTargets: [{ type: "bounty", itemId: "", resource: "uses", amount: "1", timing: "after" }] };
+        expect(withUsageHiddenResets(usage).consumeTargets[0].timing).toBe("before");
+    });
+    it("判定を行う用途では残す", () => {
+        const usage = { type: "check", consumeTargets: [{ type: "bounty", itemId: "", resource: "uses", amount: "1", timing: "after" }] };
+        expect(withUsageHiddenResets(usage).consumeTargets[0].timing).toBe("after");
+    });
+});
+
 describe("usageEnvOf()", () => {
     it("親の型・小分類エキストラ・組み合わせ不可", () => {
         expect(usageEnvOf({ documentName: "Item", type: "general", system: { minorCategory: "extra" } }))

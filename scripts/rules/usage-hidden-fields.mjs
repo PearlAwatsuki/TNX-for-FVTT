@@ -14,7 +14,7 @@
  * 値はスキーマ(data/item/common/usage.mjs)の初期値(テストで突き合わせる)。
  */
 
-import { USAGE_TYPE_DEFS, isAttackType } from "./usage-types.mjs";
+import { USAGE_TYPE_DEFS, isAttackType, executionFormOf } from "./usage-types.mjs";
 import { RANGE_SPAN_CAPABLE } from "./usage-autofill.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "./attack-weapons.mjs";
@@ -86,13 +86,26 @@ const USAGE_RULES = [
         fields: [{ path: "acquireCount", value: 1 }] },
 ];
 
+/**
+ * 消費行の解決前／解決後を選べる用途か(2026-12-13)。判定を行い、その結果で成否が決まる用途。
+ * NPC取得(取得の処理が自分で消費する)と固定達成値の判定は選べない
+ * @param {object} usage
+ * @returns {boolean}
+ */
+export function consumeTimingSelectable(usage) {
+    return executionFormOf(usage) === "check" && usage?.type !== "npcAcquire" && !Number.isFinite(usage?.fixedResult);
+}
+
 /** 行の中の出し分け(行ごとに戻す)。 */
 function resetRows(usage) {
     let changed = false;
     const next = { ...usage };
     // 消費: AR はアイテム・資源を持たない。「使用武器」は物理攻撃だけが選べ、資源は残弾(「使用武器（個数）」は個数)だけ
     if (Array.isArray(usage.consumeTargets)) {
-        const rows = usage.consumeTargets.map(row => {
+        // 解決前／解決後は判定を行う用途だけが選べる(2026-12-13)
+        const isCheck = consumeTimingSelectable(usage);
+        const rows = usage.consumeTargets.map(raw => {
+            const row = !isCheck && raw?.timing === "after" ? { ...raw, timing: "before" } : raw;
             if (row?.type === "actionRank") {
                 return row.itemId !== "" || row.resource !== "uses" ? { ...row, itemId: "", resource: "uses" } : row;
             }

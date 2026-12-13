@@ -471,7 +471,10 @@ export class UsageTemplate extends SystemDataModel {
                             type:     new fields.StringField({ initial: "item" }),
                             itemId:   new fields.StringField({ initial: "" }),
                             resource: new fields.StringField({ initial: "uses" }),
-                            amount:   new fields.NumberField({ initial: 1, integer: true }),
+                            // 消費数は式(2026-12-13): 数・算術式・参照キー。@any=使用時に点数を決める
+                            amount:   new fields.StringField({ initial: "1" }),
+                            // 解決前(before)／解決後(after=成否が決まり効果が確定した時)。判定を行う用途だけ選べる
+                            timing:   new fields.StringField({ initial: "before" }),
                         })
                     ),
 
@@ -648,6 +651,11 @@ export class UsageTemplate extends SystemDataModel {
                             return { type: "item", itemId: t.itemId ?? "", resource: "uses", amount };
                         }),
                     };
+                }
+                // 消費数は式の文字列(2026-12-13)。数で保存された値は文字に直す
+                if (Array.isArray(migrated.consumeTargets) && migrated.consumeTargets.some(t => typeof t?.amount === "number")) {
+                    migrated = { ...migrated, consumeTargets: migrated.consumeTargets.map(t =>
+                        typeof t?.amount === "number" ? { ...t, amount: String(t.amount) } : t) };
                 }
                 // ※残弾の消費行の破棄(2026-07-19 の一本化)は撤去した(2026-12-09)。残弾は同日に別資源として
                 //   再導入したが破棄が残り、射撃の消費・リロードの残弾の行が保存のたびに消えていた。

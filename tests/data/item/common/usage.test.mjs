@@ -134,6 +134,13 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields.grantRecheck.options.initial).toBe(false);
     });
 
+    it("消費数は式の文字列で、行ごとに解決前／解決後を持つ(2026-12-13)", () => {
+      const row = entryFields.consumeTargets.element.fields;
+      expect(row.amount).toBeInstanceOf(MockStringField);
+      expect(row.amount.options.initial).toBe("1");
+      expect(row.timing.options.initial).toBe("before");
+    });
+
     it("判定を修正（modifyCheck）の欄は無い(2026-12-13 廃止)", () => {
       expect(entryFields.modifyCheck).toBeUndefined();
     });
@@ -235,6 +242,13 @@ describe("UsageTemplate.migrateData()", () => {
     const result = UsageTemplate.migrateData(source);
     expect(result.actions[0].negateMiracle).toEqual(expected);
     expect(UsageTemplate.migrateData(result).actions[0].negateMiracle).toEqual(expected);
+  });
+
+  it("数で保存された消費数は文字に直す(2026-12-13)", () => {
+    const source = { actions: [{ _id: "a", type: "check", consumeTargets: [
+      { type: "bounty", itemId: "", resource: "uses", amount: 2 }, { type: "item", itemId: "", resource: "uses", amount: "@any" }] }] };
+    const result = UsageTemplate.migrateData(source);
+    expect(result.actions[0].consumeTargets.map(t => t.amount)).toEqual(["2", "@any"]);
   });
 
   it("旧 damageBoost/damageReduce は declaration(宣言)へ変換される(2026-07-11 廃止)", () => {
