@@ -68,6 +68,21 @@ describe("AE公開キー", () => {
         expect(data.style.mayakashi.level).toBe(2);
         expect(data.skill.mayakashi).toBeUndefined();
     });
+    it("戦闘タブの「攻撃で使用」「パリーで使用」の武器を @weapon / @weapon-parry で読む(〈堅牢なる盾〉「準備している武器ひとつの受け値」)", () => {
+        const sword = { id: "s1", type: "weapon", system: { identificationKey: "sword", isPrepared: true,
+            attack: { value: 3, total: 5 }, guardValue: { value: 2, total: 4, mode: "value" } } };
+        const shield = { id: "h1", type: "weapon", system: { identificationKey: "shield", isPrepared: true,
+            attack: { value: 0, total: 0 }, guardValue: { value: 6, total: 7, mode: "value" } } };
+        const items = [sword, shield];
+        const data = buildFormulaData({ system: { weaponRefs: { attackItemId: "s1", parryItemId: "h1" } }, items });
+        expect(data.weapon.attack.value).toBe(5);
+        expect(data["weapon-parry"].guard.value).toBe(7);
+        // 選んでいなければ生身
+        const flesh = buildFormulaData({ system: { weaponRefs: { attackItemId: "", parryItemId: "" },
+            baseAttack: { value: 1, mod: 1 }, baseGuard: { value: 0, mod: 2 } }, items });
+        expect(flesh.weapon.attack.value).toBe(2);
+        expect(flesh["weapon-parry"].guard.value).toBe(2);
+    });
     it("準備しているヴィークルを @vehicle で読む(〈アイアンジャック〉「操縦するヴィークルの防御力」)", () => {
         const car = { type: "vehicle", system: { identificationKey: "car", isPrepared: true, isCarrying: true, majorCategory: "vehicle", minorCategory: "vehicle",
             defence: { S_defence: 4, S_total: 9, P_defence: 4, P_total: 4, I_defence: 2, I_total: 2 } } };

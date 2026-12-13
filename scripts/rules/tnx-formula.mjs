@@ -124,6 +124,23 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     const vehicle = typeof actor?.items?.find === "function" ? preparedVehicle(actor) : null;
     data.vehicle = vehicle ? outfitFormulaData(vehicle.system) : { defence: { S: 0, P: 0, I: 0 } };
     for (const k of ["S", "P", "I"]) data.vehicle.defence[k] = Number(data.vehicle.defence[k]) || 0;
+    // 戦闘タブの「攻撃で使用」「パリーで使用」の武器(〈堅牢なる盾〉「準備している武器ひとつの受け値」)。
+    // 選んでいなければ生身(戦闘タブの表示と同じ値)
+    const refs = actor?.system?.weaponRefs ?? {};
+    const findItem = (id) => (id && typeof actor?.items?.find === "function" ? actor.items.find(i => i.id === id) : null);
+    const flesh = {
+        attack: { value: (Number(actor?.system?.baseAttack?.value) || 0) + (Number(actor?.system?.baseAttack?.mod) || 0) },
+        guard: { value: (Number(actor?.system?.baseGuard?.value) || 0) + (Number(actor?.system?.baseGuard?.mod) || 0) },
+    };
+    const weaponData = (item) => {
+        if (!item) return flesh;
+        const d = outfitFormulaData(item.system);
+        d.attack.value = Number(d.attack.value) || 0;
+        d.guard.value = Number(d.guard.value) || 0;
+        return d;
+    };
+    data.weapon = weaponData(findItem(refs.attackItemId));
+    data["weapon-parry"] = weaponData(findItem(refs.parryItemId));
     if (target) data.target = buildTargetData(target);
     if (target) data.target.abilities = publicAbilityData(target.system);
     return data;
