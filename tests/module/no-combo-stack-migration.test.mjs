@@ -28,8 +28,7 @@ describe("removeNoComboStackFlags", () => {
         }
         expect(untouched.update).not.toHaveBeenCalled();
     });
-    it("移行の表の末尾(版11)に載る", () => {
-        expect(MIGRATIONS.at(-1)).toMatchObject({ version: 11 });
-        expect(MIGRATIONS.at(-1).name).toContain("組み合わせても重複しない");
+    it("移行の表(版11)に載る", () => {
+        expect(MIGRATIONS.find(m => m.version === 11).name).toContain("組み合わせても重複しない");
     });
 });

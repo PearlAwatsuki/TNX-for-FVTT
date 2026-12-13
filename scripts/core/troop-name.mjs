@@ -6,6 +6,7 @@
  */
 
 import { computeTroopFixedName, findDepartmentSkillName } from "../data/helpers.mjs";
+import { SKILL_STORAGE_MIGRATION } from "./skill-storage-migration.mjs";
 
 // ─── トループの名前固定(フェーズ11-4・正本 Troops.md「種別と名前の規則」) ─────────
 // トループ=「(スタイル名)・トループ（(トループレベル)レベル）」／ワークス設定時=
@@ -83,6 +84,7 @@ export function registerTroopNameSync() {
     Hooks.on("updateItem", (item, diff, options, userId) => {
         if (userId !== game.user.id) return;
         if (item.parent?.type !== "troop" || !TROOP_NAME_SOURCE_TYPES.has(item.type)) return;
+        if (options?.[SKILL_STORAGE_MIGRATION]) return; // 保存データの移行は値を変えない
         const nameChanged = diff.name !== undefined;
         const deptChanged = item.type === "styleSkill" && diff.system?.special?.works !== undefined;
         if (nameChanged || deptChanged) syncTroopName(item.parent);

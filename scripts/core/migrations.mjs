@@ -171,6 +171,14 @@ export const MIGRATIONS = Object.freeze([
             await removeNoComboStackFlags(game);
         },
     },
+    {
+        version: 12,
+        name: "技能の旧欄「ダメージ軽減」を保存データから消す(ダメージ修正の欄へ移した値で保存し直す)",
+        run: async () => {
+            const { rewriteSkillSystems } = await import("./skill-storage-migration.mjs");
+            await rewriteSkillSystems(game);
+        },
+    },
 ]);
 
 /** 未登録の設定を読んでも落ちないようにする(旧ゲートは将来削除されうる)。 */

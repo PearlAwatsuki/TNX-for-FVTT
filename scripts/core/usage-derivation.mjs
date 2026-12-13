@@ -9,6 +9,7 @@
 import { withUsageHiddenResets, usageEnvOf } from "../rules/usage-hidden-fields.mjs";
 import { hasReactionQualification } from "../rules/action-qualifications.mjs";
 import { runSerial } from "./serial-queue.mjs";
+import { SKILL_STORAGE_MIGRATION } from "./skill-storage-migration.mjs";
 
 import { resolveUsageSkills } from "../rules/skill-chain-resolution.mjs";
 import { planAutoConsumeTargets, consumeParticipant } from "../rules/usage-parameters.mjs";
@@ -391,8 +392,9 @@ function usageUsesSkill(usage, item, skillId) {
  * 書き込むのは変更を起こした利用者の画面だけ。
  */
 export function registerUsageDerivationHooks() {
-    Hooks.on("updateItem", (item, diff, _options, userId) => {
-        if (userId !== game.user.id) return;
+    Hooks.on("updateItem", (item, diff, options, userId) => {
+        // 保存データの移行(skill-storage-migration.mjs)は値を変えないので、導き直さない
+        if (userId !== game.user.id || options?.[SKILL_STORAGE_MIGRATION]) return;
         if (CHAIN_SKILL_TYPES.includes(item.type) && changedAny(diff, DERIVATION_SKILL_PATHS)) {
             if (item.actor) rederiveActorUsages(item.actor, (usage, parent) => usageUsesSkill(usage, parent, item.id));
             else rederiveItemUsages(item);
