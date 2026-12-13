@@ -457,7 +457,15 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       case "self":
         // 素のパラメータキー(2026-07-13 再設計): 効果が乗るアイテム自身。転送/付与コピーもこの
         // スコープで着地する(コピーは対象アイテム上にあるため bearer=対象)
-        return bearer?.documentName === "Item" ? [itemApp(bearer)] : [];
+        if (bearer?.documentName === "Item") return [itemApp(bearer)];
+        // キャラクターに付いた効果で【CSカレント】・【AR】を変える(2026-12-14・ユーザー確定):
+        // 用途の「適用される効果」で対象に付ける持続「カット中」の上書き AE。実データのキーで書き、
+        // CSカレントは実効値 currentTotal へ、AR は現在の AR へ着地する(効果がある間、保存値より優先)
+        if (bearer === actor) {
+          const actorPath = { "combatSpeed.current": "combatSpeed.currentTotal", "actionRank.value": "actionRank.value" }[parsed.path];
+          return actorPath ? [{ doc: actor, totalPath: actorPath }] : [];
+        }
+        return [];
       // 識別キー/分類狙いは**乗り先の種別で経路が分かれる**(2026-09-02 ユーザー確定):
       // - モノ(アウトフィット)=**物理転送**(materializeItemTransfers・素のパラメータキーに
       //   書き換えた実体コピー)が担う。ここで遠隔適用すると転送コピーと二重になるため触らない

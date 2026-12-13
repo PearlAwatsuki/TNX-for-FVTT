@@ -217,6 +217,38 @@ describe("_applyEffectBuffs 実行検証（アイテム AE・2026-07-13）", () 
   });
 });
 
+// 【AR】・【CSカレント】を変える効果(2026-12-14・ユーザー確定): 用途の「適用される効果」で対象のキャラクターに
+// 付ける持続「カット中」の上書き AE で表す。キーは実データの system.combatSpeed.current と system.actionRank.value
+describe("キャラクターに付いた効果で【CSカレント】・【AR】を変える", () => {
+  function runActorEffect(changes) {
+    const effect = effectMock({ changes });
+    const actor = {
+      documentName: "Actor",
+      effects: [effect],
+      items: Object.assign([], { get: () => undefined }),
+      system: { combatSpeed: { current: 12, currentTotal: 12, currentBuff: 0 }, actionRank: { value: 3 } },
+    };
+    effect.parent = actor;
+    const self = Object.create(CharacterBaseDataModel.prototype);
+    self.parent = actor;
+    self._applyEffectBuffs();
+    return effect.apply.mock.calls.map(c => ({ doc: c[0], key: c[1]?.key, value: c[1]?.value }));
+  }
+  it("system.combatSpeed.current は CSカレントの実効値(currentTotal)に着地する", () => {
+    const calls = runActorEffect([{ key: "system.combatSpeed.current", mode: 5, value: "-1" }]);
+    expect(calls.map(c => c.key)).toEqual(["system.combatSpeed.currentTotal"]);
+    expect(calls[0].doc.documentName).toBe("Actor");
+  });
+  it("system.actionRank.value は AR に着地する", () => {
+    const calls = runActorEffect([{ key: "system.actionRank.value", mode: 5, value: "0" }]);
+    expect(calls.map(c => c.key)).toEqual(["system.actionRank.value"]);
+  });
+  it("ほかのキャラクターの素の system.* キーは今までどおり何にも着地しない", () => {
+    const calls = runActorEffect([{ key: "system.combatSpeed.value", mode: 5, value: "1" }]);
+    expect(calls).toEqual([]);
+  });
+});
+
 /** 技能モック(実 prepareDerivedData 後の形: levelTotal=level 済み)。 */
 function skillMock({ id = "s1", key = "shageki", type = "generalSkill", level = 2 } = {}) {
   return {

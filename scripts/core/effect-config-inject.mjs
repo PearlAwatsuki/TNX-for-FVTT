@@ -162,6 +162,8 @@ export function registerEffectConfigInjection() {
                 ...abilities.map(a => `system.control.${a}`),
                 "system.cs.base", "system.cs.value", "system.cs.current",
                 "system.ar.max",
+                // 【CSカレント】・【AR】そのものを変える(用途で対象に付ける持続「カット中」の上書き・2026-12-14)
+                "system.combatSpeed.current", "system.actionRank.value",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.guard.parry",
                 // その種類の判定で自分の制御値が目標値になるときの加算(2026-12-13)
