@@ -68,4 +68,12 @@ describe("AE公開キー", () => {
         expect(data.style.mayakashi.level).toBe(2);
         expect(data.skill.mayakashi).toBeUndefined();
     });
+    it("準備しているヴィークルを @vehicle で読む(〈アイアンジャック〉「操縦するヴィークルの防御力」)", () => {
+        const car = { type: "vehicle", system: { identificationKey: "car", isPrepared: true, isCarrying: true, majorCategory: "vehicle", minorCategory: "vehicle",
+            defence: { S_defence: 4, S_total: 9, P_defence: 4, P_total: 4, I_defence: 2, I_total: 2 } } };
+        expect(buildFormulaData({ system: {}, items: [car] }).vehicle.defence).toEqual({ S: 9, P: 4, I: 2 });
+        // 準備していなければ防御力は0(式が評価できなくならないように)
+        const parked = { ...car, system: { ...car.system, isPrepared: false } };
+        expect(buildFormulaData({ system: {}, items: [parked] }).vehicle.defence).toEqual({ S: 0, P: 0, I: 0 });
+    });
 });

@@ -19,6 +19,7 @@ import { targetStyleWorksKeys } from "../data/item/helpers.mjs";
 import { isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
+import { preparedVehicle } from "../session/vehicle-state.mjs";
 
 /**
  * 判定結果(checkResult.result)から式評価用のデータオブジェクトを作る(Foundry 非依存)。
@@ -118,6 +119,11 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
             data.outfit[key] = outfitFormulaData(system);
         }
     }
+    // 準備しているヴィークル(〈アイアンジャック〉「あなたが操縦するヴィークルの防御力が…8を超えて」)。
+    // 準備していなければ防御力0(式が評価できなくならないように)
+    const vehicle = typeof actor?.items?.find === "function" ? preparedVehicle(actor) : null;
+    data.vehicle = vehicle ? outfitFormulaData(vehicle.system) : { defence: { S: 0, P: 0, I: 0 } };
+    for (const k of ["S", "P", "I"]) data.vehicle.defence[k] = Number(data.vehicle.defence[k]) || 0;
     if (target) data.target = buildTargetData(target);
     if (target) data.target.abilities = publicAbilityData(target.system);
     return data;
