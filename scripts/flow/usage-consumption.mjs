@@ -43,7 +43,7 @@ import { formatSkillName } from "../core/identification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
-import { ammoMaxTotalOf, readFlag } from "../data/item/helpers.mjs";
+import { ammoMaxTotalOf, readFlag, collectActorEffectBuffs, gatherUsesFreeKeys } from "../data/item/helpers.mjs";
 import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { ListSelectionDialog, AmountInputDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { arFloorAllows, storedActionRank } from "../rules/combat-progression.mjs";
@@ -217,6 +217,13 @@ export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
 
 export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage, anyValues = {}, allowAfter = false,
     formulaResult = null } = {}) {
+    // 使用回数を消費しない技能(uses.free.<識別キー>・〈霞斬りⅡ〉・案9): その技能の使用回数の行を外す(0でも使える)
+    const freeKeys = actor ? gatherUsesFreeKeys(collectActorEffectBuffs(actor)) : new Set();
+    if (freeKeys.size) targets = (targets ?? []).filter(t => {
+        if (resourceKeyOf(t.resource) !== "uses") return true;
+        const item = t.itemId ? consumeTargetItem(actor, t.itemId) : parentItem;
+        return !freeKeys.has(item?.system?.identificationKey);
+    });
     // 消費数の式(2026-12-13): 実行アクターと用途の親アイテムで評価する。解決後は判定の結果(formulaResult)も入る
     const amountCtx = { anyValues, allowAfter,
         evaluateAmount: (f) => evaluateFormulaSync(f, buildFormulaData(actor, formulaResult, parentItem)) };

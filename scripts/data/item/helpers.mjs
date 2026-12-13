@@ -523,7 +523,109 @@ export function checkChangeMatches(key, criteria) {
  * @param {(key:string)=>boolean} predicate
  * @returns {Array<{name:string, value:number}>}
  */
-function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue = Number } = {}) {
+/**
+ * 修正の行の条件のうち、この判定・この攻撃のこと(案9・2026-12-14)。キーの [ ] に書く。値は当てはまれば1、でなければ0。
+ * - combined.<識別キー>(末尾 * で前方一致): この判定・攻撃に、その技能が組み合わされている
+ * - weapon.self: この効果を持つアイテムが、この行動(攻撃・パリー)に使った武器
+ * - weapon.laser / weapon.flesh: 攻撃に使った武器がレーザー武器 / “生身”(受ける側では相手の攻撃の武器)
+ * - timing.<アクション名>: この判定のタイミング(major はイニシアチブのメジャーを含む)
+ * - bounty.used: この判定で報酬点を使った
+ * - covering.self: このダメージをカバーで代わりに受けていて、そのカバーの判定にこの効果を持つ技能を組み合わせた
+ */
+const CHECK_CONTEXT_PATH = /^(combined|weapon|timing|bounty|covering)\./;
+
+function checkContextValue(path, eff, context) {
+  const [head, ...rest] = path.split(".");
+  const name = rest.join(".");
+  const yes = (v) => (v ? 1 : 0);
+  if (head === "combined") {
+    const keys = context.skillKeys ?? [];
+    return yes(name.endsWith("*") ? keys.some(k => String(k).startsWith(name.slice(0, -1))) : keys.includes(name));
+  }
+  if (head === "weapon") {
+    if (name === "self") return yes(!!eff?.bearer?.id && (context.weaponIds ?? []).includes(eff.bearer.id));
+    if (name === "laser") return yes(context.weaponLaser === true);
+    if (name === "flesh") return yes(context.weaponFlesh === true);
+    return NaN;
+  }
+  if (head === "timing") {
+    const t = context.timing ?? null;
+    if (name === "major" && t?.value === "initiativeMajor") return 1;
+    return yes(t?.value === "action" && t?.actionName === name);
+  }
+  if (head === "bounty" && name === "used") return yes(context.bountyUsed === true);
+  if (head === "covering" && name === "self") return yes(!!eff?.bearer?.id && (context.coverItemIds ?? []).includes(eff.bearer.id));
+  return NaN;
+}
+
+/**
+ * キーの条件のうち、この判定・この攻撃のことを書いたものが満たされるか(案9)。それ以外の条件は見ない(今までどおり)。
+ * 判定の文脈が無いところでは、その条件を持つ行は乗らない。
+ * @param {string} key change.key
+ * @param {{bearer?:object}} eff 正規形の効果
+ * @param {?{skillKeys?:string[], weaponIds?:string[], weaponLaser?:boolean, weaponFlesh?:boolean, timing?:object, bountyUsed?:boolean}} context
+ * @returns {boolean}
+ */
+export function checkContextConditionsMet(key, eff, context) {
+  const conds = (parseEffectTargetKey(key)?.conditions ?? []).filter(c => CHECK_CONTEXT_PATH.test(c.path));
+  if (!conds.length) return true;
+  if (!context) return false;
+  for (const { path, op, value } of conds) {
+    const actual = checkContextValue(path, eff, context);
+    if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
+    if (op === ">=" && !(actual >= value)) return false;
+    if (op === "<=" && !(actual <= value)) return false;
+    if (op === ">"  && !(actual >  value)) return false;
+    if (op === "<"  && !(actual <  value)) return false;
+    if (op === "==" && !(actual === value)) return false;
+    if (op === "!=" && !(actual !== value)) return false;
+  }
+  return true;
+}
+
+/**
+ * 攻撃の記録(攻撃カード・ダメージカードのフラグ)から、修正の行の条件(案9)に使う文脈を作る。
+ * @param {?object} rec attackSkillKeys / attackWeaponIds / attackWeaponLaser / attackWeaponFlesh を持つ記録
+ * @returns {{skillKeys:string[], weaponIds:string[], weaponLaser:boolean, weaponFlesh:boolean}}
+ */
+export function attackRecordContext(rec) {
+  return {
+    skillKeys: rec?.attackSkillKeys ?? [],
+    weaponIds: rec?.attackWeaponIds ?? [],
+    weaponLaser: rec?.attackWeaponLaser === true,
+    weaponFlesh: rec?.attackWeaponFlesh === true,
+  };
+}
+
+/**
+ * 判定で報酬点を使ったときにだけ乗る判定の修正(条件 bounty.used・案9)。報酬点を使った後に足す。
+ * @returns {Array<{name:string, value:number}>}
+ */
+export function gatherBountyCheckBonusSources(effects, criteria, evaluateValue = Number, context = null) {
+  const usesBounty = (key) => (parseEffectTargetKey(key)?.conditions ?? []).some(c => c.path === "bounty.used");
+  return _gatherBonusSources(effects, (key) => usesBounty(key) && checkChangeMatches(key, criteria),
+    { evaluateValue, context: { ...(context ?? {}), bountyUsed: true } });
+}
+
+/**
+ * 使用回数を消費しない技能の識別キー(uses.free.<識別キー>・案9)を効果から集める。
+ * @param {Array<{active?:boolean, changes?:Array<{key:string}>}>} effects 正規形の効果
+ * @param {?object} [context] 修正の行の条件の文脈(checkContextConditionsMet)
+ * @returns {Set<string>}
+ */
+export function gatherUsesFreeKeys(effects, context = null) {
+  const out = new Set();
+  for (const e of (effects ?? [])) {
+    if (e?.active === false) continue;
+    for (const c of (e?.changes ?? [])) {
+      const p = parseEffectTargetKey(c?.key);
+      if (p?.scope === "usesFree" && checkContextConditionsMet(c.key, e, context)) out.add(p.selector);
+    }
+  }
+  return out;
+}
+
+function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue = Number, context = null } = {}) {
   // 同じ元AE IDの二重適用を禁止する。表示名では照合しない。
   // 1つの効果から1回の判定(またはダメージの算出)が受ける修正は1回分(2026-12-13 ユーザー指示で
   // 「組み合わせても重複しない」を「重複可」1つにまとめた)。「重複可」の無い効果は、当たった行のうち
@@ -540,6 +642,7 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
     const formulaRows = [];
     for (const change of (eff.changes ?? [])) {
       if (!predicate(change.key)) continue;
+      if (!checkContextConditionsMet(change.key, eff, context)) continue; // この判定・攻撃の条件(案9)
       // 式はアクター文脈を持つ呼び出し側で評価する。重複排除は評価後の合計で行う。
       const value = evaluateValue(change.value, eff);
       const finite = Number.isFinite(value) ? value : 0;
@@ -588,8 +691,8 @@ export function gatherReductionSkillSources(effects, { category = "", skillKeys 
   }, { evaluateValue });
 }
 
-export function gatherCheckBonusSources(effects, criteria, evaluateValue = Number) {
-  return _gatherBonusSources(effects, (key) => checkChangeMatches(key, criteria), { evaluateValue });
+export function gatherCheckBonusSources(effects, criteria, evaluateValue = Number, context = null) {
+  return _gatherBonusSources(effects, (key) => checkChangeMatches(key, criteria), { evaluateValue, context });
 }
 
 /**
@@ -658,8 +761,8 @@ export function damageDealtChangeMatches(key, category, weaponKind = null) {
  * @param {"physical"|"mental"|"social"} category  攻撃の系統
  * @returns {Array<{name:string, value:number}>}
  */
-export function gatherDamageDealtSources(effects, category, evaluateValue = Number, weaponKind = null) {
-  return _gatherBonusSources(effects, (key) => damageDealtChangeMatches(key, category, weaponKind), { evaluateValue });
+export function gatherDamageDealtSources(effects, category, evaluateValue = Number, weaponKind = null, context = null) {
+  return _gatherBonusSources(effects, (key) => damageDealtChangeMatches(key, category, weaponKind), { evaluateValue, context });
 }
 
 /**
@@ -712,8 +815,8 @@ export function gatherConditionMagnitudeSources(effects, scope, kind, evaluateVa
   }, { evaluateValue });
 }
 
-export function gatherParryGuardSources(effects, evaluateValue = Number) {
-  return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "parryGuard", { evaluateValue });
+export function gatherParryGuardSources(effects, evaluateValue = Number, context = null) {
+  return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "parryGuard", { evaluateValue, context });
 }
 
 /**
@@ -725,8 +828,8 @@ export function gatherParryGuardSources(effects, evaluateValue = Number) {
  * @param {{category:string, damageType?:string, attackerStyles?:string[], attackerWorks?:string[]}} criteria
  * @returns {Array<{name:string, value:number}>}
  */
-export function gatherDamageTakenSources(effects, criteria, evaluateValue = Number) {
-  return _gatherBonusSources(effects, (key) => damageTakenChangeMatches(key, criteria), { pick: "min", evaluateValue });
+export function gatherDamageTakenSources(effects, criteria, evaluateValue = Number, context = null) {
+  return _gatherBonusSources(effects, (key) => damageTakenChangeMatches(key, criteria), { pick: "min", evaluateValue, context });
 }
 
 /**
@@ -1404,6 +1507,10 @@ export function parseEffectTargetKey(key) {
   // - ignore.bs.<kind>        : 個別BS(例 ignore.bs.poison=邪毒)
   // - ignore.damage[.<系統>]  : ダメージ由来の効果すべて(系統なし=全系統)。負傷自身＋付随BS＋付随戦闘不能
   //   を woundCategory / woundSource→woundCategory で「物理/精神/社会由来か」を辿って照合(消費側)
+  // その技能の使用回数を消費しない(使用回数が0でも使える・〈霞斬りⅡ〉・案9・2026-12-14): uses.free.<識別キー>
+  if (segs[0] === "uses" && segs[1] === "free" && segs.length > 2) {
+    return { scope: "usesFree", selector: segs.slice(2).join("."), conditions };
+  }
   // 末尾 .reaction = リアクションの判定でだけ無視する(案12・2026-12-14。例 ignore.bs.doped-minor.reaction)
   if (segs[0] === "ignore" && segs.length > 2 && segs[segs.length - 1] === "reaction") {
     const p = parseEffectTargetKey(segs.slice(0, -1).join("."));

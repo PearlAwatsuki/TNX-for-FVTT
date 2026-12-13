@@ -31,7 +31,7 @@ import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs"
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag, skillStyleKeys } from '../data/item/helpers.mjs';
+import { gatherCheckBonusSources, gatherBountyCheckBonusSources, attackRecordContext, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag, skillStyleKeys } from '../data/item/helpers.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
 import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, moveActionBlockedBy } from '../rules/conditions.mjs';
@@ -871,6 +871,28 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * 旧実装は実在しない system.equipped でスタイルをフィルタしており、達成値からスタイル
      * 基本値が丸ごと欠落していた(KI-021)。一本化によりシート表示と同一の値になる。
      */
+    /** 判定に参加する技能(組み合わせ含む)の識別キー。 */
+    static _skillKeysOf(actor, ctx) {
+        return (ctx?.skillIds ?? []).map(id => actor?.items?.get(id)?.system?.identificationKey).filter(Boolean);
+    }
+
+    /**
+     * 修正の行の条件(案9)に使う、この判定の文脈。組み合わせた技能・この行動に使った武器(攻撃の武器/パリーの武器)・
+     * 攻撃に使った武器の性質(攻撃なら自分の、リアクションなら相手の攻撃の)・タイミング。
+     */
+    static _checkContext(actor, ctx, { bountyUsed = false } = {}) {
+        const attackRec = ctx?.attack?.isAttack ? ctx.attack
+            : (ctx?.reaction?.attackMessageId ? globalThis.game?.messages?.get?.(ctx.reaction.attackMessageId)?.getFlag?.(SYSTEM_ID, "attackCheck") : null);
+        const rec = attackRecordContext(attackRec);
+        return {
+            ...rec,
+            skillKeys: TnxCheckFlow._skillKeysOf(actor, ctx),
+            weaponIds: ctx?.attack?.isAttack ? rec.weaponIds : (ctx?.reaction?.parryWeapons ?? []).map(w => w.itemId).filter(Boolean),
+            timing: ctx?.usageTiming ?? null,
+            bountyUsed,
+        };
+    }
+
     static _isReactionCheck(ctx) {
         return !!ctx && (!!ctx.reaction || isReactionType(ctx.usageType));
     }
@@ -904,7 +926,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const effects = collectActorEffectBuffs(actor);
 
         const criteria = TnxCheckFlow._checkCriteria(actor, ctx, abilityKey);
-        const sources = gatherCheckBonusSources(effects, criteria, createEffectBonusEvaluator(actor, formulaOptions));
+        const sources = gatherCheckBonusSources(effects, criteria, createEffectBonusEvaluator(actor, formulaOptions),
+            TnxCheckFlow._checkContext(actor, ctx));
 
         // コンディション(BS)由来の達成値修正を合流する(酩酊=上方判定 -n、萎縮/憎悪=攻撃判定。
         // 萎縮/憎悪の発火に必要な isAttack/targetMatched は攻撃判定モデル＝フェーズ12 が供給する)。
@@ -1216,6 +1239,18 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 });
             }
         }
+        // 報酬点を使ったときにだけ乗る判定の修正(条件 bounty.used・マネージメントブレイン・案9)
+        if (bountyUsed > 0) {
+            const bountyRows = gatherBountyCheckBonusSources(collectActorEffectBuffs(actor),
+                TnxCheckFlow._checkCriteria(actor, ctx, SUIT_TO_ABILITY[suit]),
+                createEffectBonusEvaluator(actor, { result: partial, withReferences: true }),
+                TnxCheckFlow._checkContext(actor, ctx, { bountyUsed: true }));
+            for (const row of bountyRows) {
+                checkBonus += row.value;
+                checkInfo.sources.push(row);
+            }
+            checkInfo.total = checkBonus;
+        }
 
         // 判定結果の計算
         let result;
@@ -1277,6 +1312,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack) ctx.attack.consumed = consumedAmounts;
         // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill・2026-12-13)。判定中に足した技能も含む
         if (ctx.attack?.isAttack) ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
+        // 攻撃に組み合わせた技能の識別キー(修正の行の条件 combined.*・案9)。判定中に足した技能も含む
+        if (ctx.attack?.isAttack) ctx.attack.attackSkillKeys = TnxCheckFlow._skillKeysOf(actor, ctx);
+        // カバーの判定に組み合わせた技能(条件 covering.self・案9)。カバーの印に残る
+        if (ctx.covering) ctx.covering.skillIds = [...(ctx.skillIds ?? [])];
         if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
         // 攻撃の相手への修正(2026-12-13): 攻撃する側の式をここで数値にし、攻撃の記録に載せる
         if (ctx.attack?.isAttack) ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result,

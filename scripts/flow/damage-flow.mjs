@@ -44,7 +44,7 @@ import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { TnxActionHandler } from "../cards/tnx-action-handler.mjs";
 import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { formatAttackLabel } from "../rules/attack-flow.mjs";
-import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys } from "../data/item/helpers.mjs";
+import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext } from "../data/item/helpers.mjs";
 import { splitEffectsByTiming } from "./usage-effects.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { rlGrantAmount, rlGrantLedgerRow, rlGrantTypeLabel, buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
@@ -222,7 +222,8 @@ async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, pare
     // 対象非依存の AE(与えるダメージ +値)は 1 回だけ集計する
     const evaluateFor = async (targetActor) => {
         const dealtRows = gatherDamageDealtSources(collectActorEffectBuffs(attacker), category,
-            createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true }), weaponKind);
+            createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true }), weaponKind,
+            attackRecordContext(f)); // 修正の行の条件(案9): 組み合わせた技能・攻撃に使った武器
         const self = await evaluateSelfBonus(f.damageBonusSelf, attacker, result, targetActor, parentItem,
             f.damageBonusSelfCondition ?? null, { withReferences: true, stackable: f.damageBonusSelfStackable === true });
         const { sources } = await evaluateBonusRows(f.damageBonuses, attacker, result, null, targetActor, parentItem, { withReferences: true });
@@ -295,6 +296,11 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     cardValue: f.cardValue ?? null,   // 命中判定のカード値(式の @card 用)
                     consumed: f.consumed ?? {},       // 用途の消費行で消費した点数(式の @consumed 用)
                     attackSkillStyles: f.attackSkillStyles ?? [],   // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)
+                    // 修正の行の条件(案9): 攻撃に組み合わせた技能・使った武器(受ける側の damage.taken の条件が読む)
+                    attackSkillKeys: f.attackSkillKeys ?? [],
+                    attackWeaponIds: f.attackWeaponIds ?? [],
+                    attackWeaponLaser: f.attackWeaponLaser === true,
+                    attackWeaponFlesh: f.attackWeaponFlesh === true,
                     // 攻撃に使った武器の効果による、相手のダメージチャートの項目の置き換え(案10・damage.dealtReplaceEntry)
                     chartEntryReplace: gatherChartEntryReplacements((f.attackWeaponIds ?? [])
                         .map(id => attacker?.items?.get(id)).filter(Boolean)
@@ -1071,7 +1077,7 @@ function collectDamageVsBonuses(attacker, target, category, result = null) {
  * @param {object} f damageRoll フラグ(category / damageType / attackerUuid を参照)
  * @returns {Array<{name:string, value:number}>}
  */
-function collectDamageTakenRows(defender, f) {
+function collectDamageTakenRows(defender, f, row = null) {
     if (!defender) return [];
     const attacker = resolveSync(f.attackerUuid);
     const { styles, works } = attacker ? targetStyleWorksKeys(attacker) : { styles: [], works: [] };
@@ -1082,7 +1088,8 @@ function collectDamageTakenRows(defender, f) {
         attackerWorks: works,
         // 攻撃に使ったスタイル技能のスタイル(2026-12-13)。記録の無い古いカードは空
         attackSkillStyles: f.attackSkillStyles ?? [],
-    }, createEffectBonusEvaluator(defender, { target: attacker, withReferences: true }));
+    }, createEffectBonusEvaluator(defender, { target: attacker, withReferences: true }),
+    { ...attackRecordContext(f), coverItemIds: row?.coveringFor ? (row.coverSkillIds ?? []) : null }); // 修正の行の条件(案9)
     return selectFormulaContributions(rows, { pick: "min" }).sources;
 }
 
@@ -1098,7 +1105,9 @@ export function buildDamageTargets(hitTargets) {
     const out = [];
     for (const t of (hitTargets ?? [])) {
         if (t.coveredBy) {
-            out.push({ uuid: t.coveredBy.uuid, name: t.coveredBy.name, parryGuard: 0, damageReduction: 0, reactionEstablished: false, coveringFor: t.name });
+            out.push({ uuid: t.coveredBy.uuid, name: t.coveredBy.name, parryGuard: 0, damageReduction: 0, reactionEstablished: false, coveringFor: t.name,
+                // カバーの判定に組み合わせた技能(条件 covering.self・〈女神の慈愛〉・案9)
+                coverSkillIds: t.coveredBy.skillIds ?? [] });
         } else {
             out.push({ uuid: t.uuid, name: t.name, parryGuard: Number(t.parryGuard) || 0, damageReduction: Number(t.damageReduction) || 0,
                 reactionEstablished: t.reactionEstablished === true,
@@ -1172,7 +1181,7 @@ function targetPlannedPreview(f, t) {
     const reduction = Number(t.damageReduction) || 0;
     // 受けるダメージ軽減 AE(taken・負=軽減)は恒久軽減の成分=防御力・受け値と同じ算出時に効く。
     // 符号を反転して軽減合計へ合流(正値=増加は軽減を目減りさせる)
-    const takenRows = actor ? collectDamageTakenRows(actor, f) : [];
+    const takenRows = actor ? collectDamageTakenRows(actor, f, t) : [];
     const takenSum = takenRows.reduce((s, r) => s + (Number(r.value) || 0), 0);
     const auto = defence + parry + reduction - takenSum;
     const { final, capped } = damageRollTotals(f, { bonusRows, permanentMitigation: auto, extraPostMods: modsSum });
@@ -1323,7 +1332,7 @@ async function openMitigationDialog(message, applyCategory = null) {
         if (r.damageReduction) { auto += r.damageReduction; parts.push(`ダメージ軽減 −${r.damageReduction}`); }
         // 受けるダメージ軽減 AE(恒久軽減・2026-07-17)。値=受けるダメージへの加算(負=軽減)なので
         // 符号を反転して軽減合計へ合流。内訳は効果名で帰属(符号つき)
-        for (const tr of collectDamageTakenRows(r.actor, f)) {
+        for (const tr of collectDamageTakenRows(r.actor, f, r)) {
             if (!tr.value) continue;
             auto -= tr.value;
             parts.push(`${tr.name} ${signedDisplay("＋", tr.value)}`);

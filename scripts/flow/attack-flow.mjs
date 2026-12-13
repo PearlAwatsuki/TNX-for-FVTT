@@ -37,7 +37,7 @@ import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
-import { readFlag, gatherParryGuardSources, collectActorEffectBuffs } from "../data/item/helpers.mjs";
+import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext } from "../data/item/helpers.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
@@ -190,6 +190,10 @@ export async function useAttack(item, usage) {
             noEffectVsWet: usage.noEffectVsWet === true,
             sourceItemId: item.id,
             attackWeaponIds,
+            // 修正の行の条件(案9): 攻撃に使った武器がレーザー武器か・“生身”か(生身を書き換える武器を含む)
+            attackWeaponLaser: attackWeaponItems.some(w => readFlag(w.system, "isLaser")),
+            attackWeaponFlesh: category === "physical"
+                && (!attackWeaponItems.length || attackWeaponItems.some(w => readFlag(w.system, "isFleshChange"))),
             weaponCanStun,
             stunCapable,
             stunDeclared: false,               // 判定ダイアログのトグルで宣言される(2026-07-15)
@@ -1363,8 +1367,11 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         const extra = await evaluateBonusRows(payload.guardBonuses, reactor, result, null, null, bearer, { withReferences: true });
         rows.push(...extra.sources);
         // 受け手の効果の受け値への加算(system.guard.parry・2026-12-13)。パリーが成立したときだけ
+        // 条件(案9): weapon.self=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
         if (reactor) rows.push(...gatherParryGuardSources(collectActorEffectBuffs(reactor),
-            createEffectBonusEvaluator(reactor, { result, withReferences: true })));
+            createEffectBonusEvaluator(reactor, { result, withReferences: true }),
+            { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [],
+                weaponIds: (payload.parryWeapons ?? []).map(w => w.itemId).filter(Boolean) }));
         const selected = selectFormulaContributions(rows);
         // 攻撃する側からの受け値の修正(2026-12-13・攻撃の記録で数値になったもの)。結果は最低0
         const opposing = f.opposingMods?.parryGuard ?? [];
@@ -1591,7 +1598,9 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
     if (!t || t.state !== "hit" || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
     const ok = !result.fumble && !suitMismatch && result.success !== false;
     if (!ok) { ui.notifications.info(`「${coverer.name}」のカバーは成立しませんでした。`); return; }
-    await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name } });
+    // カバーの判定に組み合わせた技能を残す(条件 covering.self・〈女神の慈愛〉・案9)
+    await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name,
+        skillIds: payload.skillIds ?? [] } });
     ui.notifications.info(`「${coverer.name}」が「${t.name}」をカバーしました。`);
 }
 
