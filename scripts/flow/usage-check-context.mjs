@@ -173,6 +173,7 @@ export async function buildUsageCheckContext(actor, item, usage, {
     targetValueExtra = undefined,
     allowGhostWithoutDrone = false,
     attackWeapons = undefined,
+    presetTargetRefs = undefined,
 } = {}) {
     // 能力値を持たないアクター(extra)は通常判定を行えない(固定値判定のみ＝Check_Rules「固定値判定」。
     // 固定達成値の用途は呼び出し側の分岐で処理済み)。攻撃・NPC取得・回復の判定も通常判定の一種
@@ -191,7 +192,8 @@ export async function buildUsageCheckContext(actor, item, usage, {
     // 対象解決(2026-07-18 決定表駆動): 用途の「対象」×「対決」で解決する(自身/単体の自動セルフ・
     // 未ターゲット時ダイアログ)。攻撃/対決フローは呼び出し前に解決済み=レティクルが
     // 立っているためここでは素通りする。適用効果の対象はこの時点のレティクルが正
-    const resolvedTargetRefs = await resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDrone });
+    // 入口が対象を決めているとき(ダメージのカードから使う判定=カードで選んだ対象の行)はそれを使う
+    const resolvedTargetRefs = presetTargetRefs ?? await resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDrone });
     if (resolvedTargetRefs === null) return null;
 
     // 参加技能(ベース＋コンボ)の解決
