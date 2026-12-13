@@ -170,6 +170,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // それ以外は「なし」(付与型のためカット進行外は値を持たない・2026-07-03 裁定)——
     // 表示分岐はテンプレート側(inCombat)で行う。
     this.actionRank.maxTotal = Math.max(0, this.actionRank.maxTotal);
+    // 【AR】を −1 する効果の後も0未満にしない(AR に0未満の値は無い・2026-12-14)
+    this.actionRank.value = Math.max(0, Number(this.actionRank.value) || 0);
     this.actionRank.inCombat = this.combatSpeed.inCombat;
     // 使用回数の最大値の 0clamp・整数化(AE の減算/乗算で負値・端数が生じうる)
     clampUsesMaxTotalForActor(this.parent);

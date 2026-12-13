@@ -60,14 +60,26 @@ export function arDecrement(value) {
  * CSカレント0 は凍結モデルにより AE で持ち上がらない。AR を持たないアクター(消費対象でない)は
  * 記帳しない(AR 減少が無いので CS0 もない)。
  * @param {{actionRank?:{value?:number}}} system
+ * @param {number} [storedValue] 効果を引く前の AR(storedActionRank)。省略時は system の値
  * @returns {Record<string, number>}
  */
-export function buildArDecrementUpdate(system) {
+export function buildArDecrementUpdate(system, storedValue = system?.actionRank?.value) {
   if (!system?.actionRank) return {};
   return {
     "system.combatSpeed.current": 0,
-    "system.actionRank.value": arDecrement(system.actionRank.value),
+    "system.actionRank.value": arDecrement(storedValue),
   };
+}
+
+/**
+ * 効果を引く前の【AR】(保存値)。相手の【AR】を −1 する効果(加算・2026-12-14 ユーザー指示)は、
+ * 効果がある間だけ actor.system.actionRank.value を変える。AR を書き込む処理はこの保存値から計算する
+ * (効果で引かれた値から計算すると、効果の分が保存値にも入り二重に引かれる)。効果が切れれば保存値に戻る。
+ * @param {Actor|object|null} actor
+ * @returns {number}
+ */
+export function storedActionRank(actor) {
+  return Number(actor?._source?.system?.actionRank?.value ?? actor?.system?.actionRank?.value) || 0;
 }
 
 /**

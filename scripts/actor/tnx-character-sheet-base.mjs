@@ -43,6 +43,7 @@ import { hiddenActorFields, hasKagemushaStyle } from "../rules/actor-hidden-fiel
 import { activateContextMenus } from "./sheet-context-menus.mjs";
 import { prepareCombatData, prepareMiraclesForDisplay, prepareComboList } from "./combat-tab.mjs";
 import { createComboUsage } from "./combo-usages.mjs";
+import { storedActionRank } from "../rules/combat-progression.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -169,6 +170,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const context = await super._prepareContext(options);
         context.actor = this.actor;
         context.system = this.actor.system;
+        // 現在AR の入力欄は保存値(効果を引く前)を出す。効果込みの値を出すと、保存のたびに効果の分が入る(2026-12-14)
+        context.actionRankStored = storedActionRank(this.actor);
         context.owner = this.actor.isOwner;
         context.isEditable = this.isEditable;
         context.isEditMode = this._isEditMode && this.isEditable;
@@ -1426,7 +1429,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     static async _onIncrementField(_event, target) {
         const field = target.dataset.field;
         if (!field) return;
-        const current = foundry.utils.getProperty(this.actor, field) ?? 0;
+        // 保存値から増やす(効果で変わった値から計算すると効果の分が保存値に入る・2026-12-14)
+        const current = foundry.utils.getProperty(this.actor._source, field) ?? foundry.utils.getProperty(this.actor, field) ?? 0;
         await this._update({ [field]: current + 1 });
     }
 
@@ -1434,7 +1438,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     static async _onDecrementField(_event, target) {
         const field = target.dataset.field;
         if (!field) return;
-        const current = foundry.utils.getProperty(this.actor, field) ?? 0;
+        const current = foundry.utils.getProperty(this.actor._source, field) ?? foundry.utils.getProperty(this.actor, field) ?? 0;
         let next = current - 1;
         if (target.dataset.min !== undefined) next = Math.max(next, Number(target.dataset.min));
         await this._update({ [field]: next });
