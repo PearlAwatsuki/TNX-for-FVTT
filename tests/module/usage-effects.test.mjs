@@ -268,4 +268,12 @@ describe("buildGrantedEffectDataFrom()（付与コピーは TNX の持続を引�
     const out = buildGrantedEffectDataFrom({ name: "毒", flags: {} }, "Item.x.ActiveEffect.y");
     expect(out.flags["tokyo-nova-axleration"].tnxDuration).toBeUndefined();
   });
+
+  it("供給元に刻まれた受けた場面はコピーへ引き継がない(付与先で受けた時点を刻み直す)", () => {
+    const source = { name: "恐慌", statuses: ["panic"],
+      flags: { "tokyo-nova-axleration": { grantTarget: "target", receivedScene: { act: "oldAct", number: 3 } } } };
+    const out = buildGrantedEffectDataFrom(source, "Item.x.ActiveEffect.y");
+    expect(out.flags["tokyo-nova-axleration"].receivedScene).toBeUndefined();
+    expect(out.flags["tokyo-nova-axleration"].grantTarget).toBe("target");
+  });
 });

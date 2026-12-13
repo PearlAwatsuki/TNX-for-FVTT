@@ -116,6 +116,9 @@ export function buildGrantedEffectDataFrom(source, sourceUuid = null) {
         if (!f.effectId) f.effectId = source?._id || sourceUuid;
     }
     delete f.applyToParent; // 付与コピーに準備先転送は無関係
+    // 受けた場面は付与先で生成する時点に刻む(effect-config-inject.mjs の preCreateActiveEffect)。
+    // 供給元(辞典の技能など)に作成時の場面が刻まれていても引き継がない
+    delete f.receivedScene;
     if (isEnchantment(data)) {
         f.applyToParent = false;
         f.applyToSelf = true;
