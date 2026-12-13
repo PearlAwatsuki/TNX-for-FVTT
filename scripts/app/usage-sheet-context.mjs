@@ -30,6 +30,7 @@ import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-pa
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
+import { OUTFIT_STATUS_OPTIONS } from "../rules/outfit-status-grant.mjs";
 
 // ─── ダメージ修正の対象条件(2026-09-01 承認・照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
@@ -234,6 +235,8 @@ export async function prepareUsageContext(sheet, context) {
     // 判定の種類(2026-12-13): 判定を行う用途で選ぶ。購入の用途は種類で分かるので出さない
     context.showCheckKind = context.isCheckType && usage.type !== "purchase";
     context.checkKindOptions = { "": "なし", ...CHECK_KINDS };
+    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14・攻撃の用途のダメージ時)
+    context.outfitStatusOptions = OUTFIT_STATUS_OPTIONS;
     if (context.showVehicleRef) {
         const vehicles = (sheet._ownerActor?.items ?? [])
             .filter(i => i.type === "vehicle" && i.system.isPrepared);

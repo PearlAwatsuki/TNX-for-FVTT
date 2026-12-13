@@ -29,6 +29,8 @@ export async function submitUsageForm(sheet, event, form, formData) {
         // 「ウェットの対象には効果がない」(2026-09-01 承認): ダメージ全体+適用効果の付与を
         // ウェットの対象に対して無効化する(適用される効果セクションのトグル)
         noEffectVsWet: raw["noEffectVsWet"] ?? (usage.noEffectVsWet === true),
+        // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14・攻撃の用途)
+        outfitStatus: raw["outfitStatus"] ?? usage.outfitStatus ?? "",
 
         target:        raw["target"]        ?? usage.target,
         targetOther:   raw["targetOther"]   ?? usage.targetOther,

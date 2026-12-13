@@ -256,7 +256,8 @@ export async function finalizeDamageRoll(ctx, form, played) {
     const dataEntries = (attackEffects?.effects ?? []).filter(e => e?.data);
     const carriedEntries = hitTargets.length ? splitEffectsByTiming(dataEntries).damage : dataEntries;
     let usageEffects = null;
-    if (attackEffects && carriedEntries.length) {
+    // 相手のアウトフィットを［故障］／［破壊］にする設定(2026-12-14)も、ダメージのカードで適用する
+    if (attackEffects && (carriedEntries.length || attackEffects.outfitStatus)) {
         usageEffects = { ...attackEffects, effects: carriedEntries };
     }
 

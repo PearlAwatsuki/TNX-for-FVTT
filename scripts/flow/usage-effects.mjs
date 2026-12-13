@@ -40,6 +40,9 @@ import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
+import { OUTFIT_STATUS_GRANTS, outfitStatusCandidates, outfitStatusUpdates, hasWeaponCondition, captureWeaponChoices, captureGrantDataList } from "../rules/outfit-status-grant.mjs";
+import { isAttackType } from "../rules/usage-types.mjs";
+import { requestAuthority } from "../core/authority-request.mjs";
 
 /**
  * 効果を付与するカードの判定結果を、付与先ごとに読む。攻撃・ダメージのカードでは差分値が対象ごとに
@@ -244,7 +247,7 @@ async function pickGrantItem(actor, candidates, effectName) {
  * @param {Document} doc 付与先(Actor または Item)
  * @param {object} data AE 生成データ
  */
-export async function createOrRefreshGrant(doc, data) {
+export async function createOrRefreshGrant(doc, data, { match = null } = {}) {
     if (data.flags?.[SYSTEM_ID]?.tnxDuration === "nextCheck") {
         data = foundry.utils.deepClone(data);
         data.flags[SYSTEM_ID].grantInstanceId = globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto.randomUUID();
@@ -253,7 +256,7 @@ export async function createOrRefreshGrant(doc, data) {
     if ((f.grantedFrom || f.effectId) && f.stackable !== true) {
         const existing = doc.effects?.find(e => (f.grantedFrom
             ? e.flags?.[SYSTEM_ID]?.grantedFrom === f.grantedFrom
-            : e.flags?.[SYSTEM_ID]?.effectId === f.effectId));
+            : e.flags?.[SYSTEM_ID]?.effectId === f.effectId) && (!match || match(e)));
         if (existing) {
             await existing.update(foundry.utils.deepClone(data));
             return;
@@ -298,8 +301,94 @@ async function grantUsageEffect(targetActor, entry, replacement = {}) {
         // 成功報告の通知は出さない(2026-08-30 ユーザー確定=不成立の警告のみ残す)
         return true;
     }
+    // ［BS：捕縛］(2026-12-14 計画 タスク34): 付けるときに相手の武器(と生身)を複数選び、選んだ武器ごとに付ける。
+    // 同じ供給元でも武器が違えば別の捕縛として並べる(同じ武器なら置き換え)
+    if (hasWeaponCondition(entry.data)) {
+        const ids = await pickMultiple(`「${entry.name}」の対象（${targetActor?.name ?? ""}）`,
+            captureWeaponChoices(targetActor?.items ?? []));
+        if (ids === null) return "cancel";
+        const data = applyGrantReplacement(entry.data, { ...replacement, targetActor });
+        for (const d of captureGrantDataList(data, ids)) {
+            const weapon = d.flags?.[SYSTEM_ID]?.conditions?.capture?.targetWeapon ?? "";
+            await createOrRefreshGrant(targetActor, d,
+                { match: e => (e.flags?.[SYSTEM_ID]?.conditions?.capture?.targetWeapon ?? "") === weapon });
+        }
+        return true;
+    }
     await createOrRefreshGrant(targetActor, applyGrantReplacement(entry.data, { ...replacement, targetActor }));
     return true;
+}
+
+/**
+ * 複数選ぶダイアログ(2026-12-14 計画 タスク34)。選んだ id の配列(0件もある)、閉じたら null。
+ * @param {string} title
+ * @param {Array<{id:string, name:string}>} choices
+ * @returns {Promise<string[]|null>}
+ */
+async function pickMultiple(title, choices) {
+    const esc = foundry.utils.escapeHTML;
+    const rows = choices.map((c, i) => `<label class="tnx-effect-target-row"><input type="checkbox" name="pick" value="${i}"><span>${esc(c.name)}</span></label>`).join("");
+    const picked = await foundry.applications.api.DialogV2.prompt({
+        window: { title },
+        classes: ["tokyo-nova", "tnx-dialog"],
+        content: `<div class="tnx-select-dialog">${rows}</div>`,
+        ok: {
+            label: "決定",
+            icon: "fas fa-check",
+            callback: (_event, button) => [...button.form.querySelectorAll('input[name="pick"]:checked')].map(b => choices[Number(b.value)].id),
+        },
+        modal: true,
+        rejectClose: false,
+    });
+    return Array.isArray(picked) ? picked : null;
+}
+
+/**
+ * 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14 計画 タスク34)。相手ごとにアウトフィットを
+ * 複数選ぶ。相手を書き換える権限が無ければ、神業の破壊と同じく RL に代行させる。
+ * @param {Array<{uuid:string, name:string}>} refs
+ * @param {string} kind "malfunction" | "destroy"
+ * @returns {Promise<boolean>} 選択を閉じたら true(キャンセル)
+ */
+async function applyOutfitStatusToRefs(refs, kind) {
+    const def = OUTFIT_STATUS_GRANTS[kind];
+    if (!def) return false;
+    let cancelled = false;
+    for (const ref of refs) {
+        const resolved = await fromUuid(ref.uuid).catch(() => null);
+        const actor = resolved?.actor ?? resolved;
+        if (!actor?.items) continue;
+        const candidates = outfitStatusCandidates(actor.items);
+        if (!candidates.length) {
+            ui.notifications.warn(`「${actor.name}」には${def.label}にできるアウトフィットがありません。`);
+            continue;
+        }
+        const ids = await pickMultiple(`${def.label}にするアウトフィット（${actor.name}）`,
+            candidates.map(i => ({ id: i.id, name: i.name })));
+        if (ids === null) { cancelled = true; continue; }
+        if (!ids.length) continue;
+        const data = { targetUuid: actor.uuid, kind, itemIds: ids };
+        if (game.user.isGM || actor.isOwner) await applyDelegatedOutfitStatus(data);
+        else {
+            try { await requestAuthority("outfitStatus", data, applyDelegatedOutfitStatus); }
+            catch (error) { ui.notifications.warn(`適用を依頼できませんでした（${error?.message ?? error}）。`); }
+        }
+    }
+    return cancelled;
+}
+
+/**
+ * 相手のアウトフィットを［故障］／［破壊］にする書き込み(RL の代行の受け口を兼ねる)。
+ * 誰でも「効果を適用」を押せるため、要求者の所有権は問わない(神業の破壊と同じ)。
+ * @param {{targetUuid:string, kind:string, itemIds:string[]}} data
+ */
+export async function applyDelegatedOutfitStatus(data, _user) {
+    const resolved = await fromUuid(data?.targetUuid).catch(() => null);
+    const actor = resolved?.actor ?? resolved;
+    if (!actor?.items) throw new Error("相手が見つかりません。");
+    const allowed = new Set(outfitStatusCandidates(actor.items).map(i => i.id));
+    const updates = outfitStatusUpdates(data.kind, (data.itemIds ?? []).filter(id => allowed.has(id)));
+    if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
 }
 
 /**
@@ -361,13 +450,15 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
  */
 export async function prepareUsageEffectPayload(actor, parentItem, usage, { targetOverride = null } = {}) {
     const entries = resolveUsageEffectData(actor, parentItem, usage);
-    if (!entries.length) return null;
+    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14・攻撃の用途)。効果が無くても運ぶ
+    const outfitStatus = isAttackType(usage?.type) && OUTFIT_STATUS_GRANTS[usage?.outfitStatus] ? usage.outfitStatus : "";
+    if (!entries.length && !outfitStatus) return null;
     const targetEntries = entries.filter(e => e.grantTarget === "target");
 
     // 通常効果があるときだけターゲットを読む(起動時の対象解決=決定表駆動で確定済みの
     // レティクルが正・2026-07-18)。targetOverride(リアクション=攻撃者)が渡されていればそれを対象にする。
     let targets = [];
-    if (targetEntries.length) {
+    if (targetEntries.length || outfitStatus) {
         targets = targetOverride !== null ? targetOverride : captureUsageTargets();
     }
 
@@ -383,6 +474,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
         // 「ウェットの対象には効果がない」(2026-09-01 承認): ウェットの対象行は付与から外す
         // (トレイに注記つきで残す=黙って消さない)。代償効果(自分)には効かせない
         ...(usage?.noEffectVsWet === true ? { noEffectVsWet: true } : {}),
+        ...(outfitStatus ? { outfitStatus } : {}),
     };
 }
 
@@ -404,7 +496,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
  */
 function usageEffectTrayContext(message) {
     const payload = message.getFlag(SYSTEM_ID, "usageEffects");
-    if (!(payload?.effects ?? []).some(e => e?.data)) return null;
+    if (!(payload?.effects ?? []).some(e => e?.data) && !payload?.outfitStatus) return null;
     // 打ち消された効果(神業《チャイ》《平和》・17-2)はトレイごと消える(データには negatedBy が残る)
     if (payload.negatedBy) return null;
 
@@ -434,7 +526,9 @@ function usageEffectTrayContext(message) {
         mode = "local";
         hasTargetRows = true;
     }
-    if (!entries.some(e => e?.data)) return null;
+    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14)のはダメージのカードだけ
+    const outfitStatus = damageF && OUTFIT_STATUS_GRANTS[payload.outfitStatus] ? payload.outfitStatus : "";
+    if (!entries.some(e => e?.data) && !outfitStatus) return null;
     // 「ウェットの対象には効果がない」(noEffectVsWet・2026-09-01): ウェットの対象行に印を付ける
     // (トレイでグレーアウト+注記・適用からも除外。判定時点でなく描画/押下時点の状態で判定)。
     // 技能の同名の設定(2026-12-07)はその技能の効果だけに効く: 付与する効果がすべてそうなら行ごと外し、
@@ -456,6 +550,7 @@ function usageEffectTrayContext(message) {
         allGated,
         anyGated,
         hasTargetRows,
+        outfitStatus,
         sourceActorUuid: payload.sourceActorUuid ?? null,
     };
 }
@@ -499,14 +594,15 @@ export async function renderUsageEffectButton(message, html) {
     block.innerHTML = await foundry.applications.handlebars.renderTemplate(
         "systems/tokyo-nova-axleration/templates/parts/usage-effect-tray.hbs",
         {
-            targets: ctx.entries.some(e => !isEnchantment(e.data)) ? ctx.refs : [],
+            targets: (ctx.outfitStatus || ctx.entries.some(e => !isEnchantment(e.data))) ? ctx.refs : [],
+            outfitStatusLabel: ctx.outfitStatus ? `相手のアウトフィットを${OUTFIT_STATUS_GRANTS[ctx.outfitStatus].label}にする` : "",
             effects: ctx.entries.filter(e => e?.data)
                 .map(e => ({ name: e.name, self: !isEnchantment(e.data) && e.self === true,
                     // 技能の「ウェットの対象には効果がない」で、行は残るウェットの対象へ付与しない効果
                     wetBlocked: e.noEffectVsWet === true && !ctx.allGated && ctx.refs.some(r => r.wet) })),
             hasEnchantmentDrop: ctx.entries.some(e => e.enchantment?.mode === "drop"),
             enchantmentTargetName: message.getFlag(SYSTEM_ID, "enchantmentTarget")?.name ?? "",
-            hasApplyButton: ctx.entries.some(e => !isEnchantment(e.data) || e.enchantment?.mode !== "drop"),
+            hasApplyButton: !!ctx.outfitStatus || ctx.entries.some(e => !isEnchantment(e.data) || e.enchantment?.mode !== "drop"),
         });
     const drop = block.querySelector('[data-drop-area="enchantment"]');
     drop?.addEventListener("dragover", event => event.preventDefault());
@@ -600,6 +696,10 @@ async function applyUsageEffectsFromTray(message, block) {
     }
     if (selfEntries.length && src) {
         cancelled = (await grantEffectsToRefs([{ uuid: src.uuid, name: src.name }], selfEntries, { sourceActor: src, message })).cancelled || cancelled;
+    }
+    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14): チェックの付いた相手ごとに選ぶ
+    if (ctx.outfitStatus && checked.length) {
+        cancelled = (await applyOutfitStatusToRefs(checked, ctx.outfitStatus)) || cancelled;
     }
     if (!cancelled) block.classList.add("collapsed");
 }

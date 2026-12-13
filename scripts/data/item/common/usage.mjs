@@ -446,6 +446,11 @@ export class UsageTemplate extends SystemDataModel {
                     // 行わない。判定・対決そのものはブロックしない(判定は常に行える一般規範)。
                     noEffectVsWet: new fields.BooleanField({ initial: false }),
 
+                    // attack: 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14 計画 タスク34)。
+                    // ""=なし / "malfunction" / "destroy"。ダメージのカードの「効果を適用」で、相手ごとに
+                    // アウトフィットを複数選ぶ(rules/outfit-status-grant.mjs)
+                    outfitStatus: new fields.StringField({ initial: "" }),
+
                     // ※旧 damageCategory(攻撃系統)は攻撃タイプへ移行(2026-07-17 再編・migrateData)。
                     //   系統はタイプが持つ(attackCategoryOf)。
 

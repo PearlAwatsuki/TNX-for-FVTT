@@ -850,6 +850,13 @@
             {{#if isAttack}}
             <fieldset class="tnx-fieldset usage-effects-section">
                 <legend>適用される効果（ダメージ時）</legend>
+                {{!-- 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14): ダメージのカードの「効果を適用」で選ぶ --}}
+                <div class="usage-form-row">
+                    <label>相手のアウトフィット</label>
+                    <select name="outfitStatus" {{#unless editable}}disabled{{/unless}}>
+                        {{selectOptions outfitStatusOptions selected=usage.outfitStatus}}
+                    </select>
+                </div>
                 <div class="usage-effect-list">
                     {{#each addedDamageEffects}}
                     <div class="usage-skill-ref-row">
