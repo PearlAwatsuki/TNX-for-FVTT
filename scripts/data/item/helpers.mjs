@@ -21,6 +21,7 @@ import { toRuntimeEffectKey } from "../../rules/ae-public-keys.mjs";
 import { isEnchantment } from "../../rules/ae-kind.mjs";
 import { OUTFIT_TYPES, hasClassification, getMajorCategoryLabel, getMinorCategoryLabel } from "./outfit-categories.mjs";
 import { QUALIFICATION_LABELS, QUALIFICATION_FLAG_ROOT } from "../../rules/action-qualifications.mjs";
+import { largerEffect } from "../../rules/formula-duplicates.mjs";
 
 /**
  * 旧 uses.value（残り回数）→ uses.spent（消費済み回数）へのデータ移行。
@@ -486,12 +487,12 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
   // 1つの効果から1回の判定(またはダメージの算出)が受ける修正は1回分(2026-12-13 ユーザー指示で
   // 「組み合わせても重複しない」を「重複可」1つにまとめた)。「重複可」の無い効果は、当たった行のうち
   // 最も効果の大きい1行だけを採る(技能を組み合わせても1回の判定)。同一 identity(同名効果)の
-  // インスタンスが複数あるときも「最も効果の大きい」1つを採る——pick はその方向
-  // (攻撃側バフ=max・受け手側の damage.taken 系=min=最も負)。stackable(重複可)は例外で、
-  // 当たった行を全て足し、付与された分だけ累積する。
+  // インスタンスが複数あるときも「最も効果の大きい」1つを採る。効果の大きさは、符号が同じなら
+  // 絶対値(マイナスの修正は重いほう)、符号が違えば pick の向き(攻撃側バフ=max・受け手側の
+  // damage.taken 系=min=最も負)。stackable(重複可)は例外で、当たった行を全て足し、付与された分だけ累積する。
   const byIdentity = new Map();
   const stackables = [];
-  const better = (a, b) => (pick === "min" ? a < b : a > b);
+  const better = (a, b) => largerEffect(a, b, pick);
   for (const eff of (effects ?? [])) {
     if (eff.active === false) continue;
     let total = null;

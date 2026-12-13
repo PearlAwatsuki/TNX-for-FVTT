@@ -221,6 +221,19 @@ describe("gatherCheckBonusSources()（チャット内訳）", () => {
       .toEqual([{ name: "銭蜘蛛", value: 2 }]);
   });
 
+  it("「重複可」の無い効果のマイナスの行は、重いほうの1行を採る", () => {
+    const penalty = [{ key: "check.perception", value: "-1" }, { key: "check.cybertech", value: "-2" }];
+    expect(gatherCheckBonusSources([{ identity: "z", name: "重荷", changes: penalty }], comboKeys)).toEqual([{ name: "重荷", value: -2 }]);
+    const evaluate = Object.assign(v => Number(v), { describe: v => ({ formula: v }) });
+    const [entry] = gatherCheckBonusSources([{ identity: "z", name: "重荷", changes: penalty }], comboKeys, evaluate);
+    expect(entry.formulaRows.map(r => r.formula)).toEqual(["-2"]);
+  });
+
+  it("同じ効果が複数かかっていてマイナスなら、重いほうの1つを採る", () => {
+    const one = value => ({ identity: "z", name: "重荷", changes: [{ key: "check.perception", value }] });
+    expect(gatherCheckBonusSources([one("-1"), one("-3")], comboKeys)).toEqual([{ name: "重荷", value: -3 }]);
+  });
+
   it("「重複可」の無い効果の式の内訳も採った1行だけ", () => {
     const evaluate = Object.assign(v => Number(v), { describe: v => ({ formula: v }) });
     const [entry] = gatherCheckBonusSources([{ identity: "z", name: "銭蜘蛛",

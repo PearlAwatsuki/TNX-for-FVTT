@@ -44,6 +44,19 @@ export function canonicalFormulaReference(reference, { actor = null, bearer = nu
     return `${actorKey}:${key}`;
 }
 
+/**
+ * 1つの効果から採る1行(または同じ効果の複数のうち1つ)を決めるときの「効果の大きいほう」。
+ * 符号が同じなら絶対値の大きいほう(マイナスは重いほう)。符号が違うときは pick の向き(max=大きい値・min=小さい値)。
+ * @param {number} a
+ * @param {number} b
+ * @param {"max"|"min"} [pick]
+ * @returns {boolean} a が b より効果が大きいか
+ */
+export function largerEffect(a, b, pick = "max") {
+    if ((a <= 0 && b <= 0) || (a >= 0 && b >= 0)) return Math.abs(a) > Math.abs(b);
+    return pick === "min" ? a < b : a > b;
+}
+
 export function formulaReferenceKeys(formula, context = {}) {
     return [...String(formula ?? "").matchAll(/@([a-zA-Z0-9_.-]+)/g)]
         .map(match => canonicalFormulaReference(match[1], context));
@@ -82,7 +95,8 @@ export function selectFormulaContributions(rows, { baseline = [], pick = "max" }
         groups.set(row.effectIdentity, instances);
     }
     for (const instances of groups.values()) {
-        const sorted = [...instances.values()].sort((a, b) => pick === "min" ? a.value - b.value : b.value - a.value);
+        const sorted = [...instances.values()].sort((a, b) =>
+            (largerEffect(a.value, b.value, pick) ? -1 : largerEffect(b.value, a.value, pick) ? 1 : 0));
         for (const instance of sorted.slice(1)) for (const row of instance.rows) {
             if (!row.note) exclude(row, "同じAE IDの重複により不採用");
         }

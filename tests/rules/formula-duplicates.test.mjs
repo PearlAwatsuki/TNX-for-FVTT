@@ -42,6 +42,11 @@ describe("式の直接参照の重複不可", () => {
         expect(formulaReferenceKeys("@item.self.system.levelTotal", { actor: owner, bearer: skill }))
             .toEqual(formulaReferenceKeys("@skill.melee.level", { actor: owner }));
     });
+    it("同じ効果が複数かかっていてマイナスなら、重いほうの1つを採る", () => {
+        const ae = (value, instance) => ({ name: "重荷", value, referenceKeys: [], effectIdentity: "z", effectInstance: instance });
+        const result = selectFormulaContributions([ae(-1, "a"), ae(-3, "b")]);
+        expect(result.total).toBe(-3);
+    });
     it("被ダメージ修正は最も低い修正値が有利", () => {
         expect(selectFormulaContributions([row("-@abilities.life.value", -5), row("-@system.life.total - 3", -8)], { pick: "min" }).total).toBe(-8);
     });
