@@ -479,6 +479,10 @@ export function checkChangeMatches(key, criteria) {
   }
   // 判定全般(check.all・2026-07-13): 無印「判定」=能力値判定+技能判定に合致(制御判定は対象外)
   if (p.scope === "anyCheck") return criteria.type === "skill" || criteria.type === "ability";
+  // その能力値を使った判定(check.withAbility.*): 能力値判定+技能判定。制御判定は対象外
+  if (p.scope === "withAbilityCheck") {
+    return (criteria.type === "skill" || criteria.type === "ability") && criteria.ability === p.ability;
+  }
   if (criteria.type === "ability") return p.scope === "abilityCheck" && p.ability === criteria.ability;
   if (criteria.type === "control") return p.scope === "controlCheck" && p.ability === criteria.ability;
   if (criteria.type === "skill") {
@@ -1196,6 +1200,12 @@ export function parseEffectTargetKey(key) {
       return { scope: isControl ? "controlCheck" : "abilityCheck", ability: x, conditions };
     }
     if (isControl) return null; // 制御判定は能力値のみ
+    // check.withAbility.<能力値>(2026-12-13): その能力値を使った判定(技能判定を含む)。
+    // 能力値はカードのスートで決まるため、カードを出した後の判定修正の算出で照合する
+    if (x === "withAbility") {
+      return segs.length === 3 && ABILITY_NAMES.includes(segs[2])
+        ? { scope: "withAbilityCheck", ability: segs[2], conditions } : null;
+    }
     // 判定全般(2026-07-13 ユーザー確定): check.all[.<下位区分>]
     // check.all: 無印「判定」(能力値判定+技能判定)すべてへの判定バフ。制御判定には掛からない。
     // check.all.appearance[.<エリアキー>]: 登場判定バフ(全技能・エリア限定はエリアキーで)

@@ -141,6 +141,7 @@ export function registerEffectConfigInjection() {
                 "check.all", "check.cardValue", "check.suitChange",
                 ...abilities.map(a => `check.${a}`),
                 ...abilities.map(a => `controlCheck.${a}`),
+                ...abilities.map(a => `check.withAbility.${a}`),
                 "check.<key>", "check.style.<key>", "check.works.<key>", "check.unique.<key>", "check.comboSkill.single",
                 "check.society.nation", "check.society.city",
                 "check.society.industry", "check.society.organization",

@@ -45,7 +45,8 @@ export function checkCriteria(actor, ctx, ability) {
     };
     if (ctx.type === "controlCheck") return { type: "control", ability, ...usageExtra };
     if (ctx.type === "abilityCheck" || !ctx.skillIds?.length) return { type: "ability", ability, ...usageExtra };
-    return { type: "skill", ...usageExtra, skills: ctx.skillIds.map(id => actor.items.get(id)).filter(item => item?.system?.identificationKey)
+    // ability: カードのスートで決まった能力値(check.withAbility.* の照合用・2026-12-13)
+    return { type: "skill", ability, ...usageExtra, skills: ctx.skillIds.map(id => actor.items.get(id)).filter(item => item?.system?.identificationKey)
         .map(({ system }) => ({ key: system.identificationKey, style: system.style ?? "",
             organization: system.special?.works?.organization ?? "",
             // スタイル技能の「特殊」と「組み合わせ」の値(check.unique.* / check.comboSkill.*・2026-12-13)
@@ -69,7 +70,7 @@ export function matchNextCheckEffects(actor, entries, criteria) {
         if (!current) return false;
         const changes = current.effect.system?.changes ?? current.effect.changes ?? [];
         const parsed = changes.map(change => ({ change, parsed: parseEffectTargetKey(change.key) }));
-        const checkRows = parsed.filter(row => ["anyCheck", "abilityCheck", "controlCheck", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange"].includes(row.parsed?.scope));
+        const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange"].includes(row.parsed?.scope));
         const rows = checkRows.length ? checkRows : parsed;
         if (!rows.length) return true;
         return rows.some(({ change, parsed: target }) => target
