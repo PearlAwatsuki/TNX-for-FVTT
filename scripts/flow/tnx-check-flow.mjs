@@ -34,7 +34,7 @@ import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spendi
 import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag, skillStyleKeys } from '../data/item/helpers.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
-import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty } from '../rules/conditions.mjs';
+import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, moveActionBlockedBy } from '../rules/conditions.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
 import { getUserFlagData } from '../core/user-flag-schema.mjs';
@@ -188,7 +188,10 @@ export class TnxCheckFlow {
 
     static _conditionBlockReason(context, actor) {
         if (!actor) return null;
-        const conds = TnxCheckFlow._gatherConditions(actor);
+        const conds = TnxCheckFlow._gatherConditions(actor, context);
+        // ムーブアクションを止めるBS(狼狽)
+        const moveBy = moveActionBlockedBy(conds, context?.usageTiming);
+        if (moveBy) return `「${moveBy}」により、ムーブアクションは行えません。`;
         if (context?.skillIds?.length) {
             const skillKeys = context.skillIds
                 .map(id => actor.items.get(id)?.system?.identificationKey)
@@ -868,14 +871,20 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * 旧実装は実在しない system.equipped でスタイルをフィルタしており、達成値からスタイル
      * 基本値が丸ごと欠落していた(KI-021)。一本化によりシート表示と同一の値になる。
      */
-    static _buildAbilitiesCtx(actor) {
+    static _isReactionCheck(ctx) {
+        return !!ctx && (!!ctx.reaction || isReactionType(ctx.usageType));
+    }
+
+    static _buildAbilitiesCtx(actor, ctx = null) {
         const sys       = actor.system;
+        const reaction  = TnxCheckFlow._isReactionCheck(ctx);
         const abilities = {};
         for (const key of ["reason", "passion", "life", "mundane"]) {
             const ab = sys[key] ?? {};
             abilities[key] = {
                 totalValue:   ab.total        ?? 0,
-                totalControl: ab.totalControl ?? 0,
+                // リアクションの判定ではリアクションでだけ無視するBSの制御値への修正を除いた値(案12)
+                totalControl: (reaction ? ab.totalControlReaction : undefined) ?? ab.totalControl ?? 0,
             };
         }
         return abilities;
@@ -899,7 +908,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         // コンディション(BS)由来の達成値修正を合流する(酩酊=上方判定 -n、萎縮/憎悪=攻撃判定。
         // 萎縮/憎悪の発火に必要な isAttack/targetMatched は攻撃判定モデル＝フェーズ12 が供給する)。
-        const conditions  = TnxCheckFlow._gatherConditions(actor);
+        const conditions  = TnxCheckFlow._gatherConditions(actor, ctx);
         const upward      = ctx.type !== "controlCheck";
         // 特定技能への達成値ペナルティ(眼部損傷)照合用: 参加技能(組み合わせ含む)の識別キー。
         const skillKeys = (ctx.skillIds ?? [])
@@ -907,6 +916,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             .filter(Boolean);
         const condSources = gatherConditionCheckSources(conditions, {
             upward,
+            majorAction:   isMajorActionTiming(ctx.usageTiming), // 狼狽(メジャーアクションの判定の達成値)
             isAttack:      ctx.attack?.isAttack === true || ctx.isAttack === true,
             targetUuids:   ctx.attack?.targets?.map(t => t.uuid),
             targetMatched: ctx.targetMatched === true,
@@ -951,8 +961,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * @param {Actor} actor
      * @returns {Array<object>} readCondition() 済みの配列
      */
-    static _gatherConditions(actor) {
+    static _gatherConditions(actor, ctx = null) {
         if (!actor) return [];
+        // リアクションの判定では、リアクションの判定でだけ無視するもの(ignore.bs.<種別>.reaction)も無視する
+        if (TnxCheckFlow._isReactionCheck(ctx)) {
+            return getEffectiveConditions(actor, { reaction: true }).filter(c => !c.effectIgnored);
+        }
         // 実効コンディションのうち、無視ゲート済み(effectIgnored)を除いた=効果が実際に適用される行。
         // 存在自体(バッヂ表示・回復)は別経路(getEffectiveConditions を経由=ignore ゲートの単一正本)。
         // ここは達成値ペナルティ・電子妨害・重圧ブロックの消費に使う。
@@ -1041,7 +1055,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // ブロック時はカードを出さず判定状態も維持し、別カードを選び直せるようにする。
         let conditionError = TnxCheckFlow._conditionBlockReason(ctx, actor);
         if (!conditionError && !suitMismatch && ctx.type !== "controlCheck") {
-            const block = getCheckBlock(TnxCheckFlow._gatherConditions(actor), {
+            const block = getCheckBlock(TnxCheckFlow._gatherConditions(actor, ctx), {
                 upward: true, ability: SUIT_TO_ABILITY[suit],
             });
             if (block.blocked) {
@@ -1142,7 +1156,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (insensibleBy) await actor.unsetFlag(SYSTEM_ID, "insensible");
 
         // 能力値コンテキストを先に構築（報酬点プレビュー計算と本計算で共用）
-        const abilitiesCtx = suitMismatch ? null : TnxCheckFlow._buildAbilitiesCtx(actor);
+        const abilitiesCtx = suitMismatch ? null : TnxCheckFlow._buildAbilitiesCtx(actor, ctx);
 
         // 目標値「制御値」の用途(2026-12-13): 対象の、出したスートの能力値の制御値を目標値にする(攻撃に限らない)
         if (ctx.controlTargetRef && !suitMismatch && ctx.type !== "controlCheck") {

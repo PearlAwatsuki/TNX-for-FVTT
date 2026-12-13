@@ -167,6 +167,9 @@ export function registerEffectConfigInjection() {
                 "system.bounty.preact",
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
                     .flatMap(([k]) => [`system.condition.dealt.${k}`, `system.condition.taken.${k}`]),
+                // 受けているBSの修正を変える(案12・2026-12-14): 数値の修正を持つBSと狼狽(メジャーへの修正)
+                ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.type === "numeric" || d.majorCheckPenalty)
+                    .map(([k]) => `system.condition.${k}.modifier`),
                 "system.baseAttack.damageType",
             ];
             // 値バフ②乗り先別(§2.2)。素のキー=乗っているアイテム自身 / item.<識別キー>=識別キー狙い(`<key>`) /
@@ -195,6 +198,8 @@ export function registerEffectConfigInjection() {
                 "ignore.all", "ignore.bs", "ignore.damage",
                 "ignore.damage.physical", "ignore.damage.mental", "ignore.damage.social",
                 ...bsKinds.map(k => `ignore.bs.${k}`),
+                // リアクションの判定でだけ無視する(案12・2026-12-14)
+                ...bsKinds.map(k => `ignore.bs.${k}.reaction`),
             ];
 
             const escAttr = (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

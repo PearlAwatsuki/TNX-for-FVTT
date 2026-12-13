@@ -1396,6 +1396,11 @@ export function parseEffectTargetKey(key) {
   // - ignore.bs.<kind>        : 個別BS(例 ignore.bs.poison=邪毒)
   // - ignore.damage[.<系統>]  : ダメージ由来の効果すべて(系統なし=全系統)。負傷自身＋付随BS＋付随戦闘不能
   //   を woundCategory / woundSource→woundCategory で「物理/精神/社会由来か」を辿って照合(消費側)
+  // 末尾 .reaction = リアクションの判定でだけ無視する(案12・2026-12-14。例 ignore.bs.doped-minor.reaction)
+  if (segs[0] === "ignore" && segs.length > 2 && segs[segs.length - 1] === "reaction") {
+    const p = parseEffectTargetKey(segs.slice(0, -1).join("."));
+    return p?.scope === "ignore" ? { ...p, reactionOnly: true, conditions } : null;
+  }
   if (segs[0] === "ignore") {
     const x = segs[1];
     if (x === "all") return { scope: "ignore", mode: "all", conditions };
@@ -1474,6 +1479,9 @@ export function parseEffectTargetKey(key) {
       if (after.length !== 2 || !after[1]) return null;
       if (after[0] === "dealt") return { scope: "conditionDealt", selector: after[1], conditions };
       if (after[0] === "taken") return { scope: "conditionTaken", selector: after[1], conditions };
+      // 受けているBSの修正を変える(案12・2026-12-14): system.condition.<種別>.modifier。
+      // 値はルール文の修正の値(マイナス)。上書き=その修正に変更・加算=修正に足す
+      if (after[1] === "modifier") return { scope: "conditionModifier", selector: after[0], conditions };
       return null;
     }
     case "characterDefence": {

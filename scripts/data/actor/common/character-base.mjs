@@ -159,6 +159,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     for (const key of ABILITY_KEYS) {
       this[key].total        = Math.max(0, this[key].total);
       this[key].totalControl = Math.max(0, this[key].totalControl);
+      this[key].totalControlReaction = Math.max(0, this[key].totalControlReaction ?? this[key].totalControl);
     }
     // 実効部位スロット(フェーズ12): base + AE デルタ + 負傷 partSlotMod。占有計算・装備先候補が読む。
     // 負傷合成は従来シート側で行っていたものをここへ一本化した(base の partSlots は編集用に不変)。
@@ -211,9 +212,14 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // 衰弱(数字なし)=対応1能力値のみ、衰弱(-数字)・酩酊=全制御値。
     const conditions = getEffectiveConditions(actor).filter(c => !c.effectIgnored);
     const { all, byAbility } = gatherConditionControlPenalty(conditions);
+    // リアクションの判定での制御値(ignore.bs.<種別>.reaction で無視するBSを除く・案12)。判定フローが読む
+    const reactionPenalty = gatherConditionControlPenalty(
+      getEffectiveConditions(actor, { reaction: true }).filter(c => !c.effectIgnored));
     for (const key of ABILITY_KEYS) {
+      const base = this[key].totalControl;
       const p = all + (byAbility[key] ?? 0);
       if (p) this[key].totalControl -= p;
+      this[key].totalControlReaction = base - reactionPenalty.all - (reactionPenalty.byAbility[key] ?? 0);
     }
   }
 
@@ -235,7 +241,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const actor = this.parent;
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken"]);
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え・2026-07-13)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
     const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal"]);

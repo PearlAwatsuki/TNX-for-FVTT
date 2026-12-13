@@ -34,6 +34,8 @@ import { startPurchasePicker } from "./purchase-flow.mjs";
 import { useModification } from "./modification-flow.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
+import { getEffectiveConditions, moveActionBlockedBy } from "../rules/conditions.mjs";
+import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 
 /** 攻撃のカードでカバーする対象を、判定の対象の形({uuid,name})にする。 */
 function coveringTargetRefs(cover) {
@@ -163,6 +165,13 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 神業(17-1): 消費先が空の用途は自身の使用回数×1を既定消費する(使用＝回数消費が定義に
     if (!openExtra.appearance && item.type !== "miracle" && !openExtra.infoGathering && !ghostCanInteract(actor)) {
         ui.notifications.warn("ゴーストが行動するにはドローンで登場してください。");
+        return false;
+    }
+    // ムーブアクションを止めるBS(狼狽)。判定も宣言もここで止める
+    const moveBy = moveActionBlockedBy(getEffectiveConditions(actor).filter(c => !c.effectIgnored),
+        effectiveUsageTiming(selectedUsage, item.system));
+    if (moveBy) {
+        ui.notifications.warn(`「${moveBy}」により、ムーブアクションは行えません。`);
         return false;
     }
     // 含まれる。実行時のみ補い保存しない)。用途の分岐(宣言・クリック待ち・治療 等)のどれを

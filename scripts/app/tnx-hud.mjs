@@ -135,7 +135,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
                 let jActor = null;
                 if (checkCtx) {
                     jActor = game.actors.get(checkCtx.actorId);
-                    if (jActor) abilitiesCtx = TnxCheckFlow._buildAbilitiesCtx(jActor);
+                    if (jActor) abilitiesCtx = TnxCheckFlow._buildAbilitiesCtx(jActor, checkCtx);
                 }
 
                 context.handCards = hand.cards.contents.map(card => {

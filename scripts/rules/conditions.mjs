@@ -52,9 +52,9 @@ const BS_AND_INCAPACITATION = {
   "fear":         { label: "萎縮",     group: "bs", img: "icons/svg/terror.svg",     type: "attackTarget", targetMode: "include", penalty: 5, targetField: true, stackable: true, resolveAt: "ownMainEnd" },
   "hatred":       { label: "憎悪",     group: "bs", img: "icons/svg/fire.svg",       type: "attackTarget", targetMode: "exclude", penalty: 5, targetField: true, stackable: false, resolveAt: "ownMainEnd" },
   "interference": { label: "電子妨害", group: "bs", img: "icons/svg/lightning.svg",  type: "computed", magnitudeField: true, stackable: false, resolveAt: "cleanup" },
-  // 狼狽: ムーブ不可＋メジャー達成値-10。回復=マイナーアクションの使用(重圧と同型)。
-  // メジャー/ムーブは行動系=13 前提のため器のみ。正本 Bad_Status「狼狽」
-  "confusion":    { label: "狼狽",     group: "bs", img: "icons/svg/trap.svg",  type: "block", block: "move", stackable: false, resolveAt: "action", payment: "minorUse" },
+  // 狼狽: ムーブアクション不可(moveActionBlockedBy)＋メジャーアクションの判定の達成値 -10
+  // (majorCheckPenalty・gatherConditionCheckSources)。回復=マイナーアクションの使用(重圧と同型)。正本 Bad_Status「狼狽」
+  "confusion":    { label: "狼狽",     group: "bs", img: "icons/svg/trap.svg",  type: "block", block: "move", majorCheckPenalty: 10, stackable: false, resolveAt: "action", payment: "minorUse" },
   // --- 戦闘不能(group: "incapacitation"。メインプロセス不可の発火=13 で接続済み(blocksMainProcess)・回復は15。効果値なし・非重複) ---
   // アイコンの使い分け(2026-07-22 ユーザー調整で確定): 髑髏=死そのもの(完全死亡)。気絶/失神=hazard
   // 共用・仮死/昏睡=unconscious 共用(段階の近い2種は共用の作法)。抹殺=cancel(社会的抹消)。
@@ -169,6 +169,8 @@ export function readConditions(effect) {
       active:        effect.active !== false,
       stackable:     def?.stackable === true, // BS ごとにルール固定(切替不可)
       magnitude,
+      // メジャーアクションの判定の達成値への修正の大きさ(狼狽=10)。無い種別は0
+      majorCheckPenalty: Number(def?.majorCheckPenalty) || 0,
       targetAbility: v.targetAbility || f.targetAbility || null,
       targetUuid:    v.targetUuid || f.targetUuid || null,
       targetWeapon:  v.targetWeapon || f.targetWeapon || null,
@@ -270,13 +272,13 @@ export function ignoreRuleMatches(rule, { group, kind, damageCategory } = {}) {
  * @param {Array<{name?:string, active?:boolean, changes?:Array<{key:string}>}>} effectBuffs
  * @returns {Array<object>} parseEffectTargetKey の scope:"ignore" 結果 + { source }
  */
-export function gatherIgnoreRules(effectBuffs) {
+export function gatherIgnoreRules(effectBuffs, { reaction = false } = {}) {
   const rules = [];
   for (const e of (effectBuffs ?? [])) {
     if (e?.active === false) continue;
     for (const c of (e?.changes ?? [])) {
       const p = parseEffectTargetKey(c?.key);
-      if (p?.scope === "ignore") rules.push({ ...p, source: e?.name });
+      if (p?.scope === "ignore" && (!p.reactionOnly || reaction)) rules.push({ ...p, source: e?.name });
     }
   }
   return rules;
@@ -291,8 +293,10 @@ export function gatherIgnoreRules(effectBuffs) {
  * @param {Actor} actor
  * @returns {Array<object>} readConditions の各行 + { effectIgnored:boolean }
  */
-export function getEffectiveConditions(actor) {
-  const rules = gatherIgnoreRules(collectActorEffectBuffs(actor));
+export function getEffectiveConditions(actor, { reaction = false } = {}) {
+  const buffs = collectActorEffectBuffs(actor);
+  const rules = gatherIgnoreRules(buffs, { reaction });
+  const modifierRules = gatherConditionModifierRules(buffs);
   // 負傷(woundCategory を持つ効果) id → 系統
   const woundCat = new Map();
   for (const e of (actor?.effects ?? [])) {
@@ -313,7 +317,8 @@ export function getEffectiveConditions(actor) {
       const matched = rules.filter(r => ignoreRuleMatches(r, { group, kind: c.kind, damageCategory }));
       // 供給元名(重複排除・tooltip 用)。ルール由来のみ(手動は別途 manuallyIgnored で示す)
       const ignoredBy = [...new Set(matched.map(r => r.source).filter(Boolean))].join("・");
-      out.push({ ...c, effectIgnored: manuallyIgnored || matched.length > 0, ignoredBy, manuallyIgnored });
+      out.push({ ...applyConditionModifierRules(c, modifierRules),
+        effectIgnored: manuallyIgnored || matched.length > 0, ignoredBy, manuallyIgnored });
     }
   };
   for (const e of (actor?.effects ?? [])) consume(e);
@@ -324,6 +329,57 @@ export function getEffectiveConditions(actor) {
     }
   }
   return out;
+}
+
+/**
+ * 受けているBSの修正を変える効果(system.condition.<種別>.modifier・案12・2026-12-14)を集める(純関数)。
+ * 値は数字だけ(ルール文の修正の値=マイナス)。type: override=その修正に変更 / それ以外=修正に足す。
+ * @param {Array<{active?:boolean, changes?:Array<{key:string, value:any, type?:string, mode?:number}>}>} effectBuffs
+ * @returns {Array<{kind:string, override:boolean, value:number}>}
+ */
+export function gatherConditionModifierRules(effectBuffs) {
+  const rules = [];
+  for (const e of (effectBuffs ?? [])) {
+    if (e?.active === false) continue;
+    for (const c of (e?.changes ?? [])) {
+      const p = parseEffectTargetKey(c?.key);
+      if (p?.scope !== "conditionModifier") continue;
+      const value = Number(String(c.value ?? "").trim());
+      if (!Number.isFinite(value)) continue;
+      rules.push({ kind: p.selector, override: c.type === "override" || c.mode === 5, value });
+    }
+  }
+  return rules;
+}
+
+/**
+ * BSの行の修正の大きさ(数値のBS=magnitude・狼狽=majorCheckPenalty)に、修正を変える効果を乗せる(純関数)。
+ * 上書きは複数あれば有利なもの(修正が大きい=マイナスが小さい)、その後に加算を足す。修正はプラスにしない(最大0)。
+ * @param {object} row readConditions の1行
+ * @param {Array<{kind:string, override:boolean, value:number}>} rules gatherConditionModifierRules の結果
+ * @returns {object}
+ */
+export function applyConditionModifierRules(row, rules) {
+  const own = (rules ?? []).filter(r => r.kind === row?.kind);
+  if (!own.length) return row;
+  const field = row.majorCheckPenalty ? "majorCheckPenalty" : (row.def?.type === "numeric" ? "magnitude" : null);
+  if (!field) return row;
+  const overrides = own.filter(r => r.override).map(r => r.value);
+  let modifier = overrides.length ? Math.max(...overrides) : -(Number(row[field]) || 0);
+  for (const r of own) if (!r.override) modifier += r.value;
+  return { ...row, [field]: Math.max(0, -modifier) };
+}
+
+/**
+ * ムーブアクションを止めるBS(狼狽)の表示名を返す。止めるものが無ければ null。
+ * @param {Array<object>} conditions 実効コンディション(effectIgnored を除いたもの)
+ * @param {{value?:string, actionName?:string}|null} timing 用途の実効タイミング
+ * @returns {?string}
+ */
+export function moveActionBlockedBy(conditions, timing) {
+  if (timing?.value !== "action" || timing?.actionName !== "move") return null;
+  const c = (conditions ?? []).find(x => x?.active !== false && !x.pendingScene && x.def?.block === "move");
+  return c ? c.name : null;
 }
 
 /**
@@ -502,6 +558,10 @@ export function gatherConditionCheckSources(conditions, ctx) {
       if (ctx?.upward && c.magnitude) {
         entries.push({ identity: c.kind, stackable: c.stackable, name: c.name, value: -c.magnitude });
       }
+    }
+    // メジャーアクションの判定の達成値(狼狽 -10)。上方判定のみ
+    if (c.majorCheckPenalty && ctx?.upward && ctx?.majorAction) {
+      entries.push({ identity: c.kind, stackable: c.stackable, name: c.name, value: -c.majorCheckPenalty });
     }
     // 条件付き攻撃判定デバフ(萎縮/憎悪)
     if (c.def?.type === "attackTarget" && ctx?.isAttack) {
