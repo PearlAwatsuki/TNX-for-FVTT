@@ -16,13 +16,15 @@ const openTiming = item => {
     return !rows.length || rows.some(t => OPEN_TIMINGS.has(t?.value || "blank"));
 };
 const hasCheckModify = item => String(item.system?.checkBonusSelf ?? "").trim() !== "";
-const usable = usage => usage?.type === "declaration" && !usage.hideFromUsageSelection;
+/** 宣言の用途はそのまま、判定の用途(技能：単独の〈声援〉など)はその技能の判定をしてから積む */
+const FORMS = { declaration: "declaration", check: "check" };
+const usable = usage => !!FORMS[usage?.type] && !usage.hideFromUsageSelection;
 
 /**
  * 判定のカードから使える技能の用途の一覧。判定の修正(式)を持ち、タイミングが解説参照・その他・空欄の、
- * レベル1以上の技能の宣言の用途。
+ * レベル1以上の技能の宣言・判定の用途。
  * @param {object[]} skills キャラクターのアイテム
- * @returns {Array<{itemId:string, usageId:string, usageName:string}>}
+ * @returns {Array<{itemId:string, usageId:string, usageName:string, executionForm:"declaration"|"check"}>}
  */
 export function enumerateCheckSkillOptions(skills) {
     const options = [];
@@ -30,8 +32,18 @@ export function enumerateCheckSkillOptions(skills) {
         if (!SKILL_TYPES.has(item?.type) || !levelOk(item) || !openTiming(item) || !hasCheckModify(item)) continue;
         const usages = (item.system?.actions ?? []).filter(usable);
         for (const usage of usages) {
-            options.push({ itemId: item.id, usageId: usage._id ?? "", usageName: usages.length > 1 ? (usage.name ?? "") : "" });
+            options.push({ itemId: item.id, usageId: usage._id ?? "", usageName: usages.length > 1 ? (usage.name ?? "") : "",
+                executionForm: FORMS[usage.type] });
         }
     }
     return options;
+}
+
+/**
+ * 用途の判定の修正の行のうち、その技能自身の判定の修正(元の判定へ積む値)か。
+ * @param {{origin?: {kind?:string, itemId?:string, field?:string}}} row
+ * @param {string} itemId 技能
+ */
+export function isOwnCheckModifyRow(row, itemId) {
+    return row?.origin?.kind === "skill" && row.origin.itemId === itemId && row.origin.field === "checkBonusSelf";
 }

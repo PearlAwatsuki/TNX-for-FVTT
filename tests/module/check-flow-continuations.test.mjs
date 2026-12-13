@@ -26,7 +26,7 @@ const keys = [...registry.matchAll(/^ {4}(\w+): \{/gm)].map(m => m[1]);
 describe("完了継続は CONTINUATIONS が唯一の正本", () => {
   it("表に継続種別が並んでいる(検証が空振りしていない)", () => {
     expect(keys.length).toBeGreaterThanOrEqual(10);
-    for (const k of ["controlNegate", "reaction", "covering", "damageModify", "recovery", "repair",
+    for (const k of ["controlNegate", "reaction", "covering", "damageModify", "checkModify", "recovery", "repair",
                      "modification", "appearance", "purchase", "infoGathering",
                      "npcAcquire", "movement"]) {
       expect(keys).toContain(k);

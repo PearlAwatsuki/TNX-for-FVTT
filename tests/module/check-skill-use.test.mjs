@@ -6,11 +6,22 @@ vi.mock("../../scripts/flow/attack-flow.mjs", () => ({ resolveUserIdentityActor:
 vi.mock("../../scripts/flow/usage-consumption.mjs", () => ({
     resolveConsumeRowsForActor: vi.fn(() => []), promptConsumption: vi.fn(async () => [{ itemId: "cheer" }]) }));
 vi.mock("../../scripts/rules/tnx-formula.mjs", () => ({ evaluateBonusRows: vi.fn(async () => ({ total: 4, sources: [] })) }));
+vi.mock("../../scripts/flow/item-activation.mjs", () => ({ activateItemCheck: vi.fn() }));
 vi.mock("../../scripts/flow/tnx-check-flow.mjs", () => ({ TnxCheckFlow: {
     _applyCheckModify: vi.fn(), canManageCheckResult: () => true, suitMismatchLocked: () => false } }));
 const { resolveUserIdentityActor } = await import("../../scripts/flow/attack-flow.mjs");
 const { TnxCheckFlow } = await import("../../scripts/flow/tnx-check-flow.mjs");
-const { openCheckSkillUse } = await import("../../scripts/flow/check-skill-use.mjs");
+const { openCheckSkillUse, completeCheckModify } = await import("../../scripts/flow/check-skill-use.mjs");
+const { activateItemCheck } = await import("../../scripts/flow/item-activation.mjs");
+const { evaluateBonusRows } = await import("../../scripts/rules/tnx-formula.mjs");
+
+const itemsOf = list => {
+    const items = new Map(list.map(i => [i.id, i]));
+    return Object.assign(items, { [Symbol.iterator]: () => items.values() });
+};
+const cheerCheck = () => ({ id: "cheer", type: "styleSkill", name: "声援", system: { identificationKey: "cheer", level: 2, levelTotal: 2,
+    checkBonusSelf: "@skill.cheer.level * 2", timing: [{ value: "explanation" }],
+    actions: [{ _id: "u1", type: "check", settingsVersion: 1, consumeTargets: [] }] } });
 
 afterEach(() => vi.clearAllMocks());
 
@@ -25,5 +36,39 @@ describe("判定のカードの「技能を使う」", () => {
         await openCheckSkillUse(message);
         expect(TnxCheckFlow._applyCheckModify).toHaveBeenCalledWith(message, expect.objectContaining({
             skill: cheer, usageId: "u1", consumeUses: [{ itemId: "cheer" }], provided: { mod: 4, label: "声援" } }));
+    });
+
+    it("判定を行う用途は、その判定をして(消費は判定の流れ)、判定した人を対象にする", async () => {
+        const cheer = cheerCheck();
+        resolveUserIdentityActor.mockReturnValue({ id: "a", items: itemsOf([cheer]) });
+        const message = { id: "m1", getFlag: (_s, key) => (key === "checkResult" ? { actorId: "b", result: { achievement: 8 } } : undefined) };
+        await openCheckSkillUse(message);
+        expect(activateItemCheck).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), cheer,
+            { usageId: "u1", checkModify: { messageId: "m1", actorId: "a", sourceItemId: "cheer", usageId: "u1" } });
+        expect(TnxCheckFlow._applyCheckModify).not.toHaveBeenCalled();
+    });
+
+    it("判定が成立したら、技能の判定の修正を元の判定に積む(消費は済んでいる)", async () => {
+        const cheer = cheerCheck();
+        const actor = { id: "a", items: itemsOf([cheer]) };
+        const target = { id: "m1", getFlag: (_s, key) => (key === "checkResult" ? { actorId: "b", result: { achievement: 8 } } : undefined) };
+        globalThis.game = { ...globalThis.game, actors: { get: id => (id === "a" ? actor : null) },
+            messages: { get: id => (id === "m1" ? target : null) } };
+        await completeCheckModify({ messageId: "m1", actorId: "a", sourceItemId: "cheer", usageId: "u1" }, { success: true, achievement: 5 }, {});
+        expect(evaluateBonusRows.mock.calls[0][0].map(r => r.formula)).toEqual(["@skill.cheer.level * 2"]);
+        expect(evaluateBonusRows.mock.calls[0][2]).toEqual({ achievement: 8 });
+        expect(TnxCheckFlow._applyCheckModify).toHaveBeenCalledWith(target, expect.objectContaining({
+            skill: cheer, usageId: "u1", consumeUses: [], provided: { mod: 4, label: "声援" } }));
+    });
+
+    it("判定が失敗・ファンブル・スート不一致なら何もしない", async () => {
+        const cheer = cheerCheck();
+        globalThis.game = { ...globalThis.game, actors: { get: () => ({ id: "a", items: itemsOf([cheer]) }) },
+            messages: { get: () => ({ getFlag: () => ({ result: {} }) }) } };
+        const cc = { messageId: "m1", actorId: "a", sourceItemId: "cheer", usageId: "u1" };
+        await completeCheckModify(cc, { success: false }, {});
+        await completeCheckModify(cc, { success: true, fumble: true }, {});
+        await completeCheckModify(cc, { success: true }, { suitMismatch: true });
+        expect(TnxCheckFlow._applyCheckModify).not.toHaveBeenCalled();
     });
 });
