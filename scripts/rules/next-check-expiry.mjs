@@ -48,6 +48,9 @@ export function checkCriteria(actor, ctx, ability) {
     return { type: "skill", ...usageExtra, skills: ctx.skillIds.map(id => actor.items.get(id)).filter(item => item?.system?.identificationKey)
         .map(({ system }) => ({ key: system.identificationKey, style: system.style ?? "",
             organization: system.special?.works?.organization ?? "",
+            // スタイル技能の「特殊」と「組み合わせ」の値(check.unique.* / check.comboSkill.*・2026-12-13)
+            unique: system.unique ?? "",
+            comboSkill: (system.comboSkill ?? []).map(r => r?.value).filter(Boolean),
             societyClass: system.societyClass || ctx.societyClassByKey?.[system.identificationKey] || "" })) };
 }
 

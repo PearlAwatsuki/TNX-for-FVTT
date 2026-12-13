@@ -458,6 +458,8 @@ export function checkChangeMatches(key, criteria) {
     if (p.group === "style") return skills.some(s => s.style === p.selector);
     if (p.group === "works") return skills.some(s => s.organization === p.selector);
     if (p.group === "society") return skills.some(s => s.societyClass === p.selector);
+    if (p.group === "unique") return skills.some(s => s.unique === p.selector);
+    if (p.group === "comboSkill") return skills.some(s => (s.comboSkill ?? []).includes(p.selector));
     return skills.some(s =>
       p.prefix ? !!s.key?.startsWith?.(p.selector) : s.key === p.selector);
   }
@@ -1192,7 +1194,9 @@ export function parseEffectTargetKey(key) {
     // check.works.<組織識別キー>(そのワークスのワークス技能)。識別キー前方一致(*)は据え置き。
     // check.society.<下位区分キー>(2026-08-26): その社会下位区分(国家/都市/業界/団体)の技能
     // すべて(技能の societyClass で照合。「あらゆる社会」はプレフィックス形 check.society_* が担う)
-    if ((x === "style" || x === "works" || x === "society") && segs.length > 2) {
+    // check.unique.<特殊の値>(スタイル技能の「特殊」・例 troopAcquire=トループ取得技能)/
+    // check.comboSkill.single(「技能：単独」のスタイル技能)(2026-12-13)
+    if ((x === "style" || x === "works" || x === "society" || x === "unique" || x === "comboSkill") && segs.length > 2) {
       return { scope: "skillCheck", group: x, selector: segs.slice(2).join("."), conditions };
     }
     // 用途タイプ別判定バフ(2026-09-24): check.<usageType> / check.meleeAttack / check.rangedAttack
