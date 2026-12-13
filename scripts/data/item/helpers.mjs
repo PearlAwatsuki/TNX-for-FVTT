@@ -1468,6 +1468,8 @@ export function resolveItemTotalPath(param, system = {}) {
     "ammo.maxTotal": "ammo.max",
   };
   if (bareTotals[p]) p = bareTotals[p];
+  // 使用回数の期間(文字列)の上書き: 実効の期間へ着地する(設定の期間は変えない)
+  if (p === "uses.type" || p === "uses.typeTotal") return "uses.typeTotal";
   // 特性フラグ(フェーズ12): 素の綴り(isFullAuto/suits.spade 等)も実効綴り(…Total)も
   // 実効フィールドへ正規化して着地する(base 不変の大原則は数値と同じ)
   if (AE_FLAG_TOTAL_PATHS.has(p)) return p;

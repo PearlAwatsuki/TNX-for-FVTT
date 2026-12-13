@@ -283,3 +283,32 @@ describe("キャラクターの一部を表すアイテムへの遠隔適用（�
     expect(drug.effects[0].apply.mock.calls[0][0]).toBe(skill);
   });
 });
+
+describe("他の技能の使用回数の制限を変える効果(〈ハヤブサⅢ〉〈八重垣Ⅱ〉)", () => {
+  const skillMock = (key, uses, effects = []) => {
+    const item = { id: key, documentName: "Item", name: key, type: "styleSkill",
+      system: { identificationKey: key, level: 1, levelTotal: 1, uses }, effects };
+    for (const e of effects) e.parent = item;
+    return item;
+  };
+
+  it("期間の上書きは対象の技能の実効の期間に着地し、設定の期間は変えない", () => {
+    const hayabusa = skillMock("hayabusa", { isLimit: true, type: "scene", typeTotal: "scene", max: "1", maxTotal: 1, spent: 0 });
+    const effect = effectMock({ changes: [{ key: "system.skill.hayabusa.uses.type", mode: 5, value: "cut" }] });
+    const hayabusa3 = skillMock("hayabusa_3", { isLimit: false, type: "", typeTotal: "", max: "", spent: 0 }, [effect]);
+    runBuffs([hayabusa, hayabusa3]);
+    expect(hayabusa.system.uses.typeTotal).toBe("cut");
+    expect(hayabusa.system.uses.type).toBe("scene");
+    expect(effect.apply).not.toHaveBeenCalled();
+  });
+
+  it("最大値の上書きは対象の技能の実効の最大値に着地する", () => {
+    const yaegaki = skillMock("yaegaki", { isLimit: true, type: "cut", typeTotal: "cut", max: "1", maxTotal: 1, spent: 0 });
+    const effect = effectMock({ changes: [{ key: "system.skill.yaegaki.uses.max", mode: 5, value: "3" }] });
+    const yaegaki2 = skillMock("yaegaki_2", { isLimit: false, type: "", typeTotal: "", max: "", spent: 0 }, [effect]);
+    runBuffs([yaegaki, yaegaki2]);
+    expect(effect.apply).toHaveBeenCalledTimes(1);
+    expect(effect.apply.mock.calls[0][0]).toBe(yaegaki);
+    expect(effect.apply.mock.calls[0][1].key).toBe("system.uses.maxTotal");
+  });
+});

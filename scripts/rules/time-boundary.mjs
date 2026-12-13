@@ -20,7 +20,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { CONDITION_KINDS, conditionDisplayName, getConditionKinds } from "./conditions.mjs";
-import { usesResetUpdate } from "../data/item/uses.mjs";
+import { usesResetUpdate, usesTypeOf } from "../data/item/uses.mjs";
 
 /** 適用の起点になる境界。グルーがフックから解決してこの値で呼ぶ。 */
 export const TNX_BOUNDARIES = Object.freeze({
@@ -171,7 +171,7 @@ export function planItemGrantExpiry(items, boundary) {
  * @param {object|null|undefined} item
  * @returns {number} 0 = 境界では戻さない
  */
-function usesResetRank(item, type = item?.system?.uses?.type) {
+function usesResetRank(item, type = usesTypeOf(item?.system)) {
     const rank = DURATION_RANK[type];
     if (rank) return rank;
     return item?.type === "miracle" ? DURATION_RANK.act : 0;

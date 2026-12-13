@@ -44,6 +44,9 @@ describe("AE公開キー", () => {
         // 行動資格のオン/オフ(2026-12-12): キャラクターの AE から技能の資格フラグへ
         expect(rows.find(r => r.key === "system.skill.melee.qualification.escapeBlockReaction"))
             .toEqual({ key: "system.skill.melee.qualification.escapeBlockReaction", label: "白兵 行動資格：離脱妨害へのリアクション melee" });
+        // 他の技能の使用回数の制限を変える(〈ハヤブサⅢ〉〈八重垣Ⅱ〉)
+        expect(rows.find(r => r.key === "system.skill.melee.uses.max")).toEqual({ key: "system.skill.melee.uses.max", label: "白兵 使用回数の最大値 melee" });
+        expect(rows.find(r => r.key === "system.skill.melee.uses.type")).toEqual({ key: "system.skill.melee.uses.type", label: "白兵 使用回数の種別 melee" });
         const parsed = parseEffectTargetKey("system.skill.melee.qualification.escapeBlockReaction");
         expect(parsed).toMatchObject({ scope: "skill", selector: "melee", path: "qualification.escapeBlockReaction", capability: true });
     });

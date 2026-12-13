@@ -63,6 +63,9 @@ export function actorEffectKeySuggestions(actor) {
                 for (const attr of ["level", "usesBounty", "suits.spade", "suits.heart", "suits.diamond", "suits.club"]) {
                     add(`system.skill.${key}.${attr}`, `${item.name} ${attr === "level" ? "技能レベル" : attr} ${key}`);
                 }
+                // 使用回数の制限を変える(〈ハヤブサⅢ〉「〈ハヤブサ〉の使用回数制限を1カットに1回に変更する」)
+                add(`system.skill.${key}.uses.max`, `${item.name} 使用回数の最大値 ${key}`);
+                add(`system.skill.${key}.uses.type`, `${item.name} 使用回数の種別 ${key}`);
                 // 行動資格のオン/オフ(2026-12-12): 〈獣の巣〉の〈自我〉のように、効果が続く間その技能に資格を与える
                 for (const [qualification, label] of Object.entries(QUALIFICATION_LABELS)) {
                     add(`system.skill.${key}.${QUALIFICATION_FLAG_ROOT}.${qualification}`, `${item.name} 行動資格：${label} ${key}`);

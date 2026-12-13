@@ -3,7 +3,7 @@ import "../../setup.mjs";
 
 const { resolveUsesMax, migrateUsesMaxToString, usesMaxTotalOf, usesMaxBaseOf,
         computeUsesMaxTotalForActor, clampUsesMaxTotalForActor,
-        usesLimitsOf, usesRemainingOf, usesSpendUpdate } =
+        usesLimitsOf, usesRemainingOf, usesSpendUpdate, usesResetUpdate } =
   await import("../../../scripts/data/item/uses.mjs");
 
 describe("resolveUsesMax()（使用回数の最大値＝数値または式の実効値解決）", () => {
@@ -196,5 +196,29 @@ describe("複数の制限(2026-12-12・使用は全ての制限で共有)", () =
 
   it("追加の制限が無いアイテムの更新は従来どおり消費済みだけ", () => {
     expect(usesSpendUpdate({ uses: { isLimit: true, max: "2", maxTotal: 2, spent: 0 } }, 1)).toEqual({ "system.uses.spent": 1 });
+  });
+});
+
+describe("使用回数の期間の実効値(〈ハヤブサⅢ〉の「〈ハヤブサ〉の使用回数制限を1カットに1回に変更する」)", () => {
+  it("派生の段で実効の期間を設定の期間から作り直す", () => {
+    const s = { uses: { isLimit: true, type: "scene", typeTotal: "cut", max: "1", spent: 0 } };
+    computeUsesMaxTotalForActor({ getRollData: () => ({}), items: [{ system: s }] });
+    expect(s.uses.typeTotal).toBe("scene");
+  });
+
+  it("制限の一覧は実効の期間を使う", () => {
+    const s = { uses: { isLimit: true, type: "scene", typeTotal: "cut", max: "1", maxTotal: 1, spent: 0 } };
+    expect(usesLimitsOf(s)).toEqual([{ index: 0, type: "cut", max: 1, spent: 0 }]);
+  });
+
+  it("期間の境界で戻すかは実効の期間で決める", () => {
+    const s = { uses: { isLimit: true, type: "scene", typeTotal: "cut", max: "1", maxTotal: 1, spent: 1 } };
+    const rank = { cut: 1, scene: 2, act: 3 };
+    expect(usesResetUpdate(s, (t) => rank[t] ?? 0, 1)).toEqual({ "system.uses.spent": 0 });
+  });
+
+  it("実効の期間が無い(派生前の生データ)なら設定の期間を使う", () => {
+    const s = { uses: { isLimit: true, type: "scene", max: "1", spent: 0 } };
+    expect(usesLimitsOf(s)[0].type).toBe("scene");
   });
 });

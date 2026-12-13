@@ -232,7 +232,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え・2026-07-13)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
-    const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal"]);
+    const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal"]);
     const isStringScope = (parsed) => parsed.scope === "baseAttackType" || STRING_OVERRIDE_PATHS.has(parsed.path ?? "");
 
     const entries = [];

@@ -55,6 +55,17 @@ export function usesMaxTotalOf(system) {
 }
 
 /**
+ * 第1の制限の期間の**実効値を読む**。効果で上書きされた実効値 `typeTotal` があればそれ、無ければ設定の期間。
+ * @param {object|null|undefined} system アイテムの system
+ * @returns {string}
+ */
+export function usesTypeOf(system) {
+    const uses = system?.uses;
+    if (typeof uses?.typeTotal === "string") return uses.typeTotal;
+    return uses?.type ?? "";
+}
+
+/**
  * 母数を**機械維持する書き手**(神業の多重取得 ±1・スタイルレベル連動)が使う「土台」の数値。
  * 保存値が数値ならその値(AE で膨らんだ実効値を保存へ焼き込まないため)、式なら実効値。
  * ※式の入ったアイテムでこれを土台に書き戻すと式は数値に置き換わる——神業の母数は連動フックが
@@ -84,6 +95,9 @@ export function computeUsesMaxTotal(system, actor = null) {
     const data = buildFormulaData(actor, null, bearer);
     const evaluate = (f) => evaluateFormulaSync(f, data);
     system.uses.maxTotal = resolveUsesMax(system.uses.max, evaluate);
+    // 期間の実効値(〈ハヤブサⅢ〉の「〈ハヤブサ〉の使用回数制限を1カットに1回に変更する」)。
+    // 設定の期間から作り直し、上書きの効果はこの後の適用パスで乗る(設定の期間は変えない)
+    system.uses.typeTotal = system.uses.type ?? "";
     // 追加の制限(2026-12-12)。AE の着地先は第1の制限だけなので、ここで確定した値がそのまま実効値
     for (const row of (Array.isArray(system.uses.extraLimits) ? system.uses.extraLimits : [])) {
         if (row) row.maxTotal = resolveUsesMax(row.max, evaluate);
@@ -135,7 +149,7 @@ export function usesLimitsOf(system) {
     const extras = activeExtraLimits(uses);
     const out = [];
     if (String(uses.max ?? "").trim() !== "" || !extras.length) {
-        out.push({ index: 0, type: uses.type ?? "", max: usesMaxTotalOf(system), spent: Number(uses.spent) || 0 });
+        out.push({ index: 0, type: usesTypeOf(system), max: usesMaxTotalOf(system), spent: Number(uses.spent) || 0 });
     }
     for (const { row, index } of extras) {
         out.push({ index: index + 1, type: row.type ?? "", max: extraLimitMaxOf(row), spent: Number(row.spent) || 0 });
@@ -190,7 +204,7 @@ export function usesResetUpdate(system, rankOf, boundaryRank) {
     const uses = system?.uses ?? {};
     const resets = (type) => { const r = rankOf(type); return !!(boundaryRank && r && r <= boundaryRank); };
     const update = {};
-    if (resets(uses.type) && (Number(uses.spent) || 0) > 0) update["system.uses.spent"] = 0;
+    if (resets(usesTypeOf(system)) && (Number(uses.spent) || 0) > 0) update["system.uses.spent"] = 0;
     const extras = Array.isArray(uses.extraLimits) ? uses.extraLimits : [];
     if (extras.some(row => resets(row?.type ?? "") && (Number(row?.spent) || 0) > 0)) {
         update["system.uses.extraLimits"] = extras.map(row => ({
