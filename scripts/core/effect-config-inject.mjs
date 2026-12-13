@@ -161,6 +161,8 @@ export function registerEffectConfigInjection() {
                 "system.ar.max",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.guard.parry",
+                ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
+                    .flatMap(([k]) => [`system.condition.dealt.${k}`, `system.condition.taken.${k}`]),
                 "system.baseAttack.damageType",
             ];
             // 値バフ②乗り先別(§2.2)。素のキー=乗っているアイテム自身 / item.<識別キー>=識別キー狙い(`<key>`) /

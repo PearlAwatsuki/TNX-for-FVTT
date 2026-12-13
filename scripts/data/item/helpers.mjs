@@ -705,6 +705,13 @@ export function skillStyleKeys(skills) {
  * @param {Array<object>} effects 受け手の effects(正規形・{@link collectActorEffectBuffs})
  * @returns {Array<{name:string, value:number}>}
  */
+export function gatherConditionMagnitudeSources(effects, scope, kind, evaluateValue = Number) {
+  return _gatherBonusSources(effects, (key) => {
+    const p = parseEffectTargetKey(key);
+    return p?.scope === scope && p.selector === kind;
+  }, { evaluateValue });
+}
+
 export function gatherParryGuardSources(effects, evaluateValue = Number) {
   return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "parryGuard", { evaluateValue });
 }
@@ -1459,6 +1466,14 @@ export function parseEffectTargetKey(key) {
     }
     // キャラクターの防御力への加算(2026-12-13): system.characterDefence.<S|P|I>。防具の合計に足す。
     // 素のキー system.defence.<S|P|I> は効果が乗る品自身の防御力なので、別の名前空間にする
+    // 与える／受けるBSの強度への加算(2026-12-13): system.condition.dealt.<種別> / system.condition.taken.<種別>。
+    // 用途の適用効果で状態を付けるとき、使用者(dealt)と付与先(taken)の効果から読む
+    case "condition": {
+      if (after.length !== 2 || !after[1]) return null;
+      if (after[0] === "dealt") return { scope: "conditionDealt", selector: after[1], conditions };
+      if (after[0] === "taken") return { scope: "conditionTaken", selector: after[1], conditions };
+      return null;
+    }
     case "characterDefence": {
       return after.length === 1 && ["S", "P", "I"].includes(after[0])
         ? { scope: "characterDefence", selector: after[0], conditions } : null;

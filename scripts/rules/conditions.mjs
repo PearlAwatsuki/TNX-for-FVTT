@@ -12,7 +12,8 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { buildDamageStates, getDamageChartValue } from "../data/damage-chart.mjs";
-import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, readFlag } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, readFlag, gatherConditionMagnitudeSources } from "../data/item/helpers.mjs";
+import { conditionNeedsDraw } from "./condition-resolution.mjs";
 import { outfitClassifications } from "../data/item/outfit-categories.mjs";
 
 
@@ -181,6 +182,36 @@ export function readConditions(effect) {
       durationUnit:  v.durationUnit ?? f.durationUnit ?? null,
     };
   });
+}
+
+/**
+ * 付ける状態の強度に、与える側(system.condition.dealt.<種別>)と受ける側(system.condition.taken.<種別>)の
+ * 加算を足したデータを返す(2026-12-13)。強度の欄がある種別だけ。結果は0未満にしない。
+ * 数字がまだ決まっていない状態(カードを引いて決める衰弱)には足さない。元のデータは書き換えない。
+ * @param {object} data 付ける効果のデータ
+ * @param {{dealt?:Array<object>, taken?:Array<object>, evaluateDealt?:Function, evaluateTaken?:Function}} buffs
+ *   使用者・付与先の効果一覧(collectActorEffectBuffs)と、それぞれの値の評価
+ * @returns {object}
+ */
+export function applyConditionMagnitudeMods(data, { dealt = [], taken = [], evaluateDealt = Number, evaluateTaken = Number } = {}) {
+  const sum = rows => rows.reduce((s, r) => s + (Number(r.value) || 0), 0);
+  let copy = null;
+  for (const kind of getConditionKinds(data)) {
+    const def = CONDITION_KINDS[kind];
+    if (!def?.magnitudeField || def.fixedMagnitude !== undefined) continue;
+    const delta = sum(gatherConditionMagnitudeSources(dealt, "conditionDealt", kind, evaluateDealt))
+      + sum(gatherConditionMagnitudeSources(taken, "conditionTaken", kind, evaluateTaken));
+    if (!delta) continue;
+    const f = data.flags?.[SYSTEM_ID] ?? {};
+    const v = f.conditions?.[kind] ?? {};
+    const base = Number(v.magnitude ?? f.magnitude ?? 0) || 0;
+    if (conditionNeedsDraw(kind, { targetAbility: v.targetAbility || f.targetAbility || null, magnitude: base })) continue;
+    copy ??= (globalThis.foundry?.utils?.deepClone ?? structuredClone)(data);
+    copy.flags ??= {};
+    const cf = copy.flags[SYSTEM_ID] ??= {};
+    cf.conditions = { ...(cf.conditions ?? {}), [kind]: { ...(cf.conditions?.[kind] ?? {}), magnitude: Math.max(0, base + delta) } };
+  }
+  return copy ?? data;
 }
 
 /** AE の代表 condition(先頭)。後方互換・単一前提の簡便用。 */

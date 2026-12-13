@@ -33,8 +33,9 @@ import { isEnchantment, normalizeEffectKindData } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
 import { currentTargetActors } from "./target-resolution.mjs";
-import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem } from "../data/item/helpers.mjs";
-import { isWetActor } from "../rules/conditions.mjs";
+import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, collectActorEffectBuffs } from "../data/item/helpers.mjs";
+import { isWetActor, applyConditionMagnitudeMods } from "../rules/conditions.mjs";
+import { createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
@@ -270,6 +271,13 @@ export async function createOrRefreshGrant(doc, data) {
  * @returns {Promise<true|"skip"|"cancel">} skip=候補なし(通知済み)・cancel=選択キャンセル
  */
 async function grantUsageEffect(targetActor, entry, replacement = {}) {
+    // 付ける状態の強度に、使用者の「与える」と付与先の「受ける」加算を足す(2026-12-13)
+    const source = replacement.sourceActor ?? null;
+    entry = { ...entry, data: applyConditionMagnitudeMods(entry.data, {
+        dealt: source ? collectActorEffectBuffs(source) : [],
+        taken: targetActor ? collectActorEffectBuffs(targetActor) : [],
+        evaluateDealt: source ? createEffectBonusEvaluator(source) : Number,
+        evaluateTaken: targetActor ? createEffectBonusEvaluator(targetActor) : Number }) };
     // 着地は**付与先の所持アイテムの種別**で決まる(2026-09-02): 技能・神業だけを狙うペイロードは
     // アクターへ着地し、遠隔適用で実効値に届く(付与先を選ばせない・持続の失効掃引にも乗る)
     const changes = entry.data?.system?.changes ?? entry.data?.changes;
