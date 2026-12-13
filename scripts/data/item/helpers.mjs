@@ -692,6 +692,15 @@ export function skillStyleKeys(skills) {
 }
 
 /**
+ * 自分がパリーしたときの受け値への加算(system.guard.parry・2026-12-13)の寄与一覧。受け手の effects から集計する。
+ * @param {Array<object>} effects 受け手の effects(正規形・{@link collectActorEffectBuffs})
+ * @returns {Array<{name:string, value:number}>}
+ */
+export function gatherParryGuardSources(effects, evaluateValue = Number) {
+  return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "parryGuard", { evaluateValue });
+}
+
+/**
  * 受けるダメージ軽減の寄与一覧。ダメージ算出時に**受け手(対象)の effects** から集計する。
  * taken と from* を1回の走査で照合するため、同一効果に両キーが併記されていても**効果の内容として
  * 合算した1行**になる(同名効果のインスタンスが複数あるときの「最も効果の大きい」採用も
@@ -1398,6 +1407,9 @@ export function parseEffectTargetKey(key) {
   if (segs[0] !== "system") return null;
   const ns = segs[1];
   const after = segs.slice(2);
+  // 自分がパリーしたときの受け値への加算(2026-12-13): system.guard.parry。パリーの成立時に受け手の効果から読む。
+  // 品自身の受け値 system.guard.value(素のキー)とは別
+  if (ns === "guard" && after.join(".") === "parry") return { scope: "parryGuard", conditions };
   switch (ns) {
     case "ability": return after.length ? { scope: "ability", path: after.join("."), conditions } : null;
     case "control": return after.length ? { scope: "control", path: after.join("."), conditions } : null;

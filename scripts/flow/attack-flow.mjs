@@ -33,11 +33,11 @@ import { ListSelectionDialog, ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
 import { resolveTargetDefense, resolveOpenReactions } from "../rules/reaction.mjs";
-import { evaluateBonusRows, evaluateSelfBonus } from "../rules/tnx-formula.mjs";
+import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
-import { readFlag } from "../data/item/helpers.mjs";
+import { readFlag, gatherParryGuardSources, collectActorEffectBuffs } from "../data/item/helpers.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
@@ -1357,6 +1357,9 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         if (self) rows.push(self);
         const extra = await evaluateBonusRows(payload.guardBonuses, reactor, result, null, null, bearer, { withReferences: true });
         rows.push(...extra.sources);
+        // 受け手の効果の受け値への加算(system.guard.parry・2026-12-13)。パリーが成立したときだけ
+        if (reactor) rows.push(...gatherParryGuardSources(collectActorEffectBuffs(reactor),
+            createEffectBonusEvaluator(reactor, { result, withReferences: true })));
         const selected = selectFormulaContributions(rows);
         parryGuardBonusSources = selected.sources;
         resolvedParryGuard = Math.max(0, (Number(payload.parryGuardBase) || 0) + selected.total);
