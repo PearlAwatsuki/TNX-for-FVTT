@@ -31,7 +31,7 @@ import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs"
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag } from '../data/item/helpers.mjs';
+import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag, skillStyleKeys } from '../data/item/helpers.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
 import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty } from '../rules/conditions.mjs';
@@ -1245,6 +1245,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack?.isAttack) ctx.attack.nextCheckExpiry = nextCheckExpiry;
         // 消費した点数はダメージの式でも読む。攻撃の解決後の消費はダメージの確定時に行う(damage-flow)
         if (ctx.attack) ctx.attack.consumed = consumedAmounts;
+        // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill・2026-12-13)。判定中に足した技能も含む
+        if (ctx.attack?.isAttack) ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
         if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す

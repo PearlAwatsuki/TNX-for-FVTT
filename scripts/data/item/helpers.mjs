@@ -626,7 +626,8 @@ export function gatherDamageDealtSources(effects, category, evaluateValue = Numb
  * 変更キーが、この攻撃(系統・ダメージ種別・攻撃者のスタイル/ワークス)に合致するか。
  * 値=受けるダメージへの加算(負=軽減)。恒久軽減としてダメージ算出時(10上限の前)に効く。
  * @param {string} key  change.key
- * @param {{category:string, damageType?:string, attackerStyles?:string[], attackerWorks?:string[]}} criteria
+ * @param {{category:string, damageType?:string, attackerStyles?:string[], attackerWorks?:string[], attackSkillStyles?:string[]}} criteria
+ *   attackSkillStyles=攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill.*)
  * @returns {boolean}
  */
 export function damageTakenChangeMatches(key, criteria) {
@@ -640,8 +641,22 @@ export function damageTakenChangeMatches(key, criteria) {
   if (p.scope === "damageFrom") {
     if (p.group === "style") return (criteria.attackerStyles ?? []).includes(p.selector);
     if (p.group === "works") return (criteria.attackerWorks ?? []).includes(p.selector);
+    if (p.group === "styleSkill") return (criteria.attackSkillStyles ?? []).includes(p.selector);
   }
   return false;
+}
+
+/**
+ * 判定に参加したスタイル技能のスタイル(識別キー)を重複なく並べる(2026-12-13)。
+ * `damage.fromStyleSkill.<スタイル>` の照合に使う(攻撃に使ったスタイル技能のスタイル)
+ * @param {Array<{type?:string, system?:object}|null>} skills
+ * @returns {string[]}
+ */
+export function skillStyleKeys(skills) {
+  return [...new Set((skills ?? [])
+    .filter(s => s?.type === "styleSkill")
+    .map(s => s.system?.style)
+    .filter(k => k && k !== "-"))];
 }
 
 /**
@@ -1292,8 +1307,9 @@ export function parseEffectTargetKey(key) {
     }
     // 受けるダメージ軽減の攻撃者条件(2026-07-17): damage.fromStyle.<スタイル識別キー> /
     // damage.fromWorks.<組織識別キー>＝攻撃者がそのスタイル/ワークスを持つとき(vsStyle/vsWorks の対称)
-    if ((segs[1] === "fromStyle" || segs[1] === "fromWorks") && segs.length > 2) {
-      const group = segs[1] === "fromStyle" ? "style" : "works";
+    // damage.fromStyleSkill.<スタイル識別キー>＝攻撃に使ったスタイル技能のスタイル(2026-12-13)
+    if ((segs[1] === "fromStyle" || segs[1] === "fromWorks" || segs[1] === "fromStyleSkill") && segs.length > 2) {
+      const group = { fromStyle: "style", fromWorks: "works", fromStyleSkill: "styleSkill" }[segs[1]];
       return { scope: "damageFrom", group, selector: segs.slice(2).join("."), conditions };
     }
     return null;

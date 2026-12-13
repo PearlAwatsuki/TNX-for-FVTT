@@ -168,7 +168,7 @@ export function registerEffectConfigInjection() {
                 "damage.dealt", "damage.dealt.physical", "damage.dealt.mental", "damage.dealt.social",
                 "damage.taken", "damage.taken.physical", "damage.taken.mental", "damage.taken.social",
                 "damage.taken.S", "damage.taken.P", "damage.taken.I", "damage.taken.X",
-                "damage.vsStyle.<key>", "damage.vsWorks.<key>", "damage.fromStyle.<key>", "damage.fromWorks.<key>",
+                "damage.vsStyle.<key>", "damage.vsWorks.<key>", "damage.fromStyle.<key>", "damage.fromStyleSkill.<key>", "damage.fromWorks.<key>",
                 "damage.vsWet", "damage.vsWet.physical", "damage.vsWet.mental", "damage.vsWet.social",
                 "damage.vsNotWet", "damage.vsNotWet.physical", "damage.vsNotWet.mental", "damage.vsNotWet.social",
                 ...condKinds.map(k => `damage.replaceTag.${k}`),

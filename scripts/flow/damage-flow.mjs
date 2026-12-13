@@ -292,6 +292,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     achievement: f.achievement ?? null,
                     cardValue: f.cardValue ?? null,   // 命中判定のカード値(式の @card 用)
                     consumed: f.consumed ?? {},       // 用途の消費行で消費した点数(式の @consumed 用)
+                    attackSkillStyles: f.attackSkillStyles ?? [],   // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)
                     cards: [played],
                     manualMod: form.manualMod,
                     stun: (category === "physical" || category === "mental") && f.stunDeclared === true,
@@ -1071,6 +1072,8 @@ function collectDamageTakenRows(defender, f) {
         damageType: f.damageType || "",
         attackerStyles: styles,
         attackerWorks: works,
+        // 攻撃に使ったスタイル技能のスタイル(2026-12-13)。記録の無い古いカードは空
+        attackSkillStyles: f.attackSkillStyles ?? [],
     }, createEffectBonusEvaluator(defender, { target: attacker, withReferences: true }));
     return selectFormulaContributions(rows, { pick: "min" }).sources;
 }
