@@ -17,7 +17,6 @@ import { activateItemCheck } from "../flow/item-activation.mjs";
 import { styleSkillAttackType, SKILL_ATTACK_METHODS } from "../rules/style-skill-usage-defaults.mjs";
 import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
 import { blankExtraLimit } from "../data/item/uses.mjs";
-import { RESOURCE_CHANGE_RESOURCES, RESOURCE_CHANGE_RECIPIENTS, RESOURCE_CHANGE_MODES, RESOURCE_CHANGE_WHEN, newResourceChangeRow } from "../rules/resource-change-fields.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -52,8 +51,6 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             usageUse:    TokyoNovaItemSheet._onUsageUse,
             usageEdit:   TokyoNovaItemSheet._onUsageEdit,
             usageDelete: TokyoNovaItemSheet._onActionDelete,
-            resourceChangeAdd: TokyoNovaItemSheet._onResourceChangeAdd,
-            resourceChangeDelete: TokyoNovaItemSheet._onResourceChangeDelete,
         },
     };
 
@@ -78,20 +75,6 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         const picked = [...this.element.querySelectorAll("[data-vehicle-action]")]
             .filter(input => input.checked).map(input => input.dataset.vehicleAction);
         await this._update({ "system.vehicleActions": picked });
-    }
-
-    /** 【AR】・【CSカレント】の増減の行を足す(技能・2026-12-13)。 */
-    static async _onResourceChangeAdd(_event, _target) {
-        if (!this._isEditMode || !this.item.isOwner) return;
-        await this._update({ "system.resourceChanges": [...foundry.utils.deepClone(this.item.system.resourceChanges ?? []), newResourceChangeRow()] });
-    }
-
-    /** 【AR】・【CSカレント】の増減の行を消す(技能・2026-12-13)。 */
-    static async _onResourceChangeDelete(_event, target) {
-        if (!this._isEditMode || !this.item.isOwner) return;
-        const list = foundry.utils.deepClone(this.item.system.resourceChanges ?? []);
-        list.splice(Number(target.dataset.idx), 1);
-        await this._update({ "system.resourceChanges": list });
     }
 
     /** 辞典のキャッシュにない既存文書を、新規作成として扱わせない。 */
@@ -176,12 +159,6 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         }));
         context.isEditMode = this._isEditMode && context.editable;
         if (context.isEditMode) restoreEnchantmentEditValues(this.item, system);
-        // 【AR】・【CSカレント】の増減の行(2026-12-13・技能)
-        if (Array.isArray(this.item.system.resourceChanges)) {
-            context.resourceChangeRows = this.item.system.resourceChanges.map((row, idx) => ({ ...row, idx }));
-            context.resourceChangeOptions = { resources: RESOURCE_CHANGE_RESOURCES, recipients: RESOURCE_CHANGE_RECIPIENTS,
-                modes: RESOURCE_CHANGE_MODES, when: RESOURCE_CHANGE_WHEN };
-        }
 
         context.enrichedDescription = await foundry.applications.ux.TextEditor.enrichHTML(system.description, {
             relativeTo: this.item,
@@ -345,18 +322,6 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             });
         }
 
-        // 【AR】・【CSカレント】の増減の行(2026-12-13): 行の欄は配列全体を送る(使用回数の追加の制限と同じ)
-        for (const input of el.querySelectorAll("[data-resource-change-index]")) {
-            input.addEventListener("change", (event) => {
-                event.stopImmediatePropagation();
-                if (!this._isEditMode || !this.item.isOwner) return;
-                const list = foundry.utils.deepClone(this.item.system.resourceChanges ?? []);
-                const row = list[Number(event.currentTarget.dataset.resourceChangeIndex)];
-                if (!row) return;
-                row[event.currentTarget.dataset.resourceChangeField] = event.currentTarget.value;
-                this._update({ "system.resourceChanges": list });
-            });
-        }
         for (const input of el.querySelectorAll("[data-action-qualification]")) {
             input.addEventListener("change", (event) => this._onActionQualificationChange(event));
         }

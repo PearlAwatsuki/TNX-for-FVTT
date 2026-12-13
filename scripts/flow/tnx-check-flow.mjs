@@ -52,7 +52,6 @@ import { postMovementCard, buildMovementCardContent } from "./vehicle-move.mjs";
 import { resolveOpenReactions, checkReactionOutcome, CHECK_REACTION_FAILURE } from "../rules/reaction.mjs";
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
 import { evaluateOpposingMods, opposingDodgeSources } from "../rules/opposing-mods.mjs";
-import { evaluateResourceChanges } from "../rules/resource-changes.mjs";
 import { controlTargetValue } from "../rules/check-kinds.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
@@ -287,7 +286,6 @@ export class TnxCheckFlow {
             opposingParryGuardBonuses: supplied.opposingParryGuardBonuses ?? [],
             opposingDodgeBonuses: supplied.opposingDodgeBonuses ?? [],
             targetDefenceBonuses: supplied.targetDefenceBonuses ?? [],
-            resourceChanges: supplied.resourceChanges ?? [],
             ...(ctx.attack.category === "physical" && ctx.attack.weaponCanStun !== undefined
                 ? { stunCapable: ctx.attack.weaponCanStun || supplied.canStun === true } : {}),
         });
@@ -1271,9 +1269,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 攻撃の相手への修正(2026-12-13): 攻撃する側の式をここで数値にし、攻撃の記録に載せる
         if (ctx.attack?.isAttack) ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result,
             actor.items?.get?.(ctx.sourceItemId) ?? null);
-        // 【AR】・【CSカレント】の増減(2026-12-13): 攻撃では対象の行だけを数値にし、ダメージの適用で効かせる
-        if (ctx.attack?.isAttack) ctx.attack.resourceChangeValues = (await evaluateResourceChanges(ctx.attack.resourceChanges,
-            actor, result, actor.items?.get?.(ctx.sourceItemId) ?? null)).filter(r => r.recipient !== "self");
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す
         // (成否保留・リアクション導線つき・12-2。attack-flow は本フローを import するため動的 import)。
@@ -1500,7 +1495,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             patch[`flags.${SYSTEM_ID}.attackCheck.state`] = overall;
             patch[`flags.${SYSTEM_ID}.attackCheck.targets`] = newTargets;
             for (const key of ["damageBonuses", "damageBonusSelf", "damageBonusSelfStackable",
-                "damageBonusSelfCondition", "damageType", "damageTypeOptions", "opposingMods", "resourceChangeValues"]) {
+                "damageBonusSelfCondition", "damageType", "damageTypeOptions", "opposingMods"]) {
                 if (ctx.attack[key] !== undefined) patch[`flags.${SYSTEM_ID}.attackCheck.${key}`] = ctx.attack[key];
             }
             if (ctx.attack.isAttack) patch[`flags.${SYSTEM_ID}.attackCheck.nextCheckExpiry`] = result.nextCheckExpiry;

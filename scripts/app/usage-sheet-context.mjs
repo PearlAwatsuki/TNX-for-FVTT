@@ -29,7 +29,6 @@ import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from ".
 import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-parameters.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
-import { RESOURCE_CHANGE_RESOURCES, RESOURCE_CHANGE_RECIPIENTS, RESOURCE_CHANGE_MODES, RESOURCE_CHANGE_WHEN } from "../rules/resource-change-fields.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
 
 // ─── ダメージ修正の対象条件(2026-09-01 承認・照合は target-condition.mjs) ─────────
@@ -195,10 +194,6 @@ export async function prepareUsageContext(sheet, context) {
     context.isFixedCheck       = context.isCheckType && Number.isFinite(usage.fixedResult);
     // 攻撃=攻撃タイプ(物理/精神/社会・2026-07-17 再編。系統はタイプが持つ)
     context.isAttack           = isAttackType(usage.type);
-    // 【AR】・【CSカレント】の増減(2026-12-13)
-    context.resourceChangeRows = (usage.resourceChanges ?? []).map((row, idx) => ({ ...row, idx }));
-    context.resourceChangeOptions = { resources: RESOURCE_CHANGE_RESOURCES, recipients: RESOURCE_CHANGE_RECIPIENTS,
-        modes: RESOURCE_CHANGE_MODES, when: RESOURCE_CHANGE_WHEN };
     // ダメージ種別の選択肢は ATTACK_DAMAGE_TYPES から組み立てる(2026-07-21 是正)。
     // フェーズ8 の新設時に選択肢をテンプレートへ書き写しており、X が欠けたまま残っていた
     // (アウトフィットシートは同じ表から組み立てていたため4種そろっていた)。

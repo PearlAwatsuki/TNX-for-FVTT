@@ -33,7 +33,6 @@ import { migrateReactionUsages } from "../../../rules/action-qualifications.mjs"
 import { SystemDataModel } from "../../abstract.mjs";
 import { isAttackType, isReactionType, usesVehicle, defaultConfrontationForType } from "../../../rules/usage-types.mjs";
 import { ALL_CATEGORIES_KEY } from "../outfit-categories.mjs";
-import { resourceChangeRowsField } from "../../../rules/resource-change-fields.mjs";
 
 /**
  * 攻撃用途か。攻撃は行動種別タイプ(物理攻撃/精神攻撃/社会攻撃)で表す(2026-07-17 再編。
@@ -433,9 +432,6 @@ export class UsageTemplate extends SystemDataModel {
                     // 判定の種類(2026-12-13・rules/check-kinds.mjs): 正体を看破する判定 等。空=なし。
                     // 購入の判定は用途の種類で分かるので選ばない
                     checkKind: new fields.StringField({ initial: "" }),
-
-                    // 【AR】・【CSカレント】の増減(2026-12-13・rules/resource-changes.mjs)。消費とは別の設定
-                    resourceChanges: resourceChangeRowsField(fields),
 
                     // attack: 自身の修正値の対象条件(damageBonuses 行の targetCondition と同形・
                     // 2026-09-01 承認)。

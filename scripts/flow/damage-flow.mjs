@@ -57,7 +57,6 @@ import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
 import { findUsageById } from "../core/usage-derivation.mjs";
-import { applyResourceChangesToActor } from "../rules/resource-changes.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
 const SUIT_SYMBOL = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
@@ -296,8 +295,6 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackSkillStyles: f.attackSkillStyles ?? [],   // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)
                     // 攻撃する側からの対象の防御力の修正(2026-12-13)。all=全体・vehicle=ヴィークルの防御力だけ
                     opposingDefence: { all: f.opposingMods?.defence ?? [], vehicle: f.opposingMods?.vehicleDefence ?? [] },
-                    // 【AR】・【CSカレント】の増減(2026-12-13)。攻撃の判定のときに数値にした対象の行
-                    resourceChanges: f.resourceChangeValues ?? [],
                     cards: [played],
                     manualMod: form.manualMod,
                     stun: (category === "physical" || category === "mental") && f.stunDeclared === true,
@@ -1450,15 +1447,10 @@ async function openMitigationDialog(message, applyCategory = null) {
 
 /** 通常のダメージカードの1対象行の効果。カードに記録する結果を返す。 */
 async function applyNormalRowEffect(message, f, srcIndex, actor, confirmed) {
-    let applyText = await applyDamageToTarget(actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
+    const applyText = await applyDamageToTarget(actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
         persuade: confirmed.persuade, extraFlags: { damageApplication: `${message.id}:${srcIndex}`,
             ...(f.insensibleBy ? { fromMiracle: true } : {}) },
     });
-    // 【AR】・【CSカレント】の増減(2026-12-13): 命中したときの行と、1点以上与えたときの行(カバーした側には当てない)
-    if (!f.targets?.[srcIndex]?.coveringFor) {
-        const changed = await applyResourceChangesToActor(actor, f.resourceChanges ?? [], { damageDealt: Number(confirmed.final) || 0 });
-        if (changed) applyText = `${applyText}・${changed}`;
-    }
     return { ...confirmed, applyText };
 }
 

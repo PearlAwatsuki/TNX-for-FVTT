@@ -845,17 +845,6 @@
             </fieldset>
             {{/unless}}
 
-            {{!-- 【AR】・【CSカレント】の増減(2026-12-13): 消費とは別の設定。攻撃はダメージの適用で、
-                 攻撃でない用途はカードの「効果を適用」で効く --}}
-            {{#unless isMiracleUsage}}
-            <fieldset class="tnx-fieldset">
-                <legend>【AR】・【CSカレント】の増減</legend>
-                {{> "systems/tokyo-nova-axleration/templates/parts/resource-change-rows.hbs"
-                    rows=resourceChangeRows options=resourceChangeOptions prefix="resourceChange" editable=editable
-                    showRecipient=(not isAttack) showWhen=isAttack addAction="resourceChangeAdd" deleteAction="resourceChangeDelete"}}
-            </fieldset>
-            {{/unless}}
-
             {{!-- 適用される効果（ダメージ時）: 攻撃専用の2つ目のリスト（2026-07-18）。
                   「1点でも与えたら」等の条件判定はコード化せず、ダメージカードの適用ボタンの押下判断に委ねる --}}
             {{#if isAttack}}
