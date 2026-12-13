@@ -52,6 +52,24 @@ export function resolveAttackWeapons(actor, usage, parentItem = null) {
     return out;
 }
 
+/**
+ * 用途の使用武器(1本目と2本目以降を同じに扱う・2026-12-13)。物理攻撃=アウトフィットタブの1本目＋用途の追加分、
+ * パリー=用途の使用武器、それ以外=なし。用途の画面の候補・武器の修正欄の転送・消費先「使用武器」が使う。
+ * @param {Actor|null} actor
+ * @param {object} usage
+ * @param {Item|null} [parentItem]
+ * @returns {Item[]}
+ */
+export function usageWeaponItems(actor, usage, parentItem = null) {
+    if (usage?.type === "physicalAttack") return resolveAttackWeapons(actor, usage, parentItem);
+    if (usage?.type === "reaction") {
+        return (usage.weaponRefs ?? [])
+            .map(r => (r?.itemId && r.itemId === parentItem?.id ? parentItem : actor?.items.get(r?.itemId)))
+            .filter(Boolean);
+    }
+    return [];
+}
+
 export function weaponUnavailableReason(item) {
     if (!item) return "参照先が見つかりません";
     if (isOutfitDestroyed(item.system)) return "破壊されています";

@@ -14,7 +14,7 @@ import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/sk
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { buildCategoryKeyGroups, categoryKeyLabel, ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
-import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, ATTACK_WEAPON_TARGETS } from "../rules/attack-weapons.mjs";
+import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, ATTACK_WEAPON_TARGETS } from "../rules/attack-weapons.mjs";
 import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible } from "../rules/parry-weapons.mjs";
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -119,6 +119,22 @@ export function buildSkillBonusSourceOptions(usage, baseId, getItem) {
 }
 
 /** @override */
+/** 判定の修正の「出どころ」の候補(使用武器のグループ)。識別キーを持つ武器だけ。 */
+export function weaponBonusSourceOptions(weapons) {
+    return (weapons ?? []).filter(it => it?.system?.identificationKey)
+        .map(it => ({ value: it.system.identificationKey, label: it.name }));
+}
+
+/** 「適用される効果」の候補の元: 親アイテム＋参加技能(ベース＋組み合わせ)＋使用武器(重複なし)。 */
+export function usageEffectContributorIds(parentId, usage, weapons) {
+    const ids = [];
+    for (const id of [parentId, usage?.baseSkillRef?.itemId, ...(usage?.skillRefs ?? []).map(r => r.itemId),
+                      ...(weapons ?? []).map(w => w.id)].filter(Boolean)) {
+        if (!ids.includes(id)) ids.push(id);
+    }
+    return ids;
+}
+
 export async function prepareUsageContext(sheet, context) {
     const usage = sheet.usage;
     if (!usage) {
@@ -622,10 +638,8 @@ export async function prepareUsageContext(sheet, context) {
         const getItem = (id) => id === sheet._item.id ? sheet._item
             : sheet._siblingSkills?.find(i => i.id === id) ?? sheet._ownerActor?.items.get(id);
         const skillSourceOpts = buildSkillBonusSourceOptions(usage, context.baseSkillId, getItem);
-        const weaponSourceOpts = (usage.weaponRefs ?? [])
-            .map(r => getItem(r.itemId))
-            .filter(it => it && it.system.identificationKey)
-            .map(it => ({ value: it.system.identificationKey, label: it.name }));
+        // 使用武器=アウトフィットタブの1本目＋用途の追加分(2026-12-13)
+        const weaponSourceOpts = weaponBonusSourceOptions(usageWeaponItems(sheet._ownerActor, usage, sheet._item));
         const sourceGroups = [];
         if (skillSourceOpts.length)  sourceGroups.push({ label: "組み合わせ技能", options: skillSourceOpts });
         if (weaponSourceOpts.length) sourceGroups.push({ label: "使用武器", options: weaponSourceOpts });
@@ -746,11 +760,8 @@ export async function prepareUsageContext(sheet, context) {
     const parentId = sheet._item.id;
     const effActor = sheet._ownerActor;
     const getEffItem = (id) => (!id || id === parentId ? sheet._item : effActor?.items.get(id));
-    const contribIds = [];
-    for (const id of [parentId, usage.baseSkillRef?.itemId, ...(usage.skillRefs ?? []).map(r => r.itemId),
-                      ...(usage.weaponRefs ?? []).map(r => r.itemId)].filter(Boolean)) {
-        if (!contribIds.includes(id)) contribIds.push(id);
-    }
+    // 使用武器=アウトフィットタブの1本目＋用途の追加分(2026-12-13)
+    const contribIds = usageEffectContributorIds(parentId, usage, usageWeaponItems(effActor, usage, sheet._item));
     const contribItems = contribIds.map(id => (id === parentId ? sheet._item : effActor?.items.get(id))).filter(Boolean);
     const addedKey = (itemId, effectId) => `${itemId || parentId}:${effectId}`;
     // 追加済みリストの行(保存値=itemId 空=親をそのまま remove ハンドラへ渡す)。
