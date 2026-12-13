@@ -88,7 +88,7 @@ describe("攻撃のカードの「カバーリング」", () => {
         const item = shield();
         const me = actorDoc("me", { items: [item] });
         const message = messageOf(attackCard({ targets: [target("Actor.me", "hit"), target("Actor.c", "hit", { coveredBy: { uuid: "Actor.x", name: "x" } }),
-            target("Actor.b", "miss")] }));
+            target("Actor.b", "hit")] }));
         table({ messages: [message], identity: me });
         const pick = vi.spyOn(ChoiceButtonDialog, "prompt").mockImplementation(async ({ groups }) => groups[0].options[0].value);
         const activate = vi.spyOn(Activation, "activateItemCheck").mockResolvedValue(true);
@@ -103,6 +103,17 @@ describe("攻撃のカードの「カバーリング」", () => {
         table({ messages: [message], identity: me });
         await Attack.handleCoverButtonClick(message);
         expect(ui.notifications.warn).toHaveBeenCalledWith("カバーに使える技能がありません。");
+    });
+
+    it("カバーはリアクションの解決の後に行うので、回避した対象とリアクション待ちの対象は選べない", async () => {
+        const item = shield();
+        const me = actorDoc("me", { items: [item] });
+        const message = messageOf(attackCard({ targets: [target("Actor.d", "miss"), target("Actor.e", "pending"), target("Actor.b", "hit")] }));
+        table({ messages: [message], identity: me });
+        const pick = vi.spyOn(ChoiceButtonDialog, "prompt").mockImplementation(async ({ groups }) => groups[0].options[0].value);
+        vi.spyOn(Activation, "activateItemCheck").mockResolvedValue(true);
+        await Attack.handleCoverButtonClick(message);
+        expect(pick.mock.calls[0][0].groups[0].options.map(o => o.body)).toEqual(["b"]);
     });
 
     it("選べる対象が無ければ知らせる", async () => {
@@ -125,13 +136,22 @@ describe("攻撃のカードの「カバーリング」", () => {
 });
 
 describe("カバーの判定の完了", () => {
-    it("回避した対象もカバーできる", async () => {
+    it("命中した対象をカバーする", async () => {
         const coverer = actorDoc("me");
-        const f = attackCard({ targets: [target("Actor.b", "miss")] });
+        const f = attackCard({ targets: [target("Actor.b", "hit")] });
         const message = resourceDoc({ id: "atk", isAuthor: true, flags: { [SYSTEM_ID]: { attackCheck: f } } });
         const { patch } = table({ messages: [message] });
         await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetIndex: 0 }, { success: true }, { coverer });
         expect(patch).toHaveBeenCalled();
         expect(patch.mock.calls[0][1].targets[0].coveredBy).toEqual({ uuid: "Actor.me", name: "me" });
+    });
+    it("判定の間に対象が命中でなくなっていれば、カバーしない", async () => {
+        const coverer = actorDoc("me");
+        const f = attackCard({ targets: [target("Actor.b", "miss")] });
+        const message = resourceDoc({ id: "atk", isAuthor: true, flags: { [SYSTEM_ID]: { attackCheck: f } } });
+        const { patch } = table({ messages: [message] });
+        await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetIndex: 0 }, { success: true }, { coverer });
+        expect(patch).not.toHaveBeenCalled();
+        expect(ui.notifications.warn).toHaveBeenCalledWith("この対象はカバーできません。");
     });
 });

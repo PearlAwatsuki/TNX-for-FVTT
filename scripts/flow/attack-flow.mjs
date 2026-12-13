@@ -1511,7 +1511,8 @@ export async function handleCoverButtonClick(attackMessage) {
     if (!actor) return;
     const options = coveringUsageOptions(actor);
     if (!options.length) { ui.notifications.warn("カバーに使える技能がありません。"); return; }
-    const candidates = (f.targets ?? []).flatMap((t, i) => (t.coveredBy || t.uuid === actor.uuid ? [] : [{ t, i }]));
+    // カバーはリアクションの解決の後・ダメージ算出の直前に行う。選べるのは命中した対象だけ
+    const candidates = (f.targets ?? []).flatMap((t, i) => (t.state !== "hit" || t.coveredBy || t.uuid === actor.uuid ? [] : [{ t, i }]));
     if (!candidates.length) { ui.notifications.warn("カバーできる対象がありません。"); return; }
     const option = options.length === 1 ? options[0] : await pickCoveringUsage(options);
     if (!option) return;
@@ -1575,9 +1576,9 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
     if (f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
-    // 命中かどうかは問わない(2026-12-12 計画 タスク11)。カバー済みの対象と自分自身はカバーしない
+    // 命中した対象だけ(判定の間に回避などで変わっていればカバーしない)。カバー済みの対象と自分自身はカバーしない
     const t = (f.targets ?? [])[payload.targetIndex];
-    if (!t || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
+    if (!t || t.state !== "hit" || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
     const ok = !result.fumble && !suitMismatch && result.success !== false;
     if (!ok) { ui.notifications.info(`「${coverer.name}」のカバーは成立しませんでした。`); return; }
     await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name } });
