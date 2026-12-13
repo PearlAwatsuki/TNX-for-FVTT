@@ -13,6 +13,7 @@ import { aggregateDefence } from "../rules/damage.mjs";
 import { vehicleDefenceItems, crewVehicle, isGhostAppearing, preparedDrone } from "../session/vehicle-state.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
 import { usageParentName } from "../core/usage-derivation.mjs";
+import { attackCandidateItems, parryCandidateItems } from "../rules/parry-weapons.mjs";
 
 /**
  * 戦闘タブの表示データ(フェーズ10-6・表示中心)。正本は Outfits.md「生身・パラメータの適用宣言・
@@ -32,9 +33,6 @@ export function prepareCombatData(actor, context) {
         role: boarding.member.operationMode === "remote" ? "遠隔操縦" : boarding.member.role === "driver" ? "操縦" : "同乗" } : null;
     const items = actor.items;
     const sys = actor.system;
-    // 実効準備(isPreparedEffective)で使用可否を見る: オプション武器(搭載兵器等)は装備先が
-    // 準備済みでないと使用候補に出さない(課題2)。非オプションは isPrepared と同値。
-    const usable = (i) => !!((i.system.isPreparedEffective ?? i.system.isPrepared) || readFlag(i.system, "noPrepareRequired"));
     const refs = sys.weaponRefs ?? {};
     const mvT = (f) => f?.mode === "value" ? (f.total ?? f.value) : null;
     const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0);
@@ -43,9 +41,9 @@ export function prepareCombatData(actor, context) {
     // その技能の判定時に扱うため、ここでは「基本として選択している武器」を事前設定する。
     // 生身変更装備(isFleshChange)・全身義体は生身のデータを書き換えていることを示すため
     // 「生身（アウトフィット名）」と表記する(例: 全身義体セイバーセンス→「生身（セイバーセンス）」)。
-    const candidates = items
-        .filter(i => usable(i) && (i.type === "weapon" || i.type === "cyborg"))
-        .sort(bySort);
+    const candidates = attackCandidateItems(items).sort(bySort);
+    // パリーの候補は受け値を持つ品。受け値を持つヴィークルも選べる(玄歩・2026-12-13)
+    const parryCandidates = parryCandidateItems(items).sort(bySort);
     const displayName = (i) =>
         (i.type === "cyborg" || readFlag(i.system, "isFleshChange")) ? `生身（${i.name}）` : i.name;
 
@@ -56,7 +54,7 @@ export function prepareCombatData(actor, context) {
     };
     const fleshGuard = () => String((sys.baseGuard?.value ?? 0) + (sys.baseGuard?.mod ?? 0));
     const attackSrc = refs.attackItemId ? candidates.find(i => i.id === refs.attackItemId) : null;
-    const parrySrc  = refs.parryItemId  ? candidates.find(i => i.id === refs.parryItemId)  : null;
+    const parrySrc  = refs.parryItemId  ? parryCandidates.find(i => i.id === refs.parryItemId)  : null;
     const ghostAppearance = isGhostAppearing(actor);
     const remoteDronePrepared = ghostAppearance && !!preparedDrone(actor);
     context.combatAttackRef = remoteDronePrepared ? { _id: null, name: "ー", attack: "ー" } : attackSrc ? {
@@ -73,10 +71,8 @@ export function prepareCombatData(actor, context) {
     const attackChoices = remoteDronePrepared ? { "": "ー" } : { "": "生身" };
     const parryChoices = remoteDronePrepared ? { "": "ー" } : { "": "生身" };
     if (!remoteDronePrepared) {
-        for (const c of candidates) {
-            attackChoices[c.id] = displayName(c);
-            if (mvT(c.system.guardValue) !== null) parryChoices[c.id] = displayName(c);
-        }
+        for (const c of candidates) attackChoices[c.id] = displayName(c);
+        for (const c of parryCandidates) parryChoices[c.id] = displayName(c);
     }
     context.combatAttackWeaponChoices = attackChoices;
     context.combatParryWeaponChoices = parryChoices;

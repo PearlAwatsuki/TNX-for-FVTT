@@ -13,7 +13,7 @@ import { selectedPartRows, partIsOptional } from "../data/item/part-helpers.mjs"
 import { formatPartDesignation, joinPartDesignations, computePartOccupancy, computeHostOccupancy, resolvePartRowsForDisplay, resolvePartAdditions, OUTFIT_NAME_SLOT_KIND } from "../data/item/part-helpers.mjs";
 import { SLOT_KINDS } from "../data/item/common/extensible.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
-import { isOutfitDestroyed, isOutfitMalfunctioning } from "../data/item/helpers.mjs";
+import { isOutfitDestroyed, isOutfitMalfunctioning, effectiveWeaponRange } from "../data/item/helpers.mjs";
 import { HOUSING_AREA_RANKS } from "../data/item/housing-area.mjs";
 import { resolveItemNameByKey } from "../core/identification.mjs";
 import { residenceEffectiveValues } from "../core/residence-area.mjs";
@@ -116,7 +116,7 @@ export function computeColValue(key, sys, effectiveValues, partCtx = null) {
             return mvT(sys.guardValue) !== null ? String(mvT(sys.guardValue)) : "-";
         case "range":
             return (sys.range?.min && sys.range.min !== "none")
-                ? formatWeaponRangeLabel(sys.range) : "-";
+                ? formatWeaponRangeLabel(effectiveWeaponRange(sys)) : "-";
         case "hack":
             return mvT(sys.hack) !== null ? String(mvT(sys.hack)) : "-";
         case "defence":
@@ -224,7 +224,7 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
         case "range": {
             const s = chosenSys("range");
             return (s.range?.min && s.range.min !== "none")
-                ? formatWeaponRangeLabel(s.range) : "-";
+                ? formatWeaponRangeLabel(effectiveWeaponRange(s)) : "-";
         }
         case "hack": {
             if ([s1sys.hack, s2sys.hack].some(f => f?.mode === "reference")) return "解説参照";

@@ -16,7 +16,7 @@
  * (resolveAttackRangeSpan)を追加。単一値解決はその上限と一致する(挙動不変)。
  */
 
-import { readFlag, isOutfitDestroyed, isOutfitMalfunctioning } from "../data/item/helpers.mjs";
+import { readFlag, isOutfitDestroyed, isOutfitMalfunctioning, effectiveWeaponRange } from "../data/item/helpers.mjs";
 
 /** 射程の物理的な短さ順(usage-autofill-logic の RANGE_PHYSICAL と同値・複数武器の最短採用に使用)。 */
 const RANGE_ORDER = { close: 0, short: 1, middle: 2, long: 3, superLong: 4 };
@@ -143,7 +143,8 @@ const RANGE_KEYS = Object.entries(RANGE_ORDER).sort((a, b) => a[1] - b[1]).map((
 export function resolveAttackRangeSpan(weapons) {
     const spans = (weapons ?? [])
         .map(w => {
-            const rg = w?.system?.range ?? {};
+            // 効果で段階を足した射程(2026-12-13)
+            const rg = w?.system?.range ? effectiveWeaponRange(w.system) : {};
             const hiKey = rg.max && rg.max !== "none" ? rg.max : rg.min;
             if (!hiKey || hiKey === "none" || !(hiKey in RANGE_ORDER)) return null;
             const loKey = (rg.min && rg.min in RANGE_ORDER) ? rg.min : hiKey;

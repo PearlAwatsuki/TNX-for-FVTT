@@ -160,7 +160,37 @@ export function computeItemEffectiveValues(system) {
   }
   // 特性フラグの実効値(フェーズ12。AE のオン/オフ上書きはここへ着地する)
   if (system.ammo && typeof system.ammo.max === "number") system.ammo.maxTotal = system.ammo.max;
+  // 射程の段階(2026-12-13): 効果で足す段階(range.step)と、その上限の段階(range.stepMax)の着地先
+  if (system.range && typeof system.range === "object" && "min" in system.range) {
+    system.range.stepTotal = 0;
+    system.range.stepMaxTotal = "";
+  }
   computeFlagEffectiveValues(system);
+}
+
+/** 射程の段階(短い順)。 */
+const WEAPON_RANGE_STEPS = ["close", "short", "middle", "long", "superLong"];
+
+/**
+ * 効果で段階を足した武器の射程(2026-12-13・ロングボウ「射程に＋1段階する（最大で中）」)。
+ * 最低・最大の射程をそれぞれ range.stepTotal 段階ずらす。上限(range.stepMaxTotal)を超えては足さず、
+ * もとから上限より長い射程は短くしない。射程なし・解説参照はそのまま
+ * @param {{range?: {min?:string, max?:string, stepTotal?:number, stepMaxTotal?:string}}} system
+ * @returns {{min: string, max: string}}
+ */
+export function effectiveWeaponRange(system) {
+  const r = system?.range ?? {};
+  const step = Math.trunc(Number(r.stepTotal) || 0);
+  const out = { min: r.min ?? "none", max: r.max ?? "none" };
+  if (!step) return out;
+  const capIdx = WEAPON_RANGE_STEPS.includes(r.stepMaxTotal) ? WEAPON_RANGE_STEPS.indexOf(r.stepMaxTotal) : WEAPON_RANGE_STEPS.length - 1;
+  const shift = (key) => {
+    const i = WEAPON_RANGE_STEPS.indexOf(key);
+    if (i < 0) return key;
+    const next = step > 0 ? Math.min(i + step, Math.max(capIdx, i)) : Math.max(0, i + step);
+    return WEAPON_RANGE_STEPS[next];
+  };
+  return { min: shift(out.min), max: shift(out.max) };
 }
 
 /** 装弾数の実効上限。消費台帳(spent)を変更せず、残弾の読取だけに使う。 */
@@ -1490,6 +1520,9 @@ export function resolveItemTotalPath(param, system = {}) {
   if (bareTotals[p]) p = bareTotals[p];
   // 使用回数の期間(文字列)の上書き: 実効の期間へ着地する(設定の期間は変えない)
   if (p === "uses.type" || p === "uses.typeTotal") return "uses.typeTotal";
+  // 射程の段階(2026-12-13): 足す段階と、その上限の段階(文字)
+  if (p === "range.step" || p === "range.stepTotal") return "range.stepTotal";
+  if (p === "range.stepMax" || p === "range.stepMaxTotal") return "range.stepMaxTotal";
   // 特性フラグ(フェーズ12): 素の綴り(isFullAuto/suits.spade 等)も実効綴り(…Total)も
   // 実効フィールドへ正規化して着地する(base 不変の大原則は数値と同じ)
   if (AE_FLAG_TOTAL_PATHS.has(p)) return p;

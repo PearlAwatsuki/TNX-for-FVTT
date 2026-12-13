@@ -126,7 +126,7 @@ export function registerEffectConfigInjection() {
             // アイテム狙い・分類狙いで共通の「乗り先アイテムの属性」軸。
             const attrs = [
                 "buy", "hide", "appearancePenalty", "hack", "preserveExp",             // 全アウトフィット共通
-                "attack", "attack.damageType", "guardValue", "FAValue",                // 武器
+                "attack", "attack.damageType", "guardValue", "FAValue", "range.step", "range.stepMax", // 武器(射程の段階・2026-12-13)
                 "defence.S", "defence.P", "defence.I", "controlMod",                    // 防具/義体/ヴィークル/IANUS
                 "speedFactor", "passenger",                                            // ヴィークル
                 "cycle", "combatSpeedMod",                                             // タップ

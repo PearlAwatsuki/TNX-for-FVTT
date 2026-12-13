@@ -261,7 +261,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
 
         // フィールドの出し分け(複数型で共有する攻撃/防御)
         context.hasAttack  = ["weapon", "cyborg", "vehicle"].includes(type);
-        context.hasGuard   = ["weapon", "cyborg"].includes(type);
+        context.hasGuard   = ["weapon", "cyborg", "vehicle"].includes(type);
         context.hasDefence = ["armor", "cyborg", "vehicle"].includes(type);
 
         // 残弾(2026-07-19 再導入): 表示は「射撃武器」フラグで判定する(分類ベースにしない——

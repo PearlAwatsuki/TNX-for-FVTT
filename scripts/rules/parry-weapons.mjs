@@ -1,4 +1,5 @@
 import { weaponUnavailableReason } from "./attack-weapons.mjs";
+import { readFlag } from "../data/item/helpers.mjs";
 
 /** パリー用途の使用武器と受け値を解決する。実行時の正本は usage.weaponRefs だけ。 */
 export function resolveParryWeapons(actor, usage, parentItem = null) {
@@ -34,8 +35,22 @@ export function effectiveGuardValue(item) {
     return Number.isFinite(value) ? value : null;
 }
 
+/** パリーに使える品か。受け値を持つ武器・全身義体と、受け値を持つヴィークル(玄歩・2026-12-13)。 */
 export function isParryWeaponEligible(item) {
-    return ["weapon", "cyborg"].includes(item?.type) && effectiveGuardValue(item) !== null;
+    return ["weapon", "cyborg", "vehicle"].includes(item?.type) && effectiveGuardValue(item) !== null;
+}
+
+/** アウトフィットタブで選べる品(実効の準備か、準備不要)。オプション武器は装備先が準備済みのときだけ */
+const selectableOutfit = (i) => !!((i.system?.isPreparedEffective ?? i.system?.isPrepared) || readFlag(i.system ?? {}, "noPrepareRequired"));
+
+/** アウトフィットタブの「攻撃で使用」の候補: 準備している武器と全身義体(ヴィークルは攻撃に使えない)。 */
+export function attackCandidateItems(items) {
+    return [...(items ?? [])].filter(i => selectableOutfit(i) && ["weapon", "cyborg"].includes(i.type));
+}
+
+/** アウトフィットタブの「パリーで使用」の候補: 準備している品のうちパリーに使えるもの(受け値「-」は出さない・受け値0は出す)。 */
+export function parryCandidateItems(items) {
+    return [...(items ?? [])].filter(i => selectableOutfit(i) && isParryWeaponEligible(i));
 }
 
 export function buildParryGuardSnapshot(actor, usage, parentItem = null) {

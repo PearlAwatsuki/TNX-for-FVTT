@@ -33,6 +33,8 @@ export class VehicleDataModel extends SystemDataModel.mixin(
       speedFactor: modeValueField(["none", "value"]),
       passenger:   modeValueField(["none", "value"]),
       controlMod:  modeValueField(["none", "value"]),
+      // 受け値(2026-12-13・玄歩「このヴィークルを「受：6」の白兵武器としてパリーに使用可能」)。初期は「-」
+      guardValue:  modeValueField(["none", "value"]),
       identificationKey: new foundry.data.fields.StringField({ initial: "" }),
       // 対応する操縦(辞典 operate_ 技能の識別キー)。操縦移動判定・搭乗時のドッジ上書き判断に使う
       operateSkillKey:   new foundry.data.fields.StringField({ initial: "" }),
