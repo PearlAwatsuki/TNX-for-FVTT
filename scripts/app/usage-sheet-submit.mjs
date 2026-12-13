@@ -46,8 +46,6 @@ export async function submitUsageForm(sheet, event, form, formData) {
         targetValue:       raw["targetValue"]       ?? usage.targetValue,
         targetValueNumber: raw["targetValueNumber"] ?? usage.targetValueNumber,
         targetValueOther:  raw["targetValueOther"]  ?? usage.targetValueOther,
-        // 判定の種類(2026-12-13・rules/check-kinds.mjs)
-        checkKind:         raw["checkKind"]         ?? usage.checkKind ?? "",
 
         // リアクション用途の追加挙動(2026-07-15・全用途で保持)
         // この用途の使用回数(2026-12-13)

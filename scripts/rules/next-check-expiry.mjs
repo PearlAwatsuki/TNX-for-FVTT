@@ -42,8 +42,6 @@ export function checkCriteria(actor, ctx, ability) {
         // 登場エリアキー: ctx.appearance が存在するとき ctx.appearance.area から供給
         // (appearance-check.mjs は scene.area を openExtra.appearance.area として渡す)
         appearanceArea:  ctx.appearance?.area ?? null,
-        // 判定の種類(check.kind.* の照合用・2026-12-13)
-        checkKind:       ctx.checkKind ?? null,
     };
     if (ctx.type === "controlCheck") return { type: "control", ability, ...usageExtra };
     if (ctx.type === "abilityCheck" || !ctx.skillIds?.length) return { type: "ability", ability, ...usageExtra };
@@ -74,7 +72,7 @@ export function matchNextCheckEffects(actor, entries, criteria) {
         if (!current) return false;
         const changes = current.effect.system?.changes ?? current.effect.changes ?? [];
         const parsed = changes.map(change => ({ change, parsed: parseEffectTargetKey(change.key) }));
-        const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "kindCheck", "abilityCheck", "controlCheck", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange"].includes(row.parsed?.scope));
+        const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange"].includes(row.parsed?.scope));
         const rows = checkRows.length ? checkRows : parsed;
         if (!rows.length) return true;
         return rows.some(({ change, parsed: target }) => target

@@ -20,7 +20,7 @@ import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { isMajorActionTiming } from "../rules/combat-turn-order.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
-import { usageCheckKind, controlTargetRef } from "../rules/check-kinds.mjs";
+import { controlTargetRef } from "../rules/control-target.mjs";
 
 /**
  * 技能ベース用途(check)の参加技能を解決する。ベース技能(用途の baseSkillRef 優先・未設定は親アイテム)＋
@@ -237,8 +237,6 @@ export async function buildUsageCheckContext(actor, item, usage, {
         // 入口が目標値を差し替える(判定要求・攻撃=対決で確定 等)ときは偽にする
         targetValueFromUsage: true,
         usageTargetValueExtra: targetValueExtra ?? {},
-        // 判定の種類(check.kind.* の照合・目標値になる制御値への加算・2026-12-13)
-        checkKind:       usageCheckKind(usage),
         // 目標値「制御値」の用途: 目標値になる制御値を持つ対象(1体のとき・カードを出したときに目標値にする)
         controlTargetRef: controlTargetRef(usage, resolvedTargetRefs),
         consumeUses:     usesPlan,

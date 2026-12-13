@@ -429,9 +429,6 @@ export class UsageTemplate extends SystemDataModel {
                     guardBonusSelf: new fields.StringField({ initial: "" }),
                     guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
 
-                    // 判定の種類(2026-12-13・rules/check-kinds.mjs): 正体を看破する判定 等。空=なし。
-                    // 購入の判定は用途の種類で分かるので選ばない
-                    checkKind: new fields.StringField({ initial: "" }),
 
                     // attack: 自身の修正値の対象条件(damageBonuses 行の targetCondition と同形・
                     // 2026-09-01 承認)。
