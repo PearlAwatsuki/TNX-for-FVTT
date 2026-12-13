@@ -10,6 +10,7 @@ import { isAttackType, isReactionType, executionFormOf } from "../rules/usage-ty
 import { RANGE_SPAN_CAPABLE } from "../rules/usage-autofill.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
+import { RESOURCE_CHANGE_RESOURCES, RESOURCE_CHANGE_RECIPIENTS, RESOURCE_CHANGE_MODES, RESOURCE_CHANGE_WHEN } from "../rules/resource-change-fields.mjs";
 
 export async function submitUsageForm(sheet, event, form, formData) {
     const usage = sheet.usage;
@@ -72,6 +73,8 @@ export async function submitUsageForm(sheet, event, form, formData) {
         vehicleUiChanged = update.requiresVehicle !== prevReq;
     }
 
+    // 【AR】・【CSカレント】の増減の行(2026-12-13)。出していない欄は今の値を保つ(非表示の欄は resetRows が戻す)
+    if (Object.keys(raw).some(k => k.startsWith("resourceChangeAmount-"))) update.resourceChanges = collectResourceChangeRows(raw, usage.resourceChanges ?? []);
     // 判定ボーナス/ダメージ修正の行(式＋供給元)を indexed 入力から再構成する(consumeTargets と同型)。
     // 判定を行う用途すべてで行 UI を描画する(2026-07-17 再編)。空式の行は捨てる
     let modeUiChanged = false; // 判定モード/ダメージを修正の切替=式欄等の出し入れがあるため再描画する
@@ -335,6 +338,22 @@ export async function submitUsageForm(sheet, event, form, formData) {
  * withCondition(ダメージ修正行・2026-09-01)は対象条件(<prefix>CondKind/Mode/Key-N)も拾う。
  * kind=none は条件なし=mode/key の残骸をリセット・wet は key を持たない。
  */
+/** 【AR】・【CSカレント】の増減の行を indexed 入力から組み直す。 */
+export function collectResourceChangeRows(raw, current = []) {
+    const pick = (value, choices, fallback) => Object.hasOwn(choices, value) ? value : fallback;
+    return Object.keys(raw).map(k => k.match(/^resourceChangeAmount-(\d+)$/)?.[1]).filter(v => v !== undefined)
+        .map(Number).sort((a, b) => a - b).map(i => {
+            const prev = current[i] ?? {};
+            return {
+                resource: pick(raw[`resourceChangeResource-${i}`], RESOURCE_CHANGE_RESOURCES, prev.resource ?? "actionRank"),
+                recipient: pick(raw[`resourceChangeRecipient-${i}`], RESOURCE_CHANGE_RECIPIENTS, prev.recipient ?? "target"),
+                mode: pick(raw[`resourceChangeMode-${i}`], RESOURCE_CHANGE_MODES, prev.mode ?? "add"),
+                amount: String(raw[`resourceChangeAmount-${i}`] ?? "").trim(),
+                when: pick(raw[`resourceChangeWhen-${i}`], RESOURCE_CHANGE_WHEN, prev.when ?? "hit"),
+            };
+        });
+}
+
 export function collectBonusRows(raw, prefix, { withCondition = false } = {}) {
     const re = new RegExp(`^${prefix}Formula-(\\d+)$`);
     const idxs = Object.keys(raw)

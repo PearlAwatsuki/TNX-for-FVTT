@@ -86,6 +86,7 @@ export async function preloadHandlebarsTemplates() {
         "systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs",
         "systems/tokyo-nova-axleration/templates/item/parts/skill-qualifications.hbs",
         "systems/tokyo-nova-axleration/templates/item/parts/skill-check-effects.hbs",
+        "systems/tokyo-nova-axleration/templates/parts/resource-change-rows.hbs",
         "systems/tokyo-nova-axleration/templates/item/parts/uses-extra-limits.hbs",
         "systems/tokyo-nova-axleration/templates/parts/bad-status-list.hbs",
         "systems/tokyo-nova-axleration/templates/app/usage-sheet-combo.hbs",

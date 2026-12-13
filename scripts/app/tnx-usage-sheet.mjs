@@ -33,6 +33,7 @@ import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS, deriveU
 import { USAGE_OVERRIDE_FIELDS, planAutoConsumeTargets, consumeParticipant } from "../rules/usage-parameters.mjs";
 
 import { UsageSettingsMigrationDialog } from "../ui/tnx-dialog.mjs";
+import { newResourceChangeRow } from "../rules/resource-change-fields.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -70,6 +71,8 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             damageBonusDelete:     TnxUsageSheet._onDamageBonusDelete,
             guardBonusAdd:         TnxUsageSheet._onGuardBonusAdd,
             guardBonusDelete:      TnxUsageSheet._onGuardBonusDelete,
+            resourceChangeAdd:     TnxUsageSheet._onResourceChangeAdd,
+            resourceChangeDelete:  TnxUsageSheet._onResourceChangeDelete,
             effectRemove:          TnxUsageSheet._onEffectRemove,
             toggleOverride:        TnxUsageSheet._onToggleOverride,
             incrementTargetValue:  TnxUsageSheet._onTvIncrement,
@@ -528,6 +531,19 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const usage = this.usage;
         if (!usage) return;
         await this._patchUsage({ guardBonuses: [...(usage.guardBonuses ?? []), { formula: "", source: "" }] });
+        this.render({ force: true });
+    }
+    static async _onResourceChangeAdd(_event, _target) {
+        const usage = this.usage;
+        if (!usage) return;
+        await this._patchUsage({ resourceChanges: [...(usage.resourceChanges ?? []), newResourceChangeRow()] });
+        this.render({ force: true });
+    }
+    static async _onResourceChangeDelete(_event, target) {
+        const usage = this.usage;
+        if (!usage) return;
+        const idx = Number(target.dataset.idx);
+        await this._patchUsage({ resourceChanges: (usage.resourceChanges ?? []).filter((_, i) => i !== idx) });
         this.render({ force: true });
     }
     static async _onGuardBonusDelete(_event, target) {

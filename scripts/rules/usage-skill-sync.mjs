@@ -155,6 +155,25 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
                     categories: { physical: true, mental: false, social: false }, manual: false, skillKind: "" } : {}) });
         }
     }
+    // 【AR】・【CSカレント】の増減(2026-12-13): 用途自身の行に、参加した技能の行を足す(判定の修正と同じく用途に集める)
+    effective.resourceChanges = (local.resourceChanges ?? []).map((row, index) => ({ ...copy(row), label: parent.name ?? "",
+        origin: { kind: "usage", field: "resourceChanges", index } }));
+    for (const item of skills) {
+        const source = item.system?.identificationKey ?? "";
+        for (const [index, row] of (item.system?.resourceChanges ?? []).entries()) {
+            const amount = String(row?.amount ?? "").trim();
+            if (!amount) continue;
+            const self = item.id === parent.id;
+            if (!self && !source && /@item\.self\b/.test(amount)) {
+                diagnostics.push({ code: "missing-formula-key", error: true, itemId: item.id,
+                    message: `「${item.name ?? item.id}」の修正式には識別キーが必要です。` });
+                continue;
+            }
+            effective.resourceChanges.push({ ...copy(row), label: item.name ?? item.id,
+                amount: self ? amount : amount.replace(/@item\.self\b/g, () => `@item.${source}`),
+                origin: { kind: "skill", itemId: item.id, field: "resourceChanges", index } });
+        }
+    }
     // 攻撃の相手への修正(2026-12-13): 攻撃の用途で、参加した技能と使用武器の欄を行にする。評価は攻撃の判定のとき
     // 攻撃する側で行う(rules/opposing-mods.mjs)。用途自身はこの欄を持たない
     const opposing = { opposingParryGuardBonus: "opposingParryGuardBonuses", opposingDodgeBonus: "opposingDodgeBonuses",

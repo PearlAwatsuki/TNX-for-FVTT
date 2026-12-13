@@ -74,6 +74,17 @@
     </div>
 </div>
 
+{{!-- 【AR】・【CSカレント】の増減(2026-12-13): この技能が参加した用途で効く。攻撃ではダメージの適用で対象に、
+     攻撃でない用途ではカードの「効果を適用」で効く --}}
+<div class="skill-switch">
+    <div class="skill-switch__title">【AR】・【CSカレント】の増減</div>
+    <div class="skill-switch__body">
+        {{> "systems/tokyo-nova-axleration/templates/parts/resource-change-rows.hbs"
+            rows=resourceChangeRows options=resourceChangeOptions editable=isEditMode
+            showRecipient=true showWhen=true addAction="resourceChangeAdd" deleteAction="resourceChangeDelete"}}
+    </div>
+</div>
+
 <div class="skill-switch">
     <div class="skill-switch__title">リアクション</div>
     <div class="skill-switch__body">

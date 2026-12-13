@@ -187,6 +187,7 @@ export async function useAttack(item, usage) {
             opposingParryGuardBonuses: usage.opposingParryGuardBonuses ?? [],
             opposingDodgeBonuses: usage.opposingDodgeBonuses ?? [],
             targetDefenceBonuses: usage.targetDefenceBonuses ?? [],
+            resourceChanges: usage.resourceChanges ?? [],
             noEffectVsWet: usage.noEffectVsWet === true,
             sourceItemId: item.id,
             attackWeaponIds,

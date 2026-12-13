@@ -9,6 +9,7 @@
  */
 
 import { SystemDataModel } from "../../abstract.mjs";
+import { resourceChangeRowsField } from "../../../rules/resource-change-fields.mjs";
 import { computeFlagEffectiveValues } from "../helpers.mjs";
 import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
 
@@ -109,6 +110,8 @@ export class SkillBaseTemplate extends SystemDataModel {
       opposingDodgeBonus: new fields.StringField({ initial: "" }),
       targetDefenceBonus: new fields.StringField({ initial: "" }),
       targetDefenceVehicleOnly: new fields.BooleanField({ initial: false }),
+      // 【AR】・【CSカレント】の増減(2026-12-13): この技能が参加した用途で効く(rules/resource-changes.mjs)
+      resourceChanges: resourceChangeRowsField(fields),
       // 購入の修正: 参加した購入でアウトフィットを改造して入手するときの改造値
       acquisitionModification: new fields.StringField({ initial: "" }),
     };

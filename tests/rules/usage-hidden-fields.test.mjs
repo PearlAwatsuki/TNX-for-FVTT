@@ -142,6 +142,20 @@ describe("消費行の解決前／解決後(2026-12-13)", () => {
     });
 });
 
+describe("【AR】・【CSカレント】の増減の行", () => {
+    const row = { resource: "actionRank", recipient: "self", mode: "add", amount: "-1", when: "damage" };
+    it("攻撃では「誰の」を出さないので対象に戻す。「いつ」は残す", () => {
+        const r = withUsageHiddenResets({ type: "physicalAttack", resourceChanges: [row] }).resourceChanges[0];
+        expect(r.recipient).toBe("target");
+        expect(r.when).toBe("damage");
+    });
+    it("攻撃でなければ「いつ」を出さないので「命中したとき」に戻す。「誰の」は残す", () => {
+        const r = withUsageHiddenResets({ type: "check", resourceChanges: [row] }).resourceChanges[0];
+        expect(r.when).toBe("hit");
+        expect(r.recipient).toBe("self");
+    });
+});
+
 describe("usageEnvOf()", () => {
     it("親の型・小分類エキストラ・組み合わせ不可", () => {
         expect(usageEnvOf({ documentName: "Item", type: "general", system: { minorCategory: "extra" } }))

@@ -137,6 +137,17 @@ function resetRows(usage) {
         });
         if (rows.some((r, i) => r !== usage.damageBonuses[i])) { next.damageBonuses = rows; changed = true; }
     }
+    // 【AR】・【CSカレント】の増減(2026-12-13): 攻撃では「誰の」を出さない(対象だけ)・攻撃でなければ「いつ」を出さない
+    if (Array.isArray(usage.resourceChanges)) {
+        const attack = isAttackType(usage.type);
+        const rows = usage.resourceChanges.map(row => {
+            if (!row) return row;
+            if (attack && row.recipient !== "target") return { ...row, recipient: "target" };
+            if (!attack && row.when !== "hit") return { ...row, when: "hit" };
+            return row;
+        });
+        if (rows.some((r, i) => r !== usage.resourceChanges[i])) { next.resourceChanges = rows; changed = true; }
+    }
     return changed ? next : usage;
 }
 

@@ -1,0 +1,34 @@
+{{!-- 【AR】・【CSカレント】の増減の行(2026-12-13・用途と技能で共通)。
+     prefix=入力の名前の頭(用途の画面)・dataRow=技能の画面の data 属性で読む行。
+     showRecipient/showWhen=その欄を出すか(用途の画面は攻撃では「誰の」を、攻撃でなければ「いつ」を出さない) --}}
+<div class="resource-change-rows">
+    {{#each rows as |row|}}
+    <div class="usage-form-row resource-change-row">
+        <select {{#if ../prefix}}name="{{../prefix}}Resource-{{row.idx}}"{{/if}} data-resource-change-index="{{row.idx}}" data-resource-change-field="resource" {{#unless ../editable}}disabled{{/unless}}>
+            {{selectOptions ../options.resources selected=row.resource}}
+        </select>
+        {{#if ../showRecipient}}
+        <select {{#if ../prefix}}name="{{../prefix}}Recipient-{{row.idx}}"{{/if}} data-resource-change-index="{{row.idx}}" data-resource-change-field="recipient" {{#unless ../editable}}disabled{{/unless}}>
+            {{selectOptions ../options.recipients selected=row.recipient}}
+        </select>
+        {{/if}}
+        <select {{#if ../prefix}}name="{{../prefix}}Mode-{{row.idx}}"{{/if}} data-resource-change-index="{{row.idx}}" data-resource-change-field="mode" {{#unless ../editable}}disabled{{/unless}}>
+            {{selectOptions ../options.modes selected=row.mode}}
+        </select>
+        <input type="text" {{#if ../prefix}}name="{{../prefix}}Amount-{{row.idx}}"{{/if}} data-resource-change-index="{{row.idx}}" data-resource-change-field="amount" value="{{row.amount}}" placeholder="式" {{#unless ../editable}}disabled{{/unless}}>
+        {{#if ../showWhen}}
+        <select {{#if ../prefix}}name="{{../prefix}}When-{{row.idx}}"{{/if}} data-resource-change-index="{{row.idx}}" data-resource-change-field="when" {{#unless ../editable}}disabled{{/unless}}>
+            {{selectOptions ../options.when selected=row.when}}
+        </select>
+        {{/if}}
+        {{#if ../editable}}
+        <a class="usage-icon-btn" data-action="{{../deleteAction}}" data-idx="{{row.idx}}" title="削除"><i class="fas fa-times"></i></a>
+        {{/if}}
+    </div>
+    {{else}}
+    <p class="usage-empty-hint">（なし）</p>
+    {{/each}}
+    {{#if editable}}
+    <a class="usage-icon-btn" data-action="{{addAction}}" title="行を追加"><i class="fas fa-plus"></i> 行を追加</a>
+    {{/if}}
+</div>

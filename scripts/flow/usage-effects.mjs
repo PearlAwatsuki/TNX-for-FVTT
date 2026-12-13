@@ -36,6 +36,9 @@ import { currentTargetActors } from "./target-resolution.mjs";
 import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, collectActorEffectBuffs } from "../data/item/helpers.mjs";
 import { isWetActor, applyConditionMagnitudeMods } from "../rules/conditions.mjs";
 import { createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
+import { evaluateResourceChanges, applyResourceChangesToActor } from "../rules/resource-changes.mjs";
+import { RESOURCE_CHANGE_RESOURCES } from "../rules/resource-change-fields.mjs";
+import { isAttackType } from "../rules/usage-types.mjs";
 import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
@@ -361,13 +364,15 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
  */
 export async function prepareUsageEffectPayload(actor, parentItem, usage, { targetOverride = null } = {}) {
     const entries = resolveUsageEffectData(actor, parentItem, usage);
-    if (!entries.length) return null;
+    // 【AR】・【CSカレント】の増減(2026-12-13): 攻撃でない用途は「効果を適用」で効く。攻撃はダメージの適用で効く(damage-flow)
+    const resourceChanges = isAttackType(usage?.type) ? [] : (usage?.resourceChanges ?? []).filter(r => String(r?.amount ?? "").trim());
+    if (!entries.length && !resourceChanges.length) return null;
     const targetEntries = entries.filter(e => e.grantTarget === "target");
 
     // 通常効果があるときだけターゲットを読む(起動時の対象解決=決定表駆動で確定済みの
     // レティクルが正・2026-07-18)。targetOverride(リアクション=攻撃者)が渡されていればそれを対象にする。
     let targets = [];
-    if (targetEntries.length) {
+    if (targetEntries.length || resourceChanges.some(r => r.recipient !== "self")) {
         targets = targetOverride !== null ? targetOverride : captureUsageTargets();
     }
 
@@ -380,6 +385,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
             ...(e.grantTarget === "self" ? { self: true } : {}) })),
         targets,
         sourceActorUuid: actor?.uuid ?? null, // 代償効果の適用先=使用者
+        ...(resourceChanges.length ? { resourceChanges, sourceItemUuid: parentItem?.uuid ?? null } : {}),
         // 「ウェットの対象には効果がない」(2026-09-01 承認): ウェットの対象行は付与から外す
         // (トレイに注記つきで残す=黙って消さない)。代償効果(自分)には効かせない
         ...(usage?.noEffectVsWet === true ? { noEffectVsWet: true } : {}),
@@ -404,7 +410,10 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
  */
 function usageEffectTrayContext(message) {
     const payload = message.getFlag(SYSTEM_ID, "usageEffects");
-    if (!(payload?.effects ?? []).some(e => e?.data)) return null;
+    // 【AR】・【CSカレント】の増減の行(攻撃でない用途のカードだけ・2026-12-13)
+    const resourceRows = message.getFlag(SYSTEM_ID, "attackCheck") || message.getFlag(SYSTEM_ID, "damageRoll")
+        ? [] : (payload?.resourceChanges ?? []);
+    if (!(payload?.effects ?? []).some(e => e?.data) && !resourceRows.length) return null;
     // 打ち消された効果(神業《チャイ》《平和》・17-2)はトレイごと消える(データには negatedBy が残る)
     if (payload.negatedBy) return null;
 
@@ -434,14 +443,14 @@ function usageEffectTrayContext(message) {
         mode = "local";
         hasTargetRows = true;
     }
-    if (!entries.some(e => e?.data)) return null;
+    if (!entries.some(e => e?.data) && !resourceRows.length) return null;
     // 「ウェットの対象には効果がない」(noEffectVsWet・2026-09-01): ウェットの対象行に印を付ける
     // (トレイでグレーアウト+注記・適用からも除外。判定時点でなく描画/押下時点の状態で判定)。
     // 技能の同名の設定(2026-12-07)はその技能の効果だけに効く: 付与する効果がすべてそうなら行ごと外し、
     // 一部なら行は残して、その効果だけをウェットの対象へ付与しない(wet の印)
     const targetEntries = entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
     const allGated = payload.noEffectVsWet === true
-        || (targetEntries.length > 0 && targetEntries.every(e => e.noEffectVsWet === true));
+        || (targetEntries.length > 0 && !resourceRows.length && targetEntries.every(e => e.noEffectVsWet === true));
     const anyGated = allGated || entries.some(e => e?.noEffectVsWet === true);
     return {
         entries,
@@ -456,6 +465,7 @@ function usageEffectTrayContext(message) {
         allGated,
         anyGated,
         hasTargetRows,
+        resourceRows,
         sourceActorUuid: payload.sourceActorUuid ?? null,
     };
 }
@@ -499,14 +509,16 @@ export async function renderUsageEffectButton(message, html) {
     block.innerHTML = await foundry.applications.handlebars.renderTemplate(
         "systems/tokyo-nova-axleration/templates/parts/usage-effect-tray.hbs",
         {
-            targets: ctx.entries.some(e => !isEnchantment(e.data)) ? ctx.refs : [],
-            effects: ctx.entries.filter(e => e?.data)
+            targets: ctx.entries.some(e => e?.data && !isEnchantment(e.data)) || ctx.resourceRows.some(r => r.recipient !== "self") ? ctx.refs : [],
+            effects: [...ctx.entries.filter(e => e?.data)
                 .map(e => ({ name: e.name, self: !isEnchantment(e.data) && e.self === true,
                     // 技能の「ウェットの対象には効果がない」で、行は残るウェットの対象へ付与しない効果
                     wetBlocked: e.noEffectVsWet === true && !ctx.allGated && ctx.refs.some(r => r.wet) })),
+                // 【AR】・【CSカレント】の増減の行(2026-12-13)
+                ...ctx.resourceRows.map(r => ({ name: `${r.label ? `${r.label}：` : ""}${RESOURCE_CHANGE_RESOURCES[r.resource] ?? ""}`, self: r.recipient === "self" }))],
             hasEnchantmentDrop: ctx.entries.some(e => e.enchantment?.mode === "drop"),
             enchantmentTargetName: message.getFlag(SYSTEM_ID, "enchantmentTarget")?.name ?? "",
-            hasApplyButton: ctx.entries.some(e => !isEnchantment(e.data) || e.enchantment?.mode !== "drop"),
+            hasApplyButton: ctx.resourceRows.length > 0 || ctx.entries.some(e => !isEnchantment(e.data) || e.enchantment?.mode !== "drop"),
         });
     const drop = block.querySelector('[data-drop-area="enchantment"]');
     drop?.addEventListener("dragover", event => event.preventDefault());
@@ -566,7 +578,9 @@ async function applyUsageEffectsFromTray(message, block) {
     // 対象の行が無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する(2026-12-12 計画 タスク9)
     let refs = ctx.refs;
     let picked = null;
-    if (!ctx.hasTargetRows && targetEntries.length) {
+    const targetResourceRows = ctx.resourceRows.filter(r => r.recipient !== "self");
+    const selfResourceRows = ctx.resourceRows.filter(r => r.recipient === "self");
+    if (!ctx.hasTargetRows && (targetEntries.length || targetResourceRows.length)) {
         refs = currentTargetActors().map(a => {
             const wet = ctx.anyGated && isWetTargetRef(a.uuid);
             return { uuid: a.uuid, name: a.name, ...(wet ? { wet: true } : {}), ...(wet && ctx.allGated ? { wetBlocked: true } : {}) };
@@ -601,7 +615,32 @@ async function applyUsageEffectsFromTray(message, block) {
     if (selfEntries.length && src) {
         cancelled = (await grantEffectsToRefs([{ uuid: src.uuid, name: src.name }], selfEntries, { sourceActor: src, message })).cancelled || cancelled;
     }
+    // 【AR】・【CSカレント】の増減(2026-12-13): 対象の行はチェックした対象へ、自分の行は使った本人へ
+    if (targetResourceRows.length && checked.length) await applyResourceRowsToRefs(checked, targetResourceRows, { sourceActor: src, message });
+    if (selfResourceRows.length && src) await applyResourceRowsToRefs([{ uuid: src.uuid, name: src.name }], selfResourceRows, { sourceActor: src, message });
     if (!cancelled) block.classList.add("collapsed");
+}
+
+/**
+ * 【AR】・【CSカレント】の増減の行を対象へ当てる(押した人の権限で・権限が無い対象は警告)。
+ * 量の式は使った本人と、その対象への判定の結果で数値にする。カット進行外の対象には何もしない。
+ */
+async function applyResourceRowsToRefs(refs, rows, { sourceActor = null, message = null } = {}) {
+    const payload = message?.getFlag(SYSTEM_ID, "usageEffects") ?? {};
+    let bearer = null;
+    try { bearer = payload.sourceItemUuid ? fromUuidSync(payload.sourceItemUuid) : null; } catch { bearer = null; }
+    const denied = [];
+    for (const ref of refs) {
+        const resolved = await fromUuid(ref.uuid).catch(() => null);
+        const actor = resolved?.actor ?? resolved;
+        if (!actor?.system) continue;
+        if (!(game.user.isGM || actor.isOwner)) { denied.push(actor.name ?? ref.name); continue; }
+        const values = await evaluateResourceChanges(rows, sourceActor ?? actor, grantCheckResult(message, ref.uuid), bearer);
+        await applyResourceChangesToActor(actor, values);
+    }
+    if (denied.length) {
+        ui.notifications.warn(`${denied.map(n => `「${n}」`).join("・")}への効果付与は対象の操作者（か RL）が行います。`);
+    }
 }
 
 /** 付与操作を同一GMへ集約し、複数クライアントからの二重付与を防ぐ。 */
