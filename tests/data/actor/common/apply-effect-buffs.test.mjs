@@ -312,3 +312,41 @@ describe("他の技能の使用回数の制限を変える効果(〈ハヤブサ
     expect(effect.apply.mock.calls[0][1].key).toBe("system.uses.maxTotal");
   });
 });
+
+describe("上限・下限(方式「下げる」「上げる」)は、式の加算の後に効かせる", () => {
+  // 四則だけの式を評価する Roll(試験環境に Foundry の Roll は無い)
+  globalThis.Roll ??= class { constructor(f) { this.f = f; this.isDeterministic = true; } evaluateSync() { this.total = Number(Function(`return (${this.f})`)()); return this; } };
+  /** 数値の方式を実際に計算する apply(加算・下げる=上限・上げる=下限) */
+  const arith = (doc, ch) => {
+    const cur = Number(foundry.utils.getProperty(doc, ch.key) ?? 0);
+    const v = Number(ch.value);
+    const next = ch.type === "downgrade" ? Math.min(cur, v) : ch.type === "upgrade" ? Math.max(cur, v) : cur + v;
+    foundry.utils.setProperty(doc, ch.key, next);
+  };
+  const run = (startTotal, changes) => {
+    const effect = effectMock({ changes });
+    effect.apply = vi.fn(arith);
+    const weapon = weaponMock([effect]);
+    weapon.system.attack.total = startTotal;
+    runBuffs([weapon]);
+    return weapon.system.attack.total;
+  };
+  it("上限0(数字)に、式の加算 1+2 が付いても 0 で止まる", () => {
+    expect(run(0, [
+      { key: "system.attack.value", value: "0", type: "downgrade" },
+      { key: "system.attack.value", value: "1+2", type: "add" },
+    ])).toBe(0);
+  });
+  it("下限0(数字)に、式の加算 0-3 が付いても 0 で止まる", () => {
+    expect(run(1, [
+      { key: "system.attack.value", value: "0", type: "upgrade" },
+      { key: "system.attack.value", value: "0-3", type: "add" },
+    ])).toBe(0);
+  });
+  it("数字の加算だけなら今までどおり(1 に −3 と下限0 で 0)", () => {
+    expect(run(1, [
+      { key: "system.attack.value", value: "-3", type: "add" },
+      { key: "system.attack.value", value: "0", type: "upgrade" },
+    ])).toBe(0);
+  });
+});

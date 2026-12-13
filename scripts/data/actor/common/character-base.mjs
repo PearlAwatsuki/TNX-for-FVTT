@@ -361,8 +361,12 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       }
     };
 
+    // 上限・下限(方式「下げる」「上げる」)は、数字の値・式の値の両方の段の後にまとめて効かせる
+    // (数字の上限の後に式の加算が来て上限を越えないように・2026-12-13)
+    const isClamp = (app) => { const m = getModeNum(app.change); return m === 3 || m === 4; };
+    const clampApps = [...literalApps, ...formulaApps].filter(isClamp);
     // フェーズ1: リテラル値を適用(base→total を確定)
-    applyPhase(literalApps);
+    applyPhase(literalApps.filter(a => !isClamp(a)));
     // 文字列上書き(ダメージ種別等)はリテラルと同段で適用(式は数値のみ=文字列は式評価を通さない)
     applyPhase(stringApps);
     // フェーズ2: リテラル適用後の total を参照して式値を評価 → 適用(評価不能・非数は 0)
@@ -370,7 +374,9 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       const v = evaluateFormulaSync(app.change.value, buildFormulaData(actor, null, app.bearer));
       app.value = Number.isFinite(v) ? v : 0;
     }
-    applyPhase(formulaApps);
+    applyPhase(formulaApps.filter(a => !isClamp(a)));
+    // フェーズ3: 上限・下限
+    applyPhase(clampApps);
 
     const byPriority = (a, b) =>
       ((a.change.priority ?? getModeNum(a.change) * 10) - (b.change.priority ?? getModeNum(b.change) * 10));
