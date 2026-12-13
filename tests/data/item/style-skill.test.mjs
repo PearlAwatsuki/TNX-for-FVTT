@@ -46,7 +46,7 @@ it("removes the legacy modification mode without losing bonus formulas", () => {
     actions: [{ _id: "legacy", type: "check", modifyCheck: true, checkBonusSelf: "3" }] });
   expect(src.checkMode).toBe("normal");
   expect(src.checkBonusSelf).toBe("2");
-  expect(src.actions[0].modifyCheck).toBe(false);
+  expect(src.actions[0]).not.toHaveProperty("modifyCheck");
   expect(src.actions[0].checkBonusSelf).toBe("3");
 });
 

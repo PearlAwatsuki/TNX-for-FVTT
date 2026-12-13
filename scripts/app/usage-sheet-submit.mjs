@@ -84,10 +84,9 @@ export async function submitUsageForm(sheet, event, form, formData) {
         }
         // 旧モード指定は解除する。判定の修正はチャットのコンテキストメニューで行う。
         const prevCheckMode = usage.grantRecheck === true ? "grant"
-            : (usage.modifyCheck === true ? "modify" : "normal");
+            : "normal";
         const checkMode = "normal";
         update.grantRecheck    = false;
-        update.modifyCheck     = false;
         update.allowRecheck = raw["allowRecheck"] ?? usage.allowRecheck ?? false;
         update.allowSuitChange = raw["allowSuitChange"] ?? usage.allowSuitChange ?? false;
         // 攻撃タイプ(2026-07-17): ダメージ修正行は攻撃のみ。「ダメージを修正」は汎用の判定タイプ
@@ -124,9 +123,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
     // 表示切り替え(式欄の出し入れ)があるためフラグ変更時は再描画する
     let declModifyChanged = false;
     if (usage.type === "declaration") {
-        const prevMC = usage.modifyCheck === true;
         const prevMD = usage.modifyDamage === true;
-        update.modifyCheck  = false;
         update.modifyDamage = false;
         update.checkBonusSelf = usage.checkBonusSelf ?? "";
         update.damageBonusSelf = usage.damageBonusSelf ?? "";
@@ -136,7 +133,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
         // 式欄を持たないため再描画は不要
         update.grantRecheck = false;
         update.allowRecheck = raw["allowRecheck"] ?? usage.allowRecheck ?? usage.grantRecheck ?? false;
-        declModifyChanged = update.modifyCheck !== prevMC || update.modifyDamage !== prevMD;
+        declModifyChanged = update.modifyDamage !== prevMD;
     }
 
     // 治療: 実行形式(判定/宣言)は用途の設定で固定。実行形式の変更は表示項目が変わるため再描画する

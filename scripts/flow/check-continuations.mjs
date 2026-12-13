@@ -94,19 +94,6 @@ export const CONTINUATIONS = Object.freeze({
             await completeDamageModify(cc, result, { messageId, actorId, rerun: true });
         },
     },
-    // 判定のカードの「この判定の達成値を修正する技能を使う」で、判定をする技能(技能：単独の〈声援〉など・2026-12-13): 成立したら元の判定に
-    // 修正を積む。再判定・修正では失敗→成功になったときだけ積む(成功→失敗は表示のみ)
-    checkModify: {
-        rerunOnSuccessOnly: true,
-        async apply(cc, result, { suitMismatch, actorId = null } = {}) {
-            const { completeCheckModify } = await import("./check-skill-use.mjs");
-            await completeCheckModify(cc, result, { suitMismatch, actorId });
-        },
-        async rerun(cc, result, { actorId = null } = {}) {
-            const { completeCheckModify } = await import("./check-skill-use.mjs");
-            await completeCheckModify(cc, result, { actorId });
-        },
-    },
     // 回復(2026-07-13): 成功で選択済みの状態(BS/戦闘不能/負傷)を除去する。治療メニュー起点も
     // この継続に一本化(2026-07-18・旧 ctx.treatment は廃止)。messageId=帰結行を刻む結果カード
     recovery: {

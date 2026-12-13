@@ -364,13 +364,6 @@ export class UsageTemplate extends SystemDataModel {
                     // 発動条件(失敗時のみ・山札のみ等)は自動強制しない=卓裁定)。
                     grantRecheck: new fields.BooleanField({ initial: false }),
 
-                    // check/declaration: 判定を修正(2026-07-11 ユーザー確定)。ON の用途は使用しても
-                    // 判定を行わず、「達成値クリック待ち」モードに入る。達成値クリックで**その判定に
-                    // 事後的なボーナス/ペナルティを適用**する(値=この用途の判定修正値(checkBonusSelf・式)。
-                    // 空なら手入力)。事後修正された判定を再判定すると修正はリセットされる
-                    // (再判定は元の構成から再実行するため)。宣言でも設定可(バフ宣言の表現・2026-07-12。
-                    // 判定の前に使用→判定後にクリックで「直前使用のバフ」も表せる)。
-                    modifyCheck: new fields.BooleanField({ initial: false }),
 
                     // check/declaration: 割り込み許可を付与(2026-07-22 ユーザー確定・フェーズ13-5)。
                     // ON の宣言/判定用途を使うと、ターゲットしたキャラクター(対象なしは自分)の
@@ -523,7 +516,8 @@ export class UsageTemplate extends SystemDataModel {
             source.actions = source.actions.map(a => {
                 let migrated = a._id ? a : { ...a, _id: foundry.utils.randomID() };
                 if (migrated.grantRecheck || migrated.allowRecheck) migrated = { ...migrated, allowRecheck: false, grantRecheck: false };
-                if (migrated.modifyCheck) migrated = { ...migrated, modifyCheck: false };
+                // 判定を修正(modifyCheck)は廃止(2026-12-13)。保存データから欄を取り除く
+                if ("modifyCheck" in migrated) { const { modifyCheck: _mc, ...rest } = migrated; migrated = rest; }
                 if (typeof migrated.negateMiracle === "string") {
                     migrated = { ...migrated, negateMiracle: migrated.negateMiracle ? [migrated.negateMiracle] : [] };
                 }

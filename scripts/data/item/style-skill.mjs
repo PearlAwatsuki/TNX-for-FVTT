@@ -150,7 +150,7 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
 
       // 用途作成時に複写する技能固有の判定設定(修正・許可)。行動(攻撃・リアクション・購入・
       // ヴィークル準備時)の項目は一般技能と共通なので SkillBaseTemplate が持つ(2026-12-01)。
-      checkMode: new fields.StringField({ initial: "normal", choices: ["normal", "grant", "modify"] }),
+      checkMode: new fields.StringField({ initial: "normal", choices: ["normal", "grant"] }),
       allowRecheck: new fields.BooleanField({ initial: false }),
       allowSuitChange: new fields.BooleanField({ initial: false }),
       grantsInterrupt: new fields.BooleanField({ initial: false }),

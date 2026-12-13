@@ -32,7 +32,6 @@ import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { startPurchasePicker } from "./purchase-flow.mjs";
 import { useModification } from "./modification-flow.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
-import { isOwnCheckModifyRow } from "../rules/check-skill-use-logic.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
 
 /** 攻撃のカードでカバーする対象を、判定の対象の形({uuid,name})にする。 */
@@ -45,13 +44,6 @@ function coveringTargetRefs(cover) {
 function damageModifyTargetRefs(cc) {
     const targets = game.messages.get(cc?.messageId)?.getFlag(game.system.id, "damageRoll")?.targets ?? [];
     return (cc?.targetIndices ?? []).map(i => targets[i]).filter(Boolean).map(t => ({ uuid: t.uuid, name: t.name }));
-}
-
-/** 判定のカードの「この判定の達成値を修正する技能を使う」でする判定の対象は、元の判定をした人({uuid,name})。 */
-function checkModifyTargetRefs(cc) {
-    const actorId = game.messages.get(cc?.messageId)?.getFlag(game.system.id, "checkResult")?.actorId;
-    const actor = actorId ? game.actors.get(actorId) : null;
-    return actor ? [{ uuid: actor.uuid, name: actor.name }] : [];
 }
 
 /**
@@ -184,10 +176,6 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;
-    // 判定のカードの「この判定の達成値を修正する技能を使う」でする判定(2026-12-13): その技能自身の判定の修正は元の判定へ積む値なので、この判定には入れない
-    if (openExtra.checkModify) {
-        selectedUsage = { ...selectedUsage, checkBonuses: (selectedUsage.checkBonuses ?? []).filter(r => !isOwnCheckModifyRow(r, item.id)) };
-    }
 
     // カバー(2026-07-16→2026-07-17 タイプ化→2026-12-12 計画 タスク11): 攻撃のカードの「カバーリング」から、
     // covering 文脈つきで本関数へ入る(下の通常判定へ合流)。アイテムから使ったときはボタンから使うよう知らせる
@@ -284,7 +272,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 文脈で行う判定は対決の入れ子にしない(その判定自体が対決・要求の解決側のため)
     if (executionFormOf(selectedUsage) === "check" && !Number.isFinite(selectedUsage.fixedResult)
         && isOpposedConfrontation(selectedUsage.confrontation)
-        && !openExtra.reaction && !openExtra.covering && !openExtra.requestMessageId && !openExtra.damageModify && !openExtra.checkModify) {
+        && !openExtra.reaction && !openExtra.covering && !openExtra.requestMessageId && !openExtra.damageModify) {
         try {
             await useOpposedCheck(item, selectedUsage, openExtra);
         } catch (err) {
@@ -441,7 +429,6 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         // ダメージのカードから使う判定は、カードで選んだ対象の行。攻撃のカードの「カバーリング」は、カバーする対象。
         // どちらもトークンのターゲットを求めない
         ...(openExtra.damageModify ? { presetTargetRefs: damageModifyTargetRefs(openExtra.damageModify) }
-            : openExtra.checkModify ? { presetTargetRefs: checkModifyTargetRefs(openExtra.checkModify) }
             : openExtra.covering ? { presetTargetRefs: coveringTargetRefs(openExtra.covering) } : {}),
         // HUD情報収集はゴースト単独でも可能。対象解決層まで明示的に伝える。
         allowGhostWithoutDrone: !!openExtra.infoGathering,

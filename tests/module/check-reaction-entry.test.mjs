@@ -149,7 +149,7 @@ describe("canReactToCheck()", () => {
 });
 
 describe("判定のカードの右クリックメニューの名前", () => {
-    it("達成値を修正する技能を使う項目は「この判定の達成値を修正する技能を使う」と出す", () => {
+    it("判定のカードに、達成値を修正する技能を使う項目は出さない(2026-12-13 廃止)", () => {
         table();
         const hooks = {};
         vi.stubGlobal("Hooks", { on: (name, fn) => { hooks[name] = fn; }, once: () => {} });
@@ -157,7 +157,7 @@ describe("判定のカードの右クリックメニューの名前", () => {
         const options = [];
         hooks.getChatMessageContextOptions(null, options);
         const labels = options.map(o => o.label);
-        expect(labels).toContain("この判定の達成値を修正する技能を使う");
+        expect(labels).not.toContain("この判定の達成値を修正する技能を使う");
         expect(labels).not.toContain("技能を使う");
     });
 });

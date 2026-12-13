@@ -33,7 +33,7 @@ import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
 import { gatherCheckBonusSources, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag } from '../data/item/helpers.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
-import { canonicalFormulaReference, selectFormulaContributions, appendFormulaContribution } from '../rules/formula-duplicates.mjs';
+import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
 import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty } from '../rules/conditions.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
@@ -1692,10 +1692,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     // 事後系メカニクスの共通機構。kind で動作とクリック先を分岐する:
     //   - "recheck"(再判定を付与): 結果カードの達成値クリック=その判定に起動技能を組み合わせた再判定。
     //     宣言用途からの付与は判定でない=参加技能が無いため組み合わせずに再判定する(merge=false・2026-07-13)
-    //   - "modify"(判定を修正): 結果カードの達成値クリック=その判定に事後ボーナス/ペナルティを適用
     // 排他(同時に1つ)・同じ用途の再使用でキャンセル。発動条件(失敗時のみ等)は自動強制しない(卓裁定)。
 
-    /** @type {{kind:"recheck"|"modify"|"protect"|"negate"|"evade", actorId:string, skillItemId:string, skillName:string, usageId:string, consumeUses:Array, merge:boolean}|null} */
+    /** @type {{kind:"recheck"|"protect"|"negate"|"evade", actorId:string, skillItemId:string, skillName:string, usageId:string, consumeUses:Array, merge:boolean}|null} */
     static _clickState = null;
 
     static get isGrantPending() { return TnxCheckFlow._clickState !== null; }
@@ -1707,7 +1706,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
     /**
      * クリック待ちモードを開始する。
-     * @param {"recheck"|"modify"|"protect"|"negate"|"evade"} kind
+     * @param {"recheck"|"protect"|"negate"|"evade"} kind
      * @param {Actor} actor 用途の使用者
      * @param {Item} skill 用途の親技能
      * @param {{usageId?:string, consumeUses?:Array, merge?:boolean}} [opts]
@@ -1721,10 +1720,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 start:  merge
                     ? `結果カードの達成値をクリックすると、その判定に「${skill.name}」を組み合わせて再判定します（「${skill.name}」をもう一度使用するとキャンセル）。`
                     : `結果カードの達成値をクリックすると、その判定を再判定します（「${skill.name}」をもう一度使用するとキャンセル）。`,
-            },
-            modify: {
-                cancel: "判定の修正をキャンセルしました。",
-                start:  `結果カードの達成値をクリックすると、その判定に「${skill.name}」の修正を適用します（「${skill.name}」をもう一度使用するとキャンセル）。`,
             },
             // 防御タイプの神業(17-2): 発動点はそれぞれ別のカード
             protect: {
@@ -1760,7 +1755,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 達成値クリックの処理。クリック待ちモード中は kind に応じて再判定/修正を発動する。
+     * 達成値クリックの処理。クリック待ちモード中は kind に応じて再判定・《奇跡》の打ち消しを発動する。
      * 対象選択中以外は何もしない。通常の再判定は専用ボタンから起動する。
      */
     static async _onGrantAchievementClick(message) {
@@ -1778,29 +1773,23 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const blocked = TnxCheckFlow.recheckBlockReason(message);
             if (blocked) { ui.notifications.warn(blocked); return; }
         }
-        if (state.kind === "modify" && TnxCheckFlow.suitMismatchLocked(message)) {
-            ui.notifications.warn("スート不一致で不成立のため達成値は修正できません。");
-            return;
-        }
         const actor = game.actors.get(state.actorId);
         const skill = actor?.items.get(state.skillItemId);
         if (!skill) { TnxCheckFlow.cancelAchievementAction(); return; }
-        if (state.kind === "recheck") {
+        if (state.kind !== "recheck") return;
+        {
             const targetActorId = message.getFlag(SYSTEM_ID, "checkRecheck")?.actorId;
             if (state.merge === true && targetActorId !== actor.id) {
                 ui.notifications.warn("別のキャストの技能は組み合わせに追加できません。"); return;
             }
             const started = await TnxCheckFlow.startRecheck(message, { granted: true, mergeSkill: state.merge === true ? skill : null, consumeUses: state.consumeUses });
             if (started) TnxCheckFlow.cancelAchievementAction();
-        } else {
-            TnxCheckFlow.cancelAchievementAction();
-            await TnxCheckFlow._applyCheckModify(message, { actor, skill, usageId: state.usageId, consumeUses: state.consumeUses });
         }
     }
 
     /**
-     * 判定の事後修正(modifyCheck)を適用する。値=用途の「この用途の判定修正値」(checkBonusSelf・式)を
-     * 使用者のデータで評価(空・評価不能なら手入力)。フラグの達成値を更新し、目標値つき判定は
+     * 判定の事後修正を適用する(GM の手動修正と、判定へのリアクションの一覧の更新)。技能による事後修正
+     * (用途「判定を修正」)は 2026-12-13 に廃止。フラグの達成値を更新し、目標値つき判定は
      * 成否・差分値を再計算、攻撃カードは解決済みなら対決を再解決する(ダメージカード算出後は不可)。
      * 修正の内訳はフラグ checkMods に積み、カードにライブ描画する。
      * 事後修正された判定を再判定すると修正はリセットされる(再判定はスナップショット=元の構成から
@@ -1808,9 +1797,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * manual: GMメニュー「達成値を修正(手動)」からの裁定ツール経路({label, mod} 確定済み・
      * 消費なし・ダメージ算出後も制限しない=2026-07-14)。
      */
-    static async _applyCheckModify(message, { actor, skill, usageId, consumeUses, manual = null, checkReactions = null, unlockMismatch = false, provided = null } = {}) {
-        // provided: 右クリックメニュー「この判定の達成値を修正する技能を使う」(2026-12-13)で、組み合わせた技能の判定の修正を合算した値
-        // ({mod, label})。0・評価できないときは手入力
+    static async _applyCheckModify(message, { manual = null, checkReactions = null, unlockMismatch = false } = {}) {
         // unlockMismatch: GM メニュー「スート不一致を解除（手動）」(unlockSuitMismatch)。不一致を外して手動修正を適用する
         if (unlockMismatch && !(manual && game.user.isGM && TnxCheckFlow.suitMismatchLocked(message))) return;
         if (!unlockMismatch && TnxCheckFlow.suitMismatchLocked(message)) {
@@ -1835,7 +1822,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
 
         // A の 21固定=バフもデバフも無視する完全固定(2026-07-15 ユーザー確定)。engine 段階でも報酬点・
-        // 能力値・判定バフ/ボーナス・状況修正は無視済みだが、通常経路の事後修正(用途「判定を修正」)も弾く。
+        // 能力値・判定バフ/ボーナス・状況修正は無視済みだが、事後修正(判定へのリアクションの一覧の更新)も弾く。
         // GM 手動(manual)は管理者権限の最終裁定として通す。
         if (!reactionUpdate && checkF?.result?.fixedAt21 === true && !(manual && game.user.isGM)) {
             ui.notifications.warn("21固定（Aの完全固定）の判定は事後修正できません。");
@@ -1844,49 +1831,21 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         // リアクションを受けた判定の修正は、リアクション前の達成値に対して行う(勝敗はそこから導き直す)
         const prevAch = Number(attackF?.achievement ?? crF?.achievement ?? checkF?.result?.achievement) || 0;
-        let mod, label, overrideTo, formulaSnapshot;
+        let mod, label, overrideTo;
         if (reactionUpdate) {
             mod = 0;
         } else if (manual) {
             // 手動修正(GMメニュー「達成値を修正」): 差分/上書きは呼び出し側で確定済み
             ({ mod, label, overrideTo } = manual);
-        } else if (provided && Number.isFinite(provided.mod) && provided.mod !== 0) {
-            mod = provided.mod;
-            label = provided.label ?? skill?.name ?? "";
         } else {
-            // 修正値: 用途の判定修正値(式・@item.self=親技能)を評価。空/評価不能/0 は手入力
-            // (手入力は「上書き」チェック可=入力値をそのまま新しい達成値にする・2026-07-14)
-            const usage = findUsageById(skill, usageId);
-            mod = null;
-            label = skill.name;
-            const self = await evaluateSelfBonus(usage?.checkBonusSelf ?? "", actor, checkF?.result ?? null, null, skill, null,
-                { withReferences: true, stackable: usage?.checkBonusSelfStackable === true });
-            if (self) {
-                const applied = appendFormulaContribution(checkF?.result?.formulaContributions, self);
-                mod = applied.delta;
-                formulaSnapshot = applied.snapshot;
-                if (applied.contribution.note) label += `・${applied.contribution.note}`;
-            }
-            if (mod === null) {
-                const input = await AmountInputDialog.prompt({
-                    title: `判定の修正: ${skill.name}`,
-                    label: "達成値への修正値（ペナルティは負の値）",
-                    initialValue: 0, min: -99, max: 99, okLabel: "適用",
-                    allowOverride: true, overrideLabel: "上書き（入力値をそのまま新しい達成値にする）",
-                });
-                if (!input || !Number.isFinite(input.value)) return;
-                if (input.override) { overrideTo = input.value; mod = input.value - prevAch; }
-                else mod = input.value;
-                if (mod === 0 && overrideTo === undefined) return;
-            }
+            // 技能による事後修正(用途「判定を修正」)は廃止(2026-12-13)。手動修正・リアクション以外では何もしない
+            return;
         }
 
         // 入力ダイアログが開いている間に再判定が確定した場合も、消費前に検査する。
         if (!reactionUpdate && ((!unlockMismatch && TnxCheckFlow.suitMismatchLocked(message)) ||
             (!manual && TnxCheckFlow._damageRolledForCheck(message)) ||
             (message.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21 && !(manual && game.user.isGM)))) return;
-        // 消費(用途の consumeTargets)は適用の確定時
-        if (consumeUses?.length) await applyConsumptionPlan(consumeUses);
 
         // 達成値の更新と帰結の再計算(上書きは差分に正規化済み=既存の合算機構にそのまま乗る)。
         // 事後修正でも達成値は 0 未満にならない(下限クランプ・2026-07-15 ユーザー確定)
@@ -1896,7 +1855,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         mods.achievement = newAch;
 
         const patch = {};
-        if (formulaSnapshot && checkF) patch[`flags.${SYSTEM_ID}.checkResult.result.formulaContributions`] = formulaSnapshot;
         if (!reactionUpdate || mods.rows.length) patch[`flags.${SYSTEM_ID}.checkMods`] = mods;
         // 継続再実行の遷移判定用(目標値つきは下で更新)。不一致を解除した目標値の無い判定は成否を持たない。
         // 目標値の無い判定の成否「なし」(null)は、そのまま残す(失敗にしない・2026-12-09)
@@ -2143,7 +2101,7 @@ export function renderRecheckButton(message, html) {
             });
         }
     }
-    // 達成値クリック(再判定可能/再判定付与/判定を修正): 達成値行の数値をクリック可能に
+    // 達成値クリック(再判定付与・《奇跡》の打ち消し): 達成値行の数値をクリック可能に
     for (const row of host.querySelectorAll(".tnx-card__field, .tnx-card__field--total")) {
         const label = row.querySelector(".tnx-card__field-label");
         const num = row.querySelector(".tnx-card__field-value--total");
@@ -2153,7 +2111,7 @@ export function renderRecheckButton(message, html) {
         num.addEventListener("click", () => TnxCheckFlow._onGrantAchievementClick(message));
     }
 
-    // 事後修正の内訳(判定を修正・フラグ checkMods からライブ描画)
+    // 事後修正の内訳(手動修正・判定へのリアクション。フラグ checkMods からライブ描画)
     const mods = message.getFlag(SYSTEM_ID, "checkMods");
     if (mods?.rows?.length) {
         const esc = foundry.utils.escapeHTML;

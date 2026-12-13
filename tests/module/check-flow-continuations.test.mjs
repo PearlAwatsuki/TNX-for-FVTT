@@ -26,11 +26,13 @@ const keys = [...registry.matchAll(/^ {4}(\w+): \{/gm)].map(m => m[1]);
 describe("完了継続は CONTINUATIONS が唯一の正本", () => {
   it("表に継続種別が並んでいる(検証が空振りしていない)", () => {
     expect(keys.length).toBeGreaterThanOrEqual(10);
-    for (const k of ["controlNegate", "reaction", "covering", "damageModify", "checkModify", "recovery", "repair",
+    for (const k of ["controlNegate", "reaction", "covering", "damageModify", "recovery", "repair",
                      "modification", "appearance", "purchase", "infoGathering",
                      "npcAcquire", "movement"]) {
       expect(keys).toContain(k);
     }
+    // 判定のカードから達成値を修正する技能を使う継続は廃止(2026-12-13)
+    expect(keys).not.toContain("checkModify");
   });
 
   it("_execute は種別ごとの分岐を持たない(表を回して適用する)", () => {

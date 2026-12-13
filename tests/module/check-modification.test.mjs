@@ -171,12 +171,12 @@ describe("manual result correction", () => {
         expect(patch.mock.calls[0][1]["flags.tokyo-nova-axleration.checkResult.result.achievement"]).toBe(22);
         dom.window.close();
     });
-    it("技能で修正するときは、技能が出した値を技能の名前で積む(〈声援〉・2026-12-13)", async () => {
+    it("技能による事後修正(用途「判定を修正」)は無い: 手動修正・リアクション以外では何もしない(2026-12-13 廃止)", async () => {
         const { dom, message, patch } = fixture(8);
-        await Flow._applyCheckModify(message, { actor: { id: "a" }, skill: { name: "声援" }, provided: { mod: 4, label: "声援" } });
-        const updated = patch.mock.calls[0][1];
-        expect(updated["flags.tokyo-nova-axleration.checkResult.result.achievement"]).toBe(12);
-        expect(updated["flags.tokyo-nova-axleration.checkMods"].rows).toEqual([{ label: "声援", value: 4 }]);
+        const prompt = vi.spyOn(AmountInputDialog, "prompt");
+        await Flow._applyCheckModify(message, { actor: { id: "a" }, skill: { name: "声援", system: { actions: [] } }, usageId: "u" });
+        expect(prompt).not.toHaveBeenCalled();
+        expect(patch).not.toHaveBeenCalled();
         dom.window.close();
     });
     it("keeps an established zero editable", async () => {

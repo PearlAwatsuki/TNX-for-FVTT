@@ -15,7 +15,6 @@ import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { manualEditDamage, canManageDamageResult } from "../flow/damage-flow.mjs";
 import { applyAttackPatch, editAttackTargets, canEditAttackTargets } from "../flow/attack-flow.mjs";
 import { canReactToCheck, reactToCheck } from "../flow/check-reaction-flow.mjs";
-import { canUseSkillOnCheck, openCheckSkillUse } from "../flow/check-skill-use.mjs";
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 
 export function registerUiInjections() {
@@ -47,7 +46,7 @@ export function registerUiInjections() {
     });
 
     // 判定・ダメージへの特殊処理の正規の置き場=チャットカードの右クリックメニュー(GM のみ表示・
-    // 2026-07-14 ユーザー確定)。用途フラグ(再判定を付与/判定を修正/ダメージを修正)のアイテムロールは
+    // 2026-07-14 ユーザー確定)。用途フラグ(再判定を付与/ダメージを修正)のアイテムロールは
     // 同じ内部機能への例外的な外部アクセス(クリック待ち経由=メニュー不要)。
     // ※登録は init で行う: ChatLog のコンテキストメニューは ready 発火前のサイドバー描画時に
     // 構築されるため、ready 内の登録では間に合わない(実機で項目が出ず 2026-07-14 修正)
@@ -78,13 +77,6 @@ export function registerUiInjections() {
                         && (game.user.isGM || !m.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21);
                 },
                 onClick: (li) => TnxCheckFlow.manualEditAchievement(msgOf(li)),
-            },
-            {
-                label: "この判定の達成値を修正する技能を使う",
-                icon: '<i class="fas fa-hand-sparkles"></i>',
-                // 判定の達成値を後から修正する技能(〈声援〉など・2026-12-13)。ダメージのカードの「このダメージを修正する技能を使う」と同じく誰でも
-                visible: (li) => canUseSkillOnCheck(msgOf(li)),
-                onClick: (li) => openCheckSkillUse(msgOf(li)),
             },
             {
                 label: "スート不一致を解除（手動）",

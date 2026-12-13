@@ -20,7 +20,6 @@ export function styleSkillUsageDefaults(system, usage) {
             if (system[key] !== undefined) patch[key] = system[key];
         patch.allowRecheck = system.allowRecheck === true || system.checkMode === "grant";
         patch.grantRecheck = false;
-        patch.modifyCheck = false;
     }
     if (check) {
         for (const key of ["allowRecheck", "allowSuitChange"])
