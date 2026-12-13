@@ -1248,7 +1248,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // 対象ありのリアクションは通常の結果カードを出さない(2026-07-15 ユーザー確定)。書き換わった
             // シークレットリアクションカードが結果カードそのもの。再判定/修正の導線もそこへ載せる
             // (recheckCtx は下の completeReactionFromCheck がリアクションカードに保存する)。
-            // オープンリアクション(2026-07-19 ユーザー是正)は**通常の結果カード**を出す——カード値・
+            // 対象のない対決判定へのリアクション(2026-07-19 ユーザー是正)は**通常の結果カード**を出す——カード値・
             // 能力値等の計算内訳を持つ個別カードがリアクターごとに公開で残る(対決の帰結は能動側の
             // 対決判定カードにライブ表示)。再判定/修正の導線もこのカードに載る
             resultMessage = await TnxCheckFlow._postResultChat({ ctx, card, suit, result, fromDeck, trumpUsed, suitMismatch, checkSources: checkInfo.sources, recheckCtx });
@@ -1371,7 +1371,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (blocked) { ui.notifications.warn(blocked); return false; }
 
         // 判定へのリアクション(6-5): リアクションのやり直しはしない=保存済みのリアクションで勝敗を導き直す
-        // (対象なしの対決のオープンリアクションと同じ)。負けていれば判定は失敗・達成値 0
+        // (対象のない対決判定へのリアクションと同じ)。負けていれば判定は失敗・達成値 0
         const crF = ctx.attack ? null : message.getFlag(SYSTEM_ID, "checkReaction");
         let checkReactionPatch = null;
         if (crF) {
@@ -1412,7 +1412,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             });
             let overall = result.fumble ? "fumble"
                 : (suitMismatch ? "miss" : ((prev.targets?.length) ? "active" : "open"));
-            // オープンリアクション(対象なし): 保存済みのリアクション達成値で再解決する
+            // 対象のない対決判定へのリアクション: 保存済みのリアクション達成値で再解決する
             // (リアクションのやり直しはしない=対象リストの再解決と同型)
             if (overall === "open") {
                 if (prev.openReactions?.length) {
@@ -1462,7 +1462,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // 対象ありのリアクション: 元カードが「リアクション判定の結果カード」。本文を基底＋対決情報で
             // 再構築する(2026-07-19 基底化=内訳も新しい判定の構成に差し替え)。対決の再解決・フラグ更新は
             // 下の _rerunContinuation(completeReactionFromCheck allowResolved)が行う。
-            // オープンリアクションは通常の結果カードのため下の通常再描画に乗せる
+            // 対象のない対決判定へのリアクションは通常の結果カードのため下の通常再描画に乗せる
             const { buildReactionResultContent } = await import("./attack-flow.mjs");
             const rf = message.getFlag(SYSTEM_ID, "attackReaction");
             if (rf) {
@@ -1963,7 +1963,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 patch[`flags.${SYSTEM_ID}.attackCheck.state`] = r.hit ? "hit" : "miss";
                 patch[`flags.${SYSTEM_ID}.attackCheck.diff`] = r.diff;
             }
-            // オープンリアクション: 保存済みのリアクション達成値で再解決(ライブ成否)
+            // 対象のない対決判定へのリアクション: 保存済みのリアクション達成値で再解決(ライブ成否)
             if (attackState === "open" || attackState === "failed") {
                 // 移動(2026-07-19): 達成値10未満(=0段階)は移動失敗=判定失敗扱い(回復すれば解除)
                 let movementFailed = false;

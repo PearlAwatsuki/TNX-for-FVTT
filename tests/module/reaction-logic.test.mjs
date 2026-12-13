@@ -120,7 +120,7 @@ describe("resolveTargetDefense()（複数リアクション併存の防御合成
   });
 });
 
-describe("resolveOpenReactions()（オープンリアクションの最高値解決・2026-07-18）", () => {
+describe("resolveOpenReactions()（対象のない対決判定へのリアクションの最高値解決・2026-07-18）", () => {
   it("リアクション0件= 失敗しない・結果なし", () => {
     expect(resolveOpenReactions(10, [])).toEqual({ failed: false, effective: null });
   });
