@@ -203,7 +203,7 @@ export function ammoMaxTotalOf(system) {
  * AE 変更キーの条件式(角括弧内)を解析する。`path op value` を `;` 区切り(フェーズ9 v2)。
  * 例 "hack>=3;guardValue>0" → [{path:"hack", op:">=", value:3}, {path:"guardValue", op:">", value:0}]
  * @param {string} str
- * @returns {Array<{path:string, op:string, value:number}>}
+ * @returns {Array<{path:string, op:string, value:number|string}>}
  */
 export function parseEffectConditions(str) {
   if (!str) return [];
@@ -213,7 +213,10 @@ export function parseEffectConditions(str) {
     if (!c) continue;
     const m = c.match(/^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$/);
     if (!m) continue;
-    out.push({ path: m[1].trim(), op: m[2], value: Number(m[3].trim()) });
+    // 数字として読めない値(parent==self の self)は文字のまま持つ(2026-12-14・アウトフィットを条件で指す)
+    const text = m[3].trim();
+    const num = Number(text);
+    out.push({ path: m[1].trim(), op: m[2], value: (text !== "" && Number.isFinite(num)) ? num : text });
   }
   return out;
 }
@@ -892,8 +895,15 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       // 準備先転送・選択先転送は素のキーのみ(混在非対応)。partAdd(system.part.<キー>)と name も素のキー形
       if (!["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
     } else if (!itemChangeTargets(parsed, targetItem)) continue;
+    // アウトフィットを条件で指す(2026-12-14): 自分かどうか・準備先は効果を持つアウトフィットとの関係なので転送のときに評価して外す。
+    // それ以外(値の大小・準備の有無)はコピーのキーに残し、計算のたびにそのアウトフィットで評価する
+    const conds = (toParent || toTarget) ? [] : (parsed.conditions ?? []);
+    const relational = conds.filter(x => x.path === "self" || x.path === "parent");
+    if (!evalEffectConditions(targetItem.system, relational, { item: targetItem, bearer })) continue;
+    const kept = conds.filter(x => !relational.includes(x));
+    const suffix = kept.length ? `[${kept.map(x => `${x.path}${x.op}${x.value}`).join(";")}]` : "";
     // 名前装飾はドキュメント直下の `name` へ(フェーズ12)。それ以外は素の system.<パス>
-    changes.push({ ...c, key: (parsed.scope === "itemName" || parsed.path === "name") ? "name" : `system.${parsed.path}` });
+    changes.push({ ...c, key: (parsed.scope === "itemName" || parsed.path === "name") ? `name${suffix}` : `system${suffix}.${parsed.path}` });
   }
   if (!changes.length) return null;
   return {
@@ -1546,12 +1556,24 @@ export function parseEffectTargetKey(key) {
  * 解析済み条件を対象 system に対して評価する(フェーズ9 v2)。
  * 条件パスは total 系へ解決(`hack`→`hack.total` があればそれ、無ければ素の値)。
  * @param {object} system 対象アイテムの system
- * @param {Array<{path:string, op:string, value:number}>} conditions
+ * @param {Array<{path:string, op:string, value:number|string}>} conditions
+ * @param {{item?:object|null, bearer?:object|null}} [context] 関係の条件(self・parent)の評価に使う、
+ *   評価するアイテムと効果を持つアウトフィット。無ければ関係の条件は偽
  * @returns {boolean} 全条件成立で true(条件なしも true)
  */
-export function evalEffectConditions(system, conditions) {
+export function evalEffectConditions(system, conditions, { item = null, bearer = null } = {}) {
   if (!conditions?.length) return true;
   for (const { path, op, value } of conditions) {
+    // アウトフィットを条件で指す(2026-12-14): 関係(自分かどうか・準備先)は一致(== / !=)だけで比べる
+    const matchOnly = (hit) => (op === "==" ? hit : op === "!=" ? !hit : false);
+    if (path === "self" || path === "parent") {
+      if (!item || !bearer) return false;
+      const hit = path === "self"
+        ? (item === bearer || (!!item.id && item.id === bearer.id)) === (Number(value) === 1)
+        : String(value) === "self" && !!bearer.id && item.system?.parentItemId === bearer.id;
+      if (!matchOnly(hit)) return false;
+      continue;
+    }
     const actual = resolveConditionValue(system, path);
     if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
     if (op === ">=" && !(actual >= value)) return false;
@@ -1628,5 +1650,6 @@ function resolveConditionValue(system, path) {
     return NaN;
   }
   if (typeof system?.[`${path}Total`] === "number") return system[`${path}Total`];
+  if (typeof field === "boolean") return field ? 1 : 0; // 準備の有無など(2026-12-14)
   return typeof field === "number" ? field : NaN;
 }

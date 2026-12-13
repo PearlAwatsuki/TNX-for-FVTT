@@ -11,7 +11,7 @@ const actorWith = (items, system = {}, effects = []) => ({ getRollData: () => ({
 const wound = (category, value, scene = null) => ({ statuses: [], flags: { [SYS]: { conditionKind: `${{ physical: "phys", mental: "ment", social: "soc" }[category]}-${Math.min(value, 21)}`, woundValue: value, woundCategory: category, receivedScene: scene } } });
 
 describe("@prepared.key.<識別キー>", () => {
-    it("準備している同じ識別キーの品の数。準備していない・壊れた品は数えない", () => {
+    it("準備している同じ識別キーのアウトフィットの数。準備していない・［破壊］されたアウトフィットは数えない", () => {
         const two = buildFormulaData(actorWith([outfit("renkei"), outfit("renkei"), outfit("renkei", { isPrepared: false })]));
         expect(two.prepared.key.renkei).toBe(2);
         const one = buildFormulaData(actorWith([outfit("renkei"), outfit("renkei", { isDestroyed: true })]));
@@ -24,7 +24,7 @@ describe("@prepared.key.<識別キー>", () => {
 });
 
 describe("@prepared.category.<分類>", () => {
-    it("小分類と大分類ごとの準備している品の数", () => {
+    it("小分類と大分類ごとの準備しているアウトフィットの数", () => {
         const d = buildFormulaData(actorWith([outfit("a"), outfit("b"), outfit("c", { majorCategory: "armor", minorCategory: "fashion" })]));
         expect(d.prepared.category.cosmetic).toBe(2);
         expect(d.prepared.category.fashion).toBe(1);
