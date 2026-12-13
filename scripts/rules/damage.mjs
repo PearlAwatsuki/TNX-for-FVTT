@@ -45,6 +45,17 @@ export function aggregateDefence(items) {
 }
 
 /**
+ * 防具の合計にキャラクターの防御力への加算(system.characterDefence・2026-12-13)を足す(純関数)。
+ * @param {{S:number,P:number,I:number}} defence aggregateDefence の結果
+ * @param {{S?:number,P?:number,I?:number}|undefined} characterDefence アクターの system.characterDefence
+ * @returns {{S:number,P:number,I:number}}
+ */
+export function addCharacterDefence(defence, characterDefence) {
+    const add = (k) => (Number(defence?.[k]) || 0) + (Number(characterDefence?.[k]) || 0);
+    return { S: add("S"), P: add("P"), I: add("I") };
+}
+
+/**
  * ダメージ種別に対応する防御力を返す(X は対応防御力が無く軽減なし=0・Damage_Rules)。
  * @param {{S:number,P:number,I:number}} defence
  * @param {string} damageType "S"|"P"|"I"|"X"|""

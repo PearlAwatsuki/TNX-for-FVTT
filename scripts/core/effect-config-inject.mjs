@@ -156,6 +156,7 @@ export function registerEffectConfigInjection() {
                 ...abilities.map(a => `system.control.${a}`),
                 "system.cs.base", "system.cs.value", "system.cs.current",
                 "system.ar.max",
+                "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.baseAttack.damageType",
             ];
             // 値バフ②乗り先別(§2.2)。素のキー=乗っているアイテム自身 / item.<識別キー>=識別キー狙い(`<key>`) /

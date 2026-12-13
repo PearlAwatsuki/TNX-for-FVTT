@@ -1422,6 +1422,12 @@ export function parseEffectTargetKey(key) {
     case "ar": {
       return after.join(".") === "max" ? { scope: "ar", path: "max", conditions } : null;
     }
+    // キャラクターの防御力への加算(2026-12-13): system.characterDefence.<S|P|I>。防具の合計に足す。
+    // 素のキー system.defence.<S|P|I> は効果が乗る品自身の防御力なので、別の名前空間にする
+    case "characterDefence": {
+      return after.length === 1 && ["S", "P", "I"].includes(after[0])
+        ? { scope: "characterDefence", selector: after[0], conditions } : null;
+    }
     // アクター部位スロットの増減(フェーズ12)。仮想名前空間 "partSlot"——実フィールド
     // partSlots と綴りを分けてネイティブ二重適用を防ぐ(cs/ar と同じ流儀)。
     // 値=増減数(式も可)。着地は partSlotsEffective(base は不変)。cs.base と同じ準備ゲートあり。

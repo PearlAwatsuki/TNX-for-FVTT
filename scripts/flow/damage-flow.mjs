@@ -26,7 +26,7 @@ import { openDamageDraw } from "./damage-draw.mjs";
 import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { applyDamageChartResult } from "./condition-resolution.mjs";
-import { aggregateDefence, defenceForType, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
+import { aggregateDefence, addCharacterDefence, defenceForType, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
 import { vehicleDefenceItems } from "../session/vehicle-state.mjs";
 import { vehicleDamageCategory } from "../rules/vehicle.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
@@ -1156,7 +1156,7 @@ function targetPlannedPreview(f, t) {
     // 防御力・受け値は「ダメージ算出」の一部＝各キャラの最終ダメージに含めて表示する(2026-07-16 ユーザー確定)
     let defence = 0;
     if (actor && category === "physical") {
-        const dv = defenceForType(aggregateDefence(vehicleDefenceItems(actor)), f.damageType);
+        const dv = defenceForType(addCharacterDefence(aggregateDefence(vehicleDefenceItems(actor)), actor.system?.characterDefence), f.damageType);
         if (dv) defence = dv;
     }
     const parry = Number(t.parryGuard) || 0;
@@ -1308,7 +1308,7 @@ async function openMitigationDialog(message, applyCategory = null) {
                 wetNullified: true, ownBonusRows: [] };
         }
         if (category === "physical") {
-            const dv = defenceForType(aggregateDefence(vehicleDefenceItems(r.actor)), f.damageType);
+            const dv = defenceForType(addCharacterDefence(aggregateDefence(vehicleDefenceItems(r.actor)), r.actor.system?.characterDefence), f.damageType);
             if (dv) { auto += dv; parts.push(`防御力(${f.damageType || "?"}) −${dv}`); }
         }
         if (r.parryGuard) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }

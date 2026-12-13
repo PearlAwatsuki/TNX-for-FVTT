@@ -9,7 +9,7 @@ import { attackLabel } from "../ui/outfit-view.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
 import { usesMaxTotalOf, usesMaxBaseOf } from "../data/item/uses.mjs";
-import { aggregateDefence } from "../rules/damage.mjs";
+import { aggregateDefence, addCharacterDefence } from "../rules/damage.mjs";
 import { vehicleDefenceItems, crewVehicle, isGhostAppearing, preparedDrone } from "../session/vehicle-state.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
 import { usageParentName } from "../core/usage-derivation.mjs";
@@ -80,7 +80,7 @@ export function prepareCombatData(actor, context) {
     // 防御力: 種別ごとの合計(準備済みの armor/cyborg/vehicle。防具・義体は合算適用・搭乗中
     // ヴィークルの防御力も加算する・2026-07-09 ユーザー確定)。ダメージ算出でも同じ値を使うため、
     // 合算はダメージ算出と同一の aggregateDefence に一本化する(2026-07-16 ユーザー指摘=戦闘タブの合計)。
-    context.combatDefenceTotal = aggregateDefence(vehicleDefenceItems(actor));
+    context.combatDefenceTotal = addCharacterDefence(aggregateDefence(vehicleDefenceItems(actor)), actor.system?.characterDefence);
 
 }
 
