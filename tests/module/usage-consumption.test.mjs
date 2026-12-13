@@ -452,8 +452,23 @@ describe("使用武器の残弾(攻撃に使う武器・2026-12-09)", () => {
   const resolve = (itemId, attackWeapons) => resolveConsumeRows([{ type: "item", itemId, resource: "ammo", amount: 1 }],
     { parentItem: skill("p1"), getItem: () => null, attackWeapons });
 
-  it("選べる消費先は「使用武器（通常の射撃）」と「使用武器（フルオート射撃）」", () => {
-    expect(ATTACK_WEAPON_TARGETS).toEqual({ "@weapons": "使用武器（通常の射撃）", "@weaponsFA": "使用武器（フルオート射撃）" });
+  it("選べる消費先は「使用武器（通常の射撃）」「使用武器（フルオート射撃）」「使用武器（個数）」", () => {
+    expect(ATTACK_WEAPON_TARGETS).toEqual({ "@weapons": "使用武器（通常の射撃）", "@weaponsFA": "使用武器（フルオート射撃）",
+      "@weaponsQty": "使用武器（個数）" });
+  });
+
+  it("使用武器（個数）: 使用武器のうち消費アイテムのものだけが、個数の行になる(2026-12-13)", () => {
+    const knife = { id: "w4", type: "weapon", name: "投げナイフ", system: { isConsumption: true, quantity: { value: 2, max: 3 }, ammo: { isLimit: false } } };
+    const rows = resolveConsumeRows([{ type: "item", itemId: "@weaponsQty", resource: "quantity", amount: 1 }],
+      { parentItem: skill("p1"), getItem: () => null, attackWeapons: [knife, plain] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "quantity", resource: "quantity", itemId: "w4", key: "w4:quantity", label: "投げナイフ", remaining: 2, amount: 1 });
+  });
+
+  it("使用武器（個数）: 使用武器に消費アイテムが無ければ無消費(inert)", () => {
+    const rows = resolveConsumeRows([{ type: "item", itemId: "@weaponsQty", resource: "quantity", amount: 1 }],
+      { parentItem: skill("p1"), getItem: () => null, attackWeapons: [plain] });
+    expect(rows).toEqual([expect.objectContaining({ inert: true, label: "使用武器（個数）" })]);
   });
 
   it("通常の射撃: 残弾を管理する FA 不可の使用武器ごとに行になる(FA 武器・自動給弾は減らない)", () => {

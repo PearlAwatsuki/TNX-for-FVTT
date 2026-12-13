@@ -121,6 +121,10 @@ describe("消費先「使用武器」の行(2026-12-09)", () => {
             { type: "item", itemId: "@weapons", resource: "ammo", amount: 1 },
             { type: "item", itemId: "@weaponsFA", resource: "ammo", amount: 1 }]);
     });
+    it("使用武器（個数）の資源は個数に揃える(2026-12-13)", () => {
+        const usage = { type: "physicalAttack", consumeTargets: [{ type: "item", itemId: "@weaponsQty", resource: "ammo", amount: 1 }] };
+        expect(withUsageHiddenResets(usage).consumeTargets).toEqual([{ type: "item", itemId: "@weaponsQty", resource: "quantity", amount: 1 }]);
+    });
     it("物理攻撃でなければ選べないので、このアイテム自身の使用回数に戻す", () => {
         const usage = { type: "check", consumeTargets: [{ type: "item", itemId: "@weapons", resource: "ammo", amount: 2 }] };
         expect(withUsageHiddenResets(usage).consumeTargets).toEqual([{ type: "item", itemId: "", resource: "uses", amount: 2 }]);

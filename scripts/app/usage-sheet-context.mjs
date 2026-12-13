@@ -14,7 +14,7 @@ import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/sk
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { buildCategoryKeyGroups, categoryKeyLabel, ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
-import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, ATTACK_WEAPON_TARGETS } from "../rules/attack-weapons.mjs";
+import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible } from "../rules/parry-weapons.mjs";
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -701,7 +701,7 @@ export async function prepareUsageContext(sheet, context) {
                 .filter(i => i.id !== parentId && hasAnyRes(i))
                 .map(i => ({ id: i.id, name: itemDisplayName(i) })) // 技能は 〈〉 整形
                 .sort((a, b) => a.name.localeCompare(b.name, "ja")),
-            // 物理攻撃は「その攻撃に使う武器」の残弾を消費先にできる(2026-12-09)
+            // 物理攻撃は「その攻撃に使う武器」の残弾・個数を消費先にできる(2026-12-09・個数は 2026-12-13)
             ...(usage.type === "physicalAttack"
                 ? Object.entries(ATTACK_WEAPON_TARGETS).map(([id, name]) => ({ id, name }))
                 : []),
@@ -727,8 +727,10 @@ export async function prepareUsageContext(sheet, context) {
             // 資源セレクトは「使用回数だけ」のアイテムでは描画しない(1択の段を挟まない)。
             // 残弾/個数を持つアイテムは選択肢が1つでも描画する——出さないと既定の
             // 「使用回数」から変更できず、その資源を消費先に指定できなくなる
-            // 使用武器の消費先は残弾だけ
-            const resourceOpts = weaponTarget ? [{ value: "ammo", label: "残弾" }] : resourcesFor(selectedItem);
+            // 使用武器の消費先は残弾だけ(「使用武器（個数）」は個数だけ)
+            const resourceOpts = weaponTarget
+                ? [attackWeaponTargetResource(t.itemId) === "quantity" ? { value: "quantity", label: "個数" } : { value: "ammo", label: "残弾" }]
+                : resourcesFor(selectedItem);
             const usesOnly = resourceOpts.length <= 1 && resourceOpts[0]?.value !== "ammo"
                 && resourceOpts[0]?.value !== "quantity";
             return {

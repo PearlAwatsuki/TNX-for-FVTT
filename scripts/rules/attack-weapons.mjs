@@ -24,11 +24,18 @@ const RANGE_ORDER = { close: 0, short: 1, middle: 2, long: 3, superLong: 4 };
 /**
  * 消費先「使用武器」(用途の consumeTargets の itemId のセンチネル → 表示名・2026-12-09)。物理攻撃の用途
  * だけが選べ、攻撃のときにその攻撃に使う武器の残弾へ解決する(flow/usage-consumption.mjs)。
+ * 「使用武器（個数）」(2026-12-13)は、使用武器のうち消費アイテムのもの(使い捨ての武器)の個数を減らす。
  */
 export const ATTACK_WEAPON_TARGETS = Object.freeze({
-    "@weapons":   "使用武器（通常の射撃）",
-    "@weaponsFA": "使用武器（フルオート射撃）",
+    "@weapons":    "使用武器（通常の射撃）",
+    "@weaponsFA":  "使用武器（フルオート射撃）",
+    "@weaponsQty": "使用武器（個数）",
 });
+
+/** 消費先「使用武器」の資源(個数の行は個数、それ以外は残弾)。 */
+export function attackWeaponTargetResource(itemId) {
+    return itemId === "@weaponsQty" ? "quantity" : "ammo";
+}
 
 /**
  * 攻撃の使用武器を解決する(一本目=シートの「攻撃で使用」・以降=用途の追加分。ID 重複は除去)。

@@ -43,7 +43,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
 import { ammoMaxTotalOf, readFlag } from "../data/item/helpers.mjs";
-import { ATTACK_WEAPON_TARGETS } from "../rules/attack-weapons.mjs";
+import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { ListSelectionDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { arFloorAllows } from "../rules/combat-progression.mjs";
 
@@ -297,17 +297,20 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
         }
         // 使用武器の残弾(2026-12-09): 攻撃に使う武器ごとの行に開く。通常の射撃は FA 不可の武器、
         // フルオート射撃は FA 可能な武器(実効値)。減らす武器が無ければ無消費
+        // 使用武器の個数(2026-12-13): 使用武器のうち消費アイテムのもの(使い捨ての武器)ごとの行に開く
         if (Object.hasOwn(ATTACK_WEAPON_TARGETS, t.itemId ?? "")) {
+            const resource = attackWeaponTargetResource(t.itemId);
+            const res = ITEM_RESOURCES[resource];
             const fullAuto = t.itemId === "@weaponsFA";
             const rows = (Array.isArray(attackWeapons) ? attackWeapons : [])
-                .filter(w => ITEM_RESOURCES.ammo.enabled(w?.system) && readFlag(w.system, "isFullAuto") === fullAuto)
+                .filter(w => res.enabled(w?.system) && (resource !== "ammo" || readFlag(w.system, "isFullAuto") === fullAuto))
                 .map(w => ({
-                    type, kind: "ammo", amount, resource: "ammo", key: `${w.id}:ammo`, itemId: w.id, label: w.name,
-                    resourceLabel: ITEM_RESOURCES.ammo.label,
-                    remaining: ITEM_RESOURCES.ammo.remaining(w.system),
-                    maxDisplay: ITEM_RESOURCES.ammo.max(w.system),
+                    type, kind: resource, amount, resource, key: `${w.id}:${resource}`, itemId: w.id, label: w.name,
+                    resourceLabel: res.label,
+                    remaining: res.remaining(w.system),
+                    maxDisplay: res.max(w.system),
                 }));
-            return rows.length ? rows : [{ type, amount, resource: "ammo", key: `${t.itemId}:ammo`, itemId: t.itemId,
+            return rows.length ? rows : [{ type, amount, resource, key: `${t.itemId}:${resource}`, itemId: t.itemId,
                 label: ATTACK_WEAPON_TARGETS[t.itemId], inert: true }];
         }
         // 資源(2026-07-19): 使用回数(神業も同じ)/残弾。同型のため field 差し替えで解決する。
