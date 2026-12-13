@@ -20,6 +20,7 @@ import { isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 import { preparedVehicle } from "../session/vehicle-state.mjs";
+import { preparedFormulaData, partFormulaData, styleSkillFormulaData, woundFormulaData } from "./formula-counts.mjs";
 
 /**
  * 判定結果(checkResult.result)から式評価用のデータオブジェクトを作る(Foundry 非依存)。
@@ -143,7 +144,13 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     };
     data.weapon = weaponData(findItem(refs.attackItemId));
     data["weapon-parry"] = weaponData(findItem(refs.parryItemId));
+    // 数を数える・値を読む参照(2026-12-13・rules/formula-counts.mjs)
+    data.prepared = preparedFormulaData(actor?.items);
+    data.part = partFormulaData(actor?.system?.partSlotsEffective);
+    data.styleSkills = styleSkillFormulaData(actor?.items);
+    data.wound = woundFormulaData(actor?.effects);
     if (target) data.target = buildTargetData(target);
+    if (target) data.target.wound = woundFormulaData(target.effects);
     if (target) data.target.abilities = publicAbilityData(target.system);
     return data;
 }
