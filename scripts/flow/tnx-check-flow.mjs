@@ -17,7 +17,7 @@
 
 import { resolveReactionQualification, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
-import { weaponUnavailableReason } from "../rules/attack-weapons.mjs";
+import { weaponUnavailableReason, usageWeaponItems } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
 import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
@@ -162,8 +162,9 @@ export class TnxCheckFlow {
         if (context.usageSettingsInput?.settingsVersion === 1) {
             const parent = actor.items.get(context.sourceItemId);
             if (parent) {
-                const resolution = resolveUsageSettings({ ...context.usageSettingsInput,
-                    skillRefs: (context.skillIds ?? []).map(itemId => ({ itemId })) }, parent, id => actor.items.get(id));
+                const input = { ...context.usageSettingsInput, skillRefs: (context.skillIds ?? []).map(itemId => ({ itemId })) };
+                const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
+                    { weapons: usageWeaponItems(actor, input, parent) });
                 const error = resolution.diagnostics.find(d => d.error);
                 if (error) return error.message;
                 if (resolution.effective.requiresVehicle && !preparedVehicle(actor, resolution.effective.vehicleRef?.itemId || ""))
@@ -257,8 +258,10 @@ export class TnxCheckFlow {
         if (!parent) return null;
         // 実効行には必ずoriginがある。入口が後から加えた行は別枠として保持する。
         ctx.usageExtraCheckBonuses ??= structuredClone((ctx.checkBonuses ?? []).filter(row => !row.origin));
-        const resolution = resolveUsageSettings({ ...ctx.usageSettingsInput,
-            skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) }, parent, id => actor.items.get(id));
+        const input = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
+        // 使用武器の修正欄も解決し直す(持ち替えたら新しい武器の行に替わる・2026-12-13)
+        const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
+            { weapons: usageWeaponItems(actor, input, parent) });
         const supplied = resolution.effective;
         const permitted = ctx.type !== "controlCheck" && (supplied.allowSuitChange === true || actorHasSuitChangeBuff(actor));
         if (!permitted || !ctx.suitChangePermitted) ctx.allowSuitChange = permitted;

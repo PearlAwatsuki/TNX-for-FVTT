@@ -9,6 +9,7 @@
  * 呼ばれるべき階層へ移す(「起動関数を増やさない」規約は名前が 1 つであることを指す)。
  */
 
+import { usageWeaponItems } from "../rules/attack-weapons.mjs";
 import { findReactionCombination, resolveReactionQualification, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
@@ -172,7 +173,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         selectedUsage = openExtra.miracleFree ? withoutConsumption(selectedUsage) : withDefaultMiracleConsumption(selectedUsage);
     }
 
-    const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id));
+    const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id),
+        { weapons: usageWeaponItems(actor, selectedUsage, item) });
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;

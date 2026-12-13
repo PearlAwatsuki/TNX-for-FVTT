@@ -145,7 +145,8 @@ export async function prepareUsageContext(sheet, context) {
     const siblings = await resolveUsageSiblingSkills(sheet._item);
     const byId = new Map(siblings.map(item => [item.id, item]));
     const getSibling = id => byId.get(id) ?? null;
-    const resolution = resolveUsageSettings(usage, sheet._item, getSibling);
+    const resolution = resolveUsageSettings(usage, sheet._item, getSibling,
+        { weapons: usageWeaponItems(sheet._ownerActor, usage, sheet._item) });
     context.settingsNeedsReview = diagnoseUsageSettings(usage).needsReview;
     context.settingsCanRestore = !!usage.settingsBackup;
     context.settingsDiagnostics = resolution.diagnostics;

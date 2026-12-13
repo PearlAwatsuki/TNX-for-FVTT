@@ -135,6 +135,12 @@ export function hiddenOutfitFields(system, env = {}) {
     if (!s.isFullAuto) add("FAValue");
     if (env.type === "weapon" && !s.isRangedWeapon) add("ammo.isLimit");
     if (env.type === "weapon" && !(s.isRangedWeapon && s.ammo?.isLimit)) { add("ammo.spent"); add("ammo.max"); }
+    // 武器のダメージ修正の対象条件: 指定はスタイル・ワークスのとき、「有効・無効」は条件があるとき
+    if (s.damageBonusSelfCondition) {
+        const kind = s.damageBonusSelfCondition.kind ?? "none";
+        if (!["style", "works"].includes(kind)) add("damageBonusSelfCondition.key");
+        if (kind === "none") add("damageBonusSelfCondition.mode");
+    }
 
     // 住宅施設: セキュリティはモードが「数値」のときだけ
     if (s.cyberSecurityMode !== undefined && s.cyberSecurityMode !== "value") add("cyberSecurity");

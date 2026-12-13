@@ -1,5 +1,5 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
-import { effectiveBaseSkillId, isMiracleType, isReactionType } from "./usage-types.mjs";
+import { effectiveBaseSkillId, isMiracleType, isReactionType, isAttackType } from "./usage-types.mjs";
 import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, derivableUsageFields } from "./usage-parameters.mjs";
 import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
@@ -83,8 +83,11 @@ export function deriveUsageSettings(usage, parent, getItem = () => null, options
  * @param {object} usage 用途
  * @param {{id:string, type?:string, system?:object}} parent 用途の親
  * @param {(id: string) => ?object} [getItem] 参加技能の解決(アクター所持・辞典)
+ * @param {{weapons?: object[]}} [options] weapons=この用途の使用武器(usageWeaponItems)。武器の「判定修正」
+ *   「ダメージ修正」の欄を修正行として加える(2026-12-13)。判定修正は使用武器のある用途(攻撃・パリー)の判定に、
+ *   ダメージ修正は攻撃の用途だけに乗る
  */
-export function resolveUsageSettings(usage, parent, getItem = () => null) {
+export function resolveUsageSettings(usage, parent, getItem = () => null, { weapons = [] } = {}) {
     const local = copy(usage.usageSettingsInput ?? usage);
     delete local.usageSettingsInput;
     const effective = copy(local);
@@ -128,6 +131,28 @@ export function resolveUsageSettings(usage, parent, getItem = () => null) {
                 ...(rows === "damageBonuses" ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }),
                     categories, manual, skillKind: data.damageSkillKind ?? "" } : {}),
                 ...(rows === "damageReductions" ? { categories } : {}) });
+        }
+    }
+    // 使用武器の修正欄(2026-12-13)。技能の行と同じ形で、同じ合算・重複の処理に通す
+    for (const item of weapons ?? []) {
+        const data = item?.system ?? {};
+        const source = data.identificationKey ?? "";
+        for (const self of ["checkBonusSelf", "damageBonusSelf"]) {
+            const damage = self === "damageBonusSelf";
+            if (damage && (reaction || !isAttackType(local.type))) continue;
+            const formula = String(data[self] ?? "").trim();
+            if (!formula) continue;
+            if (!source && /@item\.self\b/.test(formula)) {
+                diagnostics.push({ code: "missing-formula-key", error: true, itemId: item.id,
+                    message: `「${item.name ?? item.id}」の修正式には識別キーが必要です。` });
+                continue;
+            }
+            const resolved = formula.replace(/@item\.self\b/g, () => `@item.${source}`);
+            contributions[damage ? "damageBonuses" : "checkBonuses"].push({ source, label: item.name ?? item.id,
+                formula: resolved, stackable: data[`${self}Stackable`] === true,
+                origin: { kind: "weapon", itemId: item.id, field: self },
+                ...(damage ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }),
+                    categories: { physical: true, mental: false, social: false }, manual: false, skillKind: "" } : {}) });
         }
     }
     // source is attribution, never ownership. Even identical manual rows are preserved.

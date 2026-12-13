@@ -61,7 +61,9 @@ export function resolveAttackWeapons(actor, usage, parentItem = null) {
  * @returns {Item[]}
  */
 export function usageWeaponItems(actor, usage, parentItem = null) {
-    if (usage?.type === "physicalAttack") return resolveAttackWeapons(actor, usage, parentItem);
+    // 攻撃の区分(白兵/射撃)に合わない武器は、攻撃に使われない(攻撃のときの解決と同じ)
+    if (usage?.type === "physicalAttack") return resolveAttackWeapons(actor, usage, parentItem)
+        .filter(w => attackWeaponKindEligible(w, usage.attackWeaponKind));
     if (usage?.type === "reaction") {
         return (usage.weaponRefs ?? [])
             .map(r => (r?.itemId && r.itemId === parentItem?.id ? parentItem : actor?.items.get(r?.itemId)))

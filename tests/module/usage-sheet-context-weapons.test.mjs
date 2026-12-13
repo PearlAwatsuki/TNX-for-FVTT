@@ -3,7 +3,7 @@ import { usageWeaponItems } from "../../scripts/rules/attack-weapons.mjs";
 import { weaponBonusSourceOptions, usageEffectContributorIds } from "../../scripts/app/usage-sheet-context.mjs";
 
 // 1本目の武器(アウトフィットタブの「攻撃で使用」)を、用途の追加分(2本目以降)と同じに扱う(2026-12-13)
-const weapon = (id) => ({ id, name: `武器${id}`, type: "weapon", system: { identificationKey: `w-${id}` } });
+const weapon = (id) => ({ id, name: `武器${id}`, type: "weapon", system: { identificationKey: `w-${id}`, isMeleeWeapon: true } });
 const A = weapon("A"), B = weapon("B"), skill = { id: "S", name: "技能", type: "styleSkill", system: {} };
 const items = [A, B, skill];
 const actor = { system: { weaponRefs: { attackItemId: "A" } }, items: Object.assign([...items], { get: id => items.find(i => i.id === id) }) };

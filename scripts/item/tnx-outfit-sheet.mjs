@@ -215,6 +215,18 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         await this._update({ "system.extraActorRef": { uuid: "", name: "" } });
     }
 
+    /** @override 武器のダメージ修正の対象条件: 種類を変えたら、前の種類の指定と「有効・無効」を戻す(技能の画面と同じ) */
+    async _processSubmitData(event, form, submitData, options = {}) {
+        const flatKind = submitData?.["system.damageBonusSelfCondition.kind"];
+        const nested = submitData?.system?.damageBonusSelfCondition;
+        const kind = flatKind ?? nested?.kind;
+        if (this.item.type === "weapon" && kind !== undefined && kind !== (this.item.system.damageBonusSelfCondition?.kind ?? "none")) {
+            if (flatKind !== undefined) Object.assign(submitData, { "system.damageBonusSelfCondition.key": "", "system.damageBonusSelfCondition.mode": "exclude" });
+            else Object.assign(nested, { key: "", mode: "exclude" });
+        }
+        return super._processSubmitData(event, form, submitData, options);
+    }
+
     /** @override */
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
@@ -255,6 +267,17 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         // 残弾(2026-07-19 再導入): 表示は「射撃武器」フラグで判定する(分類ベースにしない——
         // 区分は搭載兵器・生体装備にもあるため)。ammo スキーマは weapon のみが持つ
         context.hasAmmo = type === "weapon" && system.isRangedWeapon === true;
+
+        // 武器の判定修正・ダメージ修正(2026-12-13)。対象条件の選択肢は技能の画面と同じ
+        if (context.isWeapon) {
+            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
+            context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
+            const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
+            context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);
+            context.damageConditionHasMode = conditionKind !== "none";
+            context.damageConditionKeys = context.damageConditionNeedsKey
+                ? await loadSkillChoices([conditionKind === "style" ? STYLE_PACK : ORGANIZATION_PACK]) : {};
+        }
 
         // ヴィークルの「対応する操縦」(辞典 operate_ 技能)の選択肢。操縦移動判定・搭乗ドッジ上書きに使う
         if (context.isVehicle) {

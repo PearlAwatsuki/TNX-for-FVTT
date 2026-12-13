@@ -8,7 +8,7 @@
         <p>要確認：旧用途の保存値を保持しています。技能の変更は自動反映されません。</p>
         {{#if editable}}<button type="button" data-action="migrateSettings">設定の来歴を確認して移行</button>{{/if}}
         {{else}}
-        <details><summary>技能由来の修正と実効設定</summary>
+        <details><summary>技能・使用武器による修正と実効設定</summary>
             {{#each skillCheckContributions}}<p>判定：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}）</p>{{/each}}
             {{#each skillGuardContributions}}<p>受け値（パリー時のみ）：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}）</p>{{/each}}
             {{#each skillDamageContributions}}<p>ダメージ：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}、{{conditionLabel}}）</p>{{/each}}

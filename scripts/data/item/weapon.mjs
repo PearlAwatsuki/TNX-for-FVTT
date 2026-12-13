@@ -139,6 +139,18 @@ export class WeaponDataModel extends SystemDataModel.mixin(
       // 戦闘タブの書き換え元候補(攻撃用/パリー用で別選択可)の抽出に使う。
       isFleshChange: new fields.BooleanField({ initial: false }),
       identificationKey: new fields.StringField({ initial: "" }),
+      // 判定修正・ダメージ修正(2026-12-13): この武器が用途の使用武器のとき、用途の修正行として加わる
+      // (rules/usage-skill-sync.mjs resolveUsageSettings)。判定修正は攻撃・パリーの判定に、ダメージ修正は
+      // 攻撃だけに乗る。技能の欄と同じ名前・同じ形。武器のダメージは物理攻撃なので適用系統は持たない
+      checkBonusSelf: new fields.StringField({ initial: "" }),
+      checkBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      damageBonusSelf: new fields.StringField({ initial: "" }),
+      damageBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      damageBonusSelfCondition: new fields.SchemaField({
+        kind: new fields.StringField({ initial: "none" }),
+        mode: new fields.StringField({ initial: "exclude" }),
+        key: new fields.StringField({ initial: "" }),
+      }),
     };
   }
 

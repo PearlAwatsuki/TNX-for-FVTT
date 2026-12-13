@@ -107,3 +107,30 @@ describe("部位「-」とオプションの判定(データモデルと共有)"
         expect(isOptionSystem({ part: [row("bodyPart")] })).toBe(false);
     });
 });
+
+describe("武器のダメージ修正の対象条件(2026-12-13)", () => {
+    it("条件なしなら「有効・無効」と指定を戻す", () => {
+        const p = paths({ damageBonusSelfCondition: { kind: "none", mode: "only", key: "x" } }, { type: "weapon" });
+        expect(p).toEqual(expect.arrayContaining(["damageBonusSelfCondition.mode", "damageBonusSelfCondition.key"]));
+    });
+    it("ウェットなら指定だけを戻す", () => {
+        const p = paths({ damageBonusSelfCondition: { kind: "wet", mode: "only", key: "x" } }, { type: "weapon" });
+        expect(p).toContain("damageBonusSelfCondition.key");
+        expect(p).not.toContain("damageBonusSelfCondition.mode");
+    });
+    it("スタイル・ワークスなら戻さない", () => {
+        for (const kind of ["style", "works"]) {
+            const p = paths({ damageBonusSelfCondition: { kind, mode: "only", key: "x" } }, { type: "weapon" });
+            expect(p).not.toContain("damageBonusSelfCondition.key");
+        }
+    });
+});
+
+describe("武器の修正欄のスキーマ(2026-12-13)", () => {
+    it("判定修正・ダメージ修正・重複可・対象条件を持つ", async () => {
+        const { WeaponDataModel } = await import("../../scripts/data/item/weapon.mjs");
+        const s = WeaponDataModel.defineSchema();
+        for (const k of ["checkBonusSelf", "checkBonusSelfStackable", "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition"]) expect(s[k], k).toBeDefined();
+        expect(s.damageBonusSelfCondition.fields.kind.options.initial).toBe("none");
+    });
+});
