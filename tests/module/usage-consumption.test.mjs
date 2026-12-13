@@ -2,7 +2,7 @@ import { applyPaths, resourceDoc } from "../helpers/resource-documents.mjs";
 import { describe, it, expect, vi } from "vitest";
 import "../setup.mjs";
 
-const { resolveConsumeRows, resolveConsumeRowsForActor, buildConsumptionPlan, matchSharedItem, deriveConsumeTargets, ATTACK_WEAPON_TARGETS } =
+const { consumeKeyTargetName, resolveConsumeRows, resolveConsumeRowsForActor, buildConsumptionPlan, matchSharedItem, deriveConsumeTargets, ATTACK_WEAPON_TARGETS } =
   await import("../../scripts/flow/usage-consumption.mjs");
 
 const skill = (id, { isLimit = true, max = 3, spent = 1, name = "技能" } = {}) => ({
@@ -483,5 +483,35 @@ describe("使用武器の残弾(攻撃に使う武器・2026-12-09)", () => {
     const empty = weapon("w1", { name: "コンシール", ammo: { isLimit: true, max: 2, spent: 2 } });
     const rows = resolve("@weapons", [empty]);
     expect(buildConsumptionPlan(rows, new Set(["w1:ammo"]), "a1").shortage).toBeTruthy();
+  });
+});
+
+describe("他の技能の使用回数を識別キーで指して消費する(〈絶刀：影跳〉「〈絶刀〉の使用回数を1回分消費する」)", () => {
+  const zetsuto = { ...skill("z1", { name: "絶刀", max: 2, spent: 0 }) };
+  zetsuto.system.identificationKey = "zetsuto";
+  const actor = { id: "a1", system: {}, items: new Map([["z1", zetsuto]]) };
+
+  it("@skill:<識別キー> はアクターのその技能の使用回数の行になる", () => {
+    const [row] = resolveConsumeRowsForActor(actor, skill("p1", { isLimit: false }),
+      [{ type: "item", itemId: "@skill:zetsuto", resource: "uses", amount: 1 }]);
+    expect(row).toMatchObject({ kind: "uses", itemId: "z1", label: "絶刀", remaining: 2, amount: 1 });
+  });
+
+  it("その技能を取得していなければ見つからない行", () => {
+    const [row] = resolveConsumeRowsForActor({ ...actor, items: new Map() }, skill("p1", { isLimit: false }),
+      [{ type: "item", itemId: "@skill:zetsuto", resource: "uses", amount: 1 }]);
+    expect(row.problem).toBe("notFound");
+  });
+});
+
+describe("識別キーで指した消費先の表示名", () => {
+  it("取得していればその技能の名前、していなければ辞典の名前を〈〉で囲む", () => {
+    const z = { id: "z1", type: "styleSkill", name: "絶刀", system: { identificationKey: "zetsuto" } };
+    expect(consumeKeyTargetName({ items: new Map([["z1", z]]) }, "@skill:zetsuto", {})).toBe("〈絶刀〉");
+    expect(consumeKeyTargetName({ items: new Map() }, "@skill:zetsuto", { zetsuto: "絶刀" })).toBe("〈絶刀〉");
+    expect(consumeKeyTargetName(null, "@skill:zetsuto", { zetsuto: "絶刀" })).toBe("〈絶刀〉");
+  });
+  it("識別キーの指定でなければ空", () => {
+    expect(consumeKeyTargetName(null, "abc", {})).toBe("");
   });
 });

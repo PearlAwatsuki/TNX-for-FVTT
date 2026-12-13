@@ -38,6 +38,7 @@
  */
 
 import { usesRemainingOf, usesSpendUpdate } from "../data/item/uses.mjs";
+import { formatSkillName } from "../core/identification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
@@ -163,6 +164,35 @@ export function resolveBunshinOwner(actor) {
  * @param {Array<object>} targets 用途の consumeTargets
  * @returns {Array<object>} resolveConsumeRows と同形の行(共有行は shared/targetActorId 付き)
  */
+/** 消費先を識別キーで指す接頭辞(〈絶刀：影跳〉「〈絶刀〉の使用回数を1回分消費する」)。辞典の技能はアクターの
+ * アイテム ID を持てないため、取得した先のアクターで識別キーから引く。 */
+export const CONSUME_SKILL_KEY_PREFIX = "@skill:";
+
+/** 消費先の itemId からアクターのアイテムを引く(ID、または `@skill:<識別キー>`)。 */
+export function consumeTargetItem(actor, itemId) {
+    if (!itemId) return null;
+    if (itemId.startsWith(CONSUME_SKILL_KEY_PREFIX)) {
+        const key = itemId.slice(CONSUME_SKILL_KEY_PREFIX.length);
+        return Array.from(actor?.items?.values?.() ?? []).find(i => key && i?.system?.identificationKey === key) ?? null;
+    }
+    return actor?.items?.get?.(itemId) ?? null;
+}
+
+/**
+ * 識別キーで指した消費先の表示名(用途シート)。取得していればその技能、していなければ辞典の名前。
+ * @param {Actor|null} actor
+ * @param {string} itemId 消費先の itemId
+ * @param {Record<string,string>} dictNames 識別キー → 辞典の技能名
+ * @returns {string} 識別キーの指定でなければ空
+ */
+export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
+    const id = String(itemId ?? "");
+    if (!id.startsWith(CONSUME_SKILL_KEY_PREFIX)) return "";
+    const item = consumeTargetItem(actor, id);
+    const key = id.slice(CONSUME_SKILL_KEY_PREFIX.length);
+    return formatSkillName(item?.name ?? dictNames?.[key] ?? key);
+}
+
 export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons } = {}) {
     // AR は実行アクター自身の戦闘リソース(分身でも本体へ差し替えない)。メインプロセスの行動者か、
     // このプロセスの終了時に消費が決まっている分(pending)も渡す(2026-11-27)
@@ -176,7 +206,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
     if (!owner) {
         return resolveConsumeRows(targets, {
             parentItem,
-            getItem: (id) => actor?.items.get(id) ?? null,
+            getItem: (id) => consumeTargetItem(actor, id),
             actionRank,
             bounty: bountyData,
             attackWeapons,
@@ -196,7 +226,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
     // 使用武器の残弾は武器ごとの弾数なので、分身でも本体へ差し替えない
     const rows = resolveConsumeRows(targets, {
         parentItem: redirect(parentItem),
-        getItem: (id) => redirect(actor?.items.get(id) ?? null),
+        getItem: (id) => redirect(consumeTargetItem(actor, id)),
         actionRank,
         bounty: bountyData,
         attackWeapons,

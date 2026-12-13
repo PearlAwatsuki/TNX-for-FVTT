@@ -21,6 +21,7 @@ import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS,
 import { isAttackType, isReactionType, isMiracleType, executionFormOf, usageDisplayName } from "../rules/usage-types.mjs";
 import { USAGE_CONFRONTATION_OPTIONS } from "../rules/confrontation.mjs";
 import { formatSkillName, itemDisplayName } from "../core/identification.mjs";
+import { CONSUME_SKILL_KEY_PREFIX, consumeTargetItem, consumeKeyTargetName } from "../flow/usage-consumption.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
 import { RANGE_SPAN_CAPABLE, normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
 import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from "../core/usage-derivation.mjs";
@@ -694,6 +695,10 @@ export async function prepareUsageContext(sheet, context) {
                 : []),
         ];
         const isAttackWeaponTarget = (id) => Object.hasOwn(ATTACK_WEAPON_TARGETS, id ?? "");
+        // 識別キーで指した消費先(〈絶刀：影跳〉の〈絶刀〉): 辞典の技能はアクターのアイテム ID を持てない
+        const isKeyTarget = (id) => String(id ?? "").startsWith(CONSUME_SKILL_KEY_PREFIX);
+        const keyTargetNames = (usage.consumeTargets ?? []).some(t => isKeyTarget(t?.itemId))
+            ? await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]) : {};
         const TYPE_LABELS = { item: "アイテム", actionRank: "AR", bounty: "報酬点" };
         context.consumeRows = (usage.consumeTargets ?? []).map((t, idx) => {
             const type = t.type || "item";
@@ -702,9 +707,10 @@ export async function prepareUsageContext(sheet, context) {
             const isBounty = type === "bounty";
             const isActorResource = isActionRank || isBounty;
             const weaponTarget = !isActorResource && isAttackWeaponTarget(t.itemId);
+            const keyTarget = !isActorResource && isKeyTarget(t.itemId);
             const selectedItem = isActorResource || weaponTarget ? null
-                : (t.itemId ? (actor?.items.get(t.itemId) ?? null) : (sheet._parentIsActor ? null : sheet._item));
-            const known = isActorResource || !t.itemId || itemCandidates.some(o => o.id === t.itemId);
+                : (t.itemId ? consumeTargetItem(actor, t.itemId) : (sheet._parentIsActor ? null : sheet._item));
+            const known = isActorResource || keyTarget || !t.itemId || itemCandidates.some(o => o.id === t.itemId);
             const amount = Number(t.amount);
             // 資源セレクトは「使用回数だけ」のアイテムでは描画しない(1択の段を挟まない)。
             // 残弾/個数を持つアイテムは選択肢が1つでも描画する——出さないと既定の
@@ -727,6 +733,7 @@ export async function prepareUsageContext(sheet, context) {
                 typeOptions: Object.entries(TYPE_LABELS)
                     .map(([value, label]) => ({ value, label, selected: value === type })),
                 itemOptions: [
+                    ...(keyTarget ? [{ id: t.itemId, name: consumeKeyTargetName(actor, t.itemId, keyTargetNames), selected: true }] : []),
                     ...itemCandidates.map(o => ({ ...o, selected: o.id === (t.itemId ?? "") })),
                     ...(!known && t.itemId ? [{ id: t.itemId, name: `(解決不能: ${t.itemId})`, selected: true }] : []),
                 ],
