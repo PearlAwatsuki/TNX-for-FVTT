@@ -555,7 +555,8 @@ export function buildPreActInit(system) {
     const s = system ?? {};
     return {
         ...buildCombatSpeedInit(s),
-        "system.bountyBase": s.mundane?.total ?? 0,
+        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact・案3)。0未満にはしない
+        "system.bountyBase": Math.max(0, (s.mundane?.total ?? 0) + (Number(s.bountyPreactMod) || 0)),
         "system.bounty":     0,
     };
 }

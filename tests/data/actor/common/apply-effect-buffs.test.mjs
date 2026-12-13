@@ -382,3 +382,15 @@ describe("上限・下限(方式「下げる」「上げる」)は、式の加�
     ])).toBe(0);
   });
 });
+
+describe("プレアクトで獲得する報酬点への修正(案3・2026-12-14)", () => {
+  it("system.bounty.preact はキャラクターの bountyPreactMod に着地する", () => {
+    const effect = effectMock({ changes: [{ key: "system.bounty.preact", mode: 2, value: "3" }] });
+    const actor = { documentName: "Actor", effects: [effect], items: Object.assign([], { get: () => undefined }), system: {} };
+    effect.parent = actor;
+    const self = Object.create(CharacterBaseDataModel.prototype);
+    self.parent = actor;
+    self._applyEffectBuffs();
+    expect(effect.apply.mock.calls.map(c => c[1]?.key)).toEqual(["system.bountyPreactMod"]);
+  });
+});

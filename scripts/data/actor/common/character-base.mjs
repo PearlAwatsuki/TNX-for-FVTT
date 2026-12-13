@@ -148,6 +148,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotDeltas = {};
     // キャラクターの防御力への加算(2026-12-13・system.characterDefence.<S|P|I>)。適用パスが積む
     this.characterDefence = { S: 0, P: 0, I: 0 };
+    // プレアクトで獲得する報酬点への修正(案3・2026-12-14・system.bounty.preact)。適用パスが積む
+    this.bountyPreactMod = 0;
     // 使用回数の最大値(式可・2026-08-09)をアクター文脈で確定してから AE を乗せる。**順序が意味を持つ**:
     // 式は AE 適用前の値を読む(「レベル回」は AE でレベルが上がっても増えない=ユーザー裁定)。
     // AE(system.uses.max)は下の適用パスで実効値 uses.maxTotal へ着地する(KI-038)
@@ -453,6 +455,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         // キャラクターの防御力への加算(2026-12-13)。防具の合計に足す(rules/damage.mjs addCharacterDefence)
         this.characterDefence ??= { S: 0, P: 0, I: 0 };
         return [{ doc: actor, totalPath: `characterDefence.${parsed.selector}` }];
+      case "bountyPreact":
+        // プレアクトで獲得する報酬点への修正(案3・2026-12-14)。rules/session.mjs buildPreActInit が【外界】に足す
+        this.bountyPreactMod ??= 0;
+        return [{ doc: actor, totalPath: "bountyPreactMod" }];
       case "baseAttackType":
         // 生身のダメージ種別上書き(2026-07-13)。実効フィールドへ(素値は不変)
         return [{ doc: actor, totalPath: "baseAttack.damageTypeTotal" }];

@@ -163,6 +163,8 @@ export function registerEffectConfigInjection() {
                 "system.combatSpeed.current", "system.actionRank.value",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.guard.parry",
+                // プレアクトで獲得する報酬点への修正(案3・2026-12-14)
+                "system.bounty.preact",
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
                     .flatMap(([k]) => [`system.condition.dealt.${k}`, `system.condition.taken.${k}`]),
                 "system.baseAttack.damageType",

@@ -1440,6 +1440,8 @@ export function parseEffectTargetKey(key) {
   // 自分がパリーしたときの受け値への加算(2026-12-13): system.guard.parry。パリーの成立時に受け手の効果から読む。
   // 品自身の受け値 system.guard.value(素のキー)とは別
   if (ns === "guard" && after.join(".") === "parry") return { scope: "parryGuard", conditions };
+  // プレアクトで獲得する報酬点への修正(案3・2026-12-14): system.bounty.preact。【外界】に足す
+  if (ns === "bounty" && after.join(".") === "preact") return { scope: "bountyPreact", conditions };
   switch (ns) {
     case "ability": return after.length ? { scope: "ability", path: after.join("."), conditions } : null;
     case "control": return after.length ? { scope: "control", path: after.join("."), conditions } : null;

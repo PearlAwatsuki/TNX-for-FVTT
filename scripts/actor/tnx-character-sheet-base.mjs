@@ -1283,7 +1283,9 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     static async _onRecalculateBounty(event, _target) {
         event.preventDefault();
-        await this._update({ "system.bountyBase": TnxCharacterSheetBase._computeMundaneTotalValue(this.actor) });
+        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact・案3・2026-12-14)
+        await this._update({ "system.bountyBase": Math.max(0,
+            TnxCharacterSheetBase._computeMundaneTotalValue(this.actor) + (Number(this.actor.system.bountyPreactMod) || 0)) });
     }
 
     /**
