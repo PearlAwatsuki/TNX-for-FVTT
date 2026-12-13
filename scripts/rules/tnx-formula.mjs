@@ -124,8 +124,8 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     const vehicle = typeof actor?.items?.find === "function" ? preparedVehicle(actor) : null;
     data.vehicle = vehicle ? outfitFormulaData(vehicle.system) : { defence: { S: 0, P: 0, I: 0 } };
     for (const k of ["S", "P", "I"]) data.vehicle.defence[k] = Number(data.vehicle.defence[k]) || 0;
-    // 戦闘タブの「攻撃で使用」「パリーで使用」の武器(〈堅牢なる盾〉「準備している武器ひとつの受け値」)。
-    // 選んでいなければ生身(戦闘タブの表示と同じ値)
+    // アウトフィットタブの「攻撃で使用」「パリーで使用」の武器(〈堅牢なる盾〉「準備している武器ひとつの受け値」)。
+    // 選んでいなければ生身(アウトフィットタブの表示と同じ値)
     const refs = actor?.system?.weaponRefs ?? {};
     const findItem = (id) => (id && typeof actor?.items?.find === "function" ? actor.items.find(i => i.id === id) : null);
     const flesh = {
