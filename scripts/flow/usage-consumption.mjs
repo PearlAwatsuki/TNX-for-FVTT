@@ -566,8 +566,11 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     const anyByIndex = new Map();
     for (const r of (rows ?? []).filter(r => r.needsAny && !r.inert && !r.problem && r.kind)) {
         if (anyByIndex.has(r.index)) continue;
-        const label = r.kind === "ar" || r.kind === "bounty" ? `消費する${r.label}`
-            : `「${r.label}」から消費する${r.resourceLabel ?? "使用回数"}`;
+        // 負の量の式(-@any 等)は獲得・回復の行(報酬点を得る品・タスク18)。1 を入れて負になれば獲得と書く
+        const gain = Number(r.resolveAny?.(1)) < 0;
+        const label = r.kind === "ar" || r.kind === "bounty" ? `${gain ? "獲得する" : "消費する"}${r.label}`
+            : gain ? `回復する「${r.label}」の${r.resourceLabel ?? "使用回数"}`
+                : `「${r.label}」から消費する${r.resourceLabel ?? "使用回数"}`;
         const value = await AmountInputDialog.prompt({ title: name ? `${label}: ${name}` : label, label,
             initialValue: 1, min: 0, max: 999, okLabel: "決定" });
         if (value === null) return null;
