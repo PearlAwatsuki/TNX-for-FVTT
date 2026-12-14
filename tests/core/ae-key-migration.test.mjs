@@ -24,6 +24,14 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data).toEqual(source);
         expect(plan.changed).toBe(false);
     });
+    it("アウトフィットの【CSカレント】・【AR】のキーは品自身の欄でないので、付与AEへ変換しない(2026-12-14)", () => {
+        const bearer = { type: "general", system: {} };
+        const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "override", value: "-1" }, { key: "system.actionRank.value", type: "add", value: "-1" }] };
+        const plan = planEffectKeyMigration(source, { bearer });
+        expect(plan.issues).toEqual([]);
+        expect(plan.data.type).toBeUndefined();
+        expect(plan.changed).toBe(false);
+    });
     it("技能の自己実効レベルも正準キーへ変換する", () => {
         const bearer = { type: "generalSkill", system: { identificationKey: "melee" } };
         const plan = planEffectKeyMigration({ _id: "e", changes: [{ key: "system.levelTotal[hack>=3]", value: "2" }] }, { bearer });

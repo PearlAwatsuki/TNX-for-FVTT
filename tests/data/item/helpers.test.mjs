@@ -883,6 +883,11 @@ describe("使用時付与のアイテム着地（analyzeGrantLanding / itemGrant
     expect(analyzeGrantLanding([{ key: "check.melee" }, { key: "system.ability.reason.value" }])).toBe("actor");
     expect(analyzeGrantLanding([])).toBe("actor");
   });
+  it("着地種別: 【CSカレント】・【AR】のキーはキャラクターへ着地する(用途で付ける1カットの上書き・2026-12-14)", () => {
+    expect(analyzeGrantLanding([{ key: "system.combatSpeed.current" }])).toBe("actor");
+    expect(analyzeGrantLanding([{ key: "system.actionRank.value" }])).toBe("actor");
+    expect(analyzeGrantLanding([{ key: "system.combatSpeedMod" }])).toBe("item");
+  });
 
   it("候補: 素のキーは全アウトフィット（対象パラメータ持ちのみ）", () => {
     const c = itemGrantCandidates(items, [{ key: "system.attack.value" }]);

@@ -6,7 +6,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { toPublicEffectKey } from "../rules/ae-public-keys.mjs";
 import { planFormulaKeyMigration } from "./formula-key-migration.mjs";
-import { parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, isActorFieldSelfKey } from "../data/item/helpers.mjs";
 
 const SKILLS = new Set(["generalSkill", "styleSkill"]);
 
@@ -53,7 +53,8 @@ export function planEffectKeyMigration(source, { items = [], bearer = null } = {
             if (parsed?.scope === "self" && SKILLS.has(bearer?.type)) {
                 if (!bearer.system?.identificationKey) issues.push({ key: change.key, reason: "保持元技能の識別キーが未設定" });
                 else change.key = `system.skill.${bearer.system.identificationKey}.${parsed.path === "levelTotal" ? "level" : parsed.path}${condition}`;
-            } else if (["self", "partAdd", "itemName"].includes(parsed?.scope) && OUTFIT_TYPES.has(bearer?.type)) selfCount++;
+            } else if (["self", "partAdd", "itemName"].includes(parsed?.scope) && OUTFIT_TYPES.has(bearer?.type)
+                && !isActorFieldSelfKey(parsed)) selfCount++; // 【CSカレント】・【AR】はキャラクターの値(2026-12-14)
             continue;
         }
         const matches = resolveIdentifier(remote[1], items);

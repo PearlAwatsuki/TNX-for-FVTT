@@ -1211,12 +1211,25 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
  * @param {Array<object>} changes AE の changes
  * @returns {"item"|"actor"}
  */
+/**
+ * 素のキーのうち、品自身の欄ではなくキャラクターの値を指すもの(2026-12-14)。用途で付ける1カットの上書きで
+ * 【CSカレント】・【AR】そのものを変える(キャラクターに付いた効果として適用パスが着地させる)。
+ * 品にこの名前の欄は無い(品の CS は combatSpeedMod)。
+ */
+export const ACTOR_FIELD_SELF_PATHS = Object.freeze(new Set(["combatSpeed.current", "actionRank.value"]));
+
+/** 解析済みのキーが、キャラクターの値を指す素のキー({@link ACTOR_FIELD_SELF_PATHS})か */
+export function isActorFieldSelfKey(parsed) {
+  return parsed?.scope === "self" && ACTOR_FIELD_SELF_PATHS.has(parsed.path);
+}
+
 export function analyzeGrantLanding(changes, items = null) {
   for (const c of (changes ?? [])) {
     const p = parseEffectTargetKey(c?.key);
     if (!p) continue;
-    // 素のパラメータキー=「乗っているアイテム自身」。付与では付与先を選ばせる(従来どおり)
-    if (p.scope === "self") return "item";
+    // 素のパラメータキー=「乗っているアイテム自身」。付与では付与先を選ばせる(従来どおり)。
+    // 【CSカレント】・【AR】のキーはキャラクターへ着地する
+    if (p.scope === "self" && !isActorFieldSelfKey(p)) return "item";
     if ((p.scope === "skill" || p.scope === "category") && grantTargetsOutfit(p, items)) return "item";
   }
   return "actor";
