@@ -17,7 +17,7 @@
 
 import { resolveReactionQualification, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
 import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
-import { weaponUnavailableReason, usageWeaponItems } from "../rules/attack-weapons.mjs";
+import { weaponUnavailableReason, usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
 import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
@@ -168,7 +168,7 @@ export class TnxCheckFlow {
             if (parent) {
                 const input = { ...context.usageSettingsInput, skillRefs: (context.skillIds ?? []).map(itemId => ({ itemId })) };
                 const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
-                    { weapons: usageWeaponItems(actor, input, parent) });
+                    usageWeaponSettingsInput(actor, input, parent));
                 const error = resolution.diagnostics.find(d => d.error);
                 if (error) return error.message;
                 if (resolution.effective.requiresVehicle && !preparedVehicle(actor, resolution.effective.vehicleRef?.itemId || ""))
@@ -268,7 +268,7 @@ export class TnxCheckFlow {
         const input = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
         // 使用武器の修正欄も解決し直す(持ち替えたら新しい武器の行に替わる・2026-12-13)
         const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
-            { weapons: usageWeaponItems(actor, input, parent) });
+            usageWeaponSettingsInput(actor, input, parent));
         const supplied = resolution.effective;
         const permitted = ctx.type !== "controlCheck" && (supplied.allowSuitChange === true || actorHasSuitChangeBuff(actor));
         if (!permitted || !ctx.suitChangePermitted) ctx.allowSuitChange = permitted;

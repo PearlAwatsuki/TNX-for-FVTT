@@ -87,7 +87,7 @@ export function deriveUsageSettings(usage, parent, getItem = () => null, options
  *   「ダメージ修正」の欄を修正行として加える(2026-12-13)。判定修正は使用武器のある用途(攻撃・パリー)の判定に、
  *   ダメージ修正は攻撃の用途だけに乗る
  */
-export function resolveUsageSettings(usage, parent, getItem = () => null, { weapons = [] } = {}) {
+export function resolveUsageSettings(usage, parent, getItem = () => null, { weapons = [], weaponOptions = [] } = {}) {
     const local = copy(usage.usageSettingsInput ?? usage);
     delete local.usageSettingsInput;
     const effective = copy(local);
@@ -161,7 +161,9 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
         targetDefenceBonus: "targetDefenceBonuses" };
     for (const rows of Object.values(opposing)) effective[rows] = [];
     if (isAttackType(local.type) && !reaction) {
-        const providers = [...skills.map(item => ({ item, kind: "skill" })), ...(weapons ?? []).map(item => ({ item, kind: "weapon" }))];
+        const providers = [...skills.map(item => ({ item, kind: "skill" })), ...(weapons ?? []).map(item => ({ item, kind: "weapon" })),
+            // 使用武器に準備したオプションの欄も、その武器による攻撃に効く(迷彩処理・2026-12-14)
+            ...(weaponOptions ?? []).map(item => ({ item, kind: "weapon" }))];
         for (const { item, kind } of providers) {
             const data = item?.system ?? {};
             const source = data.identificationKey ?? "";

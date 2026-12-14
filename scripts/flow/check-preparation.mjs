@@ -1,4 +1,4 @@
-import { usageWeaponItems } from "../rules/attack-weapons.mjs";
+import { usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 
 /** 判定に参加する技能から導いた用途の設定(個別移行前の用途は導かない)。 */
@@ -8,7 +8,7 @@ function suppliedReactionSettings(context) {
     if (context.usageSettingsInput?.settingsVersion !== 1 || !parent) return {};
     const input = { ...context.usageSettingsInput, skillRefs: (context.skillIds ?? []).map(itemId => ({ itemId })) };
     return resolveUsageSettings(input, parent, id => actor.items.get(id),
-        { weapons: usageWeaponItems(actor, input, parent) }).effective;
+        usageWeaponSettingsInput(actor, input, parent)).effective;
 }
 
 /** 用途固有の指定を終えてから、共通のカード判定へ進む。 */

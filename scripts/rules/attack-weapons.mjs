@@ -79,6 +79,26 @@ export function usageWeaponItems(actor, usage, parentItem = null) {
     return [];
 }
 
+/**
+ * 使用武器に準備しているオプション(2026-12-14)。「準備した武器による攻撃」に効くオプションの欄・効果
+ * (迷彩処理のドッジ−2・キルナインのチャートの置き換え)を、その武器を使った攻撃で読むために使う。
+ * @param {Actor|null} actor
+ * @param {Item[]} weapons 使用武器
+ * @returns {Item[]}
+ */
+export function attachedOptionItems(actor, weapons) {
+    const ids = new Set((weapons ?? []).map(w => w?.id).filter(Boolean));
+    if (!actor || !ids.size) return [];
+    return [...(actor.items ?? [])].filter(i => i?.system?.isOption === true && ids.has(i.system.parentItemId)
+        && (i.system.isPreparedEffective ?? i.system.isPrepared) === true);
+}
+
+/** 用途の使用武器と、それに準備したオプション(resolveUsageSettings の第4引数) */
+export function usageWeaponSettingsInput(actor, usage, parentItem = null) {
+    const weapons = usageWeaponItems(actor, usage, parentItem);
+    return { weapons, weaponOptions: attachedOptionItems(actor, weapons) };
+}
+
 export function weaponUnavailableReason(item) {
     if (!item) return "参照先が見つかりません";
     if (isOutfitDestroyed(item.system)) return "破壊されています";

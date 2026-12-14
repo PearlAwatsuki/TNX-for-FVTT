@@ -14,7 +14,7 @@ import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/sk
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { buildCategoryKeyGroups, categoryKeyLabel, ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
-import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
+import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, usageWeaponSettingsInput, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible } from "../rules/parry-weapons.mjs";
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -148,7 +148,7 @@ export async function prepareUsageContext(sheet, context) {
     const byId = new Map(siblings.map(item => [item.id, item]));
     const getSibling = id => byId.get(id) ?? null;
     const resolution = resolveUsageSettings(usage, sheet._item, getSibling,
-        { weapons: usageWeaponItems(sheet._ownerActor, usage, sheet._item) });
+        usageWeaponSettingsInput(sheet._ownerActor, usage, sheet._item));
     context.settingsNeedsReview = diagnoseUsageSettings(usage).needsReview;
     context.settingsCanRestore = !!usage.settingsBackup;
     context.settingsDiagnostics = resolution.diagnostics;

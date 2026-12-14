@@ -22,6 +22,7 @@
  */
 
 import { gatherChartEntryReplacements } from "../rules/chart-entry-replace.mjs";
+import { attachedOptionItems } from "../rules/attack-weapons.mjs";
 import { observeOperation, requireOperationEvidence } from "../core/operation-contract.mjs";
 import { openDamageDraw } from "./damage-draw.mjs";
 import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
@@ -302,8 +303,9 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackWeaponLaser: f.attackWeaponLaser === true,
                     attackWeaponFlesh: f.attackWeaponFlesh === true,
                     // 攻撃に使った武器の効果による、相手のダメージチャートの項目の置き換え(案10・damage.dealtReplaceEntry)
-                    chartEntryReplace: gatherChartEntryReplacements((f.attackWeaponIds ?? [])
-                        .map(id => attacker?.items?.get(id)).filter(Boolean)
+                    // 使用武器に準備したオプション(キルナイン)の効果も読む(2026-12-14)
+                    chartEntryReplace: gatherChartEntryReplacements(((weapons) => [...weapons, ...attachedOptionItems(attacker, weapons)])(
+                        (f.attackWeaponIds ?? []).map(id => attacker?.items?.get(id)).filter(Boolean))
                         .flatMap(w => Array.from(w.effects ?? []).filter(e => !e.disabled)), "dealt"),
                     // 攻撃する側からの対象の防御力の修正(2026-12-13)。all=全体・vehicle=ヴィークルの防御力だけ
                     opposingDefence: { all: f.opposingMods?.defence ?? [], vehicle: f.opposingMods?.vehicleDefence ?? [] },
