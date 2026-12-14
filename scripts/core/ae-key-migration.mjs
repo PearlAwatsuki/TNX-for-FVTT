@@ -48,9 +48,8 @@ export function planEffectKeyMigration(source, { items = [], bearer = null } = {
             const slotBearer = flags.applyToParent ? [...items].find(item => (item.id ?? item._id) === bearer?.system?.parentItemId) : bearer;
             change.key = normalizeSlots(change.key, slotBearer);
             const parsed = parseEffectTargetKey(change.key);
-            if (parsed?.scope === "category" && !["generalSkill", "styleSkill"].includes(parsed.selector)) {
-                issues.push({ key: change.key, reason: "分類指定によるアウトフィット群への適用は単一付与先を確定できない" });
-            }
+            // 分類指定(system.category.<分類>.*)は今の形(分類の合う品への転送)のまま残す。単一の付与先へは変換しない
+            // (2026-12-14: 未解決として警告していたため、辞典の品を取り込むたびに誤った警告が出ていた)
             if (parsed?.scope === "self" && SKILLS.has(bearer?.type)) {
                 if (!bearer.system?.identificationKey) issues.push({ key: change.key, reason: "保持元技能の識別キーが未設定" });
                 else change.key = `system.skill.${bearer.system.identificationKey}.${parsed.path === "levelTotal" ? "level" : parsed.path}${condition}`;

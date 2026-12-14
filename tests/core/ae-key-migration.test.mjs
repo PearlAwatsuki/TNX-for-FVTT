@@ -17,11 +17,12 @@ describe("AEキー移行の事前計画", () => {
         expect(planEffectKeyMigration(source, { bearer, items: [host] }).data.changes[0].key).toBe("system.slot.hardware.capacity");
         expect(planEffectKeyMigration(source, { bearer }).issues).toHaveLength(1);
     });
-    it("複数対象になり得る分類指定は無断で単一付与へ変換しない", () => {
+    it("複数対象になり得る分類指定は単一付与へ変換せず、そのまま残す(今の形=分類の合う品への転送なので未解決にしない)", () => {
         const source = { _id: "e", changes: [{ key: "system.category.weapon.attack", value: "1" }] };
         const plan = planEffectKeyMigration(source);
-        expect(plan.issues).toHaveLength(1);
+        expect(plan.issues).toEqual([]);
         expect(plan.data).toEqual(source);
+        expect(plan.changed).toBe(false);
     });
     it("技能の自己実効レベルも正準キーへ変換する", () => {
         const bearer = { type: "generalSkill", system: { identificationKey: "melee" } };
