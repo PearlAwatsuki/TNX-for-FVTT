@@ -32,6 +32,14 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data.type).toBeUndefined();
         expect(plan.changed).toBe(false);
     });
+    it("自動適用(transfer: true)の品自身の欄の効果は、通常の効果のまま残す(自身に付ける付与AEは自動適用では効かない・2026-12-14)", () => {
+        const bearer = { type: "weapon", system: {} };
+        const source = { _id: "e", type: "base", transfer: true, changes: [{ key: "system.attack.value", type: "add", value: "@skill.melee.level" }] };
+        const plan = planEffectKeyMigration(source, { bearer });
+        expect(plan.issues).toEqual([]);
+        expect(plan.data.type).toBe("base");
+        expect(plan.changed).toBe(false);
+    });
     it("技能の自己実効レベルも正準キーへ変換する", () => {
         const bearer = { type: "generalSkill", system: { identificationKey: "melee" } };
         const plan = planEffectKeyMigration({ _id: "e", changes: [{ key: "system.levelTotal[hack>=3]", value: "2" }] }, { bearer });
