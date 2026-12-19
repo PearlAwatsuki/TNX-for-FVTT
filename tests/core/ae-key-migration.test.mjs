@@ -32,6 +32,14 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data.type).toBeUndefined();
         expect(plan.changed).toBe(false);
     });
+    it("技能の【CSカレント】・【AR】のキーは技能自身の欄でないので、技能の識別キーのキーへ変えない", () => {
+        const bearer = { type: "styleSkill", system: { identificationKey: "overrev" } };
+        const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "add", value: "@card" }, { key: "system.actionRank.value", type: "add", value: "-1" }] };
+        const plan = planEffectKeyMigration(source, { bearer });
+        expect(plan.issues).toEqual([]);
+        expect(plan.data.changes.map(c => c.key)).toEqual(["system.combatSpeed.current", "system.actionRank.value"]);
+        expect(plan.changed).toBe(false);
+    });
     it("自動適用(transfer: true)の品自身の欄の効果は、通常の効果のまま残す(自身に付ける付与AEは自動適用では効かない)", () => {
         const bearer = { type: "weapon", system: {} };
         const source = { _id: "e", type: "base", transfer: true, changes: [{ key: "system.attack.value", type: "add", value: "@skill.melee.level" }] };

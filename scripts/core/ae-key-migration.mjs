@@ -50,7 +50,8 @@ export function planEffectKeyMigration(source, { items = [], bearer = null } = {
             const parsed = parseEffectTargetKey(change.key);
             // 分類指定(system.category.<分類>.*)は今の形(分類の合う品への転送)のまま残す。単一の付与先へは変換しない
             // (未解決として警告していたため、辞典の品を取り込むたびに誤った警告が出ていた)
-            if (parsed?.scope === "self" && SKILLS.has(bearer?.type)) {
+            // 【CSカレント】・【AR】はキャラクターの値なので、技能自身の欄へ変えない
+            if (parsed?.scope === "self" && SKILLS.has(bearer?.type) && !isActorFieldSelfKey(parsed)) {
                 if (!bearer.system?.identificationKey) issues.push({ key: change.key, reason: "保持元技能の識別キーが未設定" });
                 else change.key = `system.skill.${bearer.system.identificationKey}.${parsed.path === "levelTotal" ? "level" : parsed.path}${condition}`;
             } else if (["self", "partAdd", "itemName"].includes(parsed?.scope) && OUTFIT_TYPES.has(bearer?.type)
