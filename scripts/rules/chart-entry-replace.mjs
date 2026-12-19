@@ -5,7 +5,7 @@
  * 置き換えるのはその項目が付ける状態(inflicts)。負傷そのもの(番号・治療)は残る。
  */
 import { SYSTEM_ID } from "../constants.mjs";
-import { parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, effectAutoApplies } from "../data/item/helpers.mjs";
 import { CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
 
 /**
@@ -27,6 +27,16 @@ export function gatherChartEntryReplacements(effects, side) {
     }
   }
   return out;
+}
+
+/**
+ * 攻撃に使った武器(と準備したオプション)の効果のうち、置き換えを読むもの。
+ * 無効の効果と、使ったときに付ける元の効果(自動適用オフ)は読まない(付けた後のコピーを読む)。
+ * @param {Iterable<{effects?:Iterable<object>}>} items
+ * @returns {object[]}
+ */
+export function weaponChartEntryEffects(items) {
+  return [...(items ?? [])].flatMap(w => Array.from(w?.effects ?? []).filter(e => !e.disabled && effectAutoApplies(e)));
 }
 
 /**

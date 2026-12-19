@@ -3,7 +3,7 @@ import "../setup.mjs";
 
 // ダメージチャートの項目を番号で置き換える(案10・2026-12-14)
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
-const { gatherChartEntryReplacements, resolveChartEntryReplacement, buildReplacedEntryEffectsData } =
+const { gatherChartEntryReplacements, resolveChartEntryReplacement, buildReplacedEntryEffectsData, weaponChartEntryEffects } =
     await import("../../scripts/rules/chart-entry-replace.mjs");
 
 const SYS = "tokyo-nova-axleration";
@@ -81,5 +81,22 @@ describe("ダメージのカードに保存できる形", () => {
         const map = gatherChartEntryReplacements([eff("x", "damage.dealtReplaceEntry.physical.10", "doped-major")], "dealt");
         expect(Object.keys(map).every(k => !k.includes("."))).toBe(true);
         expect(resolveChartEntryReplacement("physical", 10, { dealt: map })).toEqual(["doped-major"]);
+    });
+});
+
+describe("攻撃に使った武器から読む効果", () => {
+    const item = (effects) => ({ documentName: "Item", effects });
+    const ae = (name, { transfer = true, disabled = false, flags = {} } = {}, parent = null) => {
+        const e = { name, transfer, disabled, flags: { [SYS]: flags }, changes: [{ key: "damage.dealtReplaceEntry.physical.19", value: "dead" }] };
+        e.parent = parent; return e;
+    };
+    it("使ったときに付ける元の効果(自動適用オフ)は読まず、付けた効果と常に効く効果は読む", () => {
+        const w = item([]);
+        const payload = ae("深化(元)", { transfer: false }, w);
+        const granted = ae("深化(付与)", { transfer: false, flags: { grantedFrom: "x" } }, w);
+        const always = ae("常に", {}, w);
+        const off = ae("無効", { disabled: true }, w);
+        w.effects = [payload, granted, always, off];
+        expect(weaponChartEntryEffects([w]).map(e => e.name)).toEqual(["深化(付与)", "常に"]);
     });
 });
