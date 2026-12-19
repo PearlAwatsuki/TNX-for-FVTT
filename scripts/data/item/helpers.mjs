@@ -1205,13 +1205,6 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
 }
 
 /**
- * 使用時付与(2026-07-13 再設計)のペイロードの着地種別を changes から導く。
- * アイテム狙いキー(素の system.<パス>/分類/識別キー)が1つでもあれば**アイテム着地**で、
- * アクター向けの変更は落ちる(混在非対応=ユーザー確定)。それ以外は**アクター着地**。
- * @param {Array<object>} changes AE の changes
- * @returns {"item"|"actor"}
- */
-/**
  * 素のキーのうち、品自身の欄ではなくキャラクターの値を指すもの(2026-12-14)。用途で付ける1カットの上書きで
  * 【CSカレント】・【AR】そのものを変える(キャラクターに付いた効果として適用パスが着地させる)。
  * 品にこの名前の欄は無い(品の CS は combatSpeedMod)。
@@ -1223,6 +1216,13 @@ export function isActorFieldSelfKey(parsed) {
   return parsed?.scope === "self" && ACTOR_FIELD_SELF_PATHS.has(parsed.path);
 }
 
+/**
+ * 使用時付与(2026-07-13 再設計)のペイロードの着地種別を changes から導く。
+ * アイテム狙いキー(素の system.<パス>/分類/識別キー)が1つでもあれば**アイテム着地**で、
+ * アクター向けの変更は落ちる(混在非対応=ユーザー確定)。それ以外は**アクター着地**。
+ * @param {Array<object>} changes AE の changes
+ * @returns {"item"|"actor"}
+ */
 export function analyzeGrantLanding(changes, items = null) {
   for (const c of (changes ?? [])) {
     const p = parseEffectTargetKey(c?.key);
