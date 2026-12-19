@@ -3,6 +3,7 @@ import {
   temporarySuitStateAfterChange,
   reconcileTemporarySuits,
 } from "../../scripts/rules/skill-level-edit.mjs";
+import { reconcileActorTemporarySkillSuits } from "../../scripts/core/temporary-skill-suits.mjs";
 
 const suits = { spade: true, club: false, heart: false, diamond: false };
 
@@ -61,5 +62,21 @@ describe("AE一時レベル由来スート", () => {
       suits: { ...suits, heart: true }, suitKey: "heart", checked: false,
       baseLevel: 1, effectiveLevel: 2, nextBaseLevel: 1,
     })).toBeNull();
+  });
+});
+
+describe("一時スートの照合での再計算", () => {
+  it("素のデータから計算し直し、Foundry が適用する加算の効果を二重にかけない", async () => {
+    // prepareData は今の値に加算を重ねる(Foundry の標準の適用)。reset は素のデータへ戻してから計算する
+    const source = { baseAttack: { value: 0 } };
+    const actor = {
+      items: [],
+      system: { baseAttack: { value: 0 } },
+      prepareData() { this.system.baseAttack.value += 5; },
+      reset() { this.system = structuredClone(source); this.prepareData(); },
+    };
+    actor.reset();
+    await reconcileActorTemporarySkillSuits(actor);
+    expect(actor.system.baseAttack.value).toBe(5);
   });
 });

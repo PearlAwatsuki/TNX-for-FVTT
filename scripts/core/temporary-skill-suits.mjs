@@ -18,7 +18,10 @@ export function actorForEffect(effect) {
 export async function reconcileActorTemporarySkillSuits(actor) {
   if (!actor?.items) return;
   // ActiveEffect の変更後フック時点で派生値は通常再計算済み。明示的に再準備できる場合は最新化する。
-  actor.prepareData?.();
+  // prepareData を直接呼ぶと、Foundry が適用する加算(生身の攻撃力など)が今の値に重なり二重になる。
+  // reset で素のデータから計算し直す。
+  if (typeof actor.reset === "function") actor.reset();
+  else actor.prepareData?.();
   for (const item of actor.items) {
     if (!SKILL_TYPES.has(item.type)) continue;
     const state = item.getFlag?.(SYSTEM_ID, FLAG_KEY) ?? item.flags?.[SYSTEM_ID]?.[FLAG_KEY];
