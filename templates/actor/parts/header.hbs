@@ -207,8 +207,10 @@
                                 {{#if slot.isEmpty}}
                                     <div class="tnx-import-box tnx-import-box--inline" data-drop-area="miracle"><span>神業をここにドロップ</span></div>
                                 {{else}}
-                                    <button type="button" class="item-button tnx-linked-btn" data-action="openItemSheet" data-item-id="{{slot._id}}" data-context-menu="item-edit">
-                                        <img src="{{slot.img}}" class="tnx-linked-btn__icon"/>{{slot.name}}
+                                    {{!-- 見た目は閲覧モードの神業のボタンと同じ。押すとアイテムシートを開く --}}
+                                    <button type="button" class="item-button tnx-linked-btn miracle-use-button" data-action="openItemSheet" data-item-id="{{slot._id}}" data-context-menu="item-edit">
+                                        <i class="fas fa-bolt"></i>
+                                        <span class="tnx-linked-btn__label miracle-name__label">{{slot.name}}</span>
                                     </button>
                                 {{/if}}
                                 </div>

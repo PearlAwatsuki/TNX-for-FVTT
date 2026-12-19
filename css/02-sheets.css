@@ -1666,6 +1666,10 @@
     flex: 1;
     min-width: 0;
 }
+/* 編集モードの神業の枠: ボタンは枠の幅いっぱい(閲覧モードの固定幅 168px は使わない) */
+.tokyo-nova.sheet.actor .profile-header .miracle-slot > button.miracle-use-button {
+    width: 100%;
+}
 /* トループはスタイルスロットが1枠のことがある(トループ/エニグマ)ため全幅化させない。
    3列相当の幅で固定(分身の3枠でも他のシートと同じ見た目になる) */
 .tokyo-nova.sheet.actor.troop .style-slot {
