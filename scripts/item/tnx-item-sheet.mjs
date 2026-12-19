@@ -44,7 +44,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             toggleEditMode: TokyoNovaItemSheet._onToggleEditMode,
             incrementField: TokyoNovaItemSheet._onIncrementField,
             decrementField: TokyoNovaItemSheet._onDecrementField,
-            // 用途一覧(usage-list.hbs)はコア標準の data-action ディスパッチで配線する(2026-07-17 是正)。
+            // 用途一覧(usage-list.hbs)はコア標準の data-action ディスパッチで配線する。
             // コアはフレームを作るたびにディスパッチャを配線するため、開き直し・再レンダーで死なない
             // (自前リスナーの寿命管理=毎レンダー個別バインド/委譲一回バインドはどちらも死に方があり全廃)
             usageCreate: TokyoNovaItemSheet._onActionCreate,
@@ -55,7 +55,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
     };
 
     /**
-     * 一般・スタイル技能共通の行動資格(設定タブの「行動」にその場で並ぶチェック・2026-12-01)。
+     * 一般・スタイル技能共通の行動資格(設定タブの「行動」にその場で並ぶチェック)。
      * チェックを1つ変えたら、その時点の全チェックを配列として保存する。全部外したときは空配列を
      * 保存する(空配列も明示的な設定=未設定 undefined とは別の意味)。チェックは name を持たない
      * (フォーム送信では配列にできない)ため、フォームへの伝播を止めて明示 update する。
@@ -68,7 +68,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         await this._update({ "system.actionQualifications": picked });
     }
 
-    /** 「ヴィークル準備時」の印(2026-12-12)。行動資格と同じく、変更時に全チェックを配列で保存する。 */
+    /** 「ヴィークル準備時」の印。行動資格と同じく、変更時に全チェックを配列で保存する。 */
     async _onVehicleActionChange(event) {
         event.stopPropagation();
         if (!this._isEditMode || !this.item.isOwner) return;
@@ -107,8 +107,8 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
     }
 
     /**
-     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(ユーザー指示 2026-12-01・
-     * 2026-12-06 システム全体の方針: 値やフラグの切り替えで非表示になるパラメータはリセットする)。
+     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す
+     * (値やフラグの切り替えで非表示になるパラメータはリセットする)。
      * どの項目がいつ非表示かの正本は _hiddenFields の表(技能=rules/skill-hidden-fields.mjs)と、
      * 用途の表(rules/usage-hidden-fields.mjs)。初期値はスキーマから引く。すでに初期値なら足さない。
      * フラットなキー("system.x")でも入れ子でも受け、リセットが無ければ受け取った形のまま返す。
@@ -140,7 +140,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
 
         context.item = this.item;
         context.system = system;
-        // 名前入力欄は素値(_source.name)を編集する(フェーズ12): 名前装飾 AE は item.name を
+        // 名前入力欄は素値(_source.name)を編集する: 名前装飾 AE は item.name を
         // in-memory で書き換えるため、表示に item.name を使うと装飾後の名前を素値として保存してしまう。
         // 一覧・チャット等の表示は装飾後(item.name)を使い、編集欄だけ素値を読む。
         context.sourceName = this.item._source.name;
@@ -154,7 +154,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         // 戦闘タブ・カードと同一形式)。テンプレート側での表示名の再実装は表示ずれの温床のため禁止
         context.usageList = (this.item.system.actions ?? []).map((a) => ({
             id: a._id,
-            // 用途名の技能名部分は〈〉で囲わない(2026-07-18 ユーザー確定): 親アイテム名は素の名前
+            // 用途名の技能名部分は〈〉で囲わない: 親アイテム名は素の名前
             displayName: usageDisplayName(a, this.item.name),
         }));
         context.isEditMode = this._isEditMode && context.editable;
@@ -165,7 +165,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             editable: context.editable,
         });
 
-        // 分身の使用回数共有(11-6・Troops.md): 分身直下のアイテムはローカルの使用回数を使わず
+        // 分身の使用回数共有(Troops.md): 分身直下のアイテムはローカルの使用回数を使わず
         // 本体側カウンターを共有するため、使用回数ブロックを共有表示(入力無効化)にする
         const bunshinOwner = resolveBunshinOwner(this.item.actor);
         context.usesSharedWithOwner = !!bunshinOwner;
@@ -174,8 +174,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         EffectsSheetMixin.prepareEffectsContext(this.item, context);
 
         if (this.item.type === "generalSkill" || this.item.type === "styleSkill") {
-            // 設定タブの再構成(2026-12-01): 旧「特性」(2026-07-09 の1セクション集約)は廃止し、
-            // 各フラグはテンプレートの用途別のまとまりに直接置く。ここは行動資格のチェックだけを用意する。
+            // 設定タブ: 各フラグはテンプレートの用途別のまとまりに直接置く。ここは行動資格のチェックだけを用意する。
             // 行動資格: 未設定(undefined)の間は古い用途から導いた資格を表示する(reactionQualifications)
             const selected = reactionQualifications(system);
             // グループは「行動」の行動ごとのまとまりに置く(テンプレートは key で引く: qualificationGroups.reaction)
@@ -184,7 +183,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
                 items: group.keys.map(key => ({ key, label: QUALIFICATION_LABELS[key], checked: selected.includes(key) })),
             }]));
 
-            // ヴィークル準備時の印(2026-12-12): 一般技能の、移動・離脱・ドッジ・移動妨害・離脱妨害の資格に付く
+            // ヴィークル準備時の印: 一般技能の、移動・離脱・ドッジ・移動妨害・離脱妨害の資格に付く
             const vehicleMarked = system.vehicleActions ?? [];
             context.vehicleActionChoices = this.item.type !== "generalSkill" ? []
                 : vehicleSwitchableActions(system).map(key => ({ key, checked: vehicleMarked.includes(key),
@@ -268,7 +267,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         el.classList.toggle("view-mode", !context.isEditMode);
         syncViewModeCheckboxes(el, context.isEditMode);
 
-        // @UUID コンテンツリンクのカード・ツールチップ(16-x): 解説内の辞典リンクに適用
+        // @UUID コンテンツリンクのカード・ツールチップ: 解説内の辞典リンクに適用
         import("../chat/item-card-tooltips.mjs").then(m => m.applyContentLinkCardTooltips(el));
 
         // V2 はレンダー時に active クラスを DOM に付与しないため、changeTab で補完する。
@@ -295,7 +294,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             header.prepend(btn);
         }
 
-        // 使用回数の追加の制限(2026-12-12): 行の欄は配列全体を送る(1行だけの更新は他の行を消すため)。
+        // 使用回数の追加の制限: 行の欄は配列全体を送る(1行だけの更新は他の行を消すため)。
         // 技能シートのプルダウン一括リスナより先に登録されるので、ここで止める
         for (const input of el.querySelectorAll('[name^="system.uses.extraLimits."]')) {
             input.addEventListener("change", (event) => {
@@ -329,7 +328,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             input.addEventListener("change", (event) => this._onVehicleActionChange(event));
         }
 
-        // エディタ差し替えは失敗しても他のリスナー・表示処理を巻き添えにしない(2026-07-17 隔離)
+        // エディタ差し替えは失敗しても他のリスナー・表示処理を巻き添えにしない(隔離)
         try {
             const ProseMirrorEl = customElements.get("prose-mirror");
             if (ProseMirrorEl) {
@@ -386,7 +385,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
     /** 用途追加: 種別選択ダイアログ → エントリ作成 → TnxUsageSheet を開く */
     static async _onActionCreate(_event, _target) {
         if (!this.document.isOwner) return;
-        // 「判定（固定値）」を作成できるのは**エキストラ直下の一般技能のみ**(2026-07-04 確定)。
+        // 「判定（固定値）」を作成できるのは**エキストラ直下の一般技能のみ**。
         // エキストラの技能は固定値判定しか行えないため選択ダイアログを出さず直接作成する。
         // それ以外のアイテムでは固定値プリセットは提供しない(通常の用途タイプ選択)
         const isFixedCheck = this.item.type === "generalSkill" && this.item.parent?.type === "extra";
@@ -396,7 +395,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         let type = defaultUsageTypeFor(this.item.type, { miracleOwnEffect });
         if ((this.item.type === "styleSkill" || this.item.type === "generalSkill") && !miracleOwnEffect) type = styleSkillAttackType(this.item.system) ?? type;
         if (!isFixedCheck) {
-            // 選択肢は親の型で決まる(17-2): 神業なら神業専用の5種(宣言/即死/防御/社会戦/破壊)だけ、
+            // 選択肢は親の型で決まる: 神業なら神業専用の5種(宣言/即死/防御/社会戦/破壊)だけ、
             // それ以外は神業専用を除いた行動種別タイプ
             const choice = await TokyoNovaItemSheet._promptUsageType(usageTypeLabelsFor(this.item.type, { miracleOwnEffect }), type);
             if (!choice) return;
@@ -408,7 +407,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             _id:         newId,
             settingsVersion: 1,
             type,
-            // 用途名の既定は空(2026-07-17 ユーザー確定): 空のときの実効名=「タイプ名（親アイテム名）」
+            // 用途名の既定は空: 空のときの実効名=「タイプ名（親アイテム名）」
             name:        "",
             description: "",
             timing:      { value: "blank", actionName: "blank", processName: "blank", timingOther: "" },
@@ -419,12 +418,12 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             damageType:  "",
             checkBonuses: [],
             damageBonuses: [],
-            // 対決欄の系統既定(2026-07-17): 攻撃=物理はドッジ+パリー等・移動/離脱は各妨害リアクション行
+            // 対決欄の系統既定: 攻撃=物理はドッジ+パリー等・移動/離脱は各妨害リアクション行
             confrontation: defaultConfrontationForType(type),
-            // ヴィークル準備時(2026-07-18 一般化): 移動/リアクション（移動妨害）は既定オン。技能の用途は、技能の
-            // 行動ごとの「ヴィークル準備時」の印から導く(2026-12-12)ので、用途には持たせない
+            // ヴィークル準備時: 移動/リアクション（移動妨害）は既定オン。技能の用途は、技能の
+            // 行動ごとの「ヴィークル準備時」の印から導くので、用途には持たせない
             requiresVehicle: ["generalSkill", "styleSkill"].includes(this.item.type) ? false : usesVehicle(type),
-            // 消費先設定: 既定は空(2026-07-17 ユーザー指示=無条件の「親×1」既定行は全廃。
+            // 消費先設定: 既定は空(無条件の「親×1」既定行は置かない。
             // 使用回数制限つきの参加技能の行は自動入力 deriveConsumeTargets が敷く)
             consumeTargets: [],
             ...(isFixedCheck ? { fixedResult: 10 } : {}),
@@ -446,7 +445,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             foundry.utils.mergeObject(entry, foundry.utils.expandObject(patch));
         }
 
-        // 直列キュー経由(2026-07-17): 開いている用途シートの submit/enforcement と競合しても
+        // 直列キュー経由: 開いている用途シートの submit/enforcement と競合しても
         // 最新の actions に対して追記する(stale 全配列上書きの最後勝ちで消えない)
         try {
             await updateUsageActions(this.item, (actions) => {
@@ -488,9 +487,9 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
 
     /**
      * 用途使用（起動）: 唯一の起動関数 `activateItemCheck` へ用途 ID を直接指定して委譲する
-     * (2026-07-16 統合。従来ここに在ったNPC取得/クリック待ち/回復/攻撃/宣言使用の分岐は、
-     * アクターシートの技能クリックと同じディスパッチャの複製であり、後から足した分岐=カバー・
-     * 固定値がこちらに反映されないドリフトが起きていた)。入口は薄く=actor/item を解決して呼ぶだけ。
+     * (NPC取得/クリック待ち/回復/攻撃/宣言使用の分岐はここに持たない。
+     * アクターシートの技能クリックと同じディスパッチャの複製になり、後から足した分岐=カバー・
+     * 固定値がこちらに反映されないドリフトが起きるため)。入口は薄く=actor/item を解決して呼ぶだけ。
      */
     static async _onUsageUse(_event, target) {
         if (!this.document.isOwner) return;
@@ -512,14 +511,14 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         const usageId = target.dataset.usageId;
         if (!usageId) return;
 
-        // 開いている用途シートは先に閉じる(2026-07-17): 消えた用途を指したままのシートが
+        // 開いている用途シートは先に閉じる: 消えた用途を指したままのシートが
         // 以後の更新のたびに空描画で残らないように(テンプレート側の usage ガードと二重の防御)。
         // instances は Map のため values() で列挙する(Object.values は常に空)
         for (const app of foundry.applications.instances.values()) {
             if (app instanceof TnxUsageSheet && app._usageId === usageId) app.close();
         }
 
-        // 直列キュー経由(2026-07-17): 用途シートの submit/enforcement の in-flight 書き込みと
+        // 直列キュー経由: 用途シートの submit/enforcement の in-flight 書き込みと
         // 競合しても、削除は必ず最新の actions へ適用される(復活レースの根絶)
         try {
             await updateUsageActions(this.item, (actions) => {

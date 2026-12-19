@@ -1,7 +1,7 @@
-{{!-- 判定ボーナス/ダメージ修正の行(式＋供給元・2026-07-10)。呼び出し側が
+{{!-- 判定ボーナス/ダメージ修正の行(式＋供給元)。呼び出し側が
      rows / prefix / addAction / deleteAction / addLabel / placeholder / emptyHint / editable を渡す。
      供給元は「チャットの帰属表示」専用(識別キーを保存・表示は逆引きした現在名)で、式の参照とは独立。
-     withCondition(ダメージ修正行のみ・2026-09-01): 行ごとの対象条件セレクト(rows[].cond)を出す。 --}}
+     withCondition(ダメージ修正行のみ): 行ごとの対象条件セレクト(rows[].cond)を出す。 --}}
 <div class="usage-bonus-rows">
     {{#each rows}}
     <div class="usage-bonus-row">
@@ -25,7 +25,7 @@
         {{/if}}
     </div>
     {{#if ../withCondition}}
-    {{!-- 対象条件(2026-09-01): この行の値を対象のありようで無効化する。
+    {{!-- 対象条件: この行の値を対象のありようで無効化する。
          kind=none 以外で極性、style/works でキー(辞典の識別キー・表示は現在名)を選ぶ --}}
     <div class="usage-bonus-cond-row">
         <span class="usage-field-label">対象条件</span>

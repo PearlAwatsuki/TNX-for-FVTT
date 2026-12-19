@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import "../../../setup.mjs";
 
-// 実行検証(2026-07-13): アイテム AE の適用エンジン(_applyEffectBuffs)を実コードのまま走らせる。
-// 「素のパラメータキーで書き換わらない」報告に対し、エンジン経路を推測でなく実行で確認するための
-// テスト。2026-07-13 再設計で綴りは item.self.system.* → 素の system.* へ移行し、
-// 自動適用ゲート(transfer)が加わった。
+// 実行検証: アイテム AE の適用エンジン(_applyEffectBuffs)を実コードのまま走らせる。
+// エンジン経路を推測でなく実行で確認するテスト。
+// 綴りは素の system.*(旧 item.self.system.* は使わない)で、自動適用ゲート(transfer)がある。
 // - setProperty / deepClone は setup に無いためここで補う(実装は Foundry 相当の最小)
 foundry.utils.setProperty ??= (obj, path, value) => {
   const parts = path.split(".");
@@ -60,7 +59,7 @@ function runBuffs(items, actorEffects = []) {
   return actor;
 }
 
-describe("_applyEffectBuffs 実行検証（アイテム AE・2026-07-13）", () => {
+describe("_applyEffectBuffs 実行検証（アイテム AE）", () => {
   it("新しい必須・代替部位キーは数値を消費数として追加する", () => {
     const effect = effectMock({ type: "enchantment", transfer: false,
       flags: { "tokyo-nova-axleration": { transferredFrom: "Item.option.ActiveEffect.e" } }, changes: [
@@ -146,7 +145,7 @@ describe("_applyEffectBuffs 実行検証（アイテム AE・2026-07-13）", () 
     expect(weapon.system.attack.damageTypeTotal).toBe("I");
   });
 
-  it("旧綴り（item.self.system.…）は廃止済みでパースされず何も起きない", () => {
+  it("旧綴り（item.self.system.…）はパースされず何も起きない", () => {
     const weapon = weaponMock([effectMock({ changes: [
       { key: "item.self.system.attack.damageType", mode: 5, value: "S" },
     ] })]);
@@ -162,7 +161,7 @@ describe("_applyEffectBuffs 実行検証（アイテム AE・2026-07-13）", () 
     expect(weapon.system.attack.damageTypeTotal).toBe("I");
   });
 
-  it("自動適用オフ（transfer=false）のペイロードは適用されない（2026-07-13 再設計）", () => {
+  it("自動適用オフ（transfer=false）のペイロードは適用されない", () => {
     const weapon = weaponMock([effectMock({ transfer: false, changes: [
       { key: "system.attack.damageType", mode: 5, value: "S" },
       { key: "system.attack.value", mode: 2, value: "2" },
@@ -199,7 +198,7 @@ describe("_applyEffectBuffs 実行検証（アイテム AE・2026-07-13）", () 
     expect(weapon.effects[0].apply).not.toHaveBeenCalled();
   });
 
-  it("cs.current（CSカレントへのバフ）の AE は currentBuff へ着地し currentTotal には乗らない（一度計算・凍結・2026-07-21）", () => {
+  it("cs.current（CSカレントへのバフ）の AE は currentBuff へ着地し currentTotal には乗らない（一度計算・凍結）", () => {
     const effect = effectMock({ changes: [{ key: "system.cs.current", mode: 2, value: "3" }] });
     const weapon = weaponMock([effect]);
     const actor = {
@@ -217,7 +216,7 @@ describe("_applyEffectBuffs 実行検証（アイテム AE・2026-07-13）", () 
   });
 });
 
-// 【AR】・【CSカレント】を変える効果(2026-12-14・ユーザー確定): 用途の「適用される効果」で対象のキャラクターに
+// 【AR】・【CSカレント】を変える効果: 用途の「適用される効果」で対象のキャラクターに
 // 付ける持続「カット中」の上書き AE で表す。キーは実データの system.combatSpeed.current と system.actionRank.value
 describe("キャラクターに付いた効果で【CSカレント】・【AR】を変える", () => {
   function runActorEffect(changes) {
@@ -258,11 +257,11 @@ function skillMock({ id = "s1", key = "shageki", type = "generalSkill", level = 
   };
 }
 
-// 2026-09-02 ユーザー確定: 技能のレベルは「キャラクターが持つ技能のレベル」であって、モノの
-// 性能ではない。モノ(アウトフィット)への効果は従来どおり物理転送(エンチャント)で対象アイテムへ
+// 技能のレベルは「キャラクターが持つ技能のレベル」であって、モノの
+// 性能ではない。モノ(アウトフィット)への効果は物理転送(エンチャント)で対象アイテムへ
 // 実体コピーを作るが、技能・神業のようにキャラクターの一部を表すアイテムは転送せず、
 // キャラクターに乗った効果のまま遠隔で適用する。
-describe("キャラクターの一部を表すアイテムへの遠隔適用（技能レベル・2026-09-02）", () => {
+describe("キャラクターの一部を表すアイテムへの遠隔適用（技能レベル）", () => {
   it("アクターに乗った効果の item.<識別キー>.system.level が技能の実効レベルへ届く", () => {
     const skill = skillMock();
     const eff = effectMock({ changes: [{ key: "item.shageki.system.level", mode: 2, value: "1" }] });
@@ -383,7 +382,7 @@ describe("上限・下限(方式「下げる」「上げる」)は、式の加�
   });
 });
 
-describe("プレアクトで獲得する報酬点への修正(案3・2026-12-14)", () => {
+describe("プレアクトで獲得する報酬点への修正", () => {
   it("system.bounty.preact はキャラクターの bountyPreactMod に着地する", () => {
     const effect = effectMock({ changes: [{ key: "system.bounty.preact", mode: 2, value: "3" }] });
     const actor = { documentName: "Actor", effects: [effect], items: Object.assign([], { get: () => undefined }), system: {} };

@@ -1,5 +1,5 @@
 /**
- * @fileoverview 用途の起動＝**唯一の起動関数** activateItemCheck とその周辺(2026-09-07 移設)。
+ * @fileoverview 用途の起動＝**唯一の起動関数** activateItemCheck とその周辺。
  *
  * 経緯: この関数は「シートの技能クリック」から生まれたためアクターシート基底の static メンバに
  * 置かれていたが、実体は用途を読んで各フローへ振り分ける**フローの入口**であり、シートの状態
@@ -50,27 +50,27 @@ function damageModifyTargetRefs(cc) {
 }
 
 /**
- * 技能/アイテムの用途起動＝**唯一の起動関数**(2026-07-15 ユーザー確定)。シートの技能クリックだけで
+ * 技能/アイテムの用途起動＝**唯一の起動関数**。シートの技能クリックだけで
  * なく、リアクション・治療・操縦移動・判定要求・アイテムシートの使用ボタンなど**あらゆる技能起動は
  * この 1 関数を通す**(入口は多くてよいが、起動処理を実際に行うのはここだけ)。用途選択→分岐
  * (カバー/NPC取得/バフ宣言/回復/攻撃/固定値/宣言使用)→通常判定(共通前段=buildUsageCheckContext
  * →TnxCheckFlow.open)。**組み合わせ(コンボ)の可否はユーザー/RL が決めるものであり、システム側は
  * 一切制限しない。** extraOpen は各入口が注入する追加文脈(reaction/movement/requestMessageId/
  * substitution/manualMod・目標値上書き等)で、通常判定の open へ最後に合流する。treatment は
- * 治療メニュー起点の prebound 文脈で、回復フローの分岐が消費する(open へは流れない・2026-07-18)。
- * usageId は用途の直接指定(アイテムシートの使用ボタン=ピッカーを出さない・2026-07-16 統合)。
+ * 治療メニュー起点の prebound 文脈で、回復フローの分岐が消費する(open へは流れない)。
+ * usageId は用途の直接指定(アイテムシートの使用ボタン=ピッカーを出さない)。
  * @param {Actor} actor 起動アクター
  * @param {Item} item 起動する技能/アイテム
  * @param {object} [extraOpen] TnxCheckFlow.open へ合流する追加パラメータ(既定値を上書き可)。
- *   miracleFree={messageId}: 《プリーズ！》の要求カードから使わされる神業(残回数ゲートも消費も無い・17-4)。
- *   asOther={uuid,name,source}: 効果の参照/コピー(17-5)の解決済みの参照先(再入時に載る)
+ *   miracleFree={messageId}: 《プリーズ！》の要求カードから使わされる神業(残回数ゲートも消費も無い)。
+ *   asOther={uuid,name,source}: 効果の参照/コピーの解決済みの参照先(再入時に載る)
  * @returns {Promise<boolean|undefined>} 神業の分岐は発動したか(要求カードが使用済みを記録する)。判定系は未定義
  */
 export async function activateItemCheck(actor, item, extraOpen = {}) {
     // usageId(用途の直接指定)は起動制御のみに使い、open へは流さない
     const { usageId: directUsageId, ...openExtra } = extraOpen;
 
-    // 故障/破壊(2026-07-18): 故障または破壊したアウトフィットはロール(使用)できない。修理用途は
+    // 故障/破壊: 故障または破壊したアウトフィットはロール(使用)できない。修理用途は
     // 〈製作〉技能側にあるため対象外——ここでブロックされるのは壊れたアウトフィット自身のロール
     // (その武器を使う攻撃判定の禁止は useAttack 側)。サービス大分類は免疫(isOutfitUnusable=false)。
     if (OUTFIT_ITEM_TYPES.has(item.type) && isOutfitUnusable(item.system)) {
@@ -80,14 +80,14 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     }
 
     // 既定の挙動: 用途が無ければ、解説をそのままチャット表示する(アイテムの基本機能)。
-    // 用途があればその実行に切り替わる(経路の漏れを作らない=11-6/12-2 の確定方針)。
-    // **用途は種別で絞らない**(2026-07-19 ユーザー指示「宣言用途を勝手に除外しないでください」)——
+    // 用途があればその実行に切り替わる(経路の漏れを作らない)。
+    // **用途は種別で絞らない**——
     // フラグ無しの宣言も含め全用途が候補。下の分岐がすべての用途に実行経路を持つ(宣言は
     // _useDeclarationUsage=消費と適用効果)ため、除外すると到達不能な用途が生まれる。
-    // 旧 usableUsagesOf(フラグ無し宣言を除外)は廃止=アウトフィットのように宣言用途しか
-    // 持たないアイテムがロールできず解説カードに落ちていた。
-    // ※判定要求への応答は別規則(canAnswerCheckRequest=判定タイプ限定・2026-07-19 ユーザー裁定)。
-    // 効果の参照(17-5・《万能道具》《神意》《半身》)は**実体を写す**方式(2026-09-06 方針A)。
+    // フラグ無し宣言も除外しない=アウトフィットのように宣言用途しか
+    // 持たないアイテムがロールできず解説カードに落ちるため。
+    // ※判定要求への応答は別規則(canAnswerCheckRequest=判定タイプ限定)。
+    // 効果の参照(《万能道具》《神意》《半身》)は**実体を写す**方式。
     // 効果を決めた時点で参照先の用途と経験点条件がこの神業へコピーされているので、
     // ここでは何もしない(実行時の間接参照は《突然変異》のコピーだけ=openExtra.asOther)
     let asOther = openExtra.asOther ?? null;
@@ -119,9 +119,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
 
     // 用途を決定（直接指定→カバー再入の引き継ぎ→1つなら自動選択→複数はピッカー表示）。
     // カバーの判定起動(covering)は、待ち受け開始時に確定した用途を再選択せず引き継ぐ。
-    // 技能の組み合わせ(アクター内用途・2026-11-29)は、ベース技能をアイテムとして起動される。
+    // 技能の組み合わせ(アクター内用途)は、ベース技能をアイテムとして起動される。
     // 用途 id がアイテムの用途に無く、アクターの用途にあり、そのベース技能がこのアイテムなら、それを使う。
-    // リアクションでは、アイテムの用途と同じ資格の判定を通るものだけ(2026-11-30 リアクションの組み合わせ)
+    // リアクションでは、アイテムの用途と同じ資格の判定を通るものだけ(リアクションの組み合わせ)
     const comboUsage = id => {
         if (asOther) return null;
         const usage = (actor.system.actions ?? []).find(a => a._id === id && a.baseSkillRef?.itemId === item.id);
@@ -129,11 +129,11 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     };
     let selectedUsage;
     if (reaction?.usage) {
-        // リアクションの一覧で選んだ組み合わせ(2026-12-12): 用途の構成と違うときは、その構成を書き入れた
+        // リアクションの一覧で選んだ組み合わせ: 用途の構成と違うときは、その構成を書き入れた
         // 保存しない用途が渡される(selectReactionSkill)。資格は判定の直前に最終検証で確かめる
         selectedUsage = reaction.usage;
     } else if (openExtra.damageModify?.usage) {
-        // ダメージのカードの「このダメージを修正する技能を使う」で選んだ組み合わせ(2026-12-12): 構成を書き入れた保存しない用途。
+        // ダメージのカードの「このダメージを修正する技能を使う」で選んだ組み合わせ: 構成を書き入れた保存しない用途。
         // 判定の文脈(完了継続 damageModify)には用途そのものは持たせない
         const { usage, ...rest } = openExtra.damageModify;
         selectedUsage = usage;
@@ -148,9 +148,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         const selectableUsages = reactionUsages.filter(u => !u.hideFromUsageSelection);
         if (!selectableUsages.length) {
             if (reaction) { ui.notifications.warn("実行可能なリアクション用途がありません。"); return; }
-            // 神業(17-1)は用途が無くても機能する: 残回数ゲート→使用回数の消費→神業カード。
+            // 神業は用途が無くても機能する: 残回数ゲート→使用回数の消費→神業カード。
             // 用途は前提条件でなく、固有の挙動(打ち消し・防御・ダメージ等)を足すためのもの
-            // 《プリーズ！》で使わされる(openExtra.miracleFree)ときは残回数ゲートも消費も無い(17-4)
+            // 《プリーズ！》で使わされる(openExtra.miracleFree)ときは残回数ゲートも消費も無い
             if (item.type === "miracle") return useMiracleWithoutUsage(item, { free: !!openExtra.miracleFree, asOther });
             await item.postDescriptionCard();
             return;
@@ -162,7 +162,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
-    // 神業(17-1): 消費先が空の用途は自身の使用回数×1を既定消費する(使用＝回数消費が定義に
+    // 神業: 消費先が空の用途は自身の使用回数×1を既定消費する(使用＝回数消費が定義に
     if (!openExtra.appearance && item.type !== "miracle" && !openExtra.infoGathering && !ghostCanInteract(actor)) {
         ui.notifications.warn("ゴーストが行動するにはドローンで登場してください。");
         return false;
@@ -176,7 +176,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     }
     // 含まれる。実行時のみ補い保存しない)。用途の分岐(宣言・クリック待ち・治療 等)のどれを
     // 通っても効くよう、用途が決まった直後のここ1か所で差し替える。神業は判定を行わない
-    // 《プリーズ！》で使わされる神業(openExtra.miracleFree・17-4)は「使用済みにならない」=既定消費を補わず
+    // 《プリーズ！》で使わされる神業(openExtra.miracleFree)は「使用済みにならない」=既定消費を補わず
     // 消費先を空にする。以降の全分岐は消費行ゼロで動き(消費ダイアログも出ない)、神業の挙動だけが起こる
     if (item.type === "miracle") {
         selectedUsage = openExtra.miracleFree ? withoutConsumption(selectedUsage) : withDefaultMiracleConsumption(selectedUsage);
@@ -188,14 +188,14 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;
 
-    // カバー(2026-07-16→2026-07-17 タイプ化→2026-12-12 計画 タスク11): 攻撃のカードの「カバーリング」から、
+    // カバー: 攻撃のカードの「カバーリング」から、
     // covering 文脈つきで本関数へ入る(下の通常判定へ合流)。アイテムから使ったときはボタンから使うよう知らせる
     if (selectedUsage.type === "covering" && !openExtra.covering) {
         ui.notifications.info("攻撃のカードの「カバーリング」から使ってください。");
         return;
     }
 
-    // 購入(16-3 追補・2026-08-31): 購入用途をアイテムロールから起動したら、アウトフィットのみの
+    // 購入: 購入用途をアイテムロールから起動したら、アウトフィットのみの
     // 辞典ブラウザ(選択モード)を開いて対象を選ばせる(D&D のドロップエリア起動と同型)。対象の
     // 購入ボタンで購入文脈(openExtra.purchase)つきで本関数へ合流し、通常判定へ流れる
     if (selectedUsage.type === "purchase" && !openExtra.purchase) {
@@ -203,9 +203,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return;
     }
 
-    // ヴィークル準備時(2026-07-18 一般化): 用途フラグ requiresVehicle がオンなら準備済みヴィークルが
+    // ヴィークル準備時: 用途フラグ requiresVehicle がオンなら準備済みヴィークルが
     // 無ければ判定できない。参照は完全に単一(空=準備済みを自動解決)。移動タイプは移動文脈
-    // (達成値÷10 段階の移動カード)をここで注入する(旧・戦闘タブの合成アクションを置換)
+    // (達成値÷10 段階の移動カード)をここで注入する
     if (selectedUsage.requiresVehicle === true) {
         const refId = selectedUsage.vehicleRef?.itemId || "";
         const vehicle = preparedVehicle(actor, refId);
@@ -218,7 +218,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
-    // NPC取得(2026-12-06 タイプへ再分離)は専用フローへ(消費・対象解決・判定・転記・配置を一貫して扱う)
+    // NPC取得は専用フローへ(消費・対象解決・判定・転記・配置を一貫して扱う)
     if (selectedUsage.type === "npcAcquire") {
         try {
             await useNpcAcquire(item, selectedUsage);
@@ -229,7 +229,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return;
     }
 
-    // 治療(2026-07-13→2026-07-17 タイプ化→2026-07-18 一本化): 常に回復フローへ。
+    // 治療: 常に回復フローへ。
     // 治療メニュー起点(openExtra.treatment=患者・クリック状態が確定済み)は prebound 文脈として
     // 渡し、対象解決・回復対象の選択をスキップする(宣言形=即除去/判定形=完了継続 ctx.recovery)
     if (selectedUsage.type === "treatment") {
@@ -242,7 +242,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return;
     }
 
-    // 修理(2026-07-18 タイプ化): 専用フローへ(対象解決→修理可能な故障アウトフィットの選択→
+    // 修理(タイプ化): 専用フローへ(対象解決→修理可能な故障アウトフィットの選択→
     // 判定へ。完了継続 ctx.repair が成功で故障を解除)。判定のみ(selectableForm なし)。
     if (selectedUsage.type === "repair" && !openExtra.repair) {
         try {
@@ -254,7 +254,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return;
     }
 
-    // 改造(16-4): 専用フローへ(対象解決→対象アウトフィット選択→項目選択(判定前)→判定。
+    // 改造: 専用フローへ(対象解決→対象アウトフィット選択→項目選択(判定前)→判定。
     // 完了継続 ctx.modification が成功で改造行を適用)
     if (selectedUsage.type === "modification" && !openExtra.modification) {
         try {
@@ -266,8 +266,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return;
     }
 
-    // 攻撃(攻撃タイプ・2026-07-17 再編)は専用フローへ(武器解決・対象決定・成否保留の
-    // 対決判定カード・リアクション対決=12-2)
+    // 攻撃(攻撃タイプ)は専用フローへ(武器解決・対象決定・成否保留の
+    // 対決判定カード・リアクション対決)
     if (isAttackUsage(selectedUsage)) {
         try {
             await useAttack(item, selectedUsage);
@@ -278,7 +278,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return;
     }
 
-    // 対決判定(2026-07-17 ユーザー確定): 対決欄に「-」「なし」以外の行がある判定は、成否保留の
+    // 対決判定: 対決欄に「-」「なし」以外の行がある判定は、成否保留の
     // 対決判定カードへ(攻撃は上の専用フローが同カードを出す)。リアクション・カバー・判定要求の
     // 文脈で行う判定は対決の入れ子にしない(その判定自体が対決・要求の解決側のため)
     if (executionFormOf(selectedUsage) === "check" && !Number.isFinite(selectedUsage.fixedResult)
@@ -311,7 +311,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         };
     }
 
-    // 固定達成値の用途(フェーズ11-5・Check_Rules「固定値判定」): カードも出さず能力値も参照せず、
+    // 固定達成値の用途(Check_Rules「固定値判定」): カードも出さず能力値も参照せず、
     // 記載の数値がそのまま達成値になる。エキストラが行える唯一の判定形(他アクターでも使用可)
     if (Number.isFinite(selectedUsage.fixedResult)) {
         if (reaction) {
@@ -330,9 +330,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     }
 
     // 宣言(実行フラグなし)の使用: 判定を行わず消費と適用効果だけ処理する。用途の直接指定
-    // (アイテムシートの使用ボタン)に加え、**アイテムロールからも到達する**(2026-07-19 ユーザー指示で
-    // 候補から除外しなくなった。2026-07-16 にアイテムシートから移設・統合した実行本体は同じ)
-    // 防御タイプ(17-2・神業専用): 動作で分岐する。受けた後に消す=治療の宣言形(回復フロー)。
+    // (アイテムシートの使用ボタン)に加え、**アイテムロールからも到達する**
+    // (候補から除外しない。実行本体は同じ)
+    // 防御タイプ(神業専用): 動作で分岐する。受けた後に消す=治療の宣言形(回復フロー)。
     // 適用前に防ぐ/打ち消し/回避=クリック待ち(消費は待ち受け開始時に確定し発動時に適用)
     if (selectedUsage.type === "miracleDefence") {
         const action = selectedUsage.defenceAction || "prevent";
@@ -355,7 +355,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         return true;
     }
 
-    // 即死・社会戦(17-3): 対象解決→消費→結果の選択→神業版のダメージカード(軽減を通さない)
+    // 即死・社会戦: 対象解決→消費→結果の選択→神業版のダメージカード(軽減を通さない)
     if (selectedUsage.type === "miracleKill" || selectedUsage.type === "miracleSocial") {
         try {
             return await useMiracleDamage(actor, item, selectedUsage, { asOther });
@@ -365,7 +365,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             return false;
         }
     }
-    // 破壊(17-3): 対象解決→未破壊のアウトフィットを選ぶ→神業カードに結果行と適用ボタン
+    // 破壊: 対象解決→未破壊のアウトフィットを選ぶ→神業カードに結果行と適用ボタン
     if (selectedUsage.type === "miracleDestroy") {
         try {
             return await useMiracleDestroy(actor, item, selectedUsage, { asOther });
@@ -375,7 +375,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             return false;
         }
     }
-    // 宣言の効果(17-4/17-6・神業の宣言タイプ): 設定があれば専用の流れ。addUse/requestUse=他の神業への
+    // 宣言の効果(神業の宣言タイプ): 設定があれば専用の流れ。addUse/requestUse=他の神業への
     // 干渉(対象1人→消費→神業カードの段・適用/使用は対象の操作者)／swapDamage=《神出鬼没》(状態の
     // 入れ替え・適用は RL か両者の操作者)／acquireOutfit=《タイムリー》《買収》(辞典ブラウザで選んで
     // 再入→複製を付与・神業由来の印=常備化できない)／insensible=《不可知》(次の行動に印)
@@ -409,13 +409,13 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
-    // 神業専用タイプ(17-2)は判定を行わない。宣言=17-1 の宣言経路(神業カード＋適用効果)
+    // 神業専用タイプは判定を行わない。宣言は宣言の経路(神業カード＋適用効果)
     if (selectedUsage.type === "declaration" || isMiracleType(selectedUsage.type)) {
         return await useDeclarationUsage(actor, item, selectedUsage, { asOther }) === true;
     }
 
     // リアクションの適用効果は攻撃者へ返す(リアクションの対象は「なし」=万一 AE があれば攻撃者に
-    // 付与・2026-07-15 ユーザー確定)。攻撃者を対象上書きとして渡し、対象確認ダイアログを挟まない。
+    // 付与)。攻撃者を対象上書きとして渡し、対象確認ダイアログを挟まない。
     let effectTargetOverride;
     if (openExtra.reaction) {
         effectTargetOverride = [];
@@ -427,14 +427,14 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             const atkActor = atkDoc?.actor ?? atkDoc;
             if (atkActor) effectTargetOverride = [{ uuid: atkActor.uuid, name: atkActor.name }];
         } else if (atkMsg?.getFlag(game.system.id, "checkReaction")) {
-            // 判定へのリアクション(6-5): 判定したキャラクターへ返す
+            // 判定へのリアクション: 判定したキャラクターへ返す
             const checker = game.actors.get(atkMsg.getFlag(game.system.id, "checkRecheck")?.actorId);
             if (checker) effectTargetOverride = [{ uuid: checker.uuid, name: checker.name }];
         }
     }
 
     // 判定起動の共通前段(エキストラ制限・不備検知・参加技能・報酬点・消費・適用効果・目標値)。
-    // 攻撃/NPC取得/回復の専用フローも同じ前段を通る(2026-07-16 一本化)
+    // 攻撃/NPC取得/回復の専用フローも同じ前段を通る
     const base = await buildUsageCheckContext(actor, item, selectedUsage, {
         effectTargetOverride,
         // ダメージのカードから使う判定は、カードで選んだ対象の行。攻撃のカードの「カバーリング」は、カバーする対象。
@@ -447,15 +447,15 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     if (!base) return;
 
     // リアクション用途の追加挙動(範囲攻撃へのリアクション/攻撃を失敗させる)を reaction 文脈へ載せる
-    // (完了継続 completeReactionFromCheck が参照する・2026-07-15)
+    // (完了継続 completeReactionFromCheck が参照する)
 
-    // extraCheckBonuses(14-5): 入口が供給する追加の判定ボーナス行(固定ラベル可)。上書きでなく
+    // extraCheckBonuses: 入口が供給する追加の判定ボーナス行(固定ラベル可)。上書きでなく
     // 共通前段の checkBonuses へ**追記**する(例=登場判定の危険値ペナルティ)
     const { extraCheckBonuses, ...restOpen } = openExtra;
     await TnxCheckFlow.open({
         ...base,
         // 各入口が注入する追加文脈(reaction/treatment/movement/requestMessageId・目標値上書き等)を
-        // 最後に合流(既定値を上書き可)。起動集約の要=各入口はここに文脈を載せるだけ(2026-07-15)
+        // 最後に合流(既定値を上書き可)。起動集約の要=各入口はここに文脈を載せるだけ
         ...restOpen,
         // 入口が目標値を差し替えたら、それは用途から来た目標値ではない(導き直さない)
         ...(Object.hasOwn(restOpen, "targetValue") ? { targetValueFromUsage: false } : {}),
@@ -467,19 +467,19 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
 }
 
 /**
- * 宣言(実行フラグなし)の使用(2026-07-16 アイテムシートの使用ボタンから移設): 判定を行わず、
- * 使用回数の消費(使用時に確定・適用)→解説カード(postDescriptionCard)を投稿する
- * (2026-08-30 統合)。適用効果があればカード末尾に「効果を適用」ボタンが注入される。
+ * 宣言(実行フラグなし)の使用: 判定を行わず、
+ * 使用回数の消費(使用時に確定・適用)→解説カード(postDescriptionCard)を投稿する。
+ * 適用効果があればカード末尾に「効果を適用」ボタンが注入される。
  */
 export async function useDeclarationUsage(actor, item, usage, { asOther = null } = {}) {
-    // 対象解決(2026-08-30 是正): 宣言も判定系と同じ決定表駆動の対象解決を通す(自身/単体の
-    // 自動セルフ等)。従来は素通りでレティクル頼み=対象=自身の宣言がノーターゲットで
-    // 「対象なし」になる欠陥だった。キャンセルは中止(消費より前に置く)
+    // 対象解決: 宣言も判定系と同じ決定表駆動の対象解決を通す(自身/単体の
+    // 自動セルフ等)。レティクル頼みにしない=対象=自身の宣言がノーターゲットで
+    // 「対象なし」になるのを避ける。キャンセルは中止(消費より前に置く)
     const resolvedTargetRefs = await resolveUsageTargetRefs(actor, usage);
     if (resolvedTargetRefs === null) return;
 
     // 分身は本体側カウンターへ差し替えて共有(Troops.md)。神業の既定消費は起動関数で用途に
-    // 補われて届く(17-1)
+    // 補われて届く
     const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
     if (plan === null) return;
@@ -487,24 +487,23 @@ export async function useDeclarationUsage(actor, item, usage, { asOther = null }
 
 
 
-    // 用途の適用効果: ペイロードを組んで解説カードに載せる(判定を伴わない用途=宣言等・
-    // 2026-07-10)。使用カードはアイテムの解説カードに統合(2026-08-30 ユーザー承認)——宣言は
+    // 用途の適用効果: ペイロードを組んで解説カードに載せる(判定を伴わない用途=宣言等)。
+    // 使用カードはアイテムの解説カードに統合——宣言は
     // 判定を行わず組み合わせも無いため、効果文=解説をカードで卓に提示する。適用効果が
     // あれば効果セクション(トレイ)が末尾に注入され、無くてもカードは出す
-    // (旧・実行者ローカル通知はカード化に伴い廃止=他クライアントに見えなかった)。
-    // 神業は神業カード(印つき・条件と残り使用回数を持つ)で出す(17-1)。神業は「適用される効果」を
-    // 持たない(2026-09-07 ユーザー指示で用途シートのセクションごと削除)ため、ペイロードも組まない。
-    // 解説の段(効果文と条件)は**具体的な効果を持たない宣言**のときだけ出す(2026-09-05 ユーザー指示)。
+    // 神業は神業カード(印つき・条件と残り使用回数を持つ)で出す。神業は「適用される効果」を
+    // 持たない(用途シートにそのセクションは無い)ため、ペイロードも組まない。
+    // 解説の段(効果文と条件)は**具体的な効果を持たない宣言**のときだけ出す。
     // 宣言の効果(使用回数+1・神業を使わせる・入れ替え 等)を持つ用途は結果がカードに出る
     if (item.type === "miracle") { await postMiracleCard(item, { asOther }); return true; }
     const usageEffects = await prepareUsageEffectPayload(actor, asOther?.source ?? item, usage,
         { targetOverride: resolvedTargetRefs });
     await item.postDescriptionCard({ usageEffects });
-    return true; // 発動した(神業の要求カードが使用済みを記録する・17-4)
+    return true; // 発動した(神業の要求カードが使用済みを記録する)
 }
 
 /**
- * 固定達成値の判定結果をチャットへ出す(フェーズ11-5・Check_Rules「固定値判定」)。
+ * 固定達成値の判定結果をチャットへ出す(Check_Rules「固定値判定」)。
  * カード・能力値・報酬点を使わないため通常の判定フロー(TnxCheckFlow)を経由しない。
  * flags は通常判定と同じ checkResult 形で持たせ、対決の読み取り等から同様に扱えるようにする。
  */
@@ -549,14 +548,13 @@ export async function postFixedCheckResult(actor, item, usage) {
 
 /** 複数の用途を D&D スタイルの縦ボタンダイアログで選択させる */
 export async function promptCheckUsage(usages, skillName) {
-    // 宣言(判定を行わない用途)は判定と並ぶため別アイコンで区別する(2026-07-19 に候補へ復帰)
+    // 宣言(判定を行わない用途)は判定と並ぶため別アイコンで区別する(に候補へ復帰)
     const iconFor = (u) => u.type === "npcAcquire" ? "fas fa-users"
         : isAttackUsage(u) ? "fas fa-burst"
             : isReactionType(u.type) ? "fas fa-shield-halved"
                 : executionFormOf(u) === "declaration" ? "fas fa-bullhorn" : "fas fa-diamond";
     // 名前が空のときは実効名「タイプ名（親アイテム名）」(usageDisplayName と同一規約)。
-    // 親名は素の名前=実効名規約どおり(2026-07-19 訂正: 旧コメント「呼び出し側で〈〉整形済み」は
-    // 実装と食い違い——呼び出し側は従来から item.name を渡している)
+    // 親名は素の名前=実効名規約どおり(呼び出し側は item.name を渡す)
     const labelFor = (u) => usageDisplayName(u, skillName);
     const buttons = [
         ...usages.map((u, i) => ({

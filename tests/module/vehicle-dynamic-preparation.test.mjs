@@ -20,7 +20,7 @@ describe("登場中のヴィークル準備", () => {
             { _id: "weapon", "system.isPrepared": false }, { _id: "armor", "system.isPrepared": false },
         ], { tnxVehicleTransition: true });
     });
-    it("ドローンなしでは従来どおり防具だけを解除する", async () => {
+    it("ドローンなしでは防具だけを解除する", async () => {
         const weapon = item("weapon", "weapon");
         const armor = item("armor", "armor");
         const actor = { items: [weapon, armor], updateEmbeddedDocuments: vi.fn(async () => []) };

@@ -7,7 +7,7 @@
  *
  * 対象辞典(system.json packs): general-skills(一般技能) / style-skills(スタイル技能) / works-skills(ワークス専用技能)。
  *
- * **技能の源は辞典とワールド直下の両方**(2026-08-12 ユーザー指示)。アイテムの置き場所で選べる
+ * **技能の源は辞典とワールド直下の両方**。アイテムの置き場所で選べる
  * 技能の集合が変わらないようにするためで、収集層(loadSkillEntries / loadDictionarySkillItems)で
  * 合成するので、その上に乗る選択肢・逆引き・カスケードは呼び出し側を変えずに両方を見る。
  * 技能でない辞典(スタイル・組織)にはワールドの源を置かない。
@@ -33,8 +33,8 @@ export const STYLE_PACK = "tokyo-nova-axleration.styles";
 export const ORGANIZATION_PACK = "tokyo-nova-axleration.organizations";
 
 // 固有名詞技能の小分類: 識別キープレフィックス → ラベル(カスケード P3a-2/P4 の絞り込み)。
-// 並びは正規ソート順(GENERAL_SKILL_SORT_PREFIXES のプレフィックス位置・2026-07-19 ユーザー指示=
-// 技能選択の並びをシートのソート順へ統一)。選択肢化はこの記載順に依存する。
+// 並びは正規ソート順(GENERAL_SKILL_SORT_PREFIXES のプレフィックス位置。
+// 技能選択の並びはシートのソート順に揃える)。選択肢化はこの記載順に依存する。
 export const ONOMASTIC_TYPES = {
   craft:   "製作",
   art:     "芸術",
@@ -43,8 +43,8 @@ export const ONOMASTIC_TYPES = {
   contact: "コネ",
 };
 
-// 社会技能の下位区分(2026-08-26 裁定=データに持つ)。従来の「対象が有限なため列挙で代替」
-// (Character_Creation)は、団体社会がほぼ無限に増えうるため前提が崩れた。設定は辞典側の
+// 社会技能の下位区分(データに持つ)。団体社会はほぼ無限に増えうるため、
+// 対象を列挙で代替することはしない。設定は辞典側の
 // generalSkill.societyClass(未設定=どの下位区分にも属さない・「あらゆる社会」には属する)。
 export const SOCIETY_CLASSES = {
   nation:       "国家社会",
@@ -54,8 +54,8 @@ export const SOCIETY_CLASSES = {
 };
 
 /**
- * 固有名詞技能の区分(2026-08-26 裁定)。**区分フィールド優先・空/不明ならプレフィックス導出**。
- * 既存の辞典エントリはフィールド未設定でもプレフィックスで従来どおり働く(移行不要)。
+ * 固有名詞技能の区分。**区分フィールド優先・空/不明ならプレフィックス導出**。
+ * 既存の辞典エントリはフィールド未設定でもプレフィックスで働く(移行不要)。
  * @param {{onomasticType?: string, identificationKey?: string}} systemLike 技能の system 相当
  * @returns {string} 区分トークン(ONOMASTIC_TYPES のキー)。導出できなければ ""
  */
@@ -67,7 +67,7 @@ export function onomasticTypeOf({ onomasticType, identificationKey } = {}) {
 }
 
 /**
- * 固有名詞技能のアイテム名を「区分ラベル＋全角コロン＋固有名詞」で合成する(2026-08-26)。
+ * 固有名詞技能のアイテム名を「区分ラベル＋全角コロン＋固有名詞」で合成する。
  * シートは名前欄の左に区分プレフィックスを表示し、入力された固有名詞と本関数で合成して保存する。
  * @param {string} type 区分トークン(ONOMASTIC_TYPES のキー)
  * @param {string} suffix 固有名詞部分
@@ -132,7 +132,7 @@ export function isWholeCategoryToken(value) {
 export function resolveComboSkillName(value, skillNames = {}) {
   const v = String(value ?? "").trim();
   if (!v) return "";
-  // 解決に専念し**素の技能名**を返す(2026-07-18 一本化): 〈〉付与は表示側で formatSkillName が唯一行う。
+  // 解決に専念し**素の技能名**を返す: 〈〉付与は表示側で formatSkillName が唯一行う。
   // 辞典で解決できない生値はそのまま返す
   if (isWholeCategoryToken(v)) {
     const kind = v.slice(1);
@@ -207,7 +207,7 @@ export function buildSkillCascadeSteps(data, path = {}) {
     }
   } else if (path.dict === "style") {
     const styleOpts = { "": "-" };
-    // 並びはスタイルの正規順(2026-08-12 指示)。ここは技能側の style フィールドから拾うため、
+    // 並びはスタイルの正規順。ここは技能側の style フィールドから拾うため、
     // 辞典の並び(loadSkillEntries)には乗らない。正規順に無いキーは末尾へ名前順で置く。
     const styleKeys = [...new Set(style.map((x) => x.style).filter(Boolean))].sort((a, b) => {
       const pa = styleSortPosition(a);
@@ -233,9 +233,9 @@ export function buildSkillCascadeSteps(data, path = {}) {
 
 const _cache = new Map();
 
-// 技能辞典に対応する**ワールド直下**の技能(2026-08-12 ユーザー指示)。アイテムの置き場所で
+// 技能辞典に対応する**ワールド直下**の技能。アイテムの置き場所で
 // 選べる技能の集合が変わらないようにするための第二の源で、**技能だけ**に置く
-// ——スタイル辞典・組織辞典など技能でないパックには源が無く、従来どおり辞典のみを読む。
+// ——スタイル辞典・組織辞典など技能でないパックには源が無く、辞典のみを読む。
 // スタイル技能とワークス専用技能はどちらも type="styleSkill" で、works.value で分かれる。
 const WORLD_SKILL_SOURCES = {
   [SKILL_PACKS.general]: (i) => i.type === "generalSkill",
@@ -271,10 +271,10 @@ function toSkillEntry(src, uuid) {
     organization: sys.special?.works?.organization ?? "",
     isAction: sys.isAction === true,
     suits: { ...(sys.suits ?? {}) },
-    // 用途タイプの所持(2026-07-18): 対決欄の無印技能名行の吸収判定に使う(その技能が手段の
+    // 用途タイプの所持: 対決欄の無印技能名行の吸収判定に使う(その技能が手段の
     // リアクション用途タイプを持つか)。アクター未所持(辞典アイテム編集等)でも参照できる索引
     usageTypes: [...new Set((sys.actions ?? []).map((a) => a?.type).filter(Boolean))],
-    // 固有名詞技能の区分・社会下位区分(2026-08-26 裁定。指定充足の条件照合に使う)
+    // 固有名詞技能の区分・社会下位区分(指定充足の条件照合に使う)
     onomasticType: sys.onomasticType ?? "",
     societyClass:  sys.societyClass ?? "",
   };
@@ -309,7 +309,7 @@ async function loadPackSkillEntries(packName, { strict = false } = {}) {
   const pack = game.packs?.get(packName);
   if (!pack) return [];
   try {
-    // インデックスで読む(getDocuments 禁止・2026-07-17 是正): getDocuments はパック内の
+    // インデックスで読む(getDocuments 禁止): getDocuments はパック内の
     // 全キャッシュ文書を**新しいインスタンスに差し替える**ため、開いている辞典アイテムの
     // シートが孤児インスタンスに取り残され、以後の更新(用途の削除等)が画面に反映されなく
     // なる(データは更新されるのにシートだけ古いまま)。必要な値はインデックスで全て取れる
@@ -363,12 +363,12 @@ function loadWorldSkillEntries(packName) {
 
 /**
  * 1 つの辞典から `{identificationKey, name, uuid, …}` の配列を読み込む(identificationKey 無しは除外)。
- * **技能の辞典は、辞典(compendium)とワールド直下の両方を源とする**(2026-08-12 ユーザー指示)。
+ * **技能の辞典は、辞典(compendium)とワールド直下の両方を源とする**。
  * 辞典分はキャッシュ・ワールド分は都度読み(作った直後に候補へ出る)・同じ識別キーは辞典を優先。
- * 並びは正規ソート順(シートの技能リストと同じ・2026-07-19 ユーザー指示で名前順から変更)。
+ * 並びは正規ソート順(シートの技能リストと同じ)。
  * スタイル辞典だけは技能の正規順を持たないため、スタイルの正規順(STYLE_SORT_KEYS)で並べる
- * (2026-08-12 ユーザー指示・スタイル選択プルダウンの並びをシステム内で固定するため)。
- * どちらの正規位置も持たない項目(ワークス等)は従来どおり名前順。
+ * (スタイル選択プルダウンの並びをシステム内で固定するため)。
+ * どちらの正規位置も持たない項目(ワークス等)は名前順。
  * @param {string} packName compendium の完全名
  * @param {{refresh?: boolean}} [options] 明示的な再読み込み。失敗時は例外を呼び出し元へ返す。
  * @returns {Promise<{identificationKey: string, name: string, uuid: string}[]>}
@@ -383,10 +383,10 @@ export async function loadSkillEntries(packName, { refresh = false } = {}) {
 
 /**
  * 全技能辞典(一般・スタイル・ワークス)**とワールド直下**の技能を、チェーン解決・自動入力・
- * 候補表示に使える軽量な技能オブジェクト `{id, name, type, system}` の配列で返す(2026-07-18 統一・
- * ワールド直下の追加は 2026-08-12)。アクター非所持の用途のベース技能/組み合わせ候補はここを参照する
- * ——辞典アイテムの同パック限定/ワールド直下は game.items のみ、という区別を撤去する。
- * getIndex で必要フィールドだけを引く(文書インスタンスを作らない＝KI-026 の孤児化を起こさない)。
+ * 候補表示に使える軽量な技能オブジェクト `{id, name, type, system}` の配列で返す。
+ * アクター非所持の用途のベース技能/組み合わせ候補はここを参照する
+ * ——辞典アイテムの同パック限定/ワールド直下は game.items のみ、という区別をしない。
+ * getIndex で必要フィールドだけを引く(文書インスタンスを作らない＝孤児化を起こさない)。
  * 同じ識別キーは辞典を優先する(収集層と同じ規則)。
  * @returns {Promise<Array<{id:string, name:string, type:string, system:object}>>}
  */
@@ -448,7 +448,7 @@ export async function loadOnomasticChoices(prefix) {
 }
 
 /**
- * 一般技能辞典を分類ごとのグループに束ねた選択肢を返す(2026-07-19 ユーザー指示・判定要求の
+ * 一般技能辞典を分類ごとのグループに束ねた選択肢を返す(判定要求の
  * 技能プルダウン等)。グループ=「無条件取得技能」＋固有名詞小分類(製作/芸術/操縦/社会/コネ)。
  * グループの並びは正規ソート順での初出位置(無条件取得技能→製作→芸術→操縦→社会→コネ)・
  * グループ内も正規ソート順(=シートの技能リストと同じ並び)。
@@ -482,7 +482,7 @@ export function groupGeneralSkillEntries(entries) {
 }
 
 /**
- * 一般技能辞典の「識別キー→現在名」逆引き Map を返す(14-7)。識別キー参照の表示解決
+ * 一般技能辞典の「識別キー→現在名」逆引き Map を返す。識別キー参照の表示解決
  * (シーン指定技能チップ・情報項目の技能行など)に共用する。
  * @returns {Promise<Map<string,string>>}
  */
@@ -492,7 +492,7 @@ export async function loadGeneralSkillNameByKey() {
 }
 
 /**
- * 識別キー→区分情報(固有名詞技能の区分・社会下位区分)のマップ(2026-08-26)。
+ * 識別キー→区分情報(固有名詞技能の区分・社会下位区分)のマップ。
  * 指定充足の条件照合(standInMatchesKey)に使う。辞典+ワールド直下(loadSkillEntries)から
  * 生きた解決で組む(キャストの技能コピーは参照しない=既存データの移行不要)。
  * @returns {Promise<Map<string, {type: string, societyClass: string}>>}
@@ -520,9 +520,9 @@ export function stripSkillCategory(name, category) {
 }
 
 /**
- * **指定技能の表示規則(唯一の入口・2026-08-15 ユーザー指示で一本化)**。
+ * **指定技能の表示規則(唯一の入口)**。
  *
- * 表記は登場判定に揃える: **同じ小分類の固有名詞技能は一つに束ね**(2026-08-09 ユーザー指示)、
+ * 表記は登場判定に揃える: **同じ小分類の固有名詞技能は一つに束ね**、
  * 社会が2つなら〈社会：N◎VA、ストリート〉・コネが2つなら〈コネ：キース・シュナイダー、エウラリア〉。
  * 束ねる位置はその小分類の初出位置、小分類を持たない技能(無条件取得技能)は個別に並ぶ。
  * 束ねた組どうしは**区切り無し**で連結する(〈社会：ストリート、警察〉〈電脳〉)。

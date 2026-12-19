@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { hiddenActorFields, hasKagemushaStyle, hiddenActorItems } from "../../scripts/rules/actor-hidden-fields.mjs";
 
-// アクターで、切り替えによって非表示になる項目を戻す(2026-12-06 ユーザー方針「例外はありません」)
+// アクターで、切り替えによって非表示になる項目を戻す
 const paths = (type, system, env) => hiddenActorFields(type, system, env).map(f => f.path);
 
 describe("hiddenActorFields()", () => {
@@ -25,7 +25,7 @@ describe("hasKagemushaStyle()", () => {
     });
 });
 
-describe("hiddenActorItems()（隠れた埋め込みアイテム・2026-12-10）", () => {
+describe("hiddenActorItems()（隠れた埋め込みアイテム）", () => {
     const style = (id, system = {}) => ({ id, type: "style", system: { level: 1, isPersona: false, isKey: false, ...system } });
     const org = id => ({ id, type: "organization", system: {} });
     it("分身以外: 2つ目以降のスタイルを削除し、残る1つはレベル1・役割オフに戻す", () => {

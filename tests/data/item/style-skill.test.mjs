@@ -18,10 +18,10 @@ it("moves legacy acquisition modification to the skill without overwriting an ex
   expect(StyleSkillDataModel.migrateData({ ...structuredClone(legacy), acquisitionModification: "" }).acquisitionModification).toBe("");
 });
 
-it("リアクション・カバーの切り替えは、資格に値があればオンにし、オフには決してしない(2026-12-08・12-12 資格だけを見る)", () => {
+it("リアクション・カバーの切り替えは、資格に値があればオンにし、オフには決してしない(資格だけを見る)", () => {
   const m = src => StyleSkillDataModel.migrateData(structuredClone(src));
   expect(m({ actionQualifications: ["dodge"] }).reacts).toBe(true);
-  // 受け値・判定失敗・軽減・改造値は組み合わせた判定への修正で、資格ではない(2026-12-12)
+  // 受け値・判定失敗・軽減・改造値は組み合わせた判定への修正で、資格ではない
   expect(m({ guardBonusSelf: "2" }).reacts).toBeUndefined();
   expect(m({ reactionFailsCheck: true }).reacts).toBeUndefined();
   expect(m({ damageReductionCategories: { physical: true, mental: false, social: true } }).reacts).toBeUndefined();
@@ -34,7 +34,7 @@ it("リアクション・カバーの切り替えは、資格に値があれば�
   expect(m({ "actions": [] }).reacts).toBeUndefined();
 });
 
-it("技能の「ヴィークル準備時」(旧)は、行動ごとの印へ移す(2026-12-12)", () => {
+it("技能の「ヴィークル準備時」(旧)は、行動ごとの印へ移す", () => {
   const m = src => StyleSkillDataModel.migrateData(structuredClone(src));
   expect(m({ requiresVehicle: true }).vehicleActions).toEqual(["move", "escape", "dodge", "moveBlockReaction", "escapeBlockReaction"]);
   expect(m({ requiresVehicle: false }).vehicleActions).toBeUndefined();
@@ -157,7 +157,7 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(schema.styleSkillCategory.options.initial).toBe("special");
     });
 
-    it("unique は StringField で initial が 'none'(template.json の '' は誤り)", () => {
+    it("unique は StringField で initial が 'none'", () => {
       expect(schema.unique).toBeInstanceOf(MockStringField);
       expect(schema.unique.options.initial).toBe("none");
     });
@@ -220,12 +220,12 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       });
     }
 
-    it("weaponUseMandatory は BooleanField で initial が false (10-2 武器使用義務)", () => {
+    it("weaponUseMandatory は BooleanField で initial が false (武器使用義務)", () => {
       expect(schema.weaponUseMandatory).toBeInstanceOf(MockBooleanField);
       expect(schema.weaponUseMandatory.options.initial).toBe(false);
     });
 
-    it("取得アイテムを出すスイッチ(旧 acquiresOutfit)は持たない(2026-12-09 インポートボックス常設)", () => {
+    it("取得アイテムを出すスイッチ(旧 acquiresOutfit)は持たない", () => {
       expect(schema.acquiresOutfit).toBeUndefined();
     });
 
@@ -237,7 +237,7 @@ describe("StyleSkillDataModel.defineSchema()", () => {
     }
   });
 
-  describe("レベル自動参照フィールド(フェーズ10-3)", () => {
+  describe("レベル自動参照フィールド", () => {
     it("levelRef は SchemaField で存在する", () => {
       expect(schema.levelRef).toBeInstanceOf(MockSchemaField);
     });
@@ -258,14 +258,14 @@ describe("StyleSkillDataModel.defineSchema()", () => {
     });
   });
 
-  describe("自動取得フィールド(フェーズ10-2)", () => {
+  describe("自動取得フィールド", () => {
     it("autoAcquireItems は {uuid, name} の ArrayField", () => {
       expect(schema.autoAcquireItems).toBeInstanceOf(MockArrayField);
       expect(schema.autoAcquireItems.element.fields.uuid).toBeInstanceOf(MockStringField);
       expect(schema.autoAcquireItems.element.fields.name).toBeInstanceOf(MockStringField);
     });
 
-    it("autoAcquireActors を持たない（2026-07-08 廃止・取得対象は NPC取得用途側で設定）", () => {
+    it("autoAcquireActors を持たない（取得対象は NPC取得用途側で設定）", () => {
       expect(schema).not.toHaveProperty("autoAcquireActors");
     });
   });
@@ -307,7 +307,7 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(schema.miracleRewrite.fields.condition.options.initial).toBe("");
     });
 
-    it("旧・書き換え神業フィールドは持たない（配線されないまま残っていた3つを置き換え）", () => {
+    it("旧・書き換え神業フィールドは持たない", () => {
       expect(schema).not.toHaveProperty("RewrittenTarget");
       expect(schema).not.toHaveProperty("rewritingMiracleName");
       expect(schema).not.toHaveProperty("rewritingMiracleId");
@@ -315,10 +315,10 @@ describe("StyleSkillDataModel.defineSchema()", () => {
   });
 
   // ------------------------------------------------------------------
-  // ★ template.json 未定義・シート参照フィールド(8 個)
+  // 「その他」の自由入力欄(8 個)
   // ------------------------------------------------------------------
 
-  describe("★ template.json 未定義・シートが参照する追加フィールド", () => {
+  describe("「その他」の自由入力欄", () => {
     it("maxLevelNumber が NumberField で initial が 0", () => {
       expect(schema.maxLevelNumber).toBeInstanceOf(MockNumberField);
       expect(schema.maxLevelNumber.options.initial).toBe(0);
@@ -477,7 +477,7 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(schema.uses.fields.spent.options.initial).toBe(0);
     });
 
-    it("uses.max は StringField で initial が空文字(数値も式も受ける・2026-08-09)", () => {
+    it("uses.max は StringField で initial が空文字(数値も式も受ける)", () => {
       expect(schema.uses.fields.max).toBeInstanceOf(MockStringField);
       expect(schema.uses.fields.max.options.initial).toBe("");
     });
@@ -520,7 +520,7 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       expect(StyleSkillDataModel.migrateData({ special: { expCost: 10 } }).special).toEqual({ expCost: 10 });
     });
 
-    it("special.works.isDepartment（部署技能・フェーズ11-4）は initial false", () => {
+    it("special.works.isDepartment（部署技能）は initial false", () => {
       expect(schema.special.fields.works.fields.isDepartment.options.initial).toBe(false);
     });
   });

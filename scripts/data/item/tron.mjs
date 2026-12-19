@@ -4,7 +4,6 @@
  * 使用 template: base + outfitBase + extensible + usage
  * 固有フィールド: identificationKey
  *
- * 準拠データ: template.json > Item.tron
  */
 
 import { SystemDataModel } from "../abstract.mjs";

@@ -1,26 +1,25 @@
 /**
  * @fileoverview 用途の「適用される効果」を、カードの効果セクションから付与する
- * (2026-07-10 ユーザー確定・2026-07-13 v3 再設計・2026-08-30 効果セクション再設計・
- * 正本 Usage_System.md「適用される効果」)。攻撃に限らず全用途が対象。
+ * (正本 Usage_System.md「適用される効果」)。攻撃に限らず全用途が対象。
  *
  * - **効果種別(AE 設定・flags.grantTarget)**: 「通常効果」(既定・値 "target")=ボタン押下で
  *   チェック済みの対象行へ付与。「代償効果」(値 "self")=同じ押下で**同時に使用者へ**付与
- *   (単独のボタンは持たない。フラグ名 grantTarget は当初「付与先: 対象/自分」と命名した
- *   歴史的経緯の保存キーで、表示は効果種別=通常/代償・2026-08-30 命名不良の是正)。
- *   **自動付与はどこにも無い**(旧・付与先「自分」の解決時即時付与は 2026-08-30 廃止)。
- * - **効果セクション(トレイ・2026-08-30 ユーザー確定=D&D 5e のトレイに倣う)**: 「効果」見出しで
+ *   (単独のボタンは持たない。フラグ名 grantTarget は「付与先: 対象/自分」を表す保存キーで、
+ *   表示は効果種別=通常/代償)。
+ *   **自動付与はどこにも無い**。
+ * - **効果セクション(トレイ・D&D 5e のトレイに倣う)**: 「効果」見出しで
  *   開閉する折りたたみ。初期=展開・適用で畳む(クライアントローカルの見た目だけ。適用しても
  *   **メッセージは書き換えない**=適用済みフラグを持たない。適用の正本は対象アクター上の AE)。
  *   対象行=チェックボックス(既定オン)。再展開すれば何度でも押し直せる。
  *   成功報告の文言・通知は出さない(不成立の警告のみ残す)。
- * - **適用タイミング(2026-07-18 ユーザー確定)**: 攻撃用途は効果リストが2つ——`effects`=一般
+ * - **適用タイミング**: 攻撃用途は効果リストが2つ——`effects`=一般
  *   (攻撃では命中時=攻撃カードのセクション。カバー宣言後に押せばカバー側へ乗る)・
  *   `damageEffects`=ダメージ時(ダメージカードのセクション)。タイミングは**リスト所属**で決まり
  *   AE 側には持たせない。「1点でも与えたら」等の条件はコード化せず卓判断に委ねる。
  *   代償効果は所属リストのボタンに同乗する。
  * - **着地(changes のキーで判断)**: アイテム狙いキー(素の system.<パス>/分類/識別キー)が
  *   1つでもあれば**アイテム着地**=付与先アクターの所持アイテムから選択して付与(候補はキーで絞る。
- *   1件なら無確認・0件は警告してスキップ)。それ以外は**アクター着地**(従来どおり)。混在は非対応。
+ *   1件なら無確認・0件は警告してスキップ)。それ以外は**アクター着地**。混在は非対応。
  * - **ターゲット**: 起動時の対象解決(決定表駆動)で確定済みのレティクルが正。通常効果が
  *   無ければターゲットは読まない。
  * - **付与**: 供給元 AE を複製して生成(有効化・flags.grantedFrom で由来を記録)。同一効果
@@ -89,7 +88,7 @@ export function buildGrantedEffectData(eff) {
  * 素の効果データから付与コピーを組み立てる(`buildGrantedEffectData` の実体)。
  *
  * 供給元のドキュメントを持たない効果——アクトのプリセット・その場で組んだ効果——も
- * 同じ経路に乗せるための入口(2026-07-21)。由来 uuid が無い場合は `grantedFrom` を刻まない
+ * 同じ経路に乗せるための入口。由来 uuid が無い場合は `grantedFrom` を刻まない
  * (どこにも紐づかない一回性の効果である、という事実をそのまま記録する)。
  *
  * @param {object} source 効果データ(書き換えない)
@@ -102,15 +101,15 @@ export function buildGrantedEffectDataFrom(source, sourceUuid = null) {
     delete data._id;
     data.disabled = false;   // 付与先で有効化
     data.transfer = false;   // 付与先に直接乗る一回性のインスタンス(自動転送の供給元にしない)
-    // トークン演出(2026-07-11 ユーザー指摘): コアの浮遊テキスト(+効果名)は statuses/changes が
+    // トークン演出: コアの浮遊テキスト(+効果名)は statuses/changes が
     // 無いと出ず、トークン上のアイコンは temporary(statuses あり or 持続時間あり)でないと出ない。
     // statuses が空の効果には付与マーカーの status を注入し、コアの標準演出を全クライアントで
     // 発火させる(CONFIG.statusEffects 未登録の id は HUD パレットには出ない=バッジ表示専用)
     if (!isEnchantment(data) && !(data.statuses?.length)) data.statuses = ["tnx-applied"];
-    // 由来と同一性(2026-07-13 再設計): grantedFrom=付与コピーの印(転送の供給元にならない)・置き換えの単位。
-    // effectId=重複排除の同一性。供給元に無ければ供給元の効果の ID を刻む(2026-12-09)。同じ効果(同じ ID)は
-    // 使用者が違っても重複しない(2026-09-20 の原則)。辞典から取得した技能の効果は、どのキャラクターでも同じ ID。
-    // 以前は uuid(アクター・アイテムを含む)を刻んでいたため、別の使用者の〈時の氏神〉が重なっていた。
+    // 由来と同一性: grantedFrom=付与コピーの印(転送の供給元にならない)・置き換えの単位。
+    // effectId=重複排除の同一性。供給元に無ければ供給元の効果の ID を刻む。同じ効果(同じ ID)は
+    // 使用者が違っても重複しない(の原則)。辞典から取得した技能の効果は、どのキャラクターでも同じ ID。
+    // uuid(アクター・アイテムを含む)を刻むと別の使用者の〈時の氏神〉が重なるため刻まない。
     // ID の無い効果(その場で組んだ効果)だけ uuid を使う
     data.flags = data.flags ?? {};
     const f = data.flags[SYSTEM_ID] = { ...(data.flags[SYSTEM_ID] ?? {}) };
@@ -133,8 +132,8 @@ export function buildGrantedEffectDataFrom(source, sourceUuid = null) {
 
 export function resolveUsageEffectData(actor, parentItem, usage) {
     const out = [];
-    // タイミングはリスト所属で決まる(2026-07-18 ユーザー確定=AE 側には持たせない)。
-    // effects=一般(攻撃では命中時・非攻撃では従来どおり)・damageEffects=攻撃専用のダメージ時
+    // タイミングはリスト所属で決まる(AE 側には持たせない)。
+    // effects=一般(攻撃では命中時・非攻撃では全体を1リストで扱う)・damageEffects=攻撃専用のダメージ時
     const lists = [
         { refs: usage?.effects ?? [], timing: "hit" },
         { refs: usage?.damageEffects ?? [], timing: "damage" },
@@ -148,8 +147,8 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
             const eff = host?.effects?.get(ref.effectId);
             if (!eff) continue;
             const data = buildGrantedEffectData(eff);
-            // 神業由来の印(17-1): 用途の親が神業なら付与コピーに刻む(供給元が組み合わせ側でも
-            // 「神業の用途から生じた効果」であることに変わりない)。読み手は 17-2 以降の治療・
+            // 神業由来の印: 用途の親が神業なら付与コピーに刻む(供給元が組み合わせ側でも
+            // 「神業の用途から生じた効果」であることに変わりない)。読み手は治療・
             // 打ち消しゲート(神業由来の効果は神業でしか解除できない)
             if (parentItem?.type === "miracle") data.flags[SYSTEM_ID].fromMiracle = true;
             out.push({
@@ -157,7 +156,7 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
                 data,
                 grantTarget: eff.flags?.[SYSTEM_ID]?.grantTarget === "self" ? "self" : "target",
                 timing,
-                // 技能の「ウェットの対象には効果がない」(2026-12-07): その技能のエフェクトだけをウェットの対象へ付与しない
+                // 技能の「ウェットの対象には効果がない」: その技能のエフェクトだけをウェットの対象へ付与しない
                 ...(host?.type === "styleSkill" && host.system?.noEffectVsWet === true ? { noEffectVsWet: true } : {}),
                 landing: isEnchantment(data) ? "item" : analyzeGrantLanding(data.system?.changes ?? data.changes),
                 ...(isEnchantment(data) ? { enchantment: {
@@ -173,7 +172,7 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
 }
 
 /**
- * ペイロードの効果エントリを適用タイミングで二分する(2026-07-18)。timing 無し(旧カード互換)は
+ * ペイロードの効果エントリを適用タイミングで二分する。timing 無し(旧カード互換)は
  * ダメージ時扱い。攻撃フロー専用——非攻撃用途はタイミング区分を持たず全効果を一括で扱う。
  * @param {Array<{timing?:string}>|null} effects ペイロードの効果エントリ
  * @returns {{hit:Array, damage:Array}}
@@ -186,10 +185,10 @@ export function splitEffectsByTiming(effects) {
 }
 
 /**
- * 対決判定カード(attackCheck フラグ持ち)での効果ブロックの出し分け(KI-028 是正・2026-07-18)。
+ * 対決判定カード(attackCheck フラグ持ち)での効果ブロックの出し分け。
  * - "attack": 攻撃。一般(命中時)効果はこのカードのボタン・ダメージ時効果はダメージカードのボタン
  * - "button": 非攻撃対決。結果カードと同じ手動ボタンを出す(適用判断は卓)
- * 判定の結果・対象の解決を待たずに常に出す(2026-12-12 計画 タスク9)。
+ * 判定の結果・対象の解決を待たずに常に出す。
  * @param {object|null} f attackCheck フラグ
  * @returns {"attack"|"button"}
  */
@@ -199,8 +198,8 @@ export function attackCardEffectMode(f) {
 
 /**
  * 用途使用時にターゲットしたキャラクターを確定する。付与先「対象」の効果がある用途でのみ呼ぶ。
- * 対象は起動時の対象解決(決定表駆動・2026-07-18)で確定済みのレティクルが正——自身/単体の
- * 自動セルフでセルフバフも成立するため、旧「自分を対象に続行」確認は廃止。ノーターゲット
+ * 対象は起動時の対象解決(決定表駆動)で確定済みのレティクルが正——自身/単体の
+ * 自動セルフでセルフバフも成立するため、「自分を対象に続行」の確認はしない。ノーターゲット
  * (対象なし群の用途)は対象なしのまま運ぶ(レティクル無しへの働きかけは基本的にできない)。
  * @returns {Array<{uuid:string, name:string}>} 現在ターゲット中の対象(重複 uuid は畳む)
  */
@@ -241,8 +240,8 @@ async function pickGrantItem(actor, candidates, effectName) {
 
 /**
  * 付与コピーを生成する。同じ供給元(flags.grantedFrom・無ければ同一性 flags.effectId)の既存付与が居れば
- * **置き換えリフレッシュ**(2026-07-13 ユーザー承認=同一効果は重複しない一般原則の付与形)。stackable は常に新規に並ぶ。
- * 別の使用者の同じ効果は置き換えずに並べる(2026-12-09)。適用は同一性ごとに最も大きい1つなので重ならず、
+ * **置き換えリフレッシュ**(同一効果は重複しない一般原則の付与形)。stackable は常に新規に並ぶ。
+ * 別の使用者の同じ効果は置き換えずに並べる。適用は同一性ごとに最も大きい1つなので重ならず、
  * 弱い付与が強い付与を上書きすることもない。
  * @param {Document} doc 付与先(Actor または Item)
  * @param {object} data AE 生成データ
@@ -274,14 +273,14 @@ export async function createOrRefreshGrant(doc, data, { match = null } = {}) {
  * @returns {Promise<true|"skip"|"cancel">} skip=候補なし(通知済み)・cancel=選択キャンセル
  */
 async function grantUsageEffect(targetActor, entry, replacement = {}) {
-    // 付ける状態の強度に、使用者の「与える」と付与先の「受ける」加算を足す(2026-12-13)
+    // 付ける状態の強度に、使用者の「与える」と付与先の「受ける」加算を足す
     const source = replacement.sourceActor ?? null;
     entry = { ...entry, data: applyConditionMagnitudeMods(entry.data, {
         dealt: source ? collectActorEffectBuffs(source) : [],
         taken: targetActor ? collectActorEffectBuffs(targetActor) : [],
         evaluateDealt: source ? createEffectBonusEvaluator(source) : Number,
         evaluateTaken: targetActor ? createEffectBonusEvaluator(targetActor) : Number }) };
-    // 着地は**付与先の所持アイテムの種別**で決まる(2026-09-02): 技能・神業だけを狙うペイロードは
+    // 着地は**付与先の所持アイテムの種別**で決まる: 技能・神業だけを狙うペイロードは
     // アクターへ着地し、遠隔適用で実効値に届く(付与先を選ばせない・持続の失効掃引にも乗る)
     const changes = entry.data?.system?.changes ?? entry.data?.changes;
     const landing = isEnchantment(entry.data) ? "item" : analyzeGrantLanding(changes, targetActor?.items);
@@ -298,10 +297,10 @@ async function grantUsageEffect(targetActor, entry, replacement = {}) {
         if (Array.isArray(data.system?.changes)) data.system.changes = rewriteGrantChangesForItem(data.system.changes);
         else data.changes = rewriteGrantChangesForItem(data.changes);
         await createOrRefreshGrant(item, data);
-        // 成功報告の通知は出さない(2026-08-30 ユーザー確定=不成立の警告のみ残す)
+        // 成功報告の通知は出さない(不成立の警告のみ残す)
         return true;
     }
-    // ［BS：捕縛］(2026-12-14 計画 タスク34): 付けるときに相手の武器(と生身)を複数選び、選んだ武器ごとに付ける。
+    // ［BS：捕縛］: 付けるときに相手の武器(と生身)を複数選び、選んだ武器ごとに付ける。
     // 同じ供給元でも武器が違えば別の捕縛として並べる(同じ武器なら置き換え)
     if (hasWeaponCondition(entry.data)) {
         const ids = await pickMultiple(`「${entry.name}」の対象（${targetActor?.name ?? ""}）`,
@@ -320,7 +319,7 @@ async function grantUsageEffect(targetActor, entry, replacement = {}) {
 }
 
 /**
- * 複数選ぶダイアログ(2026-12-14 計画 タスク34)。選んだ id の配列(0件もある)、閉じたら null。
+ * 複数選ぶダイアログ。選んだ id の配列(0件もある)、閉じたら null。
  * @param {string} title
  * @param {Array<{id:string, name:string}>} choices
  * @returns {Promise<string[]|null>}
@@ -344,7 +343,7 @@ async function pickMultiple(title, choices) {
 }
 
 /**
- * 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14 計画 タスク34)。相手ごとにアウトフィットを
+ * 相手のアウトフィットを［故障］／［破壊］にする。相手ごとにアウトフィットを
  * 複数選ぶ。相手を書き換える権限が無ければ、神業の破壊と同じく RL に代行させる。
  * @param {Array<{uuid:string, name:string}>} refs
  * @param {string} kind "malfunction" | "destroy"
@@ -392,7 +391,7 @@ export async function applyDelegatedOutfitStatus(data, _user) {
 }
 
 /**
- * 効果の適用先を攻撃・対決判定のカードの対象リストから解決する(2026-12-12 計画 タスク8)。
+ * 効果の適用先を攻撃・対決判定のカードの対象リストから解決する。
  * チェックの付いた対象のみ(targetIncludedOf)。**カバー宣言済みの対象はカバーした側へ付け替える**
  * (「カバー時は効果もダメージもカバー側」裁定)。カバーした側が自分も対象なら1件に畳む。
  * @param {Array<{uuid:string,name:string,state:string,included?:boolean,coveredBy?:{uuid:string,name:string}}>|null} targets
@@ -440,30 +439,29 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
 /**
  * 用途の付与効果ペイロードを作る(結果カードのフラグに載せる形)。効果が無ければ null(何もしない)。
  * 代償効果(grantTarget="self")もペイロードで運び、「効果を適用」押下時に通常効果と**同時に**
- * 使用者へ付与する(2026-08-30 ユーザー確定。旧・解決時の即時自動付与=2026-07-13 の唯一の
- * 自動付与例外は廃止=自動付与はどこにも無い)。
+ * 使用者へ付与する(解決時の即時自動付与はない=自動付与はどこにも無い)。
  * @param {object} [options]
  * @param {Array<{uuid:string,name:string}>|null} [options.targetOverride] 対象を確定済みで渡す
  *   (非 null なら現在のレティクルを読まずこの配列を対象にする)。リアクションで攻撃者を
- *   対象にする用途(リアクションの対象は「なし」=攻撃者へ返す・2026-07-15)。空配列=対象なし。
+ *   対象にする用途(リアクションの対象は「なし」=攻撃者へ返す)。空配列=対象なし。
  * @returns {Promise<{effects:Array, targets:Array, sourceActorUuid:?string}|null>}
  */
 export async function prepareUsageEffectPayload(actor, parentItem, usage, { targetOverride = null } = {}) {
     const entries = resolveUsageEffectData(actor, parentItem, usage);
-    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14・攻撃の用途)。効果が無くても運ぶ
+    // 相手のアウトフィットを［故障］／［破壊］にする(攻撃の用途)。効果が無くても運ぶ
     const outfitStatus = isAttackType(usage?.type) && OUTFIT_STATUS_GRANTS[usage?.outfitStatus] ? usage.outfitStatus : "";
     if (!entries.length && !outfitStatus) return null;
     const targetEntries = entries.filter(e => e.grantTarget === "target");
 
     // 通常効果があるときだけターゲットを読む(起動時の対象解決=決定表駆動で確定済みの
-    // レティクルが正・2026-07-18)。targetOverride(リアクション=攻撃者)が渡されていればそれを対象にする。
+    // レティクルが正)。targetOverride(リアクション=攻撃者)が渡されていればそれを対象にする。
     let targets = [];
     if (targetEntries.length || outfitStatus) {
         targets = targetOverride !== null ? targetOverride : captureUsageTargets();
     }
 
     return {
-        // timing を必ず載せる(2026-07-18 是正: 落とすと splitEffectsByTiming が全てダメージ時と
+        // timing を必ず載せる(落とすと splitEffectsByTiming が全てダメージ時と
         // 見なし、命中時効果がダメージ適用時に付与される)。self=代償効果の印
         effects: entries.map(e => ({ name: e.name, data: e.data, timing: e.timing,
             ...(e.enchantment ? { enchantment: e.enchantment } : {}),
@@ -471,7 +469,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
             ...(e.grantTarget === "self" ? { self: true } : {}) })),
         targets,
         sourceActorUuid: actor?.uuid ?? null, // 代償効果の適用先=使用者
-        // 「ウェットの対象には効果がない」(2026-09-01 承認): ウェットの対象行は付与から外す
+        // 「ウェットの対象には効果がない」: ウェットの対象行は付与から外す
         // (トレイに注記つきで残す=黙って消さない)。代償効果(自分)には効かせない
         ...(usage?.noEffectVsWet === true ? { noEffectVsWet: true } : {}),
         ...(outfitStatus ? { outfitStatus } : {}),
@@ -479,11 +477,10 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
 }
 
 /**
- * 効果セクションの描画/適用に使う文脈をカードの種別から解決する(2026-08-30 再設計)。
- * - 攻撃カード(attackCheck): 命中時(hit)エントリのみ。判定の結果・対象の解決を待たずに出す(2026-12-12 計画
- *   タスク9)。ダメージ時エントリはダメージカードが担う(2026-07-11 ユーザー確定の一本化)。
+ * 効果セクションの描画/適用に使う文脈をカードの種別から解決する。
+ * - 攻撃カード(attackCheck): 命中時(hit)エントリのみ。判定の結果・対象の解決を待たずに出す。ダメージ時エントリはダメージカードが担う。
  *   対象のあるカードの対象行=対象の行でチェックの付いた対象(カバーはカバー側へ付け替え)。
- *   この欄にはチェックボックスを置かない(mode="fixed"・2026-12-12 計画 タスク8)。
+ *   この欄にはチェックボックスを置かない(mode="fixed")。
  * - ダメージカード(damageRoll): 対象行=カードの対象(カバー展開済み)。チェックはその場限り(mode="local")。
  * - それ以外(判定結果/用途使用/リアクション/移動): 対象行=ペイロードの対象。この行のチェックが
  *   判定・宣言の対象のチェックで、変えた値はペイロードの対象の included に保存する(mode="persist")。
@@ -497,7 +494,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
 function usageEffectTrayContext(message) {
     const payload = message.getFlag(SYSTEM_ID, "usageEffects");
     if (!(payload?.effects ?? []).some(e => e?.data) && !payload?.outfitStatus) return null;
-    // 打ち消された効果(神業《チャイ》《平和》・17-2)はトレイごと消える(データには negatedBy が残る)
+    // 打ち消された効果(神業《チャイ》《平和》)はトレイごと消える(データには negatedBy が残る)
     if (payload.negatedBy) return null;
 
     let entries = payload.effects;
@@ -510,7 +507,7 @@ function usageEffectTrayContext(message) {
     const damageF = message.getFlag(SYSTEM_ID, "damageRoll");
     if (attackF) {
         const cardMode = attackCardEffectMode(attackF);
-        // 命中時効果はこのカード。判定の結果・対象の解決を待たずに出す(2026-12-12 計画 タスク9)
+        // 命中時効果はこのカード。判定の結果・対象の解決を待たずに出す
         if (cardMode === "attack") entries = splitEffectsByTiming(payload.effects).hit;
         // 対象のあるカードは、対象の行のチェックが適用先(この欄はチェックボックスを持たない)
         if (attackF.targets?.length) {
@@ -526,12 +523,12 @@ function usageEffectTrayContext(message) {
         mode = "local";
         hasTargetRows = true;
     }
-    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14)のはダメージのカードだけ
+    // 相手のアウトフィットを［故障］／［破壊］にするのはダメージのカードだけ
     const outfitStatus = damageF && OUTFIT_STATUS_GRANTS[payload.outfitStatus] ? payload.outfitStatus : "";
     if (!entries.some(e => e?.data) && !outfitStatus) return null;
-    // 「ウェットの対象には効果がない」(noEffectVsWet・2026-09-01): ウェットの対象行に印を付ける
+    // 「ウェットの対象には効果がない」(noEffectVsWet): ウェットの対象行に印を付ける
     // (トレイでグレーアウト+注記・適用からも除外。判定時点でなく描画/押下時点の状態で判定)。
-    // 技能の同名の設定(2026-12-07)はその技能の効果だけに効く: 付与する効果がすべてそうなら行ごと外し、
+    // 技能の同名の設定はその技能の効果だけに効く: 付与する効果がすべてそうなら行ごと外し、
     // 一部なら行は残して、その効果だけをウェットの対象へ付与しない(wet の印)
     const targetEntries = entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
     const allGated = payload.noEffectVsWet === true
@@ -571,12 +568,12 @@ function isWetTargetRef(uuid) {
  * 結果カード(判定結果/攻撃/ダメージ/用途使用)に効果セクション(トレイ)を描画する。
  * `renderChatMessageHTML` フックから呼ぶ。フラグ `usageEffects` を持つカードにのみ効く。
  *
- * D&D 5e のトレイに倣った形(2026-08-30 ユーザー確定):
+ * D&D 5e のトレイに倣った形:
  * - 「効果」見出しで開閉する折りたたみ。初期=展開・「効果を適用」押下で畳む。折りたたみは
  *   クライアントローカルの見た目だけで、適用しても**メッセージは書き換えない**(適用済み
  *   フラグを持たない=適用の正本は対象アクター上の AE。再展開でいつでも押し直せる=
  *   誤適用・未適用のやり直しを塞がない。非スタッカブルは置き換えリフレッシュで二重にならない)。
- * - 対象行=チェックボックス(既定オン)。旧・除外ダイアログはカード常設の行に置換。
+ * - 対象行=チェックボックス(既定オン)。除外ダイアログは使わず、カード常設の行で切り替える。
  */
 export async function renderUsageEffectButton(message, html) {
     const ctx = usageEffectTrayContext(message);
@@ -616,7 +613,7 @@ export async function renderUsageEffectButton(message, html) {
     });
     block.querySelector('[data-action="trayToggle"]')
         ?.addEventListener("click", async () => {
-            // 打ち消し待ち(17-2)なら見出しクリックは「効果の適用をキャンセル」の発動点(畳まない)
+            // 打ち消し待ちなら見出しクリックは「効果の適用をキャンセル」の発動点(畳まない)
             if (TnxCheckFlow.peekAchievementAction("negate")) {
                 const { handleNegateTrayClick } = await import("./miracle-flow.mjs");
                 await handleNegateTrayClick(message);
@@ -626,7 +623,7 @@ export async function renderUsageEffectButton(message, html) {
         });
     block.querySelector('[data-action="trayApply"]')
         ?.addEventListener("click", () => applyUsageEffectsFromTray(message, block));
-    // 判定・宣言の対象のチェック(2026-12-12 計画 タスク8): 変えた値を対象の included に保存する
+    // 判定・宣言の対象のチェック: 変えた値を対象の included に保存する
     if (ctx.mode === "persist") {
         for (const box of block.querySelectorAll(".tnx-effect-target-row input[data-index]")) {
             box.addEventListener("change", () => saveTargetIncluded(message, Number(box.dataset.index), box.checked));
@@ -646,20 +643,20 @@ async function saveTargetIncluded(message, index, included) {
 
 /**
  * 「効果を適用」: チェック済みの対象行へ通常効果を付与し、**同時に**代償効果(self)を使用者へ
- * 付与する(2026-08-30 ユーザー確定=代償は単独のボタンを持たず主効果の適用に同乗する)。
+ * 付与する(代償は単独のボタンを持たず主効果の適用に同乗する)。
  * 付与は対象それぞれの所有者/GM の権限で行い、権限が無い対象は警告してスキップ。
  * エントリは押下時点のカード状態から解決し直し、対象はチェックの入った行から読む
  * (攻撃カードはフラグ更新で行ごと再描画されるため常に現在の命中対象)。
  * 完了でセクションを畳む(ローカル)。アイテム着地の選択キャンセル時は畳まない(やり直せる)。
  * 適用の可視化は Foundry 標準のトークン演出に任せ、成功報告の文言・通知は出さない
- * (2026-08-30 ユーザー確定=状態はカードでなくアクターが正本)。
+ * (状態はカードでなくアクターが正本)。
  */
 async function applyUsageEffectsFromTray(message, block) {
     const ctx = usageEffectTrayContext(message);
     if (!ctx) return;
     const targetEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
     const selfEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self === true);
-    // 対象の行が無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する(2026-12-12 計画 タスク9)
+    // 対象の行が無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する
     let refs = ctx.refs;
     let picked = null;
     if (!ctx.hasTargetRows && targetEntries.length) {
@@ -676,7 +673,7 @@ async function applyUsageEffectsFromTray(message, block) {
     const checked = (picked ?? (ctx.mode === "fixed" ? ctx.refs.map(r => ({ uuid: r.uuid, name: r.name }))
         : [...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => ({ uuid: cb.dataset.uuid, name: cb.dataset.name }))))
         .filter(r => !blocked.has(r.uuid));
-    // 技能の「ウェットの対象には効果がない」(2026-12-07): ウェットの対象へはその技能の効果を付与しない
+    // 技能の「ウェットの対象には効果がない」: ウェットの対象へはその技能の効果を付与しない
     const wetRefs = new Set(refs.filter(r => r.wet).map(r => r.uuid));
     const dryChecked = checked.filter(r => !wetRefs.has(r.uuid));
     const wetChecked = checked.filter(r => wetRefs.has(r.uuid));
@@ -697,7 +694,7 @@ async function applyUsageEffectsFromTray(message, block) {
     if (selfEntries.length && src) {
         cancelled = (await grantEffectsToRefs([{ uuid: src.uuid, name: src.name }], selfEntries, { sourceActor: src, message })).cancelled || cancelled;
     }
-    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14): チェックの付いた相手ごとに選ぶ
+    // 相手のアウトフィットを［故障］／［破壊］にする: チェックの付いた相手ごとに選ぶ
     if (ctx.outfitStatus && checked.length) {
         cancelled = (await applyOutfitStatusToRefs(checked, ctx.outfitStatus)) || cancelled;
     }
@@ -745,7 +742,7 @@ export async function applyEnchantmentGrant(messageId, targetUuid, userId) {
             }
             if (!game.user.isGM && (!item.isOwner || !message.isOwner)) return false;
             if (message.getFlag(SYSTEM_ID, "usageEffects")?.noEffectVsWet && isWetActor(item.parent)) return false;
-            // 技能の「ウェットの対象には効果がない」(2026-12-07): その技能の効果だけを付与しない
+            // 技能の「ウェットの対象には効果がない」: その技能の効果だけを付与しない
             if (entry.noEffectVsWet === true && isWetActor(item.parent)) continue;
             if (!targetUuid) {
                 const identity = entry.data.flags?.[SYSTEM_ID]?.effectId ?? entry.enchantment.sourceItemUuid;

@@ -1,20 +1,19 @@
 /**
- * @fileoverview 時間境界の適用ロジック(フェーズ15・純ロジック・Foundry 非依存)。
+ * @fileoverview 時間境界の適用ロジック(純ロジック・Foundry 非依存)。
  *
- * フェーズ13-6(カット境界)と14-2(シーン/アクト境界)は**イベントを発火するだけ**で、購読者が
- * 一人も居ない状態で置かれていた。本モジュールとグルーの `time-boundary.mjs` が、その
+ * カット境界・シーン/アクト境界のイベント(combat-events)は発火するだけで、
+ * 適用は購読側が行う。本モジュールとグルーの `time-boundary.mjs` が、その
  * **購読＝適用本体**にあたる。ここには「どの境界で何が畳まれるか」の判断だけを置き、
  * ドキュメントの読み書きはグルー側が行う。
  *
- * 設計の正本は llm-wiki/01_Wiki/Phases/Phase_15_Tasks_Detail.md、
  * ルールの正本は Game_Rules/Time_Management.md(時間単位)。
  *
  * **持続は入れ子の単位**であり、上位の境界は下位の単位も畳む(カット終了ではメインプロセス中の
  * 効果も失効する)。したがって判定は個別の対応表ではなく単位の順序で行う。ただし
- * **カット進行の終了はシーンを終わらせない**(Combat_Flow「開始はシーンと連動・終了は非連動」)
+ * **カット進行の終了はシーンを終わらせない**(Combat_Flow「カット境界とシーンの関係」)
  * ため、カット進行終了はカットまでしか畳まない。
  *
- * **退場＝そのキャラクターにとってのシーンの終わり**(2026-08-29 ユーザー裁定)。一度退場したら
+ * **退場＝そのキャラクターにとってのシーンの終わり**。一度退場したら
  * 再登場はできない(→ Appearance_Check)以上、退場後にシーン持続の効果を保つ意味がないため。
  */
 
@@ -46,7 +45,7 @@ export const TNX_BOUNDARIES = Object.freeze({
  * 効果に指定できる持続。キーは保存値、値は表示ラベル。空文字＝無期限(境界では失効しない)。
  *
  * 時間単位と、判定イベントで終了するnextCheckを扱う。「治療まで」は選択肢に置かない
- * (2026-08-29 ユーザー指摘): ①境界の判定では「アクト中」と挙動が完全に同一で名前が違うだけ
+ *: ①境界の判定では「アクト中」と挙動が完全に同一で名前が違うだけ
  * ②RL が手で組んだ効果に「治療する」操作は存在しない(治療の対象は負傷)。本来の
  * 「治療するまで回復しない」BS は**元の負傷 AE が生きているかで導出**するため、この欄を使わない。
  */
@@ -123,9 +122,8 @@ export function durationExpiresAt(duration, boundary) {
  * `planItemGrantExpiry` が別に扱う——実体はそのうち付与コピーだけで、供給元の定義と
  * 転送コピーは消してはならないため。
  *
- * ※15-1 では「アイテムに乗っている効果は定義であって実体ではない」として掃引の対象外に
- * していたが、これは誤りだった(KI-048)。用途の「適用される効果」はアイテムにも着地でき
- * (2026-07-13 の v3 再設計)、その付与コピーはアイテム上の実体である。
+ * 用途の「適用される効果」はアイテムにも着地でき、その付与コピーはアイテム上の実体なので、
+ * アイテム上の効果も失効の対象になる(planItemGrantExpiry)。
  * @param {Array<object>|null|undefined} effects
  * @param {string} boundary TNX_BOUNDARIES の値
  * @returns {string[]} 失効させる効果の id
@@ -138,7 +136,7 @@ export function planEffectExpiry(effects, boundary) {
 }
 
 /**
- * 境界で失効させる**アイテムに着地した付与コピー**を、アイテムごとに抽出する(KI-048)。
+ * 境界で失効させる**アイテムに着地した付与コピー**を、アイテムごとに抽出する。
  *
  * アイテムに乗る効果は三種類あり、境界で消してよい実体はこのうち付与コピーだけである。
  *
@@ -167,7 +165,7 @@ export function planItemGrantExpiry(items, boundary) {
 
 /**
  * 使用回数の期間(`uses.type`)→ 畳む深さ。持続と同じ入れ子の単位なので同じ物差しで測る。
- * 神業は期間の指定を持たないが**アクト単位**(Time_Management「神業: アクト単位」)。
+ * 神業は期間の指定を持たないが**アクト単位**(Time_Management「使用回数のリセット」)。
  * @param {object|null|undefined} item
  * @returns {number} 0 = 境界では戻さない
  */
@@ -178,7 +176,7 @@ function usesResetRank(item, type = usesTypeOf(item?.system)) {
 }
 
 /**
- * 境界でアクター側に起こす更新の patch(17-6)。アクト終了で宿主(host)を消す——「カゲムシャはアクトごとに
+ * 境界でアクター側に起こす更新の patch。アクト終了で宿主(host)を消す——「カゲムシャはアクトごとに
  * “宿主”を決定する」(スタイル説明)。変化しないものは patch に含めない。
  * @param {{host?: {uuid?: string, name?: string}}|null|undefined} system アクターの system
  * @param {string} boundary TNX_BOUNDARIES の値
@@ -186,7 +184,7 @@ function usesResetRank(item, type = usesTypeOf(item?.system)) {
  */
 export function planActorBoundaryUpdates(system, boundary) {
     const patch = {};
-    // アクターが持つ用途(技能の組み合わせ)の使用回数(2026-12-13)
+    // アクターが持つ用途(技能の組み合わせ)の使用回数
     const actions = usageUsesResetActions(system?.actions, (type) => DURATION_RANK[type] ?? 0, BOUNDARY_RANK[boundary]);
     if (actions) patch["system.actions"] = actions;
     if (boundary !== TNX_BOUNDARIES.actEnd) return patch;
@@ -195,11 +193,11 @@ export function planActorBoundaryUpdates(system, boundary) {
 }
 
 /**
- * 境界でアイテム側に起こすリセットの update patch を組む(15-2)。
+ * 境界でアイテム側に起こすリセットの update patch を組む。
  *
  * - **使用回数**: その単位の境界で消費(`uses.spent`)を 0 に戻す。上位の境界は下位の単位も戻す。
  * - **消費アイテムの個数**: アクト単位で常備化個数(`quantity.max`)まで戻す
- *   (Time_Management「消費アイテム: 個数はアクト単位」)。
+ *   (Time_Management「使用回数のリセット」)。
  * - **故障・破壊**: アクト終了で解除する(アクト間に持ち越さない)。
  *
  * 変化しないものは patch に含めない——無駄な書き込みでユーザーのデータを触らないため。
@@ -212,9 +210,9 @@ export function planItemBoundaryUpdates(items, boundary) {
     const updates = [];
     for (const item of (items ?? [])) {
         const patch = {};
-        // 制限ごとに、その期間の境界で戻す(2026-12-12・複数の制限)
+        // 制限ごとに、その期間の境界で戻す(複数の制限)
         Object.assign(patch, usesResetUpdate(item?.system, (type) => usesResetRank(item, type), boundaryRank));
-        // 用途が単独で持つ使用回数(2026-12-13)
+        // 用途が単独で持つ使用回数
         const actions = usageUsesResetActions(item?.system?.actions, (type) => DURATION_RANK[type] ?? 0, boundaryRank);
         if (actions) patch["system.actions"] = actions;
         const quantity = item?.system?.quantity;
@@ -222,11 +220,11 @@ export function planItemBoundaryUpdates(items, boundary) {
             && quantity && (Number(quantity.value) || 0) < (Number(quantity.max) || 0)) {
             patch["system.quantity.value"] = Number(quantity.max) || 0;
         }
-        // 故障・破壊はアクト間に持ち越さない(outfit-base の申し送り)。立っているものだけ落とす
+        // 故障・破壊はアクト間に持ち越さない。立っているものだけ落とす
         if (boundary === TNX_BOUNDARIES.actEnd) {
             if (item?.system?.isMalfunction === true) patch["system.isMalfunction"] = false;
             if (item?.system?.isDestroyed === true) patch["system.isDestroyed"] = false;
-            // 改造(16-4)はアクト終了で元に戻る(2026-08-31 ユーザー報告=KI-045。ドラッグの
+            // 改造はアクト終了で元に戻る(ドラッグの
             // マイナーアクション化も改造行の一部として同時に解除される)
             if (Array.isArray(item?.system?.modifications) && item.system.modifications.length) {
                 patch["system.modifications"] = [];
@@ -268,7 +266,7 @@ const CLEAR_ALL_BS = new Set([
 /**
  * 「治療するまで回復しない」BS が、まだ回復できない状態か。
  *
- * フラグを立て落としせず**元の負傷 AE が生きているかで導出**する(設計判断7)。負傷が残っている
+ * フラグを立て落としせず**元の負傷 AE が生きているかで導出**する。負傷が残っている
  * 間は通常の回復タイミングで回復せず、治療されて負傷が消えれば次の境界で通常どおり回復する。
  * 治療側に「BS を消す」責務を持ち込まないので「BS の回復 ≠ ダメージの治療」を崩さない。
  * @param {object} effect
@@ -286,7 +284,7 @@ function isUntreatedGated(effect, bsKinds, aliveIds) {
 }
 
 /**
- * 境界で回復する BS を抽出する(15-4)。対象は**バッドステータスだけ**——戦闘不能・負傷は
+ * 境界で回復する BS を抽出する。対象は**バッドステータスだけ**——戦闘不能・負傷は
  * 別のタイミングで回復する(Damage_Rules)。
  *
  * @param {Array<object>|null|undefined} effects そのアクターに乗っている効果
@@ -336,11 +334,11 @@ const PAYMENT_PHRASES = Object.freeze({
 /** メジャーアクションの消費を伴う支払い(＝AR を消費する。放棄も行動を行ったものとみなす)。 */
 export const MAJOR_PAYMENTS = new Set(["majorAbandon", "minorMajorAbandon"]);
 
-/** 受けている分を全て回復する BS(2026-08-29 ユーザー裁定「全回復」＝重圧・捕縛)。 */
+/** 受けている分を全て回復する BS(捕縛)。 */
 const RECOVER_ALL_KINDS = new Set(["pressure", "capture"]);
 
 /**
- * 行動を支払って BS を回復するときの確認文(2026-11-28 タブ再編で BS カードの左クリックへ移設)。
+ * 行動を支払って BS を回復するときの確認文(BS カードの左クリックで出す)。
  * 正本 Bad_Status「行動を支払って回復する BS」の表: 重圧・狼狽＝マイナーの使用／捕縛＝メジャーの放棄／
  * 邪毒＝マイナー・メジャー両方の放棄(一度の宣言)。重圧・捕縛は受けている分を全て回復する。
  * 文は「支払い」と「回復」の2つに分けて返す(ダイアログでは読点の後で改行する=語の途中で折り返さない)。
@@ -361,7 +359,7 @@ export function actionRecoveryPrompt(kind, name) {
 
 
 /**
- * アクト終了の**残存ダメージ消去**(15-5・Scenario_Progress「ポストアクト」)。
+ * アクト終了の**残存ダメージ消去**(Scenario_Progress「ポストアクト」)。
  *
  * 消すのは**負傷と、それが与えた非終端の状態**(気絶/失神/仮死/昏睡・紐づく効果)。
  * **終端状態(完全死亡・精神崩壊・抹殺)は消さない**——キャラロストはアクトを越えて残る事実で、
@@ -402,7 +400,7 @@ const INCAPABLE_SCENES = 2;
 const INCAPABLE_KIND = "incapable";
 
 /**
- * 行動不可を付与する AE データ(15-5)。仮死/昏睡の治療成功時に患者へ乗せる。
+ * 行動不可を付与する AE データ。仮死/昏睡の治療成功時に患者へ乗せる。
  * @param {number} sceneNumber 治療したシーンの番号(sessionState.sceneNumber)
  * @returns {object} createEmbeddedDocuments("ActiveEffect", ...) 用のデータ
  */
@@ -467,11 +465,11 @@ export function appearanceBlockOf(effects) {
 }
 
 /**
- * ポストアクトの**ロスト確認**に挙げるキャラクター(15-5・Scenario_Progress「ポストアクト」の
+ * ポストアクトの**ロスト確認**に挙げるキャラクター(Scenario_Progress「ポストアクト」の
  * 「致死ダメージが残るキャストのロスト確認」)。
  *
  * 終端状態(完全死亡・精神崩壊・抹殺)を持つ者を、状態名つきで挙げる。**抹殺の「アクト終了時の
- * 適用」はここに載せること**(2026-08-29 ユーザー裁定)——抹殺はもともとマーカーで、アクトが
+ * 適用」はここに載せること**——抹殺はマーカーで、アクトが
  * 終わった後に塞ぐべき行動が無いため、卓に提示する以上の機構を持たせない。
  * @param {Array<{name: string, effects: Array<object>}>|null|undefined} characters
  * @returns {Array<{name: string, labels: string[]}>}
@@ -493,7 +491,7 @@ export function collectLostCharacters(characters) {
 }
 
 /**
- * クリンナップで継続ダメージを与える邪毒を抽出する(15-6・Bad_Status「邪毒」)。
+ * クリンナップで継続ダメージを与える邪毒を抽出する(Bad_Status「邪毒」)。
  *
  * 「クリンナッププロセスのたびに、山札から1枚引いて**出た数字 + n** 点の肉体ダメージ」。
  * ここでは対象と強度だけを決め、ドローと適用はグルーが行う(純ロジックに乱数を持ち込まない)。
@@ -511,7 +509,7 @@ export function planPoisonTicks(effects) {
 
 /**
  * 「次のシーン」効果(社会6/7/8 信用失墜・スキャンダル・信頼喪失)のうち、まだ休眠しているもの
- * (15-7)。付与時は休眠(`pendingScene`)で、シーン開始でここが挙げたものに `sceneFired` を立てる
+ *。付与時は休眠(`pendingScene`)で、シーン開始でここが挙げたものに `sceneFired` を立てる
  * と効き始める。**発火機構が無いあいだ、これらは永遠に休眠したままだった**。
  * @param {Array<object>|null|undefined} effects
  * @returns {Array<{id: string, kind: string}>}
@@ -530,7 +528,7 @@ export function planSceneDeferredFiring(effects) {
 }
 
 /**
- * 逮捕令状のように「付与で強制退場し、一定シーン数のあいだ登場できない」負傷の期限フラグ(15-7)。
+ * 逮捕令状のように「付与で強制退場し、一定シーン数のあいだ登場できない」負傷の期限フラグ。
  * @param {string} kind 負傷の種別
  * @param {number} sceneNumber 付与されたシーンの番号
  * @returns {?{freeFromScene: number}} 対象でなければ null

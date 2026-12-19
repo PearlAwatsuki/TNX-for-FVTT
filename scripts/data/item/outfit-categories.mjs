@@ -1,9 +1,9 @@
 /**
  * @fileoverview アウトフィットのカテゴリ定数(大分類 → 小分類 → Item type 対応)
  *
- * ルールの正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md(フェーズ6-0、2026-06-12 ユーザー確認)
+ * ルールの正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md
  *
- * フェーズ9: 各カテゴリに**コードキー**と**表示値(label)**を持たせる(2026-06-21 ユーザー確定)。
+ * 各カテゴリは**コードキー**と**表示値(label)**を持つ。
  * - majorCategory / minorCategory には**キー**(例 "melee")を格納する。
  * - 表示は label を引く(後でローカライズ)。キーは ActiveEffect・他コードからの特定に使う。
  * - 旧データは日本語名を格納していたため、LEGACY_CATEGORY_MAP で キー へ移行する。
@@ -77,7 +77,7 @@ export const OUTFIT_CATEGORIES = Object.freeze({
 
 /**
  * アウトフィットとして扱う Item type の集合(OUTFIT_CATEGORIES の types から導出)。
- * 「全てのアウトフィットから選択」(使用時付与のアイテム着地・2026-07-13 再設計)の既定候補判定に使う。
+ * 「全てのアウトフィットから選択」(使用時付与のアイテム着地)の既定候補判定に使う。
  * @type {ReadonlySet<string>}
  */
 export const OUTFIT_TYPES = Object.freeze(new Set(
@@ -146,16 +146,16 @@ export function majorOfMinor(minorKey) {
 }
 
 /**
- * アウトフィットの**分類集合**(主分類＋副分類)を返す(フェーズ16-1・2026-08-30 裁定)。
+ * アウトフィットの**分類集合**(主分類＋副分類)を返す。
  * 「複数の分類を持つアウトフィットは両方の分類として扱う」の照合はこの集合を経由する
  * (分類を読むルール挙動——改造可能項目・部位ホスト照合・電子妨害・修理・サービス免疫・
- * AE 分類狙い・※表示——の一本化点)。
+ * AE 分類狙い・※表示——は共通してこれを使う)。
  *
  * - 主分類(majorCategory/minorCategory)に副分類(additionalCategories)を加えた平坦な配列。
  * - minor だけの行は大分類を樹から補完する(全体一意のため導出可能)。
  * - 旧 isCyber=true は**サイバーウェア副分類として包摂**する: DataModel を通ったデータは
  *   migrateData(outfit-base)が副分類へ移行済みだが、辞典 index 等の**生データ**は移行を
- *   経ないため、ここで読み替える(isCyber フィールド自体は 2026-08-30 裁定で廃止)。
+ *   経ないため、ここで読み替える(isCyber フィールドは今は持たない)。
  * @param {{majorCategory?:string, minorCategory?:string,
  *          additionalCategories?:Array<{major?:string, minor?:string}>, isCyber?:boolean}} system
  * @returns {Array<{major:string, minor:string}>}
@@ -189,7 +189,7 @@ export function hasClassification(system, key) {
 }
 
 /**
- * 「全てのアウトフィット」を表す分類キー(2026-09-06 ユーザー確定)。
+ * 「全てのアウトフィット」を表す分類キー。
  * 大分類を列挙するのではなく**「全て」という値そのもの**で表す——列挙では「たまたま全部選んだ」
  * 状態と区別がつかず、分類が増えたときに追随しない。神業の破壊用途の既定値。
  * 大分類キー・小分類キーと衝突しない値であること。
@@ -218,7 +218,7 @@ export function categoryKeyLabel(key) {
 
 /**
  * 「大分類 optgroup ＋（大分類全体）＋ 小分類 option」の選択肢構造を組み立てる。
- * 修理対応分類(用途)と製作技能の対応分類(一般技能)が共用する(2026-08-30)。
+ * 修理対応分類(用途)と製作技能の対応分類(一般技能)が共用する。
  * キー空間は大分類キー・小分類キーの混在(全体一意)。
  * @param {{excludeService?: boolean, excludeKeys?: Set<string>}} [opts]
  *   excludeService: サービス大分類とその配下を除外(既定 true)
@@ -247,7 +247,7 @@ export function buildCategoryKeyGroups({ excludeService = true, excludeKeys } = 
  *
  * 構造上は武器(全小分類 weapon 型)もヴィークル(全小分類 vehicle 型)も同型だが、ルルブ表記は
  * **経験的に武器のみ**が大分類名表記で、ヴィークルは小分類名「船舶」「航空機」等でそのまま記述
- * される(ユーザー確認 2026-06-26。理由不明だが武器が例外)。よって構造逆算ではなく**観測に
+ * される(理由は不明だが武器が例外)。よって構造逆算ではなく**観測に
  * 基づく例外リスト**として持つ。他に該当大分類が見つかればここへ足す。
  * @type {readonly string[]}
  */

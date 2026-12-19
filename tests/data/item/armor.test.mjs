@@ -72,7 +72,7 @@ describe("ArmorDataModel.defineSchema()", () => {
   });
 });
 
-describe("ArmorDataModel identificationKey (フェーズ6-0)", () => {
+describe("ArmorDataModel identificationKey", () => {
   const schema = ArmorDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -81,7 +81,7 @@ describe("ArmorDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("ArmorDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("ArmorDataModel usage template", () => {
   const schema = ArmorDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

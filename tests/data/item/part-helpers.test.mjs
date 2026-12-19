@@ -215,7 +215,7 @@ describe("formatPartDesignation()", () => {
 describe("joinPartDesignations()（コンバイン合成の部位併記）", () => {
   const bp = (value, slots = 1) => ({ kind: "bodyPart", value, slots });
 
-  it("ルールブックの表記法則「部位1+部位2」で連結する(旧「、」は誤り・2026-07-02 修正)", () => {
+  it("ルールブックの表記法則「部位1+部位2」で連結する(「、」ではない)", () => {
     const s1 = { part: [bp("片手持ち")], partRelation: "and" };
     const s2 = { part: [bp("籠手")], partRelation: "and" };
     expect(joinPartDesignations([s1, s2])).toBe("片手持ち+籠手");
@@ -331,7 +331,7 @@ describe("computeHostOccupancy()", () => {
     expect(rows[0].occupants.map((o) => o.name)).toEqual(["A", "B"]);
   });
 
-  // ── 便宜スロット「アイテム名」(スロットなしホストへの名前指定装備・2026-07-23) ──
+  // ── 便宜スロット「アイテム名」(スロットなしホストへの名前指定装備) ──
   it("スロットなしホスト＋名前指定オプション(outfitName)は容量1の便宜スロットを占有する", () => {
     const rows = computeHostOccupancy(
       [host("t1", "特殊ツール", [])],
@@ -355,7 +355,7 @@ describe("computeHostOccupancy()", () => {
   it("アイテム名スロットは占有が発生したホストにだけ出す(非占有のスロットなし品には出さない)", () => {
     // オプションが載っていないスロットなしホストは行を出さない(0/1 のノイズを出さない)
     expect(computeHostOccupancy([host("t1", "ツール", [])], [])).toHaveLength(0);
-    // 実スロットは従来どおり(名前指定オプションが無くても 0/容量 を出す)
+    // 実スロットは(名前指定オプションが無くても 0/容量 を出す)
     const rows = computeHostOccupancy([host("w1", "武器", [{ kind: "normal", count: 1 }])], []);
     expect(rows).toEqual([expect.objectContaining({ kind: "normal", capacity: 1, used: 0 })]);
   });
@@ -370,7 +370,7 @@ describe("computeHostOccupancy()", () => {
   });
 });
 
-describe("matchesHostDescriptor()（装備先候補/アイテム名辞典の共通絞り込み・2026-07-23）", () => {
+describe("matchesHostDescriptor()（装備先候補/アイテム名辞典の共通絞り込み）", () => {
   const wpn = (extra = {}) => ({ majorCategory: "weapon", minorCategory: "melee", ...extra });
 
   it("大分類一致(自身の大分類では絞らない=大分類跨ぎOK)", () => {
@@ -406,9 +406,9 @@ describe("matchesHostDescriptor()（装備先候補/アイテム名辞典の共�
   });
 });
 
-// ─── フェーズ12: 部位キー / 部位 AE ──────────────────────────────────────────
+// ─── 部位キー / 部位 AE ──────────────────────────────────────────
 
-describe("部位キーの照合(computePartOccupancy・フェーズ12)", () => {
+describe("部位キーの照合(computePartOccupancy)", () => {
   it("part 行の partKey でスロットキーへ照合し、表示は現在ラベルを返す", () => {
     const partSlots = [{ key: "one-hand", value: "片手持ち", count: 2 }];
     // ラベルは食い違う(リネーム後)が partKey で当てる
@@ -436,7 +436,7 @@ describe("部位キーの照合(computePartOccupancy・フェーズ12)", () => {
   });
 });
 
-describe("AE 追加部位行(partAdded・フェーズ12)", () => {
+describe("AE 追加部位行(partAdded)", () => {
   const slots = [{ key: "overhead", value: "頭上", count: 1 }, { key: "one-hand", value: "片手持ち", count: 2 }];
 
   it("and 追加は既存占有に加えて常に占有する", () => {
@@ -463,7 +463,7 @@ describe("AE 追加部位行(partAdded・フェーズ12)", () => {
   });
 });
 
-describe("buildEffectivePartSlots()（フェーズ12）", () => {
+describe("buildEffectivePartSlots()", () => {
   const base = [{ key: "one-hand", value: "片手持ち", count: 2 }];
 
   it("AE デルタを既存スロットの count に加算する(キー照合)", () => {
@@ -487,7 +487,7 @@ describe("buildEffectivePartSlots()（フェーズ12）", () => {
   });
 });
 
-describe("部位ラベル逆引き / 表示解決(フェーズ12)", () => {
+describe("部位ラベル逆引き / 表示解決", () => {
   const slots = [{ key: "one-hand", value: "片手持ち", count: 2 }];
 
   it("findPartLabelByKey / findPartKeyByLabel", () => {
@@ -501,7 +501,7 @@ describe("部位ラベル逆引き / 表示解決(フェーズ12)", () => {
     expect(resolvePartRowsForDisplay(rows, slots)[0].value).toBe("片手持ち");
   });
 
-  it("resolvePartRowsForDisplay: オプション行は hostKey を解決名 hostName へ注入する(2026-07-23)", () => {
+  it("resolvePartRowsForDisplay: オプション行は hostKey を解決名 hostName へ注入する", () => {
     const rows = [{ kind: "option", hostKey: "sling", slots: 0 }];
     const resolveHostName = (k) => (k === "sling" ? "スリング" : "");
     const out = resolvePartRowsForDisplay(rows, slots, resolveHostName);
@@ -521,7 +521,7 @@ describe("部位ラベル逆引き / 表示解決(フェーズ12)", () => {
   });
 });
 
-describe("formatPartDesignation() の AE 追加併記(フェーズ12)", () => {
+describe("formatPartDesignation() の AE 追加併記", () => {
   it("and 追加は「(既存)+C」", () => {
     const s = formatPartDesignation([{ kind: "bodyPart", value: "片手持ち", slots: 1 }], "and", false,
       { and: [{ label: "頭上" }], or: [] });
@@ -535,7 +535,7 @@ describe("formatPartDesignation() の AE 追加併記(フェーズ12)", () => {
   });
 });
 
-describe("matchesHostDescriptor と分類集合(フェーズ16-1・複数分類)", () => {
+describe("matchesHostDescriptor と分類集合(複数分類)", () => {
   it("副分類の大分類でも hostMajor に一致する(生体装備の武器など)", () => {
     const host = { majorCategory: "item", minorCategory: "biotech",
       additionalCategories: [{ major: "weapon", minor: "melee" }] };

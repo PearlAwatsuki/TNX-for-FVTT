@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { resolveUsageSettings } from "../../scripts/rules/usage-skill-sync.mjs";
 import { usageWeaponItems } from "../../scripts/rules/attack-weapons.mjs";
 
-// 武器の「判定修正」「ダメージ修正」の欄を、その武器が用途の使用武器のとき修正行として加える(2026-12-13)
+// 武器の「判定修正」「ダメージ修正」の欄を、その武器が用途の使用武器のとき修正行として加える
 const parent = { id: "p", name: "技能", type: "styleSkill", system: { identificationKey: "p" } };
 const weapon = (id, system = {}) => ({ id, name: `武器${id}`, type: "weapon", system: {
     identificationKey: `w-${id}`, isMeleeWeapon: true, checkBonusSelf: "", damageBonusSelf: "", ...system } });

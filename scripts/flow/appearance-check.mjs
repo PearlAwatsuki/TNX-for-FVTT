@@ -1,17 +1,17 @@
 /**
- * @fileoverview 登場判定フロー(フェーズ14-5・正本 Appearance_Check.md)。
+ * @fileoverview 登場判定フロー(正本 Appearance_Check.md)。
  *
- * 起動＝シナリオコントロールパネルの「登場判定」ボタン(2026-08-07 ユーザー裁定)。TN は現在
+ * 起動＝シナリオコントロールパネルの「登場判定」ボタン。TN は現在
  * シーンのエリア(セキュリティ・ランク)から自動供給・手入力なし(データ駆動)。危険値ペナルティは
- * **達成値に加算**(2026-08-07 裁定・グリーン×1/ホワイト×2)。サンクチュアリは危険値ペナルティ
- * 装備の携帯で登場不可。ゴースト登場は判定前ダイアログの選択肢(2026-08-07 裁定)。
+ * **達成値に加算**(グリーン×1/ホワイト×2)。サンクチュアリは危険値ペナルティ
+ * 装備の携帯で登場不可。ゴースト登場は判定前ダイアログの選択肢。
  *
  * 判定の起動は唯一の起動関数 `activateItemCheck` に集約(extraOpen で TN・危険値行・完了継続を
  * 注入)。成功の帰結は完了継続 `appearance`(tnx-check-flow の CONTINUATIONS)が適用する。
  * 使用技能の既定候補は社会/コネ分類だが、**他の技能も選択できる**(可否の裁定は卓・システムは
  * 制限しない)。失敗しても登場しないだけで再試行は自由(手札入れ替えとしての登場判定)。
  *
- * **判定そのものはブロックしない**(2026-08-15 ユーザー裁定): どの参加者にも平等に「判定を
+ * **判定そのものはブロックしない**: どの参加者にも平等に「判定を
  * 失敗する権利」がある(それによって手札を入れ替えていく)。「登場：不可」やサンクチュアリの
  * 危険値装備携帯でも判定は行え、結果が必ず失敗になる(ctx.forcedFailure)。
  */
@@ -57,7 +57,7 @@ export async function startAppearanceCheck() {
         return void ui.notifications.info("このシーンでは既に登場判定を行っています。");
     }
 
-    // シーンの登場設定は行＋実行時の上書き(14-8 シーン開始ダイアログ)の合成を通して読む。
+    // シーンの登場設定は行＋実行時の上書き(シーン開始ダイアログ)の合成を通して読む。
     // 巡回シーンや「未設定」の行では、その場で決めたエリア・目標値・指定技能がここに乗る
     const scene = getCurrentSceneAppearance();
     const params = appearanceCheckParams({
@@ -67,7 +67,7 @@ export async function startAppearanceCheck() {
         appearanceModifier: currentAppearanceModifier(actor),
         hasNegativeDangerItem: hasNegativeDangerOutfit(
             actor.items.map(i => ({ type: i.type, system: i.system }))),
-        // キャラクター側の登場不可(行動不可・逮捕令状)は登場判定が自動失敗になる(15-5/15-7)
+        // キャラクター側の登場不可(行動不可・逮捕令状)は登場判定が自動失敗になる
         appearanceBlock: appearanceBlockOf(actor.effects?.contents ?? []),
     });
     // 強制失敗の理由の表示文字列(結果カードの成否バナーに出す)。判定は通常どおり走る
@@ -89,7 +89,7 @@ export async function startAppearanceCheck() {
     const { activateItemCheck } = await import("./item-activation.mjs");
     await activateItemCheck(actor, skill, {
         targetValue: params.targetValue,
-        // areaLabel は専用チャットカードの表示用(未設定は ""=行を出さない・2026-08-16)
+        // areaLabel は専用チャットカードの表示用(未設定は ""=行を出さない)
         appearance: { actorId: actor.id, ghost: choice.ghost, areaLabel, area: scene.area || null },
         ...(forcedFailure ? { forcedFailure } : {}),
         ...(params.modifier !== 0
@@ -99,7 +99,7 @@ export async function startAppearanceCheck() {
 }
 
 /**
- * 使用技能とゴースト登場を選ぶ。候補の並び: シーン指定(あれば先頭・14-7)→社会/コネ(既定)→
+ * 使用技能とゴースト登場を選ぶ。候補の並び: シーン指定(あれば先頭)→社会/コネ(既定)→
  * その他。指定は候補の提示であって制限ではない(他の技能も選択できる)。
  * @param {Actor} actor
  * @param {Array<string>} [sceneSkillKeys] シーン行の指定技能(識別キー)
@@ -113,10 +113,10 @@ async function promptAppearanceOptions(actor, sceneSkillKeys = []) {
     const skills = actor.items.filter(i => i.type === "generalSkill");
     const sceneKeys = new Set(sceneSkillKeys ?? []);
 
-    // スタイル技能の合流(2026-08-26 裁定): ①指定充足宣言(登場判定)を持つもの ②代用技能で
+    // スタイル技能の合流: ①指定充足宣言(登場判定)を持つもの ②代用技能で
     // 代用元が該当するもの、を正規の候補としてグループへ並べる。登場判定は「指定は候補の
-    // 提示であって制限ではない」(2026-08-07 裁定)のため、ダイアログは従来の全技能プルダウン
-    // のまま=候補グループへの合流の形で効かせる(制限型の応答ダイアログには載せない)
+    // 提示であって制限ではない」のため、ダイアログは全技能プルダウンとし、
+    // 候補グループへの合流の形で効かせる(制限型の応答ダイアログには載せない)
     const classByKey = await loadSkillClassByKey();
     const styleScene = [];
     const stylePrimary = [];
@@ -181,7 +181,7 @@ async function promptAppearanceOptions(actor, sceneSkillKeys = []) {
  * 登場判定の完了継続(成功で登場・ゴースト選択時は isGhost も)。判定者クライアントで走る
  * (自分のアクター=所有者権限で更新可)。目標値なし(エリア未設定)は成否が出ないため自動登場
  * しない(卓裁定・RL が手動登場で切替)。setAppearing は冪等=再判定の再実行にも安全。
- * ゴーストは登場より先に立てる=盤面反映のトークンが最初から不可視で作られる(2026-08-23)。
+ * ゴーストは登場より先に立てる=盤面反映のトークンが最初から不可視で作られる。
  * @param {{actorId: string, ghost: boolean}} cc 継続文脈
  * @param {{success: ?boolean}} result 判定結果
  */

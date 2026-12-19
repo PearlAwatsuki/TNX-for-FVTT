@@ -8,7 +8,7 @@ import {
 
 const SCOPE = "tokyo-nova-axleration";
 
-describe("defaultFocusSystemData()（FS判定シートの初期値・2026-07-21）", () => {
+describe("defaultFocusSystemData()（FS判定シートの初期値）", () => {
   it("空の FS判定として成立する形を返す", () => {
     const d = defaultFocusSystemData();
     expect(d.restriction).toBe("");
@@ -19,7 +19,7 @@ describe("defaultFocusSystemData()（FS判定シートの初期値・2026-07-21�
     expect(d.memo).toBe("");
   });
 
-  it("支援判定の技能は配列（シートの欄は自由記入＝複数書ける・2026-07-21 現物確認）", () => {
+  it("支援判定の技能は配列（シートの欄は自由記入＝複数書ける・現物確認）", () => {
     expect(defaultFocusSystemData().supportSkillKeys).toEqual([]);
   });
 });
@@ -76,7 +76,7 @@ describe("readFocusSystemData()（フラグの読み出しと正規化）", () =
     expect(d.rows[0].id).toBeTruthy();
   });
 
-  it("判定行の技能は複数持てる（重複と空を畳む・2026-07-21）", () => {
+  it("判定行の技能は複数持てる（重複と空を畳む）", () => {
     const d = readFocusSystemData({ flags: { [SCOPE]: { focusSystem: {
       rows: [{ skillKeys: ["drive", "", "drive", "hacking"] }],
     } } } });

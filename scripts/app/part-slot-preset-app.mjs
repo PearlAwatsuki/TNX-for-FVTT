@@ -1,13 +1,13 @@
 /**
- * @fileoverview 部位スロットプリセットの設定アプリ(フェーズ10)。
+ * @fileoverview 部位スロットプリセットの設定アプリ。
  *
  * 新規キャストへ流し込む「部位スロット(体部位)」の初期集合をワールド設定で定義する。
- * §4.1 境界: 部位ラベル集合は構造的最小限(機能ラベルの語彙)として許容。中身(体部位・個数)は
+ * 同梱の境界(Project_Overview.md「著作権・ライセンス」): 部位ラベル集合は構造的最小限(機能ラベルの語彙)として許容。中身(体部位・個数)は
  * ルール由来のためユーザーが本アプリで定義・完成させる(既定は空)。
  * 設定キー: world 設定 "partSlotPreset" = [{ value, count, occupiesOther, targetPart, targetCount }]。
  * occupiesOther=「指定部位を複数占有」エイリアス(両手持ち=片手持ち×2 等。排他部位・ルール追加に対応)。
  * レイアウトはカード設定アプリ(standard-form・number-input-spinner)に準拠。
- * 正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md「部位管理(フェーズ10)」。
+ * 正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md「部位管理」。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -15,20 +15,20 @@ import { enhanceComboboxes } from "../ui/combobox.mjs";
 
 const SETTING = "partSlotPreset";
 const SETTING_INIT = "partSlotPresetInitialized";
-// 部位キーのスキーマ版(フェーズ12)。付与済みでも版が上がれば再移行する=キー命名の変更を
-// 既存ワールドへ波及させる。1=英語キー(2026-07-15・旧ローマ字キーからの差し替えを含む)。
+// 部位キーのスキーマ版。付与済みでも版が上がれば再移行する=キー命名の変更を
+// 既存ワールドへ波及させる。1=英語キー(旧ローマ字キーからの差し替えを含む)。
 const SETTING_KEY_SCHEME = "partSlotKeyScheme";
 const PART_KEY_SCHEME = 1;
 
 /**
- * デフォルト体部位プリセット(頭→足順。フェーズ10・ユーザー確定 2026-06-27)。
- * §4.1: 部位ラベルの語彙集（構造的最小限）として同梱。ホスト種別（武器/IANUS 等）は
+ * デフォルト体部位プリセット(頭→足順)。
+ * 部位ラベルの語彙集（構造的最小限）として同梱。ホスト種別（武器/IANUS 等）は
  * オプション側で指定するため非掲載。両X はエイリアス(片X×2)。ワールド初回ロードで自動設定し、
  * 以降はユーザー編集を保持する。
  *
- * key=部位キー(フェーズ12・AE/コードからの安定参照)。ラベルはユーザーが自由にリネームできるため、
+ * key=部位キー(AE/コードからの安定参照)。ラベルはユーザーが自由にリネームできるため、
  * 参照は常にキーで持ち、表示時にラベルへ逆引きする(識別キー・分類コードキーと同じ原則)。
- * 既定ラベルのキーは英語(2026-07-15 ユーザー確定)。近縁ラベルは接頭/接尾で 1:1 を保つ
+ * 既定ラベルのキーは英語。近縁ラベルは接頭/接尾で 1:1 を保つ
  * (頭髪=head-hair / 髪=hair、皮膚=skin / 肌=complexion 等)。「〜部」は "-part"
  * (頭部=head-part・眼部=eye-part・腕部=arm-part・脚部=leg-part。後頭部のみ occiput)。
  * 両X はエイリアス(片X×2)。キーに "." は使えない(AE キー文法のセグメント区切りのため)。
@@ -120,7 +120,7 @@ export function assignPartSlotKeys(rows) {
 }
 
 /**
- * 部位スロット行配列を**既定キー体系へ揃える**(移行用・フェーズ12)。
+ * 部位スロット行配列を**既定キー体系へ揃える**(移行用)。
  * `assignPartSlotKeys`(空キーだけ埋める)と異なり、**既定ラベルに一致する行はキーを既定
  * (英語)キーへ上書き**する——旧ローマ字キーで焼き込まれた既存ワールドを英語キーへ自己修復する。
  * カスタムラベル(既定に無い)の行はキーを尊重(無ければ生成)。
@@ -150,10 +150,10 @@ export function reconcilePartSlotKeys(rows) {
 }
 
 /**
- * 既存データへの部位キー移行(ready・GM・スキーマ版でゲート。フェーズ12)。
+ * 既存データへの部位キー移行(ready・GM・スキーマ版でゲート)。
  * プリセット設定と全アクターの partSlots を既定キー体系へ揃える(reconcilePartSlotKeys)。
  * **版番号ゲート**のため、キー命名を変えて `PART_KEY_SCHEME` を上げれば既存ワールドにも波及する
- * (旧ローマ字→英語の差し替えもこれで自己修復。旧 boolean フラグ方式では再移行できなかった)。
+ * (旧ローマ字→英語の差し替えもこれで自己修復。boolean フラグでは再移行できない)。
  * migrateData(in-memory)ではカスタムラベルの生成キーがロードごとに変わり参照が不安定になるため、
  * 一回きりの書き込みで確定させる。アイテムの part 行(部位参照)は書き換えない=照合のラベル後方互換で吸収する。
  */
@@ -186,8 +186,8 @@ export function registerPartSlotPresetSetting() {
   game.settings.register(SYSTEM_ID, SETTING_INIT, {
     scope: "world", config: false, type: Boolean, default: false,
   });
-  // 部位キーのスキーマ版(フェーズ12。migratePartSlotKeys のゲート。旧 boolean フラグ
-  // partSlotKeysMigrated は廃止＝未登録の残存値は無害に無視される)
+  // 部位キーのスキーマ版(migratePartSlotKeys のゲート。古いワールドに残る boolean フラグ
+  // partSlotKeysMigrated は未登録なので無害に無視される)
   game.settings.register(SYSTEM_ID, SETTING_KEY_SCHEME, {
     scope: "world", config: false, type: Number, default: 0,
   });
@@ -224,7 +224,7 @@ export class PartSlotPresetApp extends HandlebarsApplicationMixin(ApplicationV2)
     id: "tnx-part-slot-preset",
     tag: "form",
     classes: ["application", "tokyo-nova", "standard-form", "tnx-part-slot-preset"],
-    // フェーズ12: 部位キー列の追加に合わせて拡幅(現行幅に詰め込まず、キー列ぶんを広げる)
+    // 部位キー列のぶんだけ幅を広げる(詰め込まない)
     position: { width: 780, height: 620 },
     window: { title: "部位スロットプリセット", icon: "fas fa-person" },
     form: { handler: PartSlotPresetApp.#onSubmit, submitOnChange: false, closeOnSubmit: true },
@@ -359,8 +359,7 @@ export class PartSlotPresetApp extends HandlebarsApplicationMixin(ApplicationV2)
   }
 
   /**
-   * 行を整形して保存(空 value 行は捨てる)。切り替えで隠れる欄は初期値へ戻す(2026-12-06 ユーザー方針
-   * 「非表示になる項目はリセット」): 非エイリアス行は target*、エイリアス行は保有数(新しい行の 1)。
+   * 行を整形して保存(空 value 行は捨てる)。切り替えで隠れる欄は初期値へ戻す(* 「非表示になる項目はリセット」): 非エイリアス行は target*、エイリアス行は保有数(新しい行の 1)。
    * 部位キー: 空キーは自動付与(既定ラベル=対応表・カスタム=生成)。重複キーは後行を自動で振り直して警告。
    * キーに "." は使えない(AE キー文法のセグメント区切り)ため除去する。
    */

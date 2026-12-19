@@ -71,7 +71,7 @@ describe("sumMiracleSpent()（神業の消費済み回数の合算＝自動入�
   });
 });
 
-describe("buildAutoFilledRow()（「全て自動で入力する」の1行分・2026-08-30 承認）", () => {
+describe("buildAutoFilledRow()（「全て自動で入力する」の1行分）", () => {
   it("チェック8種は全て ON・カウントは実測値", () => {
     const row = buildAutoFilledRow({ miracleCount: 2, sceneCount: 4 });
     expect(Object.keys(row.checks)).toEqual(EXP_AWARD_CHECKS.map(c => c.key));
@@ -101,7 +101,7 @@ describe("awardEntryDate()（記帳する日付）", () => {
     expect(awardEntryDate(new Date(2026, 7, 15, 13, 0))).toBe("2026-08-15");
   });
 
-  it("午前7時台の確定はその日（UTC 変換で前日になっていた不具合＝KI-041）", () => {
+  it("午前7時台の確定はその日（UTC 変換で前日にならない）", () => {
     expect(awardEntryDate(new Date(2026, 7, 15, 7, 33))).toBe("2026-08-15");
   });
 

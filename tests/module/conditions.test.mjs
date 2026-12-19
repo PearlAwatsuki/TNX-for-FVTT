@@ -239,7 +239,7 @@ describe("hasBountyBlock()：報酬点の使用不可(bountyBlock)", () => {
   });
 });
 
-describe("効果に持たせた使用不可（gatherEffectUseBlocks・6-2）", () => {
+describe("効果に持たせた使用不可（gatherEffectUseBlocks）", () => {
   const eff = (name, flags, extra = {}) => ({ name, flags: { [SCOPE]: flags }, ...extra });
 
   it("付与時に選んだ技能と報酬点の使用不可を拾う", () => {
@@ -278,7 +278,7 @@ describe("効果に持たせた使用不可（gatherEffectUseBlocks・6-2）", (
   });
 });
 
-describe("負傷の直接効果フィールド（damage-chart → CONDITION_KINDS・2026-07-16）", () => {
+describe("負傷の直接効果フィールド（damage-chart → CONDITION_KINDS）", () => {
   it("眼部損傷は〈知覚=perception〉上方判定 -5 (skillPenalty)", () => {
     expect(CONDITION_KINDS["phys-14"].skillPenalty).toEqual({ skillKey: "perception", value: 5 });
   });
@@ -362,13 +362,13 @@ describe("computeJammingPenalty()（電子妨害）", () => {
   });
 
   it("ウェットなら該当1個以上で1、0個なら0", () => {
-    const wet = pf("service", "background", null, "background_wet"); // 実値確定 2026-09-01
+    const wet = pf("service", "background", null, "background_wet"); // 実値
     expect(computeJammingPenalty(3, [wet, pf("weapon", "melee", 2)])).toBe(1);
     expect(computeJammingPenalty(3, [wet, pf("weapon", "melee", 9)])).toBe(0); // 電制9>3
   });
 });
 
-describe("isWetActor()（ウェット判定・2026-09-01）", () => {
+describe("isWetActor()（ウェット判定）", () => {
   /** アイテム所持アクターのモック(system だけ見る) */
   const actorWith = (...systems) => ({ items: systems.map(system => ({ system })) });
 
@@ -407,7 +407,7 @@ describe("getCheckBlock()（重圧）", () => {
 });
 
 
-describe("applyDamageTagMods()（ダメージタグ改変・支配タグ・2026-07-12）", () => {
+describe("applyDamageTagMods()（ダメージタグ改変・支配タグ）", () => {
   const stuporData = () => buildInflictedEffectsData("ment-11", { hidden: true }); // 自我危機: stupor + controlNegate
   const erasedData = () => buildInflictedEffectsData("soc-11", { hidden: true });  // 追放: erased
 
@@ -420,7 +420,7 @@ describe("applyDamageTagMods()（ダメージタグ改変・支配タグ・2026-
   it("replace: 昏睡→支配（名前/statuses/conditionKind を置換・replacedFrom を記録）", () => {
     const [d] = applyDamageTagMods(stuporData(), { replace: new Map([["stupor", "dominated"]]) });
     expect(d.statuses).toEqual(["dominated"]);
-    expect(d.name).toBe("［支配］"); // 戦闘不能のタグは ［］ つき(2026-09-05)
+    expect(d.name).toBe("［支配］"); // 戦闘不能のタグは ［］ つき
     expect(d.flags[SCOPE].conditionKind).toBe("dominated");
     expect(d.flags[SCOPE].replacedFrom).toBe("stupor");
   });
@@ -452,7 +452,7 @@ describe("applyDamageTagMods()（ダメージタグ改変・支配タグ・2026-
   });
 });
 
-describe("CONDITION_KINDS: 支配（dominated・2026-07-12）", () => {
+describe("CONDITION_KINDS: 支配（dominated）", () => {
   it("マーカータグ（type なし＝行動ブロックもロスト処理も持たない・非重複・戦闘不能グループ）", () => {
     const def = CONDITION_KINDS["dominated"];
     expect(def.label).toBe("支配");
@@ -481,7 +481,7 @@ describe("負傷のチャート値（woundChartValue・保存値優先＋kind �
   });
 });
 
-describe("コンディション効果の無視ゲート（ignore.*・フェーズ12）", () => {
+describe("コンディション効果の無視ゲート（ignore.*）", () => {
   describe("ignoreRuleMatches()", () => {
     it("all はあらゆる効果に一致", () => {
       expect(ignoreRuleMatches({ mode: "all" }, { group: "bs", kind: "poison", damageCategory: null })).toBe(true);
@@ -570,7 +570,7 @@ describe("コンディション効果の無視ゲート（ignore.*・フェー�
     });
   });
 
-  describe("blocksMainProcess() / actorCannotMainProcess()（メインプロセス不可の読み取り・フェーズ13）", () => {
+  describe("blocksMainProcess() / actorCannotMainProcess()（メインプロセス不可の読み取り）", () => {
     const eff = (id, kind, flags = {}) => ({
       id, disabled: false, active: true, statuses: new Set([kind]), name: kind, changes: [],
       flags: { [SCOPE]: { conditionKind: kind, ...flags } },
@@ -583,7 +583,7 @@ describe("コンディション効果の無視ゲート（ignore.*・フェー�
       expect(blocksMainProcess(CONDITION_KINDS["mind-break"])).toBe(true);
     });
 
-    it("抹殺は該当しない（アクト終了時に残っていた場合に適用される効果＝アクト中は行動できる・2026-07-22 訂正）", () => {
+    it("抹殺は該当しない（アクト終了時に残っていた場合に適用される効果＝アクト中は行動できる）", () => {
       expect(blocksMainProcess(CONDITION_KINDS["erased"])).toBe(false);
     });
 
@@ -609,7 +609,7 @@ describe("コンディション効果の無視ゲート（ignore.*・フェー�
   });
 });
 
-describe("computeJammingPenalty と分類集合(フェーズ16-1・複数分類)", () => {
+describe("computeJammingPenalty と分類集合(複数分類)", () => {
   it("副分類サイバーウェア(体内武器等)も対象カテゴリとして数える", () => {
     const outfits = [{ majorCategory: "item", minorCategory: "tool",
       additionalCategories: [{ major: "cyberware", minor: "" }], hack: 3 }];

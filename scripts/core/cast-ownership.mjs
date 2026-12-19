@@ -1,5 +1,5 @@
 /**
- * @fileoverview cast → User UUID 記録ロジック(フェーズ2-1)
+ * @fileoverview cast → User UUID 記録ロジック
  *
  * cast の ownership 変更を検知して cast.system.ownerUserId(User UUID)を記録する処理。
  * 純粋関数(Foundry 不要)と Foundry 依存処理を分離して実装する。

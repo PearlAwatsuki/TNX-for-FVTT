@@ -63,7 +63,7 @@ beforeEach(() => {
     registerAreaCombat();
     Hooks.callAll("canvasTearDown");
 });
-describe("独立した情報表示の撤去", () => {
+describe("独立した情報表示を持たない", () => {
     it("盤面を開いて選択・移動してもHTMLの情報欄を作らない", () => {
         Hooks.callAll("canvasReady");
         Hooks.callAll("controlToken", token, true);

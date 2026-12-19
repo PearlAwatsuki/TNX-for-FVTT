@@ -1,8 +1,7 @@
 /**
- * @fileoverview 用途で、値や設定の切り替えによって非表示になる項目(2026-12-06)。
+ * @fileoverview 用途で、値や設定の切り替えによって非表示になる項目。
  *
- * ユーザー方針(2026-12-01・2026-12-06「非表示になる項目はリセットしてください。例外はありません」
- * 「このシステム全体の方針です」): 値やフラグを切り替えて非表示になったパラメータは初期値へ戻す。
+ * 値やフラグを切り替えて非表示になったパラメータは初期値へ戻す。
  * 用途の書き込みはすべて updateUsageActions(core/usage-derivation.mjs)を通るので、そこで
  * 変更後の用途にこの表を当てはめる。親アイテムの切り替え(組み合わせ不可・小分類)で隠れる項目は、
  * アイテムシートの更新(TokyoNovaItemSheet#_withHiddenResets)でも当てはめる。
@@ -87,7 +86,7 @@ const USAGE_RULES = [
 ];
 
 /**
- * 消費行の解決前／解決後を選べる用途か(2026-12-13)。判定を行い、その結果で成否が決まる用途。
+ * 消費行の解決前／解決後を選べる用途か。判定を行い、その結果で成否が決まる用途。
  * NPC取得(取得の処理が自分で消費する)と固定達成値の判定は選べない
  * @param {object} usage
  * @returns {boolean}
@@ -102,7 +101,7 @@ function resetRows(usage) {
     const next = { ...usage };
     // 消費: AR はアイテム・資源を持たない。「使用武器」は物理攻撃だけが選べ、資源は残弾(「使用武器（個数）」は個数)だけ
     if (Array.isArray(usage.consumeTargets)) {
-        // 解決前／解決後は判定を行う用途だけが選べる(2026-12-13)
+        // 解決前／解決後は判定を行う用途だけが選べる
         const isCheck = consumeTimingSelectable(usage);
         const rows = usage.consumeTargets.map(raw => {
             const row = !isCheck && raw?.timing === "after" ? { ...raw, timing: "before" } : raw;

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { vehicleSwitchableActions, usableInVehicleState, vehicleActionBlockReason } from "../../scripts/rules/action-qualifications.mjs";
 
-// ヴィークル準備時で、行う技能が切り替わる行動(2026-12-12 ユーザー指示)
+// ヴィークル準備時で、行う技能が切り替わる行動
 const general = (id, system = {}) => ({ id, type: "generalSkill", system: { identificationKey: id, ...system } });
 const style = (id, system = {}) => ({ id, type: "styleSkill", system: { identificationKey: id, ...system } });
 

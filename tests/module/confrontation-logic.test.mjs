@@ -19,13 +19,13 @@ import {
 
 const row = (value, name = "") => ({ value, name, skillDict: "", skillGroup: "", skillSub: "" });
 
-describe("用途タイプ(行動種別・2026-07-17 確定)", () => {
+describe("用途タイプ(行動種別)", () => {
     it("リアクション用途は1種、対決手段は独立した7種を維持", () => {
         expect(Object.keys(USAGE_TYPE_DEFS)).toHaveLength(19);
         expect(USAGE_TYPE_DEFS.repair).toEqual({ label: "修理", kind: "action" });
-        // 購入(16-3・2026-08-31 ユーザー裁定): デフォルト技能が決まっている性格=タイプで表現
+        // 購入: デフォルト技能が決まっている性格=タイプで表現
         expect(USAGE_TYPE_DEFS.purchase).toEqual({ label: "購入", kind: "action" });
-        // 汎用「リアクション」(2026-07-18): 系統フラグなし=あらゆる対決判定への資格(適否は卓)。
+        // 汎用「リアクション」: 系統フラグなし=あらゆる対決判定への資格(適否は卓)。
         // 対決手段は用途タイプから独立している。
         expect(USAGE_TYPE_DEFS.reaction).toEqual({ label: "リアクション", kind: "reaction" });
         expect(CONFRONTATION_REACTION_VALUES).toEqual(
@@ -42,7 +42,7 @@ describe("用途タイプ(行動種別・2026-07-17 確定)", () => {
         for (const r of defaultConfrontationForType("physicalAttack")) expect(r.name).toBe("");
     });
 
-    it("リアクション系タイプの既定対決は「なし」(2026-07-18 裁定=対決欄は全タイプが持つ)", () => {
+    it("リアクション系タイプの既定対決は「なし」(対決欄は全タイプが持つ)", () => {
         for (const t of ["reaction"]) {
             expect(defaultConfrontationForType(t).map(r => r.value)).toEqual(["none"]);
         }
@@ -56,17 +56,17 @@ describe("用途タイプ(行動種別・2026-07-17 確定)", () => {
         expect(executionFormOf({ type: "check" })).toBe("check");
     });
 
-    it("攻撃系統はタイプから導く(damageCategory 廃止)", () => {
+    it("攻撃系統はタイプから導く(damageCategory は持たない)", () => {
         expect(attackCategoryOf("physicalAttack")).toBe("physical");
         expect(attackCategoryOf("mentalAttack")).toBe("mental");
         expect(attackCategoryOf("socialAttack")).toBe("social");
         expect(attackCategoryOf("check")).toBe("");
     });
 
-    // 「対決欄セクションを持つタイプ」の絞り込み(hasConfrontationSection)は 2026-07-18 に撤回・
-    // 全廃した(リアクション用途でも対決「なし」が設定される=対決欄は全タイプが持つ)
+    // 「対決欄セクションを持つタイプ」の絞り込みはしない(リアクション用途でも対決「なし」が
+    // 設定される=対決欄は全タイプが持つ)
 
-    it("実効表示名: 空なら「タイプ名（親アイテム名）」(2026-07-17 用途名既定空・全表示箇所統一)", () => {
+    it("実効表示名: 空なら「タイプ名（親アイテム名）」(用途名既定空・全表示箇所統一)", () => {
         expect(usageDisplayName({ name: "", type: "check" }, "ペネトレイト")).toBe("判定（ペネトレイト）");
         expect(usageDisplayName({ name: "  ", type: "physicalAttack" }, "ペネトレイト")).toBe("物理攻撃（ペネトレイト）");
         expect(usageDisplayName({ name: "貫き", type: "check" }, "ペネトレイト")).toBe("貫き");
@@ -76,7 +76,7 @@ describe("用途タイプ(行動種別・2026-07-17 確定)", () => {
     });
 });
 
-describe("対決欄の選択肢(用途・2026-07-17 確定)", () => {
+describe("対決欄の選択肢(用途)", () => {
     it("「-」「技能名」「技能名※」＋手段行＋「なし」「不可」(解説参照/その他なし)", () => {
         const keys = Object.keys(USAGE_CONFRONTATION_OPTIONS);
         expect(keys[0]).toBe("blank");
@@ -120,7 +120,7 @@ describe("対決欄の読み取りヘルパ", () => {
     });
 });
 
-describe("mergeConfrontationRows()（合算=追記・吸収。2026-07-17 確定）", () => {
+describe("mergeConfrontationRows()（合算=追記・吸収）", () => {
     it("有効な対決行がなければ「なし」を保持し、再入力でも重複しない", () => {
         const incoming = [row("blank"), row("none")];
         const merged = mergeConfrontationRows([row("blank")], incoming);

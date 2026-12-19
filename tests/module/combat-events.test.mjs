@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { TNX_HOOKS, planPhaseEvents } from "../../scripts/rules/combat-events.mjs";
 
-describe("planPhaseEvents()（フェーズ遷移で発火するイベント列・13-6）", () => {
+describe("planPhaseEvents()（フェーズ遷移で発火するイベント列）", () => {
   it("setup→initiative: 離脱プロセス終了→遷移先開始（カット境界なし）", () => {
     expect(planPhaseEvents({ fromPhase: "setup", toPhase: "initiative", round: 1 })).toEqual([
       { hook: TNX_HOOKS.processEnd, data: { phase: "setup", combatantId: null, cut: 1 } },

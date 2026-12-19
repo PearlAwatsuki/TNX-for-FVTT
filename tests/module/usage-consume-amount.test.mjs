@@ -4,7 +4,7 @@ import { resolveConsumeAmount, resolveConsumeRows, buildConsumptionPlan, consume
     afterConsumptionApplies, buildAfterConsumptionPlan } from "../../scripts/flow/usage-consumption.mjs";
 import { buildCheckFormulaData } from "../../scripts/rules/tnx-formula.mjs";
 
-// 消費行の量を式で書く・任意の点数(@any)・消費した点数の参照(@consumed.<行番号>)・解決前／解決後(2026-12-13 ユーザー指示)
+// 消費行の量を式で書く・任意の点数(@any)・消費した点数の参照(@consumed.<行番号>)・解決前／解決後
 const evaluate = (f) => {
     const js = String(f).replace(/@abilities\.mundane\.value/g, "3").replace(/@achievement/g, "12")
         .replace(/@consumed\.(\d+)/g, (_m, i) => `(${{ 0: 6 }[i] ?? 0})`);

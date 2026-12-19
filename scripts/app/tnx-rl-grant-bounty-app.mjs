@@ -4,9 +4,9 @@
  * 着地は system.bounty(アクト中の増減分)で、bountyBase(外界点由来の基礎点)は変えない。
  * **負数も受け付ける**ので、没収を別の仕組みを作らずに同じ機構で表せる。
  *
- * RL 任意付与(フェーズ12・2026-07-20 設計確定)の一部。判定を経由せず、RL がギミックや
+ * RL 任意付与の一部。判定を経由せず、RL がギミックや
  * ペナルティとして対象へ与える。対象はダイアログ内の共通の対象選択リスト(target-picker)で
- * 選ぶ(2026-07-21 ユーザー指示)——判定要求・報酬点の配布とも同じ形式。
+ * 選ぶ——判定要求・報酬点の配布とも同じ形式。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -44,7 +44,7 @@ export class TnxRlGrantBountyApp extends HandlebarsApplicationMixin(ApplicationV
         const context = await super._prepareContext(options);
         return {
             ...context,
-            // 読み込み元(アクトシートのプリセット・2026-07-20)
+            // 読み込み元(アクトシートのプリセット)
             presetGroups: listBountyPresets().map(g => ({
                 label:   g.label,
                 presets: g.presets.map((p, i) => ({ id: p.id, label: presetLabel(p, i, "報酬点") })),

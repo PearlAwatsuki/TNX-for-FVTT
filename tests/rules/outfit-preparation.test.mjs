@@ -28,7 +28,7 @@ describe("実効属性変更による個別準備解除", () => {
         const weapon = host({ part: [{ kind: "bodyPart", partKey: "hand", slots: 2 }] });
         expect(plan([weapon, option()], [{ key: "hand", value: "片手", count: 1 }])).toEqual(["host", "option"]);
     });
-    it("複数装備の合計超過では選別方針が未確定のため勝手に解除しない", () => {
+    it("複数装備の合計超過では選別方法が決まっていないため勝手に解除しない", () => {
         expect(plan([host({ slots: [{ kind: "normal", count: { mode: "value", value: 1 } }] }), option("a"), option("b")])).toEqual([]);
     });
 });

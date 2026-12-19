@@ -16,7 +16,7 @@ describe("HousingAreaDataModel.defineSchema()", () => {
     });
   });
 
-  describe("area (セキュリティ・ランク、フェーズ6-4) が正しい", () => {
+  describe("area (セキュリティ・ランク) が正しい", () => {
     it("area は choices 付き StringField で initial が none、6 種（イエローはレッドの上・グリーンの下）", () => {
       expect(schema.area).toBeInstanceOf(MockStringField);
       expect(schema.area.options.initial).toBe("none");
@@ -48,7 +48,7 @@ describe("HousingAreaDataModel.defineSchema()", () => {
   });
 });
 
-describe("HousingAreaDataModel identificationKey (フェーズ6-0)", () => {
+describe("HousingAreaDataModel identificationKey", () => {
   const schema = HousingAreaDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {

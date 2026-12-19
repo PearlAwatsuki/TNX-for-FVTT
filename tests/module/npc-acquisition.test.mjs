@@ -4,7 +4,7 @@ import "../setup.mjs";
 const { computeAcquisitionOutcome, buildBunshinAbilityMods } =
   await import("../../scripts/rules/npc-acquisition.mjs");
 
-// 旧 findOwnedTroops(所有者逆引き)は 2026-07-07 廃止——対象は用途側の取得アクター参照で明示設定
+// 対象は用途側の取得アクター参照で明示設定する(所有者からの逆引きはしない)
 
 describe("computeAcquisitionOutcome()（取得の帰結・Troops.md「NPC取得」）", () => {
   it("トループ/エニグマ: 達成値がそのまま人数/エニグマポイント", () => {
@@ -28,7 +28,7 @@ describe("computeAcquisitionOutcome()（取得の帰結・Troops.md「NPC取得�
   });
 });
 
-describe("buildBunshinAbilityMods()（分身再同期の成長焼き込み・2026-07-07 確定）", () => {
+describe("buildBunshinAbilityMods()（分身再同期の成長焼き込み）", () => {
   it("修正値=本体の修正値+成長 / 制御修正値=本体の制御修正値+制御成長", () => {
     const owner = {
       reason:  { mod: 1, growth: 2, controlMod: 0, controlGrowth: 3 },

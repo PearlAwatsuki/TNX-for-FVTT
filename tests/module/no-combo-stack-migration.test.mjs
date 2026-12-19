@@ -3,7 +3,7 @@ import { MockForcedDeletion } from "../setup.mjs";
 import { removeNoComboStackFlags } from "../../scripts/core/no-combo-stack-migration.mjs";
 import { MIGRATIONS } from "../../scripts/core/migrations.mjs";
 
-// 「組み合わせても重複しない」(noComboStack)を「重複可」1つにまとめた(2026-12-13 ユーザー指示)。
+// 「組み合わせても重複しない」(noComboStack)を「重複可」1つにまとめた。
 // ワールドの AE から旧フラグを消す。ほかのフラグは残す
 const ID = "tokyo-nova-axleration";
 const effect = (flags) => ({ flags: { [ID]: flags }, update: vi.fn(async () => {}) });

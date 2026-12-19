@@ -2,7 +2,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { updateUsageActions } from "../core/usage-derivation.mjs";
 
 const bindings = new WeakMap();
-// 技能の組み合わせ(アクター内用途)のチップ(.combo-chip・2026-11-29)も用途の行として並べ替える
+// 技能の組み合わせ(アクター内用途)のチップ(.combo-chip)も用途の行として並べ替える
 const rowSelector = ".tnx-item-list__row[data-usage-id], .tnx-item-list__row[data-effect-id], .combo-chip[data-usage-id]";
 
 /** Move before/after a row, or append when dropped in the empty list area. */

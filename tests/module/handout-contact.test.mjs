@@ -10,7 +10,7 @@ beforeAll(() => {
 
 const load = async () => import("../../scripts/session/handout-contact.mjs");
 
-describe("buildContactSkillData()（アクトコネクションの技能データ・2026-08-12 ユーザー指定）", () => {
+describe("buildContactSkillData()（アクトコネクションの技能データ）", () => {
   it("名前は「コネ：<相手の名前>」（入力は素の名前で、接頭はここで付く）", async () => {
     const { buildContactSkillData } = await load();
     expect(buildContactSkillData("キース・シュナイダー").name).toBe("コネ：キース・シュナイダー");
@@ -45,7 +45,7 @@ describe("isContactGranted()（受け取り済みの判定）", () => {
   });
 });
 
-describe("resolveHandoutContact()（コネの指定方法ごとの解決・2026-08-13）", () => {
+describe("resolveHandoutContact()（コネの指定方法ごとの解決）", () => {
   const withGame = (users) => { globalThis.game = { users: { get: (id) => users[id] ?? null } }; };
 
   it("自由記述は入力値をそのまま（前後の空白は落とす）", async () => {

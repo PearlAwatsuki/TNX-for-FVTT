@@ -82,7 +82,7 @@ export function getAbilityBySuit(suit, abilitiesCtx) {
  * @param {object}  opts.abilitiesCtx   シートコンテキストの abilities
  * @param {number}  [opts.bountyUsed]   使用報酬点（デフォルト0）
  * @param {number}  [opts.targetValue]  目標値（成否判定に使用）
- * @param {number}  [opts.manualMod]    手動修正（代用判定のペナルティ等・判定者が都度入力=2026-07-09）
+ * @param {number}  [opts.manualMod]    手動修正（代用判定のペナルティ等・判定者が都度入力=）
  * @returns {CheckResult}
  */
 export function calcSkillCheck({ cardCheckValue, suit, abilitiesCtx, bountyUsed = 0, targetValue = null, checkBonus = 0, manualMod = 0 }) {
@@ -92,7 +92,7 @@ export function calcSkillCheck({ cardCheckValue, suit, abilitiesCtx, bountyUsed 
 
     const { abilityKey, totalValue } = getAbilityBySuit(suit, abilitiesCtx);
 
-    // 差分値の規約(Check_Rules 2026-07-09 訂正): 差分値の算出は成否・勝敗の決定後、
+    // 差分値の規約(Check_Rules): 差分値の算出は成否・勝敗の決定後、
     // **成功(勝利)した場合にのみ**行われる。失敗時にマイナスの差分値は存在しない(null)
     if (cardCheckValue === "FIXED_21") {
         const achievement = 21;
@@ -111,7 +111,7 @@ export function calcSkillCheck({ cardCheckValue, suit, abilitiesCtx, bountyUsed 
         };
     }
 
-    // 達成値は 0 未満にならない(ルール・2026-07-15 ユーザー確定)。AE 等のペナルティで計算途中は
+    // 達成値は 0 未満にならない(ルール)。AE 等のペナルティで計算途中は
     // 負になり得るが、最終的な達成値は 0 まで戻す(下限クランプ)
     const achievement = Math.max(0, cardCheckValue + totalValue + bountyUsed + checkBonus + manualMod);
     const success     = targetValue !== null ? achievement >= targetValue : null;
@@ -140,7 +140,7 @@ export function calcSkillCheck({ cardCheckValue, suit, abilitiesCtx, bountyUsed 
  * @param {number|"FUMBLE"} opts.cardCheckValue  getCardCheckValue() の返り値（fixedAt21 は渡さない）
  * @param {string}  opts.suit         使用したカードのスート
  * @param {object}  opts.abilitiesCtx シートコンテキストの abilities
- * @param {number}  [opts.manualMod]  状況修正（手動・制御値へ加算=成功条件の緩和/厳格化。2026-07-14）
+ * @param {number}  [opts.manualMod]  状況修正（手動・制御値へ加算=成功条件の緩和/厳格化。）
  * @returns {ControlCheckResult}
  */
 export function calcControlCheck({ cardCheckValue, suit, abilitiesCtx, checkBonus = 0, manualMod = 0 }) {
@@ -174,21 +174,21 @@ export function calcControlCheck({ cardCheckValue, suit, abilitiesCtx, checkBonu
  */
 export function getComboSuits(skillSystems) {
     if (!skillSystems.length) return [...ALL_SUITS];
-    // 使用スートは実効フラグ(AE のオン/オフ込み・フェーズ12)で判定する
+    // 使用スートは実効フラグ(AE のオン/オフ込み)で判定する
     return ALL_SUITS.filter(suit => skillSystems.every(s => readFlag(s, `suits.${suit}`)));
 }
 
 /**
  * 参加技能(ベース＋組み合わせ)のいずれかが報酬点使用可能技能(usesBounty)なら true。
  * **報酬点使用可能技能を組み合わせていれば、ベース技能でなくても報酬点を使用できる**
- * (2026-07-10 ユーザー確定。旧実装のベース技能のみ判定は誤り)。
+ * (ベース技能のみで判定しない)。
  * usesBounty フィールドを持たない技能(スタイル技能等)は undefined → false。
  *
  * @param {Array<{usesBounty?: boolean}>} skillSystems 参加技能の system オブジェクト
  * @returns {boolean}
  */
 export function comboUsesBounty(skillSystems) {
-    // 報酬点使用可否は実効フラグ(AE 込み・フェーズ12)で判定する
+    // 報酬点使用可否は実効フラグ(AE 込み)で判定する
     return (skillSystems ?? []).some(s => readFlag(s, "usesBounty"));
 }
 

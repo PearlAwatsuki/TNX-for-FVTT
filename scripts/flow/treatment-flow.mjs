@@ -1,5 +1,5 @@
 /** A condition-sheet entry point into the shared recovery flow.
- * The user selects a healer and treatment usage; usage ranges no longer filter choices.
+ * The user selects a healer and treatment usage; usage ranges do not filter choices.
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -57,7 +57,7 @@ export async function startTreatment(patient, effectId) {
     }
 
     // 治療者の選択: 操作可能なキャスト/ゲスト(既定=担当キャラ)。担当キャラ固定は RL(複数ゲスト操作)で
-    // 破綻するため選択制(2026-07-18 ユーザー是正)。治療に使う技能は選んだ治療者自身のものだけを照合する
+    // 破綻するため選択制。治療に使う技能は選んだ治療者自身のものだけを照合する
     const treater = await pickTreater();
     if (!treater) return;
 
@@ -82,7 +82,7 @@ export async function startTreatment(patient, effectId) {
         return;
     }
 
-    // 複数合致(タグ改変 AE の追加タグは除外の静的展開に掛からない等)は用途を選んでもらう
+    // 治療用途が複数あれば用途を選んでもらう(範囲の設定では絞らない)
     let picked = matches[0];
     if (matches.length > 1) {
         const options = matches.map((m, i) => ({
@@ -99,11 +99,11 @@ export async function startTreatment(patient, effectId) {
         picked = matches[Number(idx)] ?? matches[0];
     }
 
-    // 状態タブ起点は患者(状態の所有アクター)へレティクルを自動付与する(2026-07-18 ユーザー確定)——
+    // 状態タブ起点は患者(状態の所有アクター)へレティクルを自動付与する——
     // 以後の対象解決(決定表駆動)と適用効果が患者をターゲットとして読める
     patient.getActiveTokens?.()[0]?.setTarget(true, { releaseOthers: true });
 
-    // 起動は唯一の起動関数へ集約(2026-07-15 ユーザー確定)。患者とクリック状態を prebound 文脈として
+    // 起動は唯一の起動関数へ集約。患者とクリック状態を prebound 文脈として
     // 注入するだけで、実行(消費・宣言/判定・除去)は recovery-flow が担う
     const { activateItemCheck } = await import("./item-activation.mjs");
     await activateItemCheck(treater, picked.item, {
@@ -144,7 +144,7 @@ export async function applyTreatmentDelegated({ patientUuid, removeIds }) {
 }
 
 /**
- * 仮死/昏睡を治療したときに乗せる「行動不可」(15-5・正本 Damage_Rules「『行動可』までの間は
+ * 仮死/昏睡を治療したときに乗せる「行動不可」(正本 Damage_Rules「『行動可』までの間は
  * 何もできない」)。**除去の直前に**呼んで、これから消える状態に仮死/昏睡が含まれるかを見る。
  *
  * 除去経路は2つ(所有者が直接消す/GM へ委譲)あるので、両方からここを通す。境界での死亡遷移や

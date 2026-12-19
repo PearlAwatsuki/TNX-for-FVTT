@@ -1,12 +1,12 @@
 /**
- * @fileoverview アウトフィット辞典(compendium)ローダ(2026-07-23)。
+ * @fileoverview アウトフィット辞典(compendium)ローダ。
  *
  * オプション部位行の「アイテム名」(hostKey)を**自由記入から辞典参照へ**するための辞典ヘルパー。
  * `packs/outfits`(アウトフィット)と `packs/works-outfits`(ワークス専用装備)を読み、上位のホスト記述子
  * (大分類/小分類/除外/その他特徴)で絞り込んだ `{identificationKey: name}` の候補を返す。
  * 保存するのは識別キー・表示は逆引きした現在名(identification.mjs / feedback: no-stale-caches)。
  *
- * skill-dictionary.mjs と同じく `getIndex` で読む(getDocuments 禁止=KI-026 の孤児化回避)。
+ * skill-dictionary.mjs と同じく `getIndex` で読む(getDocuments 禁止=孤児化の回避)。
  */
 
 import { matchesHostDescriptor } from "../data/item/part-helpers.mjs";
@@ -40,7 +40,7 @@ export async function loadOutfitEntries(packName) {
       ],
     });
     // ※index は DataModel の migrateData を通らない**生データ**。旧 isCyber はここでは残し、
-    //   分類照合(outfitClassifications)が副分類サイバーウェアとして包摂する(フェーズ16-1)
+    //   分類照合(outfitClassifications)が副分類サイバーウェアとして包摂する
     const entries = [...index]
       .filter((d) => d.system?.identificationKey)
       .map((d) => ({

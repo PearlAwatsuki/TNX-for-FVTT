@@ -33,7 +33,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     static DEFAULT_OPTIONS = {
         classes: ["tokyo-nova", "sheet", "journal", "scenario", "two-column-layout"],
         // 既定 800 ではシーン表見出し「シーンプレイヤー」が数 px 足りず省略されるため 830。
-        // 14-8 で種別列(88px＋gap 6px)を足した分だけ広げ、既存列の幅を元のまま保つ
+        // 種別列(88px＋gap 6px)を足した分だけ広げ、既存列の幅を保つ
         position: { width: 924, height: 700 },
         window: { resizable: true },
         actions: {
@@ -107,7 +107,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         context.phaseLabels = CONFIG.TNX.phaseLabels;
         context.documentName = this.document.name;
 
-        // シーン行は読み出し時に正規化する(14-2 追加フィールドの既定値を補う。一括書き換えはしない)
+        // シーン行は読み出し時に正規化する(追加フィールドの既定値を補う。一括書き換えはしない)
         const scenesData = flagData.scenes || {};
         const normalizePhase = (rows, phase) => (Array.isArray(rows) ? rows : []).map(row => ({
             ...normalizeSceneRow(row), hasAppearanceCheck: phase !== "ending",
@@ -118,7 +118,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             climax:   normalizePhase(scenesData.climax, "climax"),
             ending:   normalizePhase(scenesData.ending, "ending"),
         };
-        // No. は台本順の自動採番(14-8・手入力を廃止)。上演中の「SCENE n」は実行時のカウンタ
+        // No. は台本順の自動採番(手入力しない)。上演中の「SCENE n」は実行時のカウンタ
         const seq = sceneSequenceNumbers(context.scenes);
         for (const rows of Object.values(context.scenes)) {
             for (const row of rows) row.seqNumber = seq[row.id] ?? "-";
@@ -136,14 +136,14 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
                         ? "ルーラーシーン" : (row.player ?? ""));
             }
         }
-        // シーン行のセレクト選択肢(14-2/14-4): エリア・舞台(サブシーン+通常 Scene)・
-        // シーンプレイヤー(User。シーンプレイヤーはプレイヤー側の指定=2026-08-07 裁定)
+        // シーン行のセレクト選択肢: エリア・舞台(サブシーン+通常 Scene)・
+        // シーンプレイヤー(User。シーンプレイヤーはプレイヤー側の指定)
         context.sceneAreaOptions = SCENE_AREA_OPTIONS;
-        // 種別(14-8): 通常/巡回/イベント。巡回はエリア・登場判定・シーンプレイヤーを台本で持たない
+        // 種別: 通常/巡回/イベント。巡回はエリア・登場判定・シーンプレイヤーを台本で持たない
         context.sceneKindOptions = SCENE_KIND_OPTIONS;
         context.stageSubSceneOptions = listSubScenes().map(s => ({ value: `subScene:${s.id}`, label: s.name }));
         context.stageSceneOptions = game.scenes.map(s => ({ value: `scene:${s.id}`, label: s.name }));
-        // シーンプレイヤー候補＝**ハンドアウト**(2026-08-10 ユーザー指摘)。シナリオの台本は
+        // シーンプレイヤー候補＝**ハンドアウト**。シナリオの台本は
         // 「SCENE 2：シーンプレイヤー＝HO①」の形で書かれ、担当はプレアクトで決まるため、
         // ユーザーではなくハンドアウトを指す。ラベルは「①スタイル名（キャスト名）」・
         // キャスト未設定なら「①スタイル名」。**共通ハンドアウトは出さない**(全員向けなので
@@ -151,9 +151,9 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         context.scenePlayerRuler = SCENE_PLAYER_RULER;
         context.scenePlayerHandouts = await this._buildScenePlayerHandouts(flagData.handouts);
 
-        // 判定要求・報酬点のプリセット(フェーズ12-5)。名前は未入力なら「判定要求n」を出す
+        // 判定要求・報酬点のプリセット。名前は未入力なら「判定要求n」を出す
         const skillGroups = await loadGroupedGeneralSkillChoices();
-        // 一般技能の辞典グループ(素)＝シーンの指定技能・情報項目の指定技能のプルダウン共用(14-7)。
+        // 一般技能の辞典グループ(素)＝シーンの指定技能・情報項目の指定技能のプルダウン共用。
         // キー→名前の逆引きでチップを表示する(生キーは表示しない)
         context.skillGroupsPlain = skillGroups ?? [];
         const skillNameByKey = await loadGeneralSkillNameByKey();
@@ -161,7 +161,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             const dictName = skillNameByKey.get(key);
             return { key, name: dictName ? formatSkillName(dictName) : "（参照切れ）" };
         });
-        // 登場キャラクターの事前設定(14-8): 参照は id・表示は現在のアクター名をライブ解決する
+        // 登場キャラクターの事前設定: 参照は id・表示は現在のアクター名をライブ解決する
         // (名前はキャッシュしない)。目のトグル＝名前を伏せて登場(卓には「？？？」)
         const toActorChips = list => normalizeAppearanceActors(list).map(entry => ({
             actorId:  entry.actorId,
@@ -178,13 +178,13 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         context.appearanceActorGroups = groupCharacterChoices(
             game.actors.map(a => ({ id: a.id, name: a.name, type: a.type })),
             { labelOf: type => game.i18n.localize(`TYPES.Actor.${type}`) });
-        // 判定要求プリセットの指定技能は**全技能**(一般＋スタイル＋ワークス)を指せる(2026-08-12)。
+        // 判定要求プリセットの指定技能は**全技能**(一般＋スタイル＋ワークス)を指せる。
         // 逆引きは3辞典まとめて引く(一般技能だけの skillNameByKey では足りない)
         const allSkillNames = await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]);
         const toAnySkillChips = keys => (keys ?? []).map(key => ({
             key, name: allSkillNames[key] ? formatSkillName(allSkillNames[key]) : "（参照切れ）",
         }));
-        // シナリオテキストも RL プリセットの一員(2026-08-09 にテキストタブから合流)。
+        // シナリオテキストも RL プリセットの一員(にテキストタブから合流)。
         // 名前欄のキーは既存データのまま title
         context.scenarioTexts = (flagData.scenarioTexts || []).map((p, i) => ({
             ...p,
@@ -206,7 +206,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             placeholder:  presetLabel({}, i, "ダメージ"),
             categories:   selected(RL_DAMAGE_CATEGORIES, p.category ?? "physical"),
             damageTypes:  selected(RL_DAMAGE_TYPES, p.damageType ?? "I"),
-            // 決め方(固定/カード算出・2026-07-24)。値ラベルはモードに追随(欄の切替は _setupChangeListeners)
+            // 決め方(固定/カード算出)。値ラベルはモードに追随(欄の切替は _setupChangeListeners)
             modes:        selected(RL_DAMAGE_MODES, p.mode ?? "fixed"),
             valueLabel:   (p.mode ?? "fixed") === "card" ? "基準値" : "ダメージ",
         }));
@@ -222,9 +222,9 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             },
         }));
 
-        // 情報項目の使用技能(2026-08-09 裁定): **1行＝技能の集合＋共通の目標値**のタグ入力。
-        // 選ぶと行の中に積み上がり、目標値の異なる技能は行そのものを足す。自由記述は廃止
-        // (コネも辞典格納の運用になったため)。旧い自由記述は「旧: …」のタグで残す
+        // 情報項目の使用技能: **1行＝技能の集合＋共通の目標値**のタグ入力。
+        // 選ぶと行の中に積み上がり、目標値の異なる技能は行そのものを足す。自由記述はない
+        // (コネも辞典格納の運用のため)。旧い自由記述は「旧: …」のタグで残す
         // (データは書き換えない。外すと消える)
         context.infoItems = (flagData.infoItems || []).map(item => ({
             ...item,
@@ -267,8 +267,8 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
                 isKeyHandout: true, handoutLabel: "キーハンドアウト" }];
         });
 
-        // 閲覧ビューのエンリッチ(16-x): prose-mirror(toggled)の表示側には @UUID コンテンツ
-        // リンク等を解決した HTML を流し込む(value=素データは不変・編集は従来どおり)
+        // 閲覧ビューのエンリッチ: prose-mirror(toggled)の表示側には @UUID コンテンツ
+        // リンク等を解決した HTML を流し込む(value=素データは不変・編集はそのまま)
         const enrichText = (t) => foundry.applications.ux.TextEditor.enrichHTML(t ?? "", { async: true, relativeTo: this.document });
         context.enrichedTrailer = await enrichText(context.trailer);
         context.handouts = await Promise.all(context.handouts.map(async (h) => ({
@@ -290,10 +290,10 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
                 }))),
             }))),
         })));
-        // コネ(アクトコネクション)は指定方法を選んでから相手を指す(2026-08-13)。受け取りは
+        // コネ(アクトコネクション)は指定方法を選んでから相手を指す。受け取りは
         // HO 送信カードのボタンで、そこで技能アイテムを生成/複製する
         // スタイル(指定スタイル)＝スタイル辞典のプルダウン(識別キー保存)。1行目でハンドアウト名の
-        // 構成要素を兼ねる(「<スタイル名>用ハンドアウト①」形式・2026-08-09 裁定)
+        // 構成要素を兼ねる(「<スタイル名>用ハンドアウト①」形式)
         const styleChoices = await loadSkillChoices([STYLE_PACK]);
         const styleEntries = Object.entries(styleChoices).filter(([key]) => key);
         // PC モードの候補＝他のハンドアウト(シーンプレイヤー欄と同じラベル・共通は除外済み)
@@ -328,7 +328,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
                 && !handout.recommendedStyle.startsWith("@")
                 && !(handout.recommendedStyle in styleChoices))
                 ? handout.recommendedStyle : "";
-            // ハンドアウト名の自動表示: 番号は前置「①<スタイル名>用ハンドアウト」(2026-08-09 裁定)。
+            // ハンドアウト名の自動表示: 番号は前置「①<スタイル名>用ハンドアウト」。
             // 共通・自由記述は番号なし
             if (!handout.isCommon && !handout.isFreeTitle) {
                 if (!handout.isKeyHandout) handoutNumber += 1;
@@ -337,7 +337,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
                 handout.numberLabel = "";
             }
             handout.titleSuffix = handoutTitleSuffix(handout, handout.handoutLabel);
-            // 対象ユーザー(2026-08-09 裁定=ハンドアウトはユーザーに付与)。旧 actorId は表示フォールバック
+            // 対象ユーザー(ハンドアウトはユーザーに付与)。旧 actorId は表示フォールバック
             handout.userOptions = game.users.map(u => ({
                 id: u.id, name: u.name, selected: u.id === handout.userId,
             }));
@@ -370,7 +370,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
 
     _onRender(_context, _options) {
         this._setupChangeListeners();
-        // @UUID コンテンツリンクのカード・ツールチップ(16-x): 閲覧ビュー内のリンクに適用
+        // @UUID コンテンツリンクのカード・ツールチップ: 閲覧ビュー内のリンクに適用
         import("../chat/item-card-tooltips.mjs").then(m => m.applyContentLinkCardTooltips(this.element));
         // 長文エリアの編集トグルボタンをセクションヘッダーへ移設(常時視認・共有配線)
         attachEditorSectionToggles(this.element);
@@ -423,7 +423,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             zone.addEventListener('drop', this._onHandoutContactDrop.bind(this));
         }
 
-        // ダメージ付与プリセットの欄同期(付与ダイアログと同じ規則・2026-07-24):
+        // ダメージ付与プリセットの欄同期(付与ダイアログと同じ規則):
         // 種別は物理のみ／値ラベルは 固定＝「ダメージ」・カード＝「基準値（攻撃力相当）」／
         // カード×精神・社会は攻撃力の概念が無い＝ダメージ欄ごと隠す(カードのみ算出)
         for (const item of el.querySelectorAll('.preset-item')) {
@@ -453,7 +453,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
             select.addEventListener('change', this._onAppearanceSkillAdd.bind(this));
         }
 
-        // 登場キャラクターの追加プルダウン(14-8・指定技能と同型のタグ入力)
+        // 登場キャラクターの追加プルダウン(指定技能と同型のタグ入力)
         for (const select of el.querySelectorAll('.scene-item .appearance-actor-select')) {
             select.addEventListener('change', this._onAppearanceActorAdd.bind(this));
         }
@@ -475,8 +475,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     // ─── 非表示になる項目のリセット ────────────────────────────────────────────
 
     /**
-     * アクトのフラグを書く。切り替えで非表示になった欄は初期値へ戻してから書く(2026-12-06 ユーザー方針
-     * 「非表示になる項目はリセットしてください。例外はありません」・rules/scenario-hidden-fields.mjs)。
+     * アクトのフラグを書く。切り替えで非表示になった欄は初期値へ戻してから書く(* 「非表示になる項目はリセットしてください。例外はありません」・rules/scenario-hidden-fields.mjs)。
      * キーハンドアウトを使わなくしたときは、ハンドアウトの行からキーハンドアウトの中身も外す。
      * @param {string} key フラグのキー
      * @param {*} value 値
@@ -518,7 +517,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         } else if (name === "trailer") {
             await this._setFlag("trailer", value);
         } else if (name === "documentName") {
-            // アクトシート名の編集(14-7)。空にはしない
+            // アクトシート名の編集。空にはしない
             if (value.trim()) await this.document.update({ name: value.trim() });
         }
     }
@@ -545,7 +544,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
 
     /**
      * シーンプレイヤー欄の候補（ハンドアウト）を組む。
-     * ラベルは「①スタイル名（キャスト名）」・キャスト未設定なら「①スタイル名」（2026-08-10 指定）。
+     * ラベルは「①スタイル名（キャスト名）」・キャスト未設定なら「①スタイル名」。
      * 共通ハンドアウトは全員向けなのでシーンプレイヤーになり得ず、候補から外す。
      * @param {Array<object>} rawHandouts flags.handouts
      * @returns {Promise<Array<{id: string, label: string}>>}
@@ -629,7 +628,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
 
     // ─── 静的アクションハンドラ ───────────────────────────────────────────────
 
-    // ─── シーンの登場設定・アクトコネクション(14-7) ───────────────────────────
+    // ─── シーンの登場設定・アクトコネクション ───────────────────────────
 
     /** number-input-spinner の ±(シート内共通。変更は各 change リスナーが保存する)。 */
     static _onSpin(_event, target) {
@@ -641,7 +640,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     }
 
     /**
-     * シーン行の登場キャラクター指定を書き換える(追加・除去・名前非公開の切替で共用・14-8)。
+     * シーン行の登場キャラクター指定を書き換える(除去・名前非公開の切替で共用)。
      * @param {HTMLElement} target 行内の要素(シーン行の特定に使う)
      * @param {(list: Array<{actorId: string, hideName: boolean}>) => ?Array<object>} mutate
      *        変更後の配列。null を返すと書き込まない(変化なしの空振りを避ける)
@@ -695,7 +694,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         await this._setFlag("scenes", scenes);
     }
 
-    // コネ(アクトコネクション)は必ず一つ(2026-08-09 裁定)＝name="actConnection" の単一セレクト。
+    // コネ(アクトコネクション)は必ず一つ＝name="actConnection" の単一セレクト。
     // 保存は他のハンドアウト欄と同じ汎用ハンドラ(_onScenarioInfoChange)が担う
 
     static async _onAddScene(_event, target) {
@@ -719,9 +718,8 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         this._setFlag("scenes", scenes);
     }
 
-    // シーン切替はシナリオコントロールパネル(14-3)へ完全移行した。旧「切替」ボタンは
-    // journal の currentState フラグを更新する旧経路で、sessionState と状態が二重化するため
-    // 14-3 で即オミット(2026-08-08 承認)。
+    // シーン切替はシナリオコントロールパネルで行う。シートに「切替」ボタンは置かない
+    // (journal の currentState フラグを更新すると sessionState と状態が二重化するため)。
 
     static async _onAddInfoItem(_event, _target) {
         await updateInfoItems(this.document, items => {
@@ -786,7 +784,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     }
 
     /**
-     * 段(追加で判明する内容)を足す(2026-08-12 裁定)。
+     * 段(追加で判明する内容)を足す。
      * 入口の技能行を選び、その行でこの本文を得るための目標値を持たせる。
      */
     static async _onAddInfoTier(_event, target) {
@@ -860,7 +858,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     }
 
     /**
-     * コネ(NPC モード)に辞典のコネ技能をドロップして設定する(2026-08-13)。
+     * コネ(NPC モード)に辞典のコネ技能をドロップして設定する。
      * 参照(uuid)で保存し、表示名は都度ライブ解決する。コネ技能以外は理由を出して弾く。
      */
     async _onHandoutContactDrop(event) {
@@ -904,7 +902,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     }
 
     /**
-     * 判定要求プリセットの指定技能を足す(2026-08-12・複数可)。
+     * 判定要求プリセットの指定技能を足す(複数可)。
      * 旧形式(単数 identificationKey)の行は、足した時点で配列へ移る(一括書き換えはしない)。
      */
     async _setPresetSkillKeys(presetId, update) {
@@ -987,7 +985,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
 
     static async _onAddHandout(_event, _target) {
         const handouts = foundry.utils.deepClone(this.document.getFlag(SYSTEM_ID, "handouts") || []);
-        // 名前は「<スタイル名>用ハンドアウト①」形式の自動表示(2026-08-09 裁定)。title は自由記述用
+        // 名前は「<スタイル名>用ハンドアウト①」形式の自動表示。title は自由記述用
         handouts.push({
             id: foundry.utils.randomID(),
             title: "",
@@ -1013,7 +1011,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
         await this._setFlag("handouts", handouts);
     }
 
-    // ─── RL プリセット(フェーズ12-5。14-8 でシナリオテキストも合流) ─────────────
+    // ─── RL プリセット(シナリオテキストを含む) ─────────────
 
     /** プリセット配列を取り出す(kind = 保存先のフラグキー。scenarioTexts / checkRequests など)。 */
     _presets(kind) {
@@ -1065,7 +1063,7 @@ export class TnxScenarioSheet extends HandlebarsApplicationMixin(DocumentSheetV2
     }
 
     /**
-     * 効果プリセットの中身を標準の効果シートで組む(2026-07-21)。
+     * 効果プリセットの中身を標準の効果シートで組む。
      * アクト中に組むには重い作業のため、事前に用意しておけるようにする。
      */
     static async _onEditEffectPreset(_event, target) {

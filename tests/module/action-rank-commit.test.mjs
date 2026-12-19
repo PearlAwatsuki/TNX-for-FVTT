@@ -1,5 +1,5 @@
 /**
- * AR の消費(2026-11-27 ユーザー確定)。
+ * AR の消費。
  * - 基本原則: AR を0未満になるように消費することはできない。行えない場合はダイアログを出して止める。
  * - AR を消費するのは、メジャーアクションを行ったときと、メインプロセスを行ったとき(プロセス終了時に
  *   AR−1・CSカレント0。メインプロセス中にメジャーを行っても一度)。
@@ -242,7 +242,7 @@ describe("何らかの理由で AR が減ったら、そのプロセスの終了
     });
 });
 
-describe("消費の確認ダイアログの題(2026-12-09)", () => {
+describe("消費の確認ダイアログの題", () => {
     const rowsOf = async (targets, opts = {}) => {
         const { resolveConsumeRows } = await import("../../scripts/flow/usage-consumption.mjs");
         return resolveConsumeRows(targets, { parentItem: null, getItem: () => null, ...opts });

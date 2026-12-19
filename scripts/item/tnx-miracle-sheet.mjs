@@ -5,12 +5,12 @@ import { hiddenMiracleFields } from "../rules/miracle-hidden-fields.mjs";
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
 
 /**
- * 神業シート。「効果の参照」タブ(17-5・アイテム側の機能)を持つ: 《万能道具》《神意》は、取得した
+ * 神業シート。「効果の参照」タブ(アイテム側の機能)を持つ: 《万能道具》《神意》は、取得した
  * 区分(〈フォルム〉〈属性〉)によって**効果と経験点の取得条件が指定の神業と同じになる**——
- * その神業「として」使うのではない(2026-09-06 ユーザー訂正)。
+ * その神業「として」使うのではない。
  * 表の1行＝[区分の技能][参照する神業]で、**どちらもドロップで結線する**——区分と神業は1対1で
- * 他の候補が入る余地が無いため(選ぶ操作ではない=2026-09-06 の基準)。
- * **《万能道具》はスタイルを設定した時点で固定される**(〈フォルム〉を選ぶ時点=2026-09-06 ユーザー裁定)が、
+ * 他の候補が入る余地が無いため(選ぶ操作ではない)。
+ * **《万能道具》はスタイルを設定した時点で固定される**(〈フォルム〉を選ぶ時点)が、
  * 《半身》のように後で決まるもの(リーダー決定時)もあるため、**効果はいつでも選び直せる**
  * (対応表の行から選ぶプルダウン)。表とプルダウンは設定タブに置く。
  * 行は配列全体を送って更新する(スタイル技能シートのコンボ行と同方式)。対応表はコードに持たず、
@@ -46,7 +46,7 @@ export class TokyoNovaMiracleSheet extends TokyoNovaItemSheet {
         return hiddenMiracleFields(system);
     }
 
-    /** 選び方の選択肢。見聞きした神業のコピー(《突然変異》)は宣言の効果へ移した(2026-09-06)。 */
+    /** 選び方の選択肢。見聞きした神業のコピー(《突然変異》)は宣言の効果へ移した。 */
     static AS_OTHER_MODES = Object.freeze({
         "":     "なし",
         choice: "区分ごとに参照する神業を決める",
@@ -69,7 +69,7 @@ export class TokyoNovaMiracleSheet extends TokyoNovaItemSheet {
             { relativeTo: this.item, editable: context.editable }
         );
 
-        // 効果の参照(17-5): 行ごとに区分の技能と参照する神業をライブ解決する(選択中の行はラジオ)
+        // 効果の参照: 行ごとに区分の技能と参照する神業をライブ解決する(選択中の行はラジオ)
         const asOther = this.item.system.asOther ?? { mode: "", choices: [], selected: "" };
         context.asOtherModeOptions = TokyoNovaMiracleSheet.AS_OTHER_MODES;
         context.asOtherIsChoice = asOther.mode === "choice";
@@ -83,7 +83,7 @@ export class TokyoNovaMiracleSheet extends TokyoNovaItemSheet {
             })));
             context.asOtherChoices = rows;
             // 効果は対応表の行から選ぶ。《万能道具》はスタイルを設定した時点で固定されるが、
-            // 《半身》のように後で決まるもの(リーダー決定時)はここで選ぶ(2026-09-06)
+            // 《半身》のように後で決まるもの(リーダー決定時)はここで選ぶ
             context.asOtherSelectOptions = [
                 { value: "", label: "（未選択）", selected: !asOther.selected },
                 ...rows.filter(r => r.uuid).map(r => ({

@@ -66,17 +66,17 @@ export function actorEffectKeySuggestions(actor) {
                 // 使用回数の制限を変える(〈ハヤブサⅢ〉「〈ハヤブサ〉の使用回数制限を1カットに1回に変更する」)
                 add(`system.skill.${key}.uses.max`, `${item.name} 使用回数の最大値 ${key}`);
                 add(`system.skill.${key}.uses.type`, `${item.name} 使用回数の種別 ${key}`);
-                // 行動資格のオン/オフ(2026-12-12): 〈獣の巣〉の〈自我〉のように、効果が続く間その技能に資格を与える
+                // 行動資格のオン/オフ: 〈獣の巣〉の〈自我〉のように、効果が続く間その技能に資格を与える
                 for (const [qualification, label] of Object.entries(QUALIFICATION_LABELS)) {
                     add(`system.skill.${key}.${QUALIFICATION_FLAG_ROOT}.${qualification}`, `${item.name} 行動資格：${label} ${key}`);
                 }
                 add(`system.check.${key}`, `${item.name} 判定補正 ${key}`);
-                // タイミング限定・特殊判定バフの動的サジェスト(2026-09-24)
+                // タイミング限定・特殊判定バフの動的サジェスト
                 for (const action of ["major", "minor", "reaction", "move", "auto"]) {
                     add(`system.check.${key}.${action}`, `${item.name} ${action}アクション判定補正 ${key}`);
                 }
                 add(`system.check.${key}.appearance`, `${item.name} 登場判定補正 ${key}`);
-                // ［ダメージ軽減技能］の軽減量(2026-12-12): その技能が参加したときだけ足す
+                // ［ダメージ軽減技能］の軽減量: その技能が参加したときだけ足す
                 if (sys.unique === "damageReduction") add(`system.damage.reductionSkill.${key}`, `${item.name} ダメージ軽減技能の軽減量 ${key}`);
                 add(`system.check.${key}.information`, `${item.name} 情報収集判定補正 ${key}`);
             }

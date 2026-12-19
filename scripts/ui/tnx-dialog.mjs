@@ -1,11 +1,11 @@
 /**
  * @fileoverview ダイアログの置き場。
  *
- * **中止の表し方(2026-09-07 統一)**: DialogV2 はボタンのコールバックの戻り値が nullish のとき
+ * **中止の表し方**: DialogV2 はボタンのコールバックの戻り値が nullish のとき
  * **ボタンの action 文字列**で解決する(`callback() ?? action`)。したがって
  * `callback: () => null` と書くと、キャンセルが文字列 `"cancel"` として届く——truthy なので
- * `if (!result)` を素通りする。実際に 2026-08-14(参加者の記録が全件削除)と 2026-09-07(KI-056・
- * キャンセルでも使用回数を消費)の 2 度、実機で事故になっている。
+ * `if (!result)` を素通りする。実際に、参加者の記録の全件削除や、
+ * キャンセルでも使用回数を消費する事故につながる。
  *
  * よってキャンセルは **`callback: () => false`** と書く(`false ?? action` は `false` のまま)。
  * 呼び出し側の契約は次のとおり:
@@ -57,7 +57,7 @@ export const spinnerDialogActions = {
 
 /**
  * 数値を入力させるための汎用ダイアログ。
- * allowOverride(2026-07-14): 「上書き」チェックボックスを表示し、戻り値を
+ * allowOverride: 「上書き」チェックボックスを表示し、戻り値を
  * `{ value, override }` にする(加減算か上書きかは呼び出し側が解釈する)。
  */
 export class AmountInputDialog {
@@ -226,9 +226,8 @@ export class DealTrumpDialog {
 /**
  * 一覧から選ぶダイアログの行 HTML を組む(純粋・テスト対象)。
  *
- * 意匠は使用回数の消費ダイアログで確立した `tnx-uses-*` を共用する。従来この行の組み立てが
- * 修理・改造(対象/ドラッグ)・消費の各フローへコピーされており、`tnx-uses-dialog` という
- * 「使用回数」由来のクラス名まで一緒に運ばれていた(2026-09-07 一本化)。
+ * 意匠は使用回数の消費ダイアログと同じ `tnx-uses-*` を共用する。修理・改造(対象/ドラッグ)・
+ * 消費の各フローで行の組み立てをコピーしないための共通化。
  *
  * @param {Array<{value:string, label:string, sub?:string, disabled?:string,
  *                checked?:boolean, trailing?:string, trailingWarn?:boolean}>} options
@@ -264,7 +263,7 @@ export function buildSelectionRowsHtml(options, { multi = false, name = "sel" } 
  *
  * TargetSelectionDialog は `<select>` を出すため、「名前＋分類を並べ、選べないものを理由つきで
  * グレーアウトする」形には合わなかった。合わないからと各フローでその場に DialogV2 を書いた結果、
- * 同じ形が 4 箇所へ複製されていた——**抽象が狭いなら広げる**、が本クラス(2026-09-07)。
+ * 同じ形が 4 箇所へ複製されていた——**抽象が狭いなら広げる**、が本クラス。
  *
  * 中止の判定について: DialogV2 はボタンのコールバックの戻り値が無いとき **action 文字列**を
  * 返す(v13 の公式ドキュメントは「識別子または戻り値」とだけ書いており曖昧だが、実機では
@@ -332,7 +331,7 @@ export class ListSelectionDialog {
 
 /**
  * 選択肢ボタンの HTML(純粋・テスト対象)。ボタンは「印」(普通の大きさ)と「本文」(小さい文字・はみ出しは
- * 末尾を…で省略)からなり、ツールチップに全体を出す(2026-12-12 ユーザー指示=リアクションの組み合わせの一覧)。
+ * 末尾を…で省略)からなり、ツールチップに全体を出す(リアクションの組み合わせの一覧)。
  * @param {Array<{label?:string, options:Array<{value:string, prefix?:string, body:string, tooltip?:string}>}>} groups
  *   群(label が空なら見出しを出さない)
  * @returns {string}
@@ -353,7 +352,7 @@ export function buildChoiceButtonsHtml(groups) {
 }
 
 /**
- * 選択肢をボタンで並べ、押したもので決まるダイアログ(2026-12-12 ユーザー指示=リアクションの組み合わせの一覧)。
+ * 選択肢をボタンで並べ、押したもので決まるダイアログ(リアクションの組み合わせの一覧)。
  * `<select>` では選択肢の中の文字の大きさを変えられず、長い組み合わせが読めなかったため。
  * 中止(キャンセル・×)は null。
  * @param {object} opts
@@ -383,7 +382,7 @@ export class ChoiceButtonDialog {
     }
 }
 
-/** 行えないことを知らせる(閉じるだけ)。操作を止める場面で使う(2026-11-27 ユーザー指示: 止め方はダイアログ)。 */
+/** 行えないことを知らせる(閉じるだけ)。操作を止める場面で使う(止め方はダイアログ)。 */
 export async function noticeDialog({ title, content }) {
     await DialogV2.prompt({ window: { title }, content, ok: { label: "閉じる" }, rejectClose: false });
 }

@@ -48,7 +48,7 @@ describe("VehicleDataModel.defineSchema()", () => {
     }
   });
 
-  describe("attack / defence を持つ (フェーズ6-4)", () => {
+  describe("attack / defence を持つ", () => {
     it("schema.attack は SchemaField (攻撃力)", () => {
       expect(schema.attack).toBeInstanceOf(MockSchemaField);
       expect(schema.attack.fields).toHaveProperty("damageType");
@@ -62,7 +62,7 @@ describe("VehicleDataModel.defineSchema()", () => {
   });
 });
 
-describe("VehicleDataModel identificationKey (フェーズ6-0)", () => {
+describe("VehicleDataModel identificationKey", () => {
   const schema = VehicleDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -71,7 +71,7 @@ describe("VehicleDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("VehicleDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("VehicleDataModel usage template", () => {
   const schema = VehicleDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

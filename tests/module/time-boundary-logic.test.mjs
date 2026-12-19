@@ -8,16 +8,16 @@ import {
 const SCOPE = "tokyo-nova-axleration";
 const withDuration = (id, duration) => ({ id, flags: { [SCOPE]: { tnxDuration: duration } } });
 
-describe("TNX_DURATIONS（TNX の持続時間の選択肢・15-1）", () => {
+describe("TNX_DURATIONS（TNX の持続時間の選択肢）", () => {
     it("時間単位・無期限と、判定イベントによる持続を持つ", () => {
         expect(Object.keys(TNX_DURATIONS)).toEqual([
             "", "mainProcess", "cut", "scene", "act", "nextCheck",
         ]);
     });
 
-    // 「治療まで」は選択肢に置かない(2026-08-29 ユーザー指摘)。挙動が「アクト中」と完全に
+    // 「治療まで」は選択肢に置かない。挙動が「アクト中」と完全に
     // 同一なうえ、RL が手で組んだ効果に「治療する」操作は存在しない。本来の「治療するまで
-    // 回復しない」BS は元の負傷 AE の生存から導出する(設計判断7)ため、この欄を使わない。
+    // 回復しない」BS は元の負傷 AE の生存から導出するため、この欄を使わない。
     it("「治療まで」は選択肢に無い", () => {
         expect(TNX_DURATIONS).not.toHaveProperty("untilTreated");
         expect(durationExpiresAt("untilTreated", TNX_BOUNDARIES.actEnd)).toBe(false);
@@ -113,10 +113,10 @@ describe("planEffectExpiry()（境界で失効させる効果の抽出）", () =
     });
 });
 
-// KI-048（2026-09-02）: 用途の「適用される効果」がアイテムに着地したとき、付与コピーは
-// **アイテムの上に置かれた実体**になる。15-1 の掃引はアクターの効果しか見ていなかったため、
-// この実体だけが失効せず恒久化していた（効果一覧には「シーン中」と表示されるのに消えない）。
-// 供給元の定義（アイテムに設定した効果そのもの）と転送コピー（供給元が正）は従来どおり残す。
+// 用途の「適用される効果」がアイテムに着地したとき、付与コピーは
+// **アイテムの上に置かれた実体**になる。アクターの効果だけを掃引すると、
+// この実体だけが失効せず恒久化する（効果一覧には「シーン中」と表示されるのに消えない）。
+// 供給元の定義（アイテムに設定した効果そのもの）と転送コピー（供給元が正）は残す。
 describe("planItemGrantExpiry()（アイテムに着地した付与コピーの失効）", () => {
     const granted = (id, duration) => ({
         id, flags: { [SCOPE]: { tnxDuration: duration, grantedFrom: "Actor.x.Item.y.ActiveEffect.z" } },
@@ -158,7 +158,7 @@ describe("planItemGrantExpiry()（アイテムに着地した付与コピーの�
     });
 });
 
-describe("planActorBoundaryUpdates()（境界でアクター側に起こす更新・17-6 宿主）", () => {
+describe("planActorBoundaryUpdates()（境界でアクター側に起こす更新）", () => {
     it("アクト終了で宿主(host)を消す（カゲムシャはアクトごとに宿主を決定する＝スタイル説明）", () => {
         expect(planActorBoundaryUpdates({ host: { uuid: "Actor.h", name: "宿主" } }, TNX_BOUNDARIES.actEnd))
             .toEqual({ "system.host.uuid": "", "system.host.name": "" });

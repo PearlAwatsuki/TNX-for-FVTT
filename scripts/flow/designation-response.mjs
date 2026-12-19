@@ -1,12 +1,12 @@
 /**
- * @fileoverview 指定技能への応答(Foundry 側・フェーズ14-9・2026-08-26 設計)。
+ * @fileoverview 指定技能への応答(Foundry 側)。
  *
- * 選択肢の組み立ては designation-response-logic(純)。ダイアログは**縦積みボタン**
+ * 選択肢の組み立ては rules/designation-response.mjs(純)。ダイアログは**縦積みボタン**
  * (D&D 5e 準拠・確立規約)で、「〈技能名〉で判定する」ボタン群+「代用判定」+キャンセル。
  * 未所持の指定技能は**グレーアウト+クリック不能**で存在だけ見せる(DialogV2 の disabled)。
  *
  * 適用面: 情報収集判定の起動・判定要求の応答。登場判定は「指定は候補の提示であって制限では
- * ない(全技能選択可)」の確立裁定(2026-08-07)を持つためダイアログは独自のまま、指定充足は
+ * ない(全技能選択可)」という規則のためダイアログは独自で、指定充足は
  * 候補グループへの合流で効かせる(appearance-check 側)。
  */
 
@@ -20,7 +20,7 @@ import { enumerateRequestComboCandidates, buildRequestUsageChoices } from "./usa
 
 const { DialogV2 } = foundry.applications.api;
 
-/** 指定技能への応答に使える技能タイプ(判定要求と同一・2026-08-12)。 */
+/** 指定技能への応答に使える技能タイプ(判定要求と同一)。 */
 const RESPONSE_SKILL_TYPES = ["generalSkill", "styleSkill"];
 
 /** actor の技能を選択肢ビルダーの入力へ正規化する。 */
@@ -69,7 +69,7 @@ export async function resolveDesignationResponse(actor, rows, { checkKind = null
     const { TnxRlRequestApp } = await import("../app/tnx-rl-request-app.mjs");
 
     if (chosen.kind === "substitution") {
-        // 代用判定は**指定(の束)の代用**(2026-08-25 ユーザー是正)。requestedLabel は行の束ね表記
+        // 代用判定は**指定(の束)の代用**。requestedLabel は行の束ね表記
         const res = await TnxRlRequestApp._promptSubstitution(actor, { requestedLabel: row?.label ?? "" });
         if (!res) return null;
         return {
@@ -80,7 +80,7 @@ export async function resolveDesignationResponse(actor, rows, { checkKind = null
     }
 
     // designated(所持している指定技能) / skill(代用技能・指定充足): 判定タイプの用途を解決
-    // (KI-025=コンボ候補も列挙・1件なら自動解決・0件は警告して中止=2026-07-19 裁定を踏襲)
+    // (コンボ候補も列挙・1件なら自動解決・0件は警告して中止)
     const item = actor.items.get(chosen.itemId);
     if (!item) return null;
     const requestedLabel = chosen.kind === "designated"

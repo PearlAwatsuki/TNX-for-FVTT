@@ -22,11 +22,11 @@ function actorOf(items) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("数値供給の現行挙動と不足箇所（仕様の承認ではない）", () => {
-    it.each(["physicalAttack", "mentalAttack", "socialAttack"])("現行ではphysical設定の技能修正が%sにも供給される", type => {
+    it.each(["physicalAttack", "mentalAttack", "socialAttack"])("現状ではphysical設定の技能修正が%sにも供給される", type => {
         const result = resolveUsageSettings(local({ type }), base, () => skill("s"));
         expect(result.contributions.damageBonuses.map(r => r.formula)).toEqual(["5"]);
     });
-    it("攻撃の資格(dealsDamage)は用途の初期タイプだけを決め、ダメージ修正の供給は決めない(2026-12-12)", () => {
+    it("攻撃の資格(dealsDamage)は用途の初期タイプだけを決め、ダメージ修正の供給は決めない", () => {
         expect(styleSkillAttackType(skill("s", { attackMethod: "social" }).system)).toBe("socialAttack");
         // 組み合わせてダメージを増やすだけの技能は攻撃の資格を持たないが、修正は供給する
         const modifierOnly = skill("s", { dealsDamage: false });
@@ -38,7 +38,7 @@ describe("数値供給の現行挙動と不足箇所（仕様の承認ではな�
         const schema = StyleSkillDataModel.defineSchema();
         expect(schema).toHaveProperty("guardBonusSelf");
         expect(schema).toHaveProperty("guardBonusSelfStackable");
-        // リアクションでのダメージ修正は、成立したときの軽減として軽減行へ行く(2026-12-12)。修正行には混ぜない
+        // リアクションでのダメージ修正は、成立したときの軽減として軽減行へ行く。修正行には混ぜない
         expect(resolveUsageSettings(local({ type: "reaction" }), base, () => skill("s")).contributions.damageBonuses).toEqual([]);
     });
     it("用途固有の受け値行を保持し、自動の判定・ダメージ行に混ぜない", () => {
@@ -161,7 +161,7 @@ describe("判定ダイアログの実フローでの再導出", () => {
         expect(ctx.checkBonuses.map(r => r.formula)).toEqual(["2"]);
         expect(ctx.attack.damageBonuses.map(r => r.formula)).toEqual(["7"]);
     });
-    // KI-069修正後は通常判定でも同じ再導出を検証する。
+    // 通常判定でも同じ再導出を検証する。
     it("通常判定でも追加技能から判定修正を再導出すべき", async () => {
         const ctx = await rebuild(false);
         expect(ctx.skillIds).toEqual(["base", "s"]);

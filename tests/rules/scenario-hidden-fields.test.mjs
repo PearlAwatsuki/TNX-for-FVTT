@@ -3,7 +3,7 @@ import { resetHandoutRow, resetSceneRow, resetDamageGrantRow } from "../../scrip
 import { normalizeSceneRow } from "../../scripts/rules/session.mjs";
 import { newDamageGrantPreset } from "../../scripts/session/request-presets.mjs";
 
-// アクトシートで、切り替えによって非表示になる項目を戻す(2026-12-06 ユーザー方針「例外はありません」)
+// アクトシートで、切り替えによって非表示になる項目を戻す
 describe("resetHandoutRow()", () => {
     const row = { id: "h", recommendedStyle: "@free", title: "名", actConnectionType: "pc",
         actConnection: "相手", actConnectionHandoutId: "h2", actConnectionUuid: "Item.x" };

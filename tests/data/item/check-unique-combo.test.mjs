@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// スタイル技能の「特殊」「組み合わせ」で判定を指すキー(2026-12-13 計画 タスク29・案5)
+// スタイル技能の「特殊」「組み合わせ」で判定を指すキー
 const { parseEffectTargetKey, checkChangeMatches } = await import("../../../scripts/data/item/helpers.mjs");
 const { checkCriteria } = await import("../../../scripts/rules/next-check-expiry.mjs");
 

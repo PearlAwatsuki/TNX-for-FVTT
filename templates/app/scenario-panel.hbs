@@ -1,7 +1,7 @@
 <section class="tnx-scenario-panel">
 
     {{!-- 固定ヘッダ(全員向け表示層): 現在のアクト・フェイズ・シーン・シーンカード・登場中。
-          本文がスクロールしてもここは常に見える(2026-08-15 タブ再構成)。
+          本文がスクロールしてもここは常に見える。
           登場中チップは「シーンの状態」なのでヘッダに残し、操作(手動登場・登場判定・チーム)は
           キャスト操作へ分離する --}}
     {{#if loaded}}
@@ -14,11 +14,10 @@
                 <div class="scp-scene-line">
                     <span class="scp-scene-title">SCENE {{scene.number}} : {{scene.name}}</span>
                 </div>
-                {{!-- 横並びのインライン(2026-08-16 是正で元の配置に戻した)。ラベル列グリッド案は
-                      「登場」と値の間の空白が縦の近接に負けて誤読を生み、縦積みは空白が多く
-                      不格好——いずれもユーザー指摘で撤回 --}}
+                {{!-- 横並びのインライン。ラベル列グリッドは「登場」と値の間の空白が縦の近接に
+                      負けて誤読を生み、縦積みは空白が多く不格好になる --}}
                 {{!-- 値(読ませたい内容)はラベルよりやや大きく明るい scp-meta-value。
-                      ルーラーシーンはラベルを持たない値として同じ見た目で出す(2026-08-16) --}}
+                      ルーラーシーンはラベルを持たない値として同じ見た目で出す --}}
                 <div class="scp-scene-meta">
                     {{#if scene.areaLabel}}<span class="scp-meta-item">エリア：<span class="scp-meta-value">{{scene.areaLabel}}</span></span>{{/if}}
                     {{#if scene.rulerScene}}
@@ -31,9 +30,9 @@
                     {{/if}}
                 </div>
             {{/if}}
-            {{!-- シーンカードは枠で囲んで1ブロックにまとめる(2026-08-16 ユーザー指示)。
+            {{!-- シーンカードは枠で囲んで1ブロックにまとめる。
                   ツールチップは付けない=このパネルには説明(キーワード/暗示)が既に出ている。
-                  カード画像だけの HUD 側に付ける(同日ユーザー指摘で是正) --}}
+                  カード画像だけの HUD 側に付ける --}}
             {{#if sceneCard}}
                 <div class="scp-scene-card">
                     <img src="{{sceneCard.img}}" alt="{{sceneCard.nameText}}" />
@@ -60,7 +59,7 @@
                                 </a>
                             {{/if}}
                             {{#if actor.canManageAppearance}}
-                                {{!-- ゴーストトグル(2026-08-22・名前非公開と同じ操作系。isGhost を持つ種別のみ) --}}
+                                {{!-- ゴーストトグル(名前非公開と同じ操作系。isGhost を持つ種別のみ) --}}
                                 {{#if actor.canGhost}}
                                     <a class="tnx-icon-ctrl {{#if actor.ghost}}is-on{{/if}}" data-action="toggleAppearGhost" data-actor-id="{{actor.id}}" data-ghost="{{actor.ghost}}" title="{{#if actor.ghost}}ゴースト登場中{{else}}通常登場{{/if}}">
                                         <i class="fas fa-ghost"></i>
@@ -115,7 +114,7 @@
                 <i class="fas fa-door-open"></i> 登場
             </button>
         {{/if}}
-        {{!-- RL の手動登場(14-8): 登場判定を経ずに登場させる。名前を伏せるかは左のトグル --}}
+        {{!-- RL の手動登場: 登場判定を経ずに登場させる。名前を伏せるかは左のトグル --}}
         {{#if appearCandidateGroups.length}}
             <div class="scp-load-row scp-appear-add">
                 <select name="appearActorId">
@@ -132,7 +131,7 @@
                 <a class="tnx-icon-ctrl" data-action="appearActor" title="シーンに登場させる"><i class="fas fa-door-open"></i></a>
             </div>
         {{/if}}
-        {{!-- チームは上演中の編成(2026-08-15 ユーザー指示＝開始前に出す必要はない) --}}
+        {{!-- チームは上演中の編成(開始前に出す必要はない) --}}
         {{#if actStarted}}
         <fieldset class="tnx-fieldset">
             <legend>チーム</legend>
@@ -144,8 +143,8 @@
                         {{else}}
                             <span class="scp-send-label">{{team.name}}</span>
                         {{/if}}
-                        {{!-- 「チームで登場/退場」は 2026-08-22 裁定でオミット=登場の適用は
-                              RL の操作(手動登場・登場判定の成功)に一本化 --}}
+                        {{!-- 「チームで登場/退場」は設けない=登場の適用は
+                              RL の操作(手動登場・登場判定の成功)だけで行う --}}
                         {{#if team.canJoin}}
                             <a class="tnx-icon-ctrl" data-action="teamJoin" data-id="{{team.id}}" title="このチームに参加"><i class="fas fa-user-plus"></i></a>
                         {{/if}}
@@ -253,9 +252,9 @@
                     {{/if}}
                 </div>
             {{/if}}
-            {{!-- 巡回の消化状況(14-8): ハンドアウト順に、務めた人と次の既定を出す。
+            {{!-- 巡回の消化状況: ハンドアウト順に、務めた人と次の既定を出す。
                   「なるべく務めていない人に回す」判断の材料であって、順番を縛るものではない。
-                  毎シーンの操作ではないので既定で畳む(2026-08-15 タブ再構成) --}}
+                  毎シーンの操作ではないので既定で畳む --}}
             {{#if rotation}}
                 <div class="scp-rotation">
                     <a class="scp-disclosure-head" data-action="toggleRotation">
@@ -289,7 +288,7 @@
                 </button>
             {{/if}}
             {{!-- 全シーンの一覧は任意ジャンプ用＝毎シーンの操作ではないので既定で畳む
-                  (2026-08-15 タブ再構成)。台本順の送りは上の「次のシーンへ」が担う --}}
+                 。台本順の送りは上の「次のシーンへ」が担う --}}
             <div class="scp-scene-list">
                 <a class="scp-disclosure-head" data-action="toggleSceneList">
                     <i class="fas fa-chevron-{{#if sceneListOpen}}down{{else}}right{{/if}}"></i>
@@ -348,7 +347,7 @@
                             <i class="fas {{#if item.isPublic}}fa-eye{{else}}fa-eye-slash{{/if}}"></i>
                         </a>
                         <span class="scp-send-label">{{item.title}}</span>
-                        {{!-- 送信は公開状態でのみ(2026-08-18 ユーザー指示=非公開の情報はチャットに送れない) --}}
+                        {{!-- 送信は公開状態でのみ(非公開の情報はチャットに送れない) --}}
                         {{#if item.isPublic}}
                             <a class="tnx-icon-ctrl" data-action="sendInfo" data-id="{{item.id}}" title="チャットに送信"><i class="fas fa-paper-plane"></i></a>
                         {{/if}}
@@ -372,11 +371,10 @@
         </fieldset>
     {{/inline}}
 
-    {{!-- 操作層(2026-08-15 タブ再構成)。開始後の RL は使用頻度別の3タブに分ける:
+    {{!-- 操作層。開始後の RL は使用頻度別の3タブに分ける:
           進行(毎シーン=シーン送り+情報・既定)/キャスト(シーン切替時=登場・チーム)/
-          アクト(セッション1回=読み込み・終了)。従来の並び替え裁定(2026-08-08 指示・
-          2026-08-15 是正=開始後はシーン・情報を最優先・配布/送信は非表示・開始前は
-          アクト→配布・送信)は、この頻度分けの中に引き継がれている。PL にタブはなく、
+          アクト(セッション1回=読み込み・終了)。開始後はシーン・情報を最優先し、配布/送信は
+          出さない。開始前はアクト→配布・送信の順に並べる。PL にタブはなく、
           キャスト操作(登場判定・チーム)をヘッダ直下に出す --}}
     {{#if isGM}}
         {{#if actStarted}}

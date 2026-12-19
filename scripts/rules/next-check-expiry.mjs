@@ -30,7 +30,7 @@ export function captureNextCheckEffects(actor) {
 }
 
 export function checkCriteria(actor, ctx, ability) {
-    // 用途タイプ・タイミング・特殊判定情報を criteria へ付加(2026-09-24 usageCheck/timingCheck/specialCheck 対応)。
+    // 用途タイプ・タイミング・特殊判定情報を criteria へ付加(usageCheck/timingCheck/specialCheck 対応)。
     const usageExtra = {
         usageType:       ctx.usageType ?? null,
         reactionCheckTypes: reactionCheckTypes(ctx.reaction),
@@ -45,13 +45,13 @@ export function checkCriteria(actor, ctx, ability) {
     };
     if (ctx.type === "controlCheck") return { type: "control", ability, ...usageExtra };
     if (ctx.type === "abilityCheck" || !ctx.skillIds?.length) return { type: "ability", ability, ...usageExtra };
-    // ability: カードのスートで決まった能力値(check.withAbility.* の照合用・2026-12-13)
+    // ability: カードのスートで決まった能力値(check.withAbility.* の照合用)
     return { type: "skill", ability, ...usageExtra, skills: ctx.skillIds.map(id => actor.items.get(id)).filter(item => item?.system?.identificationKey)
         .map(({ type, system }) => ({ key: system.identificationKey, style: system.style ?? "",
-            // 技能の品の種類(check.general.alone の照合用・2026-12-13)
+            // 技能の品の種類(check.general.alone の照合用)
             itemType: type,
             organization: system.special?.works?.organization ?? "",
-            // スタイル技能の「特殊」と「組み合わせ」の値(check.unique.* / check.comboSkill.*・2026-12-13)
+            // スタイル技能の「特殊」と「組み合わせ」の値(check.unique.* / check.comboSkill.*)
             unique: system.unique ?? "",
             comboSkill: (system.comboSkill ?? []).map(r => r?.value).filter(Boolean),
             societyClass: system.societyClass || ctx.societyClassByKey?.[system.identificationKey] || "" })) };

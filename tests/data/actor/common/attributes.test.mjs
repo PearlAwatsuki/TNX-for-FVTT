@@ -64,12 +64,12 @@ describe("AttributesTemplate.defineSchema()", () => {
       });
     }
 
-    it("combatSpeed.mod を持たない（3層モデルに役割なし・フェーズ10-5 で削除）", () => {
+    it("combatSpeed.mod を持たない（3層モデルに役割なし）", () => {
       expect(schema.combatSpeed.fields).not.toHaveProperty("mod");
     });
   });
 
-  describe("actionRank (actionRankField) の構造が正しい（フェーズ11）", () => {
+  describe("actionRank (actionRankField) の構造が正しい", () => {
     it("actionRank は SchemaField である", () => {
       expect(schema.actionRank).toBeInstanceOf(MockSchemaField);
     });
@@ -98,8 +98,8 @@ describe("AttributesTemplate.defineSchema()", () => {
         expect(schema[name].fields).toHaveProperty("max");
       });
 
-      // template.json では max の初期値は 21。damageField() の 0 とは異なる点に注意
-      it(`${name}.max の initial は 21 (template.json 準拠)`, () => {
+      // ダメージ系の max の初期値は 21。damageField() の 0 とは異なる点に注意
+      it(`${name}.max の initial は 21`, () => {
         expect(schema[name].fields.max.options.initial).toBe(21);
       });
     }

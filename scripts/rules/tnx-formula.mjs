@@ -1,5 +1,5 @@
 /**
- * @fileoverview 式評価ヘルパー(フェーズ12-1 確定・2026-07-08・正本 Check_Rules「差分値」)。
+ * @fileoverview 式評価ヘルパー(正本 Check_Rules「差分値」)。
  *
  * 判定結果コンテキストを式に供給し、Foundry Roll の**ダイスなし決定的評価**で解決する
  * (initiative の `@system.combatSpeed.displayTotal` と同じ流儀)。
@@ -8,7 +8,7 @@
  * 構文エラー)は null を返して呼び出し側が「表示のみ+手動修正」扱いにする。
  *
  * 消費者: 判定ボーナス・ダメージ修正(式の行/専用欄)、
- * フェーズ13 の FS 進行判定(`floor(@diff / 10) + 進行修正`)など、式を持つ全機構。
+ * FS 進行判定(`floor(@diff / 10) + 進行修正`)など、式を持つ全機構。
  */
 
 import { resolveItemNameByKey } from "../core/identification.mjs";
@@ -23,9 +23,9 @@ import { preparedVehicle } from "../session/vehicle-state.mjs";
 
 /**
  * 判定結果(checkResult.result)から式評価用のデータオブジェクトを作る(Foundry 非依存)。
- * card=判定に使用したカードの値(N◎VA数字・2026-07-11)。カードプレイ後(判定ボーナス評価時)から
+ * card=判定に使用したカードの値(N◎VA数字)。カードプレイ後(判定ボーナス評価時)から
  * 参照できる(diff/achievement は判定確定後のみ=それ以前は 0)。
- * consumed=用途の消費行で実際に消費した点数(行の配列番号ごと・2026-12-13)。`@consumed.<行番号>` で読む。
+ * consumed=用途の消費行で実際に消費した点数(行の配列番号ごと)。`@consumed.<行番号>` で読む。
  * @param {{diff?: number|null, achievement?: number|null, cardValue?: number|null, consumed?: object}} result
  * @returns {{diff: number, achievement: number, card: number, consumed: object}}
  */
@@ -39,8 +39,7 @@ export function buildCheckFormulaData(result) {
 }
 
 /**
- * 判定/ダメージの式に供給する評価データを組み立てる(2026-07-10 ユーザー要望:
- * 「AE で参照できる値は式でも参照できるべき」)。アクターのロールデータ(`getRollData()`)を
+ * 判定/ダメージの式に供給する評価データを組み立てる(* 「AE で参照できる値は式でも参照できるべき」)。アクターのロールデータ(`getRollData()`)を
  * 基に、判定結果(`@diff`/`@achievement`)と供給元アイテム(`@item.system.*`)を重ねる。
  * ロールデータは AE と同じ `system.*` パスを `@system.*` として公開する(initiative の
  * `@system.combatSpeed.displayTotal` と同じ流儀)。加えて**アクターの全アイテムを識別キーで引ける**
@@ -82,7 +81,7 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
         const safeKey = toSafeItemRefKey(key);
         if (safeKey && safeKey !== key) data[safeKey] = { system };
     }
-    // AE 値用の相対参照(2026-07-10): @item.self=効果が乗るアイテム自身・
+    // AE 値用の相対参照: @item.self=効果が乗るアイテム自身・
     // @item.parent=その親(装備先ホスト・parentItemId)。判定/ダメージの式では bearer なし。
     if (bearer) {
         const bearerSystem = bearer?.getRollData?.()?.system ?? bearer?.system ?? {};
@@ -106,7 +105,7 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     data.check = { achievement: data.achievement ?? 0, margin: data.diff ?? 0, card: data.card ?? 0 };
     data.skill = {};
     data.outfit = {};
-    // スタイルレベル(2026-12-12): ［SL］＝`@style.<スタイル識別キー>.level`。技能と同じく Item の保存構造
+    // スタイルレベル: ［SL］＝`@style.<スタイル識別キー>.level`。技能と同じく Item の保存構造
     // (`@item.<key>.system.level`)を式に出さない
     data.style = {};
     for (const it of (actor?.items ?? [])) {
@@ -164,7 +163,7 @@ function outfitFormulaData(system = {}) {
  * `@target.*` のデータを組み立てる。`system.*` は対象の getRollData(AE 込み実効値)、
  * `style` / `works` は「対象が持てば 1・なければ 0」を返す Proxy(**欠損キーも 0**＝未所持スタイルを
  * 式で参照してもエラーにせず 0 として評価させる)。例: `@target.style.ayakashi * 5`。
- * `isWet` は対象がウェットなら 1・でなければ 0(2026-09-01 承認。式に修飾子として掛けて
+ * `isWet` は対象がウェットなら 1・でなければ 0(式に修飾子として掛けて
  * 「ウェットが対象なら 0」を表現できる。例: `5 * (1 - @target.isWet)`)。
  * @param {Actor} target
  * @returns {object}
@@ -267,12 +266,12 @@ export function createEffectBonusEvaluator(actor, { result = null, target = null
 }
 
 /**
- * 判定ボーナス/ダメージ修正の**行の配列**を評価し、合計と内訳(供給元名つき)を返す(2026-07-10)。
+ * 判定ボーナス/ダメージ修正の**行の配列**を評価し、合計と内訳(供給元名つき)を返す。
  * 各行 = { formula, source(識別キー) }。**source は帰属表示だけ**に使い(式の参照とは独立)、内訳の
  * 表示名は**逆引きしたアイテムの現在名**(生キーは表示しない・供給元なしは "用途")。式は
  * `@system.*`・`@item.<識別キー>.system.*`・(結果があれば)`@diff`/`@achievement` を参照できる。
  * 評価不能・0 は除外。
- * 行の対象条件(targetCondition・2026-09-01)は対象が解決済みのときだけゲートし、無効化された行は
+ * 行の対象条件(targetCondition)は対象が解決済みのときだけゲートし、無効化された行は
  * **0 の行 + 無効化理由(note)** として内訳に残す(黙って落とさない。名前と note の組み立ては表示側)。
  * @param {Array<{formula:string, source:string, targetCondition?:object}>} rows
  * @param {Actor|null} actor
@@ -291,8 +290,8 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
     for (const row of (rows ?? [])) {
         const val = await evaluateFormula(row?.formula, data);
         if (!Number.isFinite(val)) continue;
-        // label=そのまま表示する固定ラベル(システム供給の行・例=登場判定の危険値・14-5)。
-        // source=識別キー(逆引きした現在名で帰属・従来)
+        // label=そのまま表示する固定ラベル(システム供給の行・例=登場判定の危険値)。
+        // source=識別キー(逆引きした現在名で帰属)
         const name = row?.label || resolveItemNameByKey(actor, row?.source, dictNames) || "用途";
         if (!targetConditionApplies(row?.targetCondition, condCtx)) {
             // 無効化された行は落とさず 0 で残し、理由を note に添える(表示側が名前と組んで出す)
@@ -310,10 +309,10 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
 }
 
 /**
- * 用途自身の修正値(専用欄・checkBonusSelf / damageBonusSelf)を評価する(2026-07-10)。供給元つきの
+ * 用途自身の修正値(専用欄・checkBonusSelf / damageBonusSelf)を評価する。供給元つきの
  * 追加行(evaluateBonusRows)とは別枠の、その用途の親アイテムが持つ修正値。式では `@item.self`＝
  * 親アイテムを参照でき、台帳の帰属名は**親アイテム名**(bearer.name・なければ "用途")。
- * 対象条件(condition・2026-09-01)は evaluateBonusRows の行条件と同じゲート——対象解決済みで
+ * 対象条件(condition)は evaluateBonusRows の行条件と同じゲート——対象解決済みで
  * 無効なら**注記つき 0 行**を返す(内訳に「なぜ 0 か」を残す)。
  * @param {string} formula
  * @param {Actor|null} actor

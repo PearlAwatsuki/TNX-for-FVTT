@@ -121,7 +121,7 @@ describe("calcSkillCheck()", () => {
         expect(r.achievement).toBe(13); // 7+6
     });
 
-    it("手動修正(manualMod): 達成値に加算・負値=ペナルティ(代用判定・2026-07-09)", () => {
+    it("手動修正(manualMod): 達成値に加算・負値=ペナルティ(代用判定)", () => {
         const plus = calcSkillCheck({ cardCheckValue: 8, suit: "spade", abilitiesCtx: abilities, manualMod: 2, targetValue: 12 });
         expect(plus.achievement).toBe(15); // 8+5+2
         expect(plus.manualMod).toBe(2);
@@ -138,7 +138,7 @@ describe("calcSkillCheck()", () => {
         expect(fx.achievement).toBe(21); // 21固定は完全固定(能力値・報酬点・修正を無視)
     });
 
-    it("達成値は 0 未満にならない(下限クランプ・2026-07-15 ユーザー確定)", () => {
+    it("達成値は 0 未満にならない(下限クランプ)", () => {
         // 大きなペナルティで計算途中は負でも、最終達成値は 0 まで戻す
         const r = calcSkillCheck({ cardCheckValue: 2, suit: "spade", abilitiesCtx: abilities, manualMod: -20, targetValue: 12 });
         expect(r.achievement).toBe(0); // 2+5-20 = -13 → 0
@@ -178,7 +178,7 @@ describe("calcControlCheck()", () => {
         expect(r.success).toBe(false); // 10 > 8
     });
 
-    it("状況修正（手動・2026-07-14）は制御値へ加算され成功条件が緩む", () => {
+    it("状況修正（手動）は制御値へ加算され成功条件が緩む", () => {
         const r = calcControlCheck({ cardCheckValue: 7, suit: "spade", abilitiesCtx: abilities, manualMod: 2 });
         expect(r.effectiveControl).toBe(8); // 6 + 2
         expect(r.success).toBe(true);       // 7 ≤ 8
@@ -228,7 +228,7 @@ describe("getComboSuits()", () => {
     });
 });
 
-describe("normalizeSuit()（スート正規化・Foundry標準デッキは複数形・2026-07-11）", () => {
+describe("normalizeSuit()（スート正規化・Foundry標準デッキは複数形）", () => {
     it("単数/複数どちらも正規形に揃える", () => {
         expect(normalizeSuit("spades")).toBe("spade");
         expect(normalizeSuit("spade")).toBe("spade");
@@ -244,7 +244,7 @@ describe("normalizeSuit()（スート正規化・Foundry標準デッキは複数
     });
 });
 
-describe("comboUsesBounty()（報酬点: 参加技能のいずれかが usesBounty なら可・2026-07-10）", () => {
+describe("comboUsesBounty()（報酬点: 参加技能のいずれかが usesBounty なら可）", () => {
     it("ベースでなくても、組み合わせに usesBounty 技能が居れば true", () => {
         const base  = { usesBounty: false };
         const combo = { usesBounty: true };

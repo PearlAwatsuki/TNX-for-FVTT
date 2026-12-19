@@ -1,10 +1,10 @@
 /**
- * @fileoverview TnxCombat — カット進行の Combat 派生クラス(フェーズ13-2/13-3/13-4)。
+ * @fileoverview TnxCombat — カット進行の Combat 派生クラス。
  *
  * TNX の戦闘は「カット進行」で、1 Foundry Combat ＝ 1 カット進行 ＝ 1(戦闘)シーン、
  * **1 カット ＝ 1 ラウンド**(正本 Combat_Flow.md「トラッカー上の表現＝サブターンモデル」)。
  *
- * サブターンモデル(2026-07-22 ユーザー確定):
+ * サブターンモデル:
  * - メインプロセス＝キャラクターのターン。セットアップ/イニシアチブ/クリンナップ＝特定キャラに
  *   紐づかない全体の場(サブターン)。フェーズは flags に滞在状態として持つ。
  * - イニシアチブは次のメイン行動者(CSカレント最大かつ AR≥1)を**状態から確認する場**。RL は指名しない。
@@ -56,7 +56,7 @@ async function applyActorUpdate(actor, update, options = {}) {
 /** combatant を手番順ロジックの素データへ写像する(csCurrent=表示中の CS 実効値)。
  *  cantAct=メインプロセスを行えない: 戦闘不能系タグ(blocksMainProcess・無視ゲート済み)の読み取り
  *  または Foundry 基本機能の脱落マーク(combatant.defeated)。専用の手動ボタンは置かない
- *  (脱落切替と機能が被るため=2026-07-22 ユーザー指摘)。 */
+ *  (脱落切替と機能が被るため)。 */
 export function participantOf(combatant) {
   const cs = combatant.actor?.system?.combatSpeed;
   const ar = combatant.actor?.system?.actionRank;
@@ -65,7 +65,7 @@ export function participantOf(combatant) {
     csCurrent: cs?.displayTotal ?? 0,
     csBase: cs?.baseTotal ?? 0,
     actorType: combatant.actor?.type,
-    userOrder: 0, // ユーザー順の写像は後続(当面は id タイブレークに委ねる)
+    userOrder: 0, // ユーザー順は使わない(同値は id で決める)
     ar: ar?.value ?? 0,
     cantAct: combatant.isDefeated || (combatant.actor ? actorCannotMainProcess(combatant.actor) : false),
   };
@@ -81,7 +81,7 @@ export class TnxCombat extends Combat {
   get mainCombatantId() { return this.getFlag(SYSTEM_ID, "mainCombatantId") ?? null; }
 
   /**
-   * 割り込み(挿入メイン)の退避スタック(2026-07-26 サスペンド／レジューム)。各要素は割り込み開始時に
+   * 割り込み(挿入メイン)の退避スタック(サスペンド／レジューム)。各要素は割り込み開始時に
    * 退避した進行状態フレーム。空=割り込み中でない。入れ子の割り込みは複数フレームが積まれる。
    */
   get interruptStack() { return this.getFlag(SYSTEM_ID, "interruptStack") ?? []; }
@@ -90,7 +90,7 @@ export class TnxCombat extends Combat {
   get inInterrupt() { return this.interruptStack.length > 0; }
 
   /**
-   * 現在走っている挿入メインが AR を消費するか(consumesAr・2026-07-26)。割り込み中でないときは null。
+   * 現在走っている挿入メインが AR を消費するか(consumesAr)。割り込み中でないときは null。
    * 真=行動者は手番に入った時点で AR の消費が決まり、終了時に AR−1＋CS0・偽=無償(追加行動の肩代わり)。
    */
   get interruptConsumesAr() { return this.getFlag(SYSTEM_ID, "interruptConsumesAr") ?? null; }
@@ -99,14 +99,14 @@ export class TnxCombat extends Combat {
   get interruptMainId() { return this.inInterrupt ? this.mainCombatantId : null; }
 
   /**
-   * 現プロセスでメジャーアクションを行った combatant id の配列(2026-11-27 ユーザー確定)。プロセス終了時に、
+   * 現プロセスでメジャーアクションを行った combatant id の配列。プロセス終了時に、
    * この各人とメインプロセスの行動者へ AR−1＋CSカレント0 を一度だけ適用してクリアする。旧フラグ名
    * majorActed も読む。
    */
   get arCommitted() { return this.getFlag(SYSTEM_ID, "arCommitted") ?? this.getFlag(SYSTEM_ID, "majorActed") ?? []; }
 
   /**
-   * 現プロセス中に、何らかの理由で AR が減った combatant id の配列(2026-11-27 ユーザー確定)。用途のコスト・
+   * 現プロセス中に、何らかの理由で AR が減った combatant id の配列。用途のコスト・
    * 負傷による減少・手動の変更などを Actor の更新から捉える(registerArReductionTracking)。プロセス終了時に、
    * AR−1＋CSカレント0 を受けない者にも CSカレント0 を適用してクリアする。
    */
@@ -129,7 +129,7 @@ export class TnxCombat extends Combat {
   }
 
   /**
-   * アクターの AR の状態(2026-11-27)。カット進行外・非参加者は null。
+   * アクターの AR の状態。カット進行外・非参加者は null。
    * - asMain: メインプロセスの行動者(この手番中は AR をコストにする用途を使えない)
    * - pending: このプロセスの終了時に消費が決まっている分(メジャーアクション・メインプロセスの行動者=1)
    * @param {Actor} actor
@@ -228,9 +228,8 @@ export class TnxCombat extends Combat {
   actorOf(combatantId) { return this.combatants.get(combatantId)?.actor ?? null; }
 
   // ※サブターンのプロセス(セットアップ・イニシアチブ・クリンナップ)で、そのタイミングの用途を
-  //   持つ参加者だけに手番を回す判定(13-6 の _eligibleSpotIds / _actorHasProcessAction)は
-  //   2026-11-29 に撤去した(ユーザー裁定)。用途を集めて並べる一覧の撤去に伴い、アイテム等で
-  //   セットアップに宣言するもの等が軒並み飛ばされる事故を防ぐため。いまは参加者全員に手番を回す
+  //   持つ参加者だけに手番を回す判定は持たない。アイテム等で
+  //   セットアップに宣言するもの等が軒並み飛ばされるため、参加者全員に手番を回す
 
   /** combatant id → turns 配列の位置(core の turn 同期用)。不在・null は null。 */
   _turnIndexOf(combatantId) {
@@ -252,18 +251,18 @@ export class TnxCombat extends Combat {
 
   /**
    * @override カット進行の開始。core は「combatStart フック発火→ {round:1, turn:0} を update」の
-   * 順で、フック内から別 update を投げると本体更新に上書きされ・競合する(実機で発覚: turn が
-   * turns[0] に固定・AR シードが届かない)。そこで core の型(フックに updateData を渡してから
+   * 順で、フック内から別 update を投げると本体更新に上書きされ・競合する(turn が
+   * turns[0] に固定され、AR シードが届かない)。そこで core の型(フックに updateData を渡してから
    * 1回で update)を踏襲し、round・turn(スポット位置)・フェーズ flags を**単一の update** にまとめ、
    * その後にシード(CSカレント←CS 実効値・AR←付与値=セットアップ開始時の代入)を行う。
    */
   async startCombat() {
     this._playCombatSound("startEncounter");
     // シードを combat 更新より**先**に行う: セットアップに入った時点で AR/CSカレントが
-    // 付与済みでなければならない(2026-07-22 ユーザー指摘。AR は「カット進行のシーン開始時に付与」)。
+    // 付与済みでなければならない(AR は「カット進行のシーン開始時に付与」)。
     // 表示の派生(inCombat)は round 変更の updateCombat フック(全クライアント reset)が追随させる
     await TnxCombat.seedStartValues(this.combatants.map(c => c.actor).filter(Boolean));
-    // セットアップは参加者全員に手番を回す(用途の有無で飛ばす判定は 2026-11-29 に撤去=ユーザー裁定)
+    // セットアップは参加者全員に手番を回す(用途の有無で飛ばす判定はしない)
     const spotId = firstSpotId(this.cutParticipants);
     const updateData = {
       round: 1,
@@ -280,7 +279,7 @@ export class TnxCombat extends Combat {
     };
     Hooks.callAll("combatStart", this, updateData);
     await this.update(updateData);
-    // カット進行(＝シーン)開始・カット1開始・セットアップ開始の境界イベント(適用はフェーズ15・13-6)
+    // カット進行(＝シーン)開始・カット1開始・セットアップ開始の境界イベント
     Hooks.callAll(TNX_HOOKS.cutProgressionStart, this, {});
     Hooks.callAll(TNX_HOOKS.cutStart, this, { cut: 1 });
     Hooks.callAll(TNX_HOOKS.processStart, this, { phase: "setup", combatantId: null, cut: 1 });
@@ -304,7 +303,7 @@ export class TnxCombat extends Combat {
     if (WALK_PHASES.has(phase)) {
       const spot = this.getFlag(SYSTEM_ID, "spotCombatantId") ?? null;
       if (spot === null) return this.advancePhase(false); // 走査済み(または対象なし)
-      // 手番は参加者全員に回す(用途の有無で飛ばす判定は 2026-11-29 に撤去=ユーザー裁定)
+      // 手番は参加者全員に回す(用途の有無で飛ばす判定はしない)
       const next = nextSpotId(this.cutParticipants, spot);
       if (next === null) return this.advancePhase(false); // 最後のキャラまで渡し終えた
       // core の turn(ターンプレイヤー)もスポットに同期して進める
@@ -324,7 +323,7 @@ export class TnxCombat extends Combat {
    * - initiative→main: 候補(CSカレント最大かつAR≥1)を確認してメインターンへ(turn も同期)
    * - initiative→cleanup: 行動可能者なし
    * - どのプロセス終了時も、そのプロセスでメジャーアクションを行った者(arCommitted)と、メインプロセスの
-   *   行動者(メジャーの有無を問わない)へ、重複なく一度だけ AR−1＋CSカレント0(2026-11-27 ユーザー確定)
+   *   行動者(メジャーの有無を問わない)へ、重複なく一度だけ AR−1＋CSカレント0
    * - cleanup→setup: 次カット(round+1・再シード=AR全回復を含む)
    */
   async advancePhase(recordHistory = true) {
@@ -332,7 +331,7 @@ export class TnxCombat extends Combat {
     const fromPhase = this.cutPhase;
     if (!fromPhase) return this;
     if (recordHistory) await this._pushProgressionHistory();
-    // 境界イベント計画用に遷移前の状態を退避(発火は update 後・13-6)
+    // 境界イベント計画用に遷移前の状態を退避(発火は update 後)
     const fromMainId = this.mainCombatantId;
     const fromCut = this.round;
 
@@ -345,7 +344,7 @@ export class TnxCombat extends Combat {
     }
     //   プロセス終了: AR の消費が決まった者(メジャー・用途のコスト)と、メインプロセスの行動者(メジャーの
     //   有無を問わない)へ、一度だけ AR−1＋CSカレント0。**confirmMain より先**に適用し、行動済みの者が
-    //   次のメイン候補に来ないようにする(2026-11-27 ユーザー確定)。
+    //   次のメイン候補に来ないようにする。
     //   そのプロセス中に何らかの理由で AR が減った者(arReduced)は CSカレント0(setup 末は確定の後に 0)。
     await this._applyArConsumption(arConsumersAtProcessEnd({ arCommitted: this.arCommitted, phase: fromPhase, mainCombatantId: fromMainId }));
 
@@ -360,7 +359,7 @@ export class TnxCombat extends Combat {
     }
 
     // 4. 次カットのセットアップ開始＝再シード(CSカレント←CS・AR←付与値=クリンナップの AR 全回復を
-    // 含む)。combat 更新より**先**に行う(セットアップに入る時点で付与済み・2026-07-22 ユーザー指摘)
+    // 含む)。combat 更新より**先**に行う(セットアップに入る時点で付与済み)
     if (plan.nextCut) {
       await TnxCombat.seedStartValues(this.combatants.map(c => c.actor).filter(Boolean));
     }
@@ -378,7 +377,7 @@ export class TnxCombat extends Combat {
     };
     if (plan.nextCut) update.round = this.round + 1;
     await this.update(update);
-    // 境界イベントを発火(離脱プロセス終了→[次カット境界]→遷移先開始)。適用はフェーズ15 が購読(13-6)
+    // 境界イベントを発火(離脱プロセス終了→[次カット境界]→遷移先開始)
     for (const e of planPhaseEvents({
       fromPhase, fromMainId, toPhase: plan.to, toMainId: plan.mainId ?? null,
       nextCut: !!plan.nextCut, round: fromCut,
@@ -420,9 +419,9 @@ export class TnxCombat extends Combat {
   }
 
   /**
-   * @override カット進行の終了(案1・2026-07-22 ユーザー確定)。Foundry 既定の「戦闘終了?」確認を、
+   * @override カット進行の終了。Foundry 既定の「戦闘終了?」確認を、
    * シーンも終了するかの3択に置き換える。カット進行終了とシーン終了は非連動(RL がシーン内で治療まで
-   * 認める運用等のため)。境界イベント(適用はフェーズ15 が購読・13-6)を発火してから delete する。
+   * 認める運用等のため)。境界イベントを発火してから delete する。
    */
   async endCombat() {
     const choice = await foundry.applications.api.DialogV2.wait({
@@ -443,8 +442,8 @@ export class TnxCombat extends Combat {
     Hooks.callAll(TNX_HOOKS.cutEnd, this, { cut: this.round });
     Hooks.callAll(TNX_HOOKS.cutProgressionEnd, this, { sceneEnded });
     if (sceneEnded) {
-      // セッション進行(14-2)がシーンを開いていれば終了境界の発火を委譲(sceneEnded ガードで
-      // 次の切替と二重発火しない)。アクト外(シーン外戦闘)は従来どおり素のフックのみ発火。
+      // セッション進行がシーンを開いていれば終了境界の発火を委譲(sceneEnded ガードで
+      // 次の切替と二重発火しない)。アクト外(シーン外戦闘)は素のフックのみ発火する。
       const handled = await endSceneFromCombat();
       if (!handled) Hooks.callAll(TNX_HOOKS.sceneEnd, { sceneId: "" });
     }
@@ -472,7 +471,7 @@ export class TnxCombat extends Combat {
     await applyActorUpdate(actor, buildWaitUpdate());
   }
 
-  // ─── 割り込み(挿入メイン)＝サスペンド／レジューム＋consumesAr(2026-07-26 全面改訂) ──────────
+  // ─── 割り込み(挿入メイン)＝サスペンド／レジューム＋consumesAr ──────────
   // トラッカーの割り込み入口(canInterrupt フラグでゲート)から起動する。指定キャラを順番外のメイン
   // 行動者に据え、**元の進行位置(メイン/サブターンいずれも)は終了せず退避スタックへ積む(サスペンド)**。
   // 挿入メイン終了で退避位置を厳密に復元(レジューム)する。挿入メインが AR を消費するか(consumesAr)は
@@ -510,7 +509,7 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.interruptStack`]: [...this.interruptStack, frame],
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: next.interruptConsumesAr,
     });
-    // 境界イベント(13-6): 退避された元プロセスは終了しない(サスペンド)ので processEnd は発火しない。
+    // 境界イベント: 退避された元プロセスは終了しない(サスペンド)ので processEnd は発火しない。
     // 挿入メインも「メインプロセス」なので開始で tnxProcessStart(phase:"main") を発火する(＝
     // メインプロセス中効果は挿入メインでも新規に有効になる)。
     Hooks.callAll(TNX_HOOKS.processStart, this, { phase: "main", combatantId, cut: this.round, viaInterrupt: true });
@@ -544,13 +543,13 @@ export class TnxCombat extends Combat {
       [`flags.${SYSTEM_ID}.interruptStack`]: remaining,
       [`flags.${SYSTEM_ID}.interruptConsumesAr`]: restore.interruptConsumesAr,
     });
-    // 挿入メインの終了イベント(13-6)。復帰先(メイン/サブターン)は中断からの再開なので開始は再発火
+    // 挿入メインの終了イベント。復帰先(メイン/サブターン)は中断からの再開なので開始は再発火
     // しない(退避された効果は割り込みを跨いで持続する)。
     Hooks.callAll(TNX_HOOKS.processEnd, this, { phase: "main", combatantId: endedId, cut: this.round, viaInterrupt: true });
     return this;
   }
 
-  // ─── AR の消費の決定(2026-11-27 ユーザー確定) ───
+  // ─── AR の消費の決定 ───
 
   /**
    * メジャーアクションを行った本人の AR の消費を決める(用途の実行・支援判定・BS 回復のための放棄から呼ぶ)。
@@ -568,7 +567,7 @@ export class TnxCombat extends Combat {
   }
 
   /**
-   * メジャーアクションを行えるか(2026-11-27 ユーザー確定)。AR の消費は0未満にできない: これから行うメジャーの
+   * メジャーアクションを行えるか。AR の消費は0未満にできない: これから行うメジャーの
    * 分(まだ決まっていなければ1)と、同時に払う用途のコストの AR(arCost)を合わせても0未満にならないこと。
    * メインプロセスの行動者・すでにメジャーを行った者は、その分がすでに決まっているので追加はない。
    * カット進行外・非参加者は制限しない。
@@ -602,7 +601,7 @@ export class TnxCombat extends Combat {
 
   /**
    * プロセス(挿入メイン)終了時の AR の消費を適用する。消費する者は AR−1＋CSカレント0、そのプロセス中に
-   * 何らかの理由で AR が減った者は CSカレント0(2026-11-27 ユーザー確定)。
+   * 何らかの理由で AR が減った者は CSカレント0。
    */
   async _applyArConsumption(consumers) {
     for (const id of consumers) {
@@ -622,7 +621,7 @@ export class TnxCombat extends Combat {
   }
 
   /**
-   * 何らかの理由で AR が減った Actor の更新を捉え、現プロセスの arReduced に記録する(2026-11-27 ユーザー確定)。
+   * 何らかの理由で AR が減った Actor の更新を捉え、現プロセスの arReduced に記録する。
    * preUpdateActor(更新した本人のクライアント)で減少を判定して更新オプションに印を付け、updateActor で
    * activeGM が記録する。カット進行の記帳(BOOKKEEPING)は数えない。init で一度だけ登録する。
    */
@@ -643,7 +642,7 @@ export class TnxCombat extends Combat {
     });
   }
 
-  // ─── カット開始シード(フェーズ10-5/11 から移設) ───
+  // ─── カット開始シード ───
 
   /**
    * CSカレント・現在AR へ実効値を書き込む(GM のみ)。セットアップ開始時/開始済みカットへの参加時。

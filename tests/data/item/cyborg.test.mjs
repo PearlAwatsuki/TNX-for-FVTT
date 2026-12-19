@@ -90,7 +90,7 @@ describe("CyborgDataModel.defineSchema()", () => {
   });
 });
 
-describe("CyborgDataModel identificationKey (フェーズ6-0)", () => {
+describe("CyborgDataModel identificationKey", () => {
   const schema = CyborgDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -99,7 +99,7 @@ describe("CyborgDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("CyborgDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("CyborgDataModel usage template", () => {
   const schema = CyborgDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

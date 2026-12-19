@@ -1,5 +1,5 @@
 /**
- * 「対象ごとの勝敗を修正（手動）」の廃止(2026-12-12 計画 タスク12)。RL メニューの項目は無く、
+ * 「対象ごとの勝敗を修正（手動）」の廃止。RL メニューの項目は無く、
  * 保存済みのカードの対象の manualState は読まずに捨てる。
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -22,7 +22,7 @@ beforeAll(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-describe("対象ごとの勝敗の手動修正の廃止", () => {
+describe("対象ごとの勝敗の手動修正を持たない", () => {
     it("RL メニューに「対象ごとの勝敗を修正（手動）」が無い", () => {
         const hooks = {};
         vi.stubGlobal("Hooks", { on: (name, fn) => { hooks[name] = fn; }, once: () => {} });

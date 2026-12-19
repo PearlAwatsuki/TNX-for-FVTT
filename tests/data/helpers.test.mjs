@@ -55,7 +55,7 @@ describe("attributeField()", () => {
     expect(() => attributeField()).not.toThrow();
   });
 
-  it("12個のサブフィールドを持つ SchemaField を返す(v2: effectMod 2 種を廃止)", () => {
+  it("12個のサブフィールドを持つ SchemaField を返す(effectMod は持たない)", () => {
     const field = attributeField();
     const keys = Object.keys(field.fields);
     expect(keys).toHaveLength(12);
@@ -74,7 +74,7 @@ describe("attributeField()", () => {
     for (const key of expectedKeys) {
       expect(field.fields).toHaveProperty(key);
     }
-    // v2: effectMod / controlEffectMod は廃止(バフは適用パスが total へ直接)
+    // effectMod / controlEffectMod は持たない(バフは適用パスが total へ直接)
     expect(field.fields).not.toHaveProperty("effectMod");
     expect(field.fields).not.toHaveProperty("controlEffectMod");
   });
@@ -97,7 +97,7 @@ describe("combatSpeedField()", () => {
     expect(() => combatSpeedField()).not.toThrow();
   });
 
-  it("value / base / current / freeMod を持つ SchemaField を返す（3層モデル・10-5）", () => {
+  it("value / base / current / freeMod を持つ SchemaField を返す（3層モデル）", () => {
     const field = combatSpeedField();
     expect(field.fields).toHaveProperty("value");
     expect(field.fields).toHaveProperty("base");
@@ -105,7 +105,7 @@ describe("combatSpeedField()", () => {
     expect(field.fields).toHaveProperty("freeMod");
   });
 
-  it("旧 mod フィールドを持たない（3層モデルに役割なし・10-5 で削除）", () => {
+  it("旧 mod フィールドを持たない（3層モデルに役割なし）", () => {
     expect(combatSpeedField().fields).not.toHaveProperty("mod");
   });
 
@@ -118,7 +118,7 @@ describe("combatSpeedField()", () => {
   });
 });
 
-describe("resolveCombatSpeedDisplayTotal()（表示層の自動制御・10-5）", () => {
+describe("resolveCombatSpeedDisplayTotal()（表示層の自動制御）", () => {
   const cs = { valueTotal: 4, currentTotal: 7 };
 
   it("カット(戦闘)進行中はカレントを返す", () => {
@@ -135,7 +135,7 @@ describe("resolveCombatSpeedDisplayTotal()（表示層の自動制御・10-5）"
   });
 });
 
-describe("actionRankField()（AR・フェーズ11）", () => {
+describe("actionRankField()（AR）", () => {
   it("呼び出せる", () => {
     expect(() => actionRankField()).not.toThrow();
   });
@@ -166,7 +166,7 @@ describe("ACTION_RANK_GRANT（付与基準値のルール定数）", () => {
   });
 });
 
-describe("computeTroopFixedName()（トループの固定名・フェーズ11-4）", () => {
+describe("computeTroopFixedName()（トループの固定名）", () => {
   it("トループ: 「(スタイル名)・トループ（(トループレベル)レベル）」", () => {
     expect(computeTroopFixedName({ troopMode: "troop", troopLevel: 2 }, "カブトワリ", null))
       .toBe("カブトワリ・トループ（2レベル）");
@@ -178,7 +178,7 @@ describe("computeTroopFixedName()（トループの固定名・フェーズ11-4�
     )).toBe("トキオシティポリス（カブトワリ2レベル）");
   });
 
-  it("ワークス設定でも組織未設定ならフラグ OFF と同じ挙動（ユーザー指定）", () => {
+  it("ワークス設定でも組織未設定ならフラグ OFF と同じ挙動", () => {
     expect(computeTroopFixedName({ troopMode: "troop", troopLevel: 1, hasWorks: true }, "カブトワリ", null))
       .toBe("カブトワリ・トループ（1レベル）");
   });
@@ -188,7 +188,7 @@ describe("computeTroopFixedName()（トループの固定名・フェーズ11-4�
   });
 
   it("分身: 「(分身元)の分身」・分身元未設定は null", () => {
-    // 分身元は所有者アクターのライブ解決名を第4引数で渡す(2026-07-07・sourceName フィールドは廃止)
+    // 分身元は所有者アクターのライブ解決名を第4引数で渡す(sourceName フィールドは持たない)
     expect(computeTroopFixedName({ troopMode: "bunshin" }, null, null, "時雨")).toBe("時雨の分身");
     expect(computeTroopFixedName({ troopMode: "bunshin" }, null, null, " ")).toBeNull();
     expect(computeTroopFixedName({ troopMode: "bunshin" }, null, null, null)).toBeNull();
@@ -199,7 +199,7 @@ describe("computeTroopFixedName()（トループの固定名・フェーズ11-4�
   });
 });
 
-describe("findDepartmentSkillName()（部署技能による所属名上書き・フェーズ11-4）", () => {
+describe("findDepartmentSkillName()（部署技能による所属名上書き）", () => {
   const dept = {
     type: "styleSkill", name: "後方処理課第二班",
     system: { special: { works: { value: true, isDepartment: true } } },
@@ -229,7 +229,7 @@ describe("findDepartmentSkillName()（部署技能による所属名上書き・
 });
 
 // ─── computeAttributeFinal ────────────────────────────────────────────────────
-// 能力値・制御値の最終実効値の一本化(フェーズ9-1)。
+// 能力値・制御値の最終実効値。
 // 実効値 = growth + Σ(スタイル基本値 × レベル) + mod + effectMod + outfitMod、最終 0clamp。
 
 describe("computeAttributeFinal()", () => {
@@ -300,7 +300,7 @@ describe("computeAttributeFinal()", () => {
 });
 
 // ─── computeOutfitAggregates ──────────────────────────────────────────────────
-// 携帯中アウトフィットからの outfitMod(制御値・CS修正)・危険値の集計(フェーズ9-2, B-2)。
+// 携帯中アウトフィットからの outfitMod(制御値・CS修正)・危険値の集計。
 
 describe("computeOutfitAggregates()", () => {
   const outfit = (type, system) => ({ type, system });
@@ -328,7 +328,7 @@ describe("computeOutfitAggregates()", () => {
       { control: 0, combatSpeed: 0, combatSpeedGhostIgnorable: 0, appearance: 0 });
   });
 
-  // CS修正のフラグ駆動(10-5・2026-07-02 裁定): OFF=準備起点・ゴースト無関係／ON=携帯起点・別枠合算
+  // CS修正のフラグ駆動: OFF=準備起点・ゴースト無関係／ON=携帯起点・別枠合算
   it("CS修正(フラグOFF)は一般原則どおり準備済みでのみ合算する", () => {
     const unprepared = [outfit("tap", { isCarrying: true, isPrepared: false, combatSpeedMod: ctrl(4) })];
     const prepared   = [outfit("tap", { isCarrying: true, isPrepared: true,  combatSpeedMod: ctrl(4) })];

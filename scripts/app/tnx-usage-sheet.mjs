@@ -36,8 +36,8 @@ import { UsageSettingsMigrationDialog } from "../ui/tnx-dialog.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-// 用途タイプ=行動種別(2026-07-17 ユーザー確定)。正本は usage-types.mjs の USAGE_TYPE_DEFS。
-// 旧 check/declaration 一本化(2026-07-13)からの移行は usage.mjs の migrateData。
+// 用途タイプ=行動種別。正本は usage-types.mjs の USAGE_TYPE_DEFS。
+// 旧 check/declaration 一本化からの移行は usage.mjs の migrateData。
 export const USAGE_TYPES = USAGE_TYPE_LABELS;
 
 export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -143,14 +143,14 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     get title() {
-        // 名前が空のときの実効名=「タイプ名（親アイテム名）」(2026-07-17 ユーザー確定)。
-        // 用途名の技能名部分は〈〉で囲わない(2026-07-18)=親アイテム名は素の名前。
+        // 名前が空のときの実効名=「タイプ名（親アイテム名）」。
+        // 用途名の技能名部分は〈〉で囲わない=親アイテム名は素の名前。
         // アクター内用途(技能の組み合わせ)はベース技能の名前を親の名前の位置に置く
         const name = usageDisplayName(this.usage, usageParentName(this._item, this.usage));
         return name ? `用途: ${name}` : "用途";
     }
 
-    /** 用途の親がアクター(アクター内用途=技能の組み合わせ・2026-11-29)か。 */
+    /** 用途の親がアクター(アクター内用途=技能の組み合わせ)か。 */
     get _parentIsActor() {
         return this._item?.documentName === "Actor";
     }
@@ -195,7 +195,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                 });
         }
 
-        // 破壊できる分類は空欄を許容しない(2026-09-06): 残り1つになったら削除トリガーを無効化する
+        // 破壊できる分類は空欄を許容しない: 残り1つになったら削除トリガーを無効化する
         if ((this.usage?.destroyableCategories ?? []).length <= 1) {
             applyTriggerDisable(this.element, '[data-action="destroyCategoryDelete"]',
                 () => ({ reason: "1つ以上必要" }));
@@ -235,7 +235,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                 });
             }
 
-            // 修理できる分類(小分類キー): ドロップダウン選択で即時追加(2026-07-18)
+            // 修理できる分類(小分類キー): ドロップダウン選択で即時追加
             for (const select of this.element.querySelectorAll("select.repair-category-select")) {
                 select.addEventListener("change", async (ev) => {
                     ev.stopPropagation();
@@ -248,7 +248,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                 });
             }
 
-            // 破壊できる分類(17-3・2026-09-06): ドロップダウン選択で即時追加
+            // 破壊できる分類: ドロップダウン選択で即時追加
             for (const select of this.element.querySelectorAll("select.destroy-category-select")) {
                 select.addEventListener("change", async (ev) => {
                     ev.stopPropagation();
@@ -267,7 +267,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                 });
             }
 
-            // 無視する指定技能: ドロップダウン選択で即時追加(2026-07-10)
+            // 無視する指定技能: ドロップダウン選択で即時追加
             for (const select of this.element.querySelectorAll("select.ignore-combo-select")) {
                 select.addEventListener("change", async (ev) => {
                     ev.stopPropagation(); // submitOnChange との競合防止
@@ -290,7 +290,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                     const usage = this.usage;
                     const refs = usage?.weaponRefs ?? [];
                     if (!usage || refs.some(r => r.itemId === itemId)) { ev.target.value = ""; return; }
-                    // 射程「武器」の追従は導出が担う(2026-11-28・resolveUsageSettings)。保存値は書き換えない
+                    // 射程「武器」の追従は導出が担う(resolveUsageSettings)。保存値は書き換えない
                     await this._patchUsage({ weaponRefs: [...refs, { itemId }] });
                     this.render({ force: true });
                 });
@@ -317,7 +317,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
-        // NPC取得(エキストラモード): 取得アイテムのドロップ欄(フェーズ10 の取得アクター欄と同方式)。
+        // NPC取得(エキストラモード): 取得アイテムのドロップ欄。
         // 小分類「エキストラ」のアウトフィットのみ受け付ける(Troops.md「エキストラの二重表現」)
         if (context.editable) {
             const zone = this.element.querySelector(".usage-acquire-dropzone");
@@ -325,7 +325,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                 zone.addEventListener("dragover", (ev) => ev.preventDefault());
                 zone.addEventListener("drop", (ev) => this._onAcquireDrop(ev));
             }
-            // NPC取得(判定系モード): 取得アクターのドロップ欄(2026-07-07 裁定=対象は用途側で設定)
+            // NPC取得(判定系モード): 取得アクターのドロップ欄(対象は用途側で設定)
             const actorZone = this.element.querySelector(".usage-acquire-actor-dropzone");
             if (actorZone) {
                 actorZone.addEventListener("dragover", (ev) => ev.preventDefault());
@@ -380,7 +380,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         if (sel("range")  !== "other") setVal("rangeOther", "");
         const tvv = sel("targetValue");
         if (tvv !== "number") setVal("targetValueNumber", "0");
-        // 自由記入欄(式)は「その他」「解説参照」の両方で使う(2026-07-13)
+        // 自由記入欄(式)は「その他」「解説参照」の両方で使う
         if (tvv !== "other" && tvv !== "explanation") setVal("targetValueOther", "");
     }
 
@@ -399,13 +399,13 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
         const tvv = val("targetValue");
         toggle(".tv-number-sub", tvv === "number");
-        // 「解説参照」「その他」は式を入力できる自由記入欄を出す(2026-07-13 ユーザー確定)
+        // 「解説参照」「その他」は式を入力できる自由記入欄を出す
         toggle(".tv-other-sub",  tvv === "other" || tvv === "explanation");
     }
 
     // ─── フォーム送信（auto-submit on change） ─────────────────────────────────
 
-    // ─── 上書きのフラグ(2026-11-28・rules/usage-parameters.mjs) ──────────────────
+    // ─── 上書きのフラグ(rules/usage-parameters.mjs) ──────────────────
     // 偽=組み合わせた技能から導いた値を使う・真=用途に保存した値を使う。切り替えても保存値は
     // 書き換えない(真に戻すと以前の用途の値がそのまま使われる)
 
@@ -429,7 +429,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── 固定達成値スピナー(フェーズ11-5・固定値判定) ─────────────────────────
+    // ─── 固定達成値スピナー(固定値判定) ─────────────────────────
 
     static async _onFixedIncrement(_event, _target) { await this._stepFixedResult(1); }
     static async _onFixedDecrement(_event, _target) { await this._stepFixedResult(-1); }
@@ -442,12 +442,12 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── 消費先設定(11-6) ──────────────────────────────────────────────────────
+    // ─── 消費先設定 ──────────────────────────────────────────────────────
 
     static async _onConsumeRowAdd(_event, _target) {
         const usage = this.usage;
         if (!usage) return;
-        // 既定行=「このアイテム自身」の使用回数×1(2026-07-18 再編)
+        // 既定行=「このアイテム自身」の使用回数×1
         await this._patchUsage({ consumeTargets: [...(usage.consumeTargets ?? []), { type: "item", itemId: "", resource: "uses", amount: "1", timing: "before" }] });
         this.render({ force: true });
     }
@@ -467,8 +467,8 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const usage = this.usage;
         if (!usage || !(usage.consumeTargets ?? [])[idx]) return;
         const rows = foundry.utils.deepClone(usage.consumeTargets);
-        // 消費数はロックしない(2026-07-18 ユーザー確定): 0/負値(=回復)も許容(クランプ・0スキップなし)。
-        // 式(2026-12-13)は増減できない(数だけ)
+        // 消費数はロックしない: 0/負値(=回復)も許容(クランプ・0スキップなし)。
+        // 式は増減できない(数だけ)
         const text = String(rows[idx].amount ?? "").trim() || "1";
         if (!/^-?\d+$/.test(text)) return;
         rows[idx].amount = String(Number(text) + delta);
@@ -476,7 +476,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── 対決欄の行(2026-07-17) ─────────────────────────────────────────────────
+    // ─── 対決欄の行 ─────────────────────────────────────────────────
 
     static async _onConfrontRowAdd(_event, _target) {
         const usage = this.usage;
@@ -496,7 +496,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── 判定ボーナス/ダメージ修正の行(式＋供給元・2026-07-10) ─────────────────────
+    // ─── 判定ボーナス/ダメージ修正の行(式＋供給元) ─────────────────────
 
     static async _onCheckBonusAdd(_event, _target) {
         const usage = this.usage;
@@ -538,7 +538,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── NPC取得: 取得アイテム参照(11-6) ───────────────────────────────────────
+    // ─── NPC取得: 取得アイテム参照 ───────────────────────────────────────
 
     static async _onAcquireRefDelete(_event, target) {
         const idx = Number(target.dataset.index);
@@ -548,7 +548,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    // ─── NPC取得: 取得アクター参照(判定系モード・2026-07-07 裁定) ─────────────────
+    // ─── NPC取得: 取得アクター参照(判定系モード) ─────────────────
 
     /** 取得アクターのドロップ: 取得類型と一致するトループ級アクターのみ受け付ける */
     async _onAcquireActorDrop(event) {
@@ -609,7 +609,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * 破壊できる分類の削除(17-3・2026-09-06)。**最後の1つは削除しない**(空欄を許容しない)。
+     * 破壊できる分類の削除。**最後の1つは削除しない**(空欄を許容しない)。
      * 行が1つのときは _onRender でトリガー自体を無効化しているが、DOM 経由の発火に備えて弾く。
      */
     static async _onDestroyCategoryDelete(_event, target) {
@@ -622,7 +622,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    /** 「無視する指定技能」の行を削除する(2026-07-10)。解除で指定技能(アクション)が引き込まれて
+    /** 「無視する指定技能」の行を削除する。解除で指定技能(アクション)が引き込まれて
      * アクション重複になる場合は解除できない(先に該当の参加技能を外す)。 */
     static async _onIgnoreComboDelete(_event, target) {
         const key = target.dataset.key;
@@ -661,7 +661,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         const usage = this.usage;
         if (!usage) return;
         const weaponRefs = (usage.weaponRefs ?? []).filter((_, i) => i !== idx);
-        // 射程「武器」の追従は導出が担う(2026-11-28・resolveUsageSettings)。保存値は書き換えない
+        // 射程「武器」の追従は導出が担う(resolveUsageSettings)。保存値は書き換えない
         await this._patchUsage({ weaponRefs });
         this.render({ force: true });
     }
@@ -689,7 +689,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
      * @param {object} patch  ドット記法キーを含むパッチオブジェクト
      */
     async _patchUsage(patch) {
-        // 直列キュー経由(2026-07-17): 常に最新の actions に対して自分の用途だけを書き換える
+        // 直列キュー経由: 常に最新の actions に対して自分の用途だけを書き換える
         // (削除済みなら何もしない=stale 上書きで消えた用途を復活させない)
         await updateUsageActions(this._item, async (actions) => {
             const idx = actions.findIndex(a => a._id === this._usageId);
@@ -697,7 +697,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             for (const [key, value] of Object.entries(patch)) {
                 foundry.utils.setProperty(actions[idx], key, value);
             }
-            // 用途シートの更新は導出の契機(2026-11-29 ユーザー裁定): 組み合わせた技能・使用武器から
+            // 用途シートの更新は導出の契機: 組み合わせた技能・使用武器から
             // 上書きしていない項目を導き直し、同じ書き込みで保存する。フォーム送信・組み合わせの変更・
             // 上書きの切り替え(切ったら導出へ戻る)を含め、用途シートからの更新はすべてここを通る
             actions[idx] = this._deriveUsage(actions[idx]);
@@ -723,13 +723,13 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
     /**
      * 同輩の技能アイテム(判定を行う用途=攻撃・リアクション等を含む・連鎖対象)を正規化して返す。対象外は null。
      * アクター所持はアクターの技能・辞典/ワールド直下は直近レンダーの同輩キャッシュ
-     * (resolveUsageSiblingSkills・2026-07-18 是正=アクター外でもベース技能・連鎖を解決する)
+     * (resolveUsageSiblingSkills・アクター外でもベース技能・連鎖を解決する)
      */
     _actorSkillItems() {
         const usage = this.usage;
         if (!usage || executionFormOf(usage) !== "check") return null;
         // 親が技能でなくても(アウトフィット等)、ベース技能が設定されていればその連鎖を解決する
-        // (2026-07-18 ユーザー確定: 「ベース技能として設定された技能のベース技能」も自動解決)
+        // (「ベース技能として設定された技能のベース技能」も自動解決)
         if (!CHAIN_SKILL_TYPES.includes(this._item.type) && !usage.baseSkillRef?.itemId && !usage.autoRequiredSkillIds?.length) return null;
         const actor = this._ownerActor;
         const skills = actor
@@ -741,7 +741,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     /**
      * 用途の「技能」欄チェーンを actor アイテムに解決する(現コンボ＋ベース技能を seed に含めて推移的に)。
-     * ベース技能を seed に含めるのは 2026-07-18 ユーザー確定: **ベース技能自身に「技能」連鎖がある場合、
+     * ベース技能を seed に含めるのは次のため: **ベース技能自身に「技能」連鎖がある場合、
      * その必須参加技能を組み合わせへ自動解決する**(ベース技能をそのシートで直接編集したときと同じ)。
      * seed の連鎖は resolveUsageSkills が推移的に必須クロージャへ畳み込む。
      */
@@ -762,7 +762,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         return (this.usage?.ignoreComboSkills ?? []).filter(Boolean);
     }
 
-    /** 現在の実効ベース技能 id(共通リゾルバ effectiveBaseSkillId に集約・2026-07-18)。 */
+    /** 現在の実効ベース技能 id(共通リゾルバ effectiveBaseSkillId に集約)。 */
     _effectiveBaseId() {
         return effectiveBaseSkillId(this.usage, this._item);
     }
@@ -940,7 +940,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
      * - ベースが決まっているとき、mandatory のうちベース・親(暗黙コンボ)以外を全て skillRefs に自動追加
      *   (指定技能がベースでなくなった/別アクションがベースになった場合のはじき出し対応)。
      * 変更があったときだけ update し、true を返す。
-     * 続けて、組み合わせに合わせて消費行を消費先の設定へ書き入れる(_syncAutoConsume・2026-11-28)。
+     * 続けて、組み合わせに合わせて消費行を消費先の設定へ書き入れる(_syncAutoConsume)。
      * 組み合わせを変える操作(フォーム送信・技能の追加/削除・無視する指定技能・個数のトリム)は
      * すべてここを通る。
      */
@@ -952,8 +952,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
 
     /**
      * 組み合わせ(親・ベース・組み合わせ技能)のうち使用回数に制限のある技能の消費行を、消費先の
-     * 設定へ書き入れる(2026-11-28 ユーザー裁定「消費も導出の対象に含みます…あくまでも設定された
-     * 消費行が消費を担保している」)。実行時に消費するのは保存された行だけ。規則は
+     * 設定へ書き入れる。実行時に消費するのは保存された行だけ。規則は
      * planAutoConsumeTargets(外れた技能の自動の行だけ外す・手で消した/変えた行は戻さない)。
      * 神業は消費が空のとき自身の使用回数を既定で消費する別の仕組み(withDefaultMiracleConsumption)を
      * 持つため対象外。固定値判定は消費の設定欄を出さないため対象外。
@@ -962,7 +961,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
     async _syncAutoConsume() {
         const usage = this.usage;
         if (!usage || this._item.type === "miracle" || Number.isFinite(usage.fixedResult)) return false;
-        // 参加者は親(種類を問わない=従来の自動入力 deriveConsumeTargets と同じ)・ベース・組み合わせ技能。
+        // 参加者は親(種類を問わない=自動入力 deriveConsumeTargets と同じ)・ベース・組み合わせ技能。
         // アクター外(辞典・ワールド直下)は直近レンダーの同輩技能で解決する
         const baseId = effectiveBaseSkillId(usage, this._item);
         const ids = [...new Set([this._item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
@@ -992,7 +991,7 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             : (res.baseLocked ? (res.baseCandidateItemIds ?? []) : null);
         const curBase = usage.baseSkillRef?.itemId ?? "";
 
-        // 実効ベースを決めて**常に永続化**する(2026-07-18 統一・アクション/非アクション共通)。
+        // 実効ベースを決めて**常に永続化**する(アクション/非アクション共通)。
         // 空フォールバック依存を廃し baseSkillRef を単一の真実にする。
         // - アクション → 親自身
         // - ロック(チェーンにアクション) → 現ベースが候補内ならユーザー選択尊重・候補外/未設定は既定へ

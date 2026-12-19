@@ -10,7 +10,7 @@ describe("ActorBaseTemplate.defineSchema()", () => {
     expect(schema).toBeDefined();
   });
 
-  it("カード管理フィールド(handPileId / trumpCardPileId)を持たない(User flag の権威へ一本化済み)", () => {
+  it("カード管理フィールド(handPileId / trumpCardPileId)を持たない(User flag が権威)", () => {
     expect(schema).not.toHaveProperty("handPileId");
     expect(schema).not.toHaveProperty("trumpCardPileId");
   });

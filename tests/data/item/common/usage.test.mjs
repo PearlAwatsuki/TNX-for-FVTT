@@ -36,7 +36,7 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields).toHaveProperty("skillRefs");
     });
 
-    it("固定達成値（fixedResult・フェーズ11-5）は nullable で initial null（空欄=通常判定）", () => {
+    it("固定達成値（fixedResult）は nullable で initial null（空欄=通常判定）", () => {
       expect(entryFields).toHaveProperty("fixedResult");
       expect(entryFields.fixedResult.options.initial).toBe(null);
       expect(entryFields.fixedResult.options.nullable).toBe(true);
@@ -47,71 +47,71 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields).toHaveProperty("damageType");
     });
 
-    it("スタン可能（canStun・2026-07-11）は BooleanField で initial false", () => {
+    it("スタン可能（canStun）は BooleanField で initial false", () => {
       expect(entryFields.canStun).toBeInstanceOf(MockBooleanField);
       expect(entryFields.canStun.options.initial).toBe(false);
     });
 
-    it("ダメージを修正（modifyDamage・2026-07-11＝アイテムロール使用・旧 boostDamage を置換）は BooleanField で initial false", () => {
+    it("ダメージを修正（modifyDamage・アイテムロール使用・旧 boostDamage は持たない）は BooleanField で initial false", () => {
       expect(entryFields.modifyDamage).toBeInstanceOf(MockBooleanField);
       expect(entryFields.modifyDamage.options.initial).toBe(false);
       expect(entryFields).not.toHaveProperty("boostDamage");
     });
 
-    it("旧 damageCategory は攻撃タイプへ移行済み(2026-07-17 再編)・旧 formula(効果量)も廃止済み", () => {
+    it("旧 damageCategory と旧 formula(効果量)は持たない", () => {
       expect(entryFields).not.toHaveProperty("damageCategory");
       expect(entryFields).not.toHaveProperty("formula");
-      // 物理攻撃の白兵/射撃選択(2026-07-17・既定=白兵)
+      // 物理攻撃の白兵/射撃選択(既定=白兵)
       expect(entryFields.attackWeaponKind).toBeInstanceOf(MockStringField);
       expect(entryFields.attackWeaponKind.options.initial).toBe("melee");
     });
 
-    it("対決欄(confrontation・2026-07-17)はスタイル技能と同形の行配列", () => {
+    it("対決欄(confrontation)はスタイル技能と同形の行配列", () => {
       expect(entryFields.confrontation).toBeInstanceOf(MockArrayField);
       expect(Object.keys(entryFields.confrontation.element.fields))
         .toEqual(["value", "name", "skillDict", "skillGroup", "skillSub"]);
       expect(entryFields.confrontation.element.fields.value.options.initial).toBe("blank");
-      // 対決不可トグルは行「不可」へ一本化(2026-07-17)
+      // 対決不可トグルは行「不可」で表す
       expect(entryFields).not.toHaveProperty("isUnopposable");
     });
 
-    it("対決不可にもリアクション可(ignoresUnopposable・2026-07-17)は BooleanField で initial false", () => {
+    it("対決不可にもリアクション可(ignoresUnopposable)は BooleanField で initial false", () => {
       expect(entryFields.ignoresUnopposable).toBeInstanceOf(MockBooleanField);
       expect(entryFields.ignoresUnopposable.options.initial).toBe(false);
     });
 
-    it("治療の実行形式(executionForm・2026-07-17)は StringField で initial 'check'", () => {
+    it("治療の実行形式(executionForm)は StringField で initial 'check'", () => {
       expect(entryFields.executionForm).toBeInstanceOf(MockStringField);
       expect(entryFields.executionForm.options.initial).toBe("check");
     });
 
-    it("使用ヴィークル(vehicleRef・2026-07-17)は単一参照 SchemaField{itemId}", () => {
+    it("使用ヴィークル(vehicleRef)は単一参照 SchemaField{itemId}", () => {
       expect(Object.keys(entryFields.vehicleRef.fields)).toEqual(["itemId"]);
     });
 
-    it("旧 modifiableParams は撤去されている(フェーズ16-1・改造可能項目は分類から導出)", () => {
+    it("旧 modifiableParams は持たない(改造可能項目は分類から導出)", () => {
       expect(entryFields).not.toHaveProperty("modifiableParams");
     });
 
-    it("NPC取得のフラグ（npcAcquire）は撤去されている(2026-12-06 タイプへ再分離)", () => {
+    it("NPC取得のフラグ（npcAcquire）は持たない", () => {
       expect(entryFields).not.toHaveProperty("npcAcquire");
     });
 
-    it("無視する指定技能（ignoreComboSkills・2026-07-10）は StringField の ArrayField", () => {
+    it("無視する指定技能（ignoreComboSkills）は StringField の ArrayField", () => {
       expect(entryFields.ignoreComboSkills).toBeInstanceOf(MockArrayField);
       expect(entryFields.ignoreComboSkills.element).toBeInstanceOf(MockStringField);
     });
 
-    it("skillRefs の要素は itemId のみ（per-row の無視フラグは持たない＝用途側設定に一本化）", () => {
+    it("skillRefs の要素は itemId のみ（per-row の無視フラグは持たない＝用途側設定で持つ）", () => {
       expect(Object.keys(entryFields.skillRefs.element.fields)).toEqual(["itemId"]);
     });
 
-    it("再判定可能（allowRecheck・2026-07-11）は BooleanField で initial false", () => {
+    it("再判定可能（allowRecheck）は BooleanField で initial false", () => {
       expect(entryFields.allowRecheck).toBeInstanceOf(MockBooleanField);
       expect(entryFields.allowRecheck.options.initial).toBe(false);
     });
 
-    it("回復範囲の設定フィールド群が存在する（旧 recovery フラグは治療タイプへ移行・2026-07-17）", () => {
+    it("回復範囲の設定フィールド群が存在する（旧 recovery フラグは持たず治療タイプで表す）", () => {
       expect(entryFields).not.toHaveProperty("recovery");
       expect(entryFields.recoveryTargets).toBeInstanceOf(MockArrayField);
       expect(Object.keys(entryFields.recoveryTargets.element.fields)).toEqual(["group", "kind"]);
@@ -119,29 +119,29 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields.recoveryExcludes.element).toBeInstanceOf(MockStringField);
       expect(entryFields.recoveryAll.options.initial).toBe(false);
       expect(entryFields.recoveryCount.options.initial).toBe(1);
-      // 回復専用の目標値式は廃止(2026-07-13・発動タブの目標値へ一本化)
+      // 回復専用の目標値式は持たない(発動タブの目標値を使う)
       expect(entryFields).not.toHaveProperty("recoveryTargetFormula");
     });
 
-    it("スート変更可能（allowSuitChange）は BooleanField で initial false、待ち受け式 grantSuitChange は廃止済み", () => {
+    it("スート変更可能（allowSuitChange）は BooleanField で initial false、待ち受け式 grantSuitChange は持たない", () => {
       expect(entryFields.allowSuitChange).toBeInstanceOf(MockBooleanField);
       expect(entryFields.allowSuitChange.options.initial).toBe(false);
       expect(entryFields.grantSuitChange).toBeUndefined();
     });
 
-    it("再判定を付与（grantRecheck・2026-07-11）は BooleanField で initial false", () => {
+    it("再判定を付与（grantRecheck）は BooleanField で initial false", () => {
       expect(entryFields.grantRecheck).toBeInstanceOf(MockBooleanField);
       expect(entryFields.grantRecheck.options.initial).toBe(false);
     });
 
-    it("消費数は式の文字列で、行ごとに解決前／解決後を持つ(2026-12-13)", () => {
+    it("消費数は式の文字列で、行ごとに解決前／解決後を持つ", () => {
       const row = entryFields.consumeTargets.element.fields;
       expect(row.amount).toBeInstanceOf(MockStringField);
       expect(row.amount.options.initial).toBe("1");
       expect(row.timing.options.initial).toBe("before");
     });
 
-    it("判定を修正（modifyCheck）の欄は無い(2026-12-13 廃止)", () => {
+    it("判定を修正（modifyCheck）の欄は無い", () => {
       expect(entryFields.modifyCheck).toBeUndefined();
     });
 
@@ -244,14 +244,14 @@ describe("UsageTemplate.migrateData()", () => {
     expect(UsageTemplate.migrateData(result).actions[0].negateMiracle).toEqual(expected);
   });
 
-  it("数で保存された消費数は文字に直す(2026-12-13)", () => {
+  it("数で保存された消費数は文字に直す", () => {
     const source = { actions: [{ _id: "a", type: "check", consumeTargets: [
       { type: "bounty", itemId: "", resource: "uses", amount: 2 }, { type: "item", itemId: "", resource: "uses", amount: "@any" }] }] };
     const result = UsageTemplate.migrateData(source);
     expect(result.actions[0].consumeTargets.map(t => t.amount)).toEqual(["2", "@any"]);
   });
 
-  it("旧 damageBoost/damageReduce は declaration(宣言)へ変換される(2026-07-11 廃止)", () => {
+  it("旧 damageBoost/damageReduce は declaration(宣言)へ変換される", () => {
     const source = { actions: [
       { _id: "a", type: "damageBoost", name: "増加" },
       { _id: "b", type: "damageReduce", name: "軽減" },
@@ -261,7 +261,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[1].type).toBe("declaration");
   });
 
-  it("旧 boostDamage はダメージ修正モードを再有効化しない", () => {
+  it("旧 boostDamage はダメージ修正モードを有効にしない", () => {
     const source = { actions: [{ _id: "a", type: "check", boostDamage: true }] };
     const result = UsageTemplate.migrateData(source);
     expect(result.actions[0].modifyDamage).toBe(false);
@@ -273,13 +273,13 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[0].modifyDamage).toBe(false);
   });
 
-  it("改造(modification)は行動種別タイプとして保持される(2026-07-17 再編・旧 check 変換は削除)", () => {
+  it("改造(modification)は行動種別タイプとして保持される(check へ変換しない)", () => {
     const source = { actions: [{ _id: "a", type: "modification" }] };
     const result = UsageTemplate.migrateData(source);
     expect(result.actions[0].type).toBe("modification");
   });
 
-  it("NPC取得のフラグはタイプへ移す(2026-12-06): 実行形式はフラグを載せていたタイプを引き継ぐ", () => {
+  it("NPC取得のフラグはタイプへ移す: 実行形式はフラグを載せていたタイプを引き継ぐ", () => {
     const source = { actions: [
       { _id: "a", type: "declaration", npcAcquire: true, acquireMode: "extra" },
       { _id: "b", type: "check", npcAcquire: true, acquireMode: "troop" },
@@ -291,7 +291,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[2].type).toBe("check");
   });
 
-  it("07-13 より前の NPC取得タイプ(実行形式なし)は取得類型から実行形式を決める", () => {
+  it("実行形式の無い NPC取得タイプは取得類型から実行形式を決める", () => {
     const source = { actions: [
       { _id: "a", type: "npcAcquire", acquireMode: "extra" },
       { _id: "b", type: "npcAcquire", acquireMode: "troop" },
@@ -303,7 +303,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions.map(a => a.executionForm)).toEqual(["declaration", "check", "declaration", "check"]);
   });
 
-  it("旧 recoveryTargetFormula は目標値「その他」へ移送される(2026-07-13 一本化)", () => {
+  it("旧 recoveryTargetFormula は目標値「その他」へ移送される", () => {
     const source = { actions: [{ _id: "a", type: "check", recoveryTargetFormula: "10 + @condition.magnitude" }] };
     const result = UsageTemplate.migrateData(source);
     expect(result.actions[0].targetValueOther).toBe("10 + @condition.magnitude");
@@ -348,7 +348,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(() => UsageTemplate.migrateData(source)).not.toThrow();
   });
 
-  it("旧攻撃(type=attack / check+damageCategory)は攻撃タイプへ移行する(2026-07-17 再編)", () => {
+  it("旧攻撃(type=attack / check+damageCategory)は攻撃タイプへ移行する", () => {
     const source = { actions: [
       { _id: "a", type: "attack", damageCategory: "mental" },
       { _id: "b", type: "check", damageCategory: "social" },
@@ -364,7 +364,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[0].type).toBe("physicalAttack");
   });
 
-  it("カバー/回復フラグはタイプへ移行(2026-07-17): covering→カバー・recovery→治療(実行形式は旧タイプ)", () => {
+  it("カバー/回復フラグはタイプへ移行: covering→カバー・recovery→治療(実行形式は旧タイプ)", () => {
     const source = { actions: [
       { _id: "a", type: "check", covering: true },
       { _id: "b", type: "check", recovery: true },
@@ -378,7 +378,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[2].executionForm).toBe("declaration");
   });
 
-  it("対決欄の系統既定を敷く(2026-07-17): 旧攻撃に物理=ドッジ+パリー等・既存の対決欄は触らない", () => {
+  it("対決欄の系統既定を敷く: 旧攻撃に物理=ドッジ+パリー等・既存の対決欄は触らない", () => {
     const source = { actions: [
       { _id: "a", type: "check", damageCategory: "physical" },
       { _id: "b", type: "check", damageCategory: "mental", confrontation: [] },
@@ -390,7 +390,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[2].confrontation).toBeUndefined(); // 判定タイプは既定なし
   });
 
-  it("リアクション系の対決欄: 未設定/空配列に「なし」を敷く(2026-07-18 裁定=対決欄は全タイプが持つ)", () => {
+  it("リアクション系の対決欄: 未設定/空配列に「なし」を敷く(対決欄は全タイプが持つ)", () => {
     const source = { actions: [
       { _id: "a", type: "dodge" },
       { _id: "b", type: "parry", confrontation: [] },
@@ -402,7 +402,7 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[2].confrontation.map(r => r.value)).toEqual(["none"]);
   });
 
-  it("対決不可トグルの一本化(2026-07-17): isUnopposable=true → 対決欄の「不可」行(重複追加しない)", () => {
+  it("旧対決不可トグル: isUnopposable=true → 対決欄の「不可」行(重複追加しない)", () => {
     const source = { actions: [
       { _id: "a", type: "check", isUnopposable: true },
       { _id: "b", type: "check", isUnopposable: true, confrontation: [{ value: "cannot", name: "", skillDict: "", skillGroup: "", skillSub: "" }] },
@@ -413,7 +413,7 @@ describe("UsageTemplate.migrateData()", () => {
   });
 });
 
-describe("isAttackUsage()（攻撃=攻撃タイプ・2026-07-17 再編）", () => {
+describe("isAttackUsage()（攻撃=攻撃タイプ）", () => {
   it("攻撃タイプ3種のみ攻撃", () => {
     expect(isAttackUsage({ type: "physicalAttack" })).toBe(true);
     expect(isAttackUsage({ type: "mentalAttack" })).toBe(true);

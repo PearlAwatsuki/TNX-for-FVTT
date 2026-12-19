@@ -1,5 +1,5 @@
 /**
- * @fileoverview アクターシートへのアイテムドロップと並び替え(2026-09-07 シート基底から移設)。
+ * @fileoverview アクターシートへのアイテムドロップと並び替え。
  *
  * 技能・アウトフィット・スタイル等の受け入れ判定、コンパクトな重複処理、装備先(ホスト)への
  * 結線、同一グループ内の並び替えを扱う。シートの状態を読むためシート自身を受け取る。
@@ -28,7 +28,7 @@ export async function onDropItem(sheet, event, data) {
     }
     if (!item) return;
 
-    // 住宅エリアは厳密にはアウトフィットではないためアクターには持たせない(2026-06-13 確定)
+    // 住宅エリアは厳密にはアウトフィットではないためアクターには持たせない
     if (item.type === "housingArea") {
         ui.notifications.warn("住宅エリアはアクターに直接持たせられません。住宅施設アイテムに設定してください。");
         return false;
@@ -44,12 +44,12 @@ export async function onDropItem(sheet, event, data) {
         return onSortItem(sheet, event, item.toObject());
     }
 
-    // 常備化経験点「ー」のアウトフィットはドラッグ&ドロップでインポートできない(2026-08-31
-    // ユーザー指示・正本=Purchase_and_Modification.md の経路マトリクス: 入手経路はアクト中の
+    // 常備化経験点「ー」のアウトフィットはドラッグ&ドロップでインポートできない
+    // (正本=Purchase_and_Modification.md の経路マトリクス: 入手経路はアクト中の
     // 購入判定のみ)。弾くのはドロップによるインポートだけ——購入フローの付与
     // (isCheckAcquired/isPre-play の立った複製)とシート上の新規作成は対象外。
     // 対象アクター=常備化経験点の経済を持つキャストと、**所有アクターがキャストの
-    // トループ**(2026-08-31 指示・所有トループの常備化経験点は所有者キャストに計上される
+    // トループ**(所有トループの常備化経験点は所有者キャストに計上される
     // 同じ経済圏)。所有者なし/キャスト以外が所有するトループ・ゲスト/エキストラは
     // RL の自由装備のまま
     let ownerIsCast = false;
@@ -68,7 +68,7 @@ export async function onDropItem(sheet, event, data) {
     }
 
     // 一般技能: 正規ソート順(GENERAL_SKILL_SORT_PREFIXES)の位置に挿入する sort を振って作成する
-    // (2026-07-10)。辞典ドロップは辞典側の sort 値を持ち込んで並びが崩れていたため、＋ボタンからの
+    //。辞典ドロップは辞典側の sort 値を持ち込んで並びが崩れていたため、＋ボタンからの
     // 作成と同じ挿入挙動に揃える。識別キーなしの自作技能は末尾。
     if (item.type === "generalSkill") {
         const data = item.toObject();
@@ -150,16 +150,15 @@ export async function onDropItem(sheet, event, data) {
     }
 
     // ライフパスはスロット(uuid 参照)で管理するため、スロット外へのドロップは素の作成に
-    // 落とさず弾く(2026-07-08。以下の種別ルーティングと同じ抜け穴封鎖)
+    // 落とさず弾く(以下の種別ルーティングと同じ抜け穴封鎖)
     if (item.type === "lifePath") {
         ui.notifications.warn("ライフパスは詳細タブの各スロットにドロップしてください。");
         return false;
     }
 
-    // スタイル/神業/組織は**ドロップ位置でなくアイテム種別で**取り込みフローに載せる
-    // (2026-07-08 修正)。従来は data-drop-area(編集モードのインポートボックス)限定だったため、
-    // 閲覧モード等のボックス外ドロップが素の作成に落ち、スタイルのレベル合算・上限検証・
-    // **神業の同時インポート**を素通りしていた
+    // スタイル/神業/組織は**ドロップ位置でなくアイテム種別で**取り込みフローに載せる。
+    // data-drop-area(編集モードのインポートボックス)に限ると、閲覧モード等のボックス外ドロップが
+    // 素の作成に落ち、スタイルのレベル合算・上限検証・**神業の同時インポート**を素通りする
     if (item.type === "style") {
         const allStyles  = sheet.actor.items.filter(i => i.type === 'style');
         const totalLevel = allStyles.reduce((sum, s) => sum + (s.system.level || 1), 0);
@@ -178,7 +177,7 @@ export async function onDropItem(sheet, event, data) {
             const createdItems = await sheet.actor.createEmbeddedDocuments("Item", [itemData]);
             const createdStyle = createdItems[0];
             // スタイルインポート時の神業自動取得。神業を使用できないアクター
-            // (トループ/トループ級)ではスキップする(2026-07-03 確定・Troops.md)
+            // (トループ/トループ級)ではスキップする(Troops.md)
             if (createdStyle && sheet.sheetFeatures.miracles) {
                 const miracleUuid = createdStyle.system.miracle?.id;
                 if (miracleUuid) {
@@ -187,7 +186,7 @@ export async function onDropItem(sheet, event, data) {
                         const allMiracles    = sheet.actor.items.filter(i => i.type === 'miracle');
                         const existingMiracle = allMiracles.find(i => i.name === sourceMiracle.name);
                         if (existingMiracle) {
-                            // 母数(uses.max)+1・上限3、満タンへ(spent=0)。2026-07-18 uses 一本化
+                            // 母数(uses.max)+1・上限3、満タンへ(spent=0)
                             // max は StringField(式可)のため土台は usesMaxBaseOf・保存は文字列
                             const newMax = Math.min(3, usesMaxBaseOf(existingMiracle.system) + 1);
                             ui.notifications.info(`神業「${existingMiracle.name}」の母数が+1されました。`);
@@ -201,7 +200,7 @@ export async function onDropItem(sheet, event, data) {
                             ui.notifications.info(`神業「${sourceMiracle.name}」がスタイル「${createdStyle.name}」から追加されました。`);
                             // 効果の参照(《万能道具》《神意》《半身》)の効果は、神業がアクターに
                             // 入った時点で決める(createItem フックが _chooseMiracleFormEffect を呼ぶ)。
-                            // スタイル経由でも直接インポートでも同じ経路を通す(2026-09-06)
+                            // スタイル経由でも直接インポートでも同じ経路を通す
                         }
                     }
                 }
@@ -214,7 +213,7 @@ export async function onDropItem(sheet, event, data) {
         const allMiracles  = sheet.actor.items.filter(i => i.type === 'miracle');
         const existingItem = allMiracles.find(i => i.name === item.name);
         if (existingItem) {
-            // 母数(uses.max)+1・上限3、満タンへ(spent=0)。2026-07-18 uses 一本化
+            // 母数(uses.max)+1・上限3、満タンへ(spent=0)
             const newMax = Math.min(3, usesMaxBaseOf(existingItem.system) + 1);
             ui.notifications.info(`神業「${existingItem.name}」の母数が+1されました。`);
             return existingItem.update({ "system.uses.max": String(newMax), "system.uses.spent": 0 });

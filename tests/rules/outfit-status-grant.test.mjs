@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 捕縛・故障・破壊で、相手のアウトフィットを複数選ぶ(2026-12-14 計画 タスク34)
+// 捕縛・故障・破壊で、相手のアウトフィットを複数選ぶ
 const {
   OUTFIT_STATUS_GRANTS, outfitStatusCandidates, outfitStatusUpdates,
   hasWeaponCondition, captureWeaponChoices, captureGrantDataList,

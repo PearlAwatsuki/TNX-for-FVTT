@@ -46,7 +46,7 @@
                         {{#if @root.useKeyHandouts}}<div class="handout-pair">{{/if}}
                         {{#each group as |handout|}}
                         <div class="handout-item" data-id="{{handout.id}}" data-key-handout="{{handout.isKeyHandout}}">
-                            {{!-- 1行目=ハンドアウト名(2026-08-09 裁定): 番号前置＋スタイルセレクト＋自動表示
+                            {{!-- 1行目=ハンドアウト名: 番号前置＋スタイルセレクト＋自動表示
                                   「①<スタイル名>用ハンドアウト」。共通=「共通ハンドアウト」(番号なし)・
                                   自由記述=記入欄を自動表示エリアまで伸長 --}}
                             <div class="handout-row handout-row--header">
@@ -70,12 +70,11 @@
                                     {{#unless handout.isKeyHandout}}<a class="tnx-icon-ctrl" data-action="deleteHandout" title="削除"><i class="fas fa-trash"></i></a>{{/unless}}
                                 </div>
                             </div>
-                            {{!-- 各欄はラベルをコントロールに直付けした横並びの行(2026-08-09 指摘=
-                                  ラベル列グリッドは短いラベルに無用の隙間を作るため不使用)。
+                            {{!-- 各欄はラベルをコントロールに直付けした横並びの行(ラベル列グリッドは短いラベルに無用の隙間を作るため不使用)。
                                   コネは必ず一つ=単一セレクト・推奨スートはコネに付随(同じ行)・
                                   対象ユーザーは内容でないため一番下 --}}
                             <div class="handout-row handout-row--meta">
-                                {{!-- コネ＝指定方法を選んでから相手を指す(2026-08-13)。
+                                {{!-- コネ＝指定方法を選んでから相手を指す。
                                       PC=ハンドアウトから選ぶ／NPC=辞典のコネ技能をドロップ／
                                       自由記述=名前を打つ。「コネ：」は付けない
                                       ——生成される技能の名前が「コネ：<相手の名前>」になる --}}
@@ -182,13 +181,13 @@
                             {{#each phaseScenes as |scene index|}}
                                 <div class="scene-item" data-scene-id="{{scene.id}}" data-phase="{{phaseKey}}">
                                     <div class="scene-main-row">
-                                        {{!-- No. は台本順の自動採番(14-8)。巡回シーンを含むと
+                                        {{!-- No. は台本順の自動採番。巡回シーンを含むと
                                               上演中のシーン数が変動するため手入力はしない
                                               （上演中の「SCENE n」は実行時のカウンタが出す） --}}
                                         <div class="table-cell scene-number">
                                             <span class="scene-number-auto">{{scene.seqNumber}}</span>
                                         </div>
-                                        {{!-- 種別(14-8): 通常/巡回/イベント。台本を読んだだけで
+                                        {{!-- 種別: 通常/巡回/イベント。台本を読んだだけで
                                               進行の形が分かるよう一覧の行に出す --}}
                                         <div class="table-cell scene-kind">
                                             <select name="kind">
@@ -207,7 +206,7 @@
                                                 <select data-no-save disabled><option>巡回</option></select>
                                             {{else}}
                                                 {{!-- シーンプレイヤーはハンドアウトで指定する
-                                                      (2026-08-10)。台本は「SCENE 2：HO①」の形で
+                                                     。台本は「SCENE 2：HO①」の形で
                                                       書かれ、担当はプレアクトで決まるため。
                                                       ルーラーシーンは独立した選択肢 --}}
                                                 <select name="playerHandoutId">
@@ -250,9 +249,9 @@
                                         <summary>詳細設定</summary>
                                         <div class="scene-details-body">
                                             {{!-- 「詳細設定」の折りたたみ自体がグループ=内側に枠は作らない。
-                                                  登場設定は横並びの行に置く(2026-08-09 指摘=縦積みのみでは右が空く)。
+                                                  登場設定は横並びの行に置く(縦積みのみでは右が空く)。
                                                   ラベルは各コントロールに直付け --}}
-                                            {{!-- イベントシーンの起動条件(14-8): RL が読んで判断する
+                                            {{!-- イベントシーンの起動条件: RL が読んで判断する
                                                   ための覚え書き。条件の自動判定は行わない --}}
                                             {{#if (eq scene.kind "event")}}
                                                 <div class="scene-detail-row">
@@ -289,11 +288,11 @@
                                                 </div>
                                             {{/unless}}
                                             {{!-- 登場不可のシーンは登場判定そのものが起きない=指定技能は出さない
-                                                  (2026-08-09 指摘。隠れた指定は書き込み時に戻す=2026-12-06 方針) --}}
+                                                  (隠れた指定は書き込み時に戻す) --}}
                                             {{#unless (eq scene.appearanceMode "none")}}
                                                 {{!-- 複数選択のタグ入力。ラベルは**プルダウン側**に付け(チップは 0 個に
                                                       なりうるのでラベルの相手にならない)、プルダウンは全幅・チップは
-                                                      その下(2026-08-09 ユーザー指示)。2行の内容列は縦に揃える --}}
+                                                      その下。2行の内容列は縦に揃える --}}
                                                 <div class="scene-detail-row scene-tag-row">
                                                     <label>指定技能</label>
                                                     <div class="scene-tag-field">
@@ -318,7 +317,7 @@
                                                 </div>
                                             {{/unless}}
                                             {{/if}}
-                                            {{!-- 登場キャラクターの事前設定(14-8): シーン入場時に
+                                            {{!-- 登場キャラクターの事前設定: シーン入場時に
                                                   登場判定なしで登場する面々。目のトグル＝名前を伏せて
                                                   登場(卓には「？？？」)。RL の指定なので「登場：不可」
                                                   のシーンでも有効＝登場判定の設定の外に置く --}}
@@ -396,12 +395,12 @@
                                                 <div class="skill-check-list">
                                                     {{#each contentItem.skills as |skillItem|}}
                                                     <div class="skill-check-row" data-skill-id="{{skillItem.id}}">
-                                                        {{!-- 使用技能は辞典のタグ入力(2026-08-09 裁定=自由記述は廃止)。
+                                                        {{!-- 使用技能は辞典のタグ入力(自由記述はしない)。
                                                               1行＝技能の集合＋共通の目標値で、選ぶと行の中に積み上がる。
                                                               目標値の異なる技能はこの行そのものを足して指定する --}}
                                                         {{!-- チップ領域は行の全幅(目標値スピナーの上まで)。
                                                               追加プルダウンと目標値は下段で横に並べ、
-                                                              プルダウンが残り幅を埋める(2026-08-10 指摘) --}}
+                                                              プルダウンが残り幅を埋める --}}
                                                         <div class="tnx-tag-list">
                                                             {{#each skillItem.skillTags as |tag|}}
                                                                 <span class="tnx-tag" data-key="{{tag.key}}">{{tag.name}}<a class="tnx-tag-remove" data-action="removeInfoSkill" data-info-id="{{infoItem.id}}" data-content-id="{{contentItem.id}}" data-skill-id="{{skillItem.id}}" data-key="{{tag.key}}" title="外す"><i class="fas fa-times"></i></a></span>
@@ -509,7 +508,7 @@
         <div class="tab requests" data-group="primary" data-tab="requests">
             <div class="request-preset-container">
 
-                {{!-- シナリオテキストは RL が卓で送る素材＝他のプリセットと同じ扱い(2026-08-09 に
+                {{!-- シナリオテキストは RL が卓で送る素材＝他のプリセットと同じ扱い(に
                       テキストタブから合流)。保存先フラグは scenarioTexts のまま --}}
                 <div class="tnx-section-header">
                     <h3>シナリオテキスト</h3>
@@ -576,7 +575,7 @@
                                         {{/each}}
                                     </select>
                                 </div>
-                                {{!-- 指定技能は複数可(2026-08-12)。一般技能はプルダウン、
+                                {{!-- 指定技能は複数可。一般技能はプルダウン、
                                       スタイル技能・ワークス専用技能はドロップで足す。空＝その他(自由入力) --}}
                                 <div class="form-group">
                                     <label>技能</label>
@@ -703,7 +702,7 @@
                                         {{/each}}
                                     </select>
                                 </div>
-                                {{!-- 決め方（固定／カードを出す通常算出・2026-07-24） --}}
+                                {{!-- 決め方（固定／カードを出す通常算出） --}}
                                 <div class="form-group">
                                     <label>決め方</label>
                                     <select name="mode" data-preset-kind="damageGrants" data-preset-id="{{this.id}}">

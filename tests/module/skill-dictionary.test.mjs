@@ -66,7 +66,7 @@ describe("wholeCategoryToken / isWholeCategoryToken", () => {
 describe("resolveComboSkillName()", () => {
   const skillNames = { assault: "白兵", society_police: "社会：警察" };
 
-  it("識別キーを辞典で技能名に逆引きする(素の名前・〈〉付与は表示側 formatSkillName に一本化 2026-07-18)", () => {
+  it("識別キーを辞典で技能名に逆引きする(素の名前・〈〉付与は表示側 formatSkillName)", () => {
     expect(resolveComboSkillName("assault", skillNames)).toBe("白兵");
     expect(resolveComboSkillName("society_police", skillNames)).toBe("社会：警察");
   });
@@ -84,7 +84,7 @@ describe("resolveComboSkillName()", () => {
   });
 });
 
-describe("formatGroupedSkillNames()（同小分類の固有名詞技能をまとめる・2026-08-09 指示）", () => {
+describe("formatGroupedSkillNames()（同小分類の固有名詞技能をまとめる）", () => {
   const NAMES = new Map([
     ["society_nova",    "社会：N◎VA"],
     ["society_street",  "社会：ストリート†"],
@@ -120,7 +120,7 @@ describe("formatGroupedSkillNames()（同小分類の固有名詞技能をまと
   });
 });
 
-describe("mergeSkillEntries()（技能の源＝辞典＋ワールド直下・2026-08-12 指示）", () => {
+describe("mergeSkillEntries()（技能の源＝辞典＋ワールド直下）", () => {
   const e = (key, name, uuid) => ({ identificationKey: key, name, uuid });
 
   it("辞典とワールドを1本にまとめる", () => {
@@ -202,7 +202,7 @@ describe("buildSkillCascadeSteps()", () => {
   it("一般・固有名詞 → 小分類は存在するもののみ(並びは正規ソート順=芸術→社会)", () => {
     const steps = buildSkillCascadeSteps(data, { dict: "general", group: "onomasticSkill" });
     const sub = steps.find((s) => s.key === "sub");
-    // 2026-07-19 ユーザー指示: 分類の並びを正規ソート順へ(art(8) が society(16) より先)
+    // 分類の並びは正規ソート順(art(8) が society(16) より先)
     expect(Object.keys(sub.options)).toEqual(["", "art", "society"]);
   });
 
@@ -220,7 +220,7 @@ describe("buildSkillCascadeSteps()", () => {
     expect(keys).toEqual(["", "basara_a", "@element", "element_fire", "element_water"]);
   });
 
-  it("スタイル段の並びは辞典の正規順（2026-08-12 指示・正規順に無いキーは末尾へ名前順）", () => {
+  it("スタイル段の並びは辞典の正規順（正規順に無いキーは末尾へ名前順）", () => {
     const data2 = {
       general: [], works: [],
       style: [
@@ -245,7 +245,7 @@ describe("buildSkillCascadeSteps()", () => {
   });
 });
 
-describe("onomasticTypeOf() / composeOnomasticName()（固有名詞技能の区分・2026-08-26 裁定）", () => {
+describe("onomasticTypeOf() / composeOnomasticName()（固有名詞技能の区分）", () => {
   it("区分フィールドが正なら優先・空ならプレフィックスから導出", () => {
     expect(onomasticTypeOf({ onomasticType: "society", identificationKey: "craft_x" })).toBe("society");
     expect(onomasticTypeOf({ onomasticType: "", identificationKey: "society_street" })).toBe("society");

@@ -3,8 +3,8 @@ import { EffectsSheetMixin, buildNewEffectData } from "../../scripts/ui/effects-
 import { MIGRATIONS } from "../../scripts/core/migrations.mjs";
 import { SYSTEM_ID } from "../../scripts/constants.mjs";
 
-describe("AE 型分離撤回後の既存データ", () => {
-    it("保存済み enchantment も従来の自動適用・転送・非表示の分類に従う", () => {
+describe("保存済み enchantment の既存データ", () => {
+    it("保存済み enchantment も自動適用・転送・非表示の分類に従う", () => {
         const effect = (id, flags = {}, transfer = true) => ({
             id, uuid: `Item.i.ActiveEffect.${id}`, type: "enchantment", transfer,
             flags: { [SYSTEM_ID]: flags },

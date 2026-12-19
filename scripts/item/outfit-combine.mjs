@@ -1,5 +1,5 @@
 /**
- * @fileoverview アウトフィットのコンバイン(2026-09-07 アウトフィットシートから移設)。
+ * @fileoverview アウトフィットのコンバイン。
  *
  * 2 つのアウトフィットを 1 つに合成する機能。合成後の各パラメータをどう決めるかの定義表・
  * 合成結果のプレビュー・元アイテムの参照メニュー・合成の解除をまとめる。シートの他の関心
@@ -47,7 +47,7 @@ const COMBINE_PARAM_DEFS = Object.freeze([
         key: "attack", label: "攻撃力",
         exists: (s) => s.attack !== undefined,
         get: (s) => s.attack,
-        // 表示は実効値(AE 込み・2026-07-13): 種別=damageTypeTotal・値=total
+        // 表示は実効値(AE 込み): 種別=damageTypeTotal・値=total
         fmt: (v) => `${v.damageTypeTotal || v.damageType || ""}+${v.total ?? v.value ?? 0}`,
         eq: (a, b) => a.damageType === b.damageType && (a.value ?? 0) === (b.value ?? 0),
     },
@@ -140,7 +140,7 @@ export async function prepareCombinePreview(sheet, system) {
     };
 
     if (s1 && s2) {
-        // 常備化経験点: コンバイナー本体 + 元1 + 元2 の合計(2026-06-13 ユーザー確定)
+        // 常備化経験点: コンバイナー本体 + 元1 + 元2 の合計
         const expNum = (s) => s?.preserveExp?.mode === "value" ? num(s.preserveExp.value) : 0;
         const preserveExpTotal = expNum(system)
             + expNum(s1.system)
@@ -168,7 +168,7 @@ export async function prepareCombinePreview(sheet, system) {
         const appearSrc = system.combine.appearance === "2" ? s2 : s1;
         const appearSys = appearSrc.system;
 
-        // 分類: 大分類が同じ場合は短縮形(2026-06-13 ユーザー確定)。表示は label を引く
+        // 分類: 大分類が同じ場合は短縮形。表示は label を引く
         const maj1 = getMajorCategoryLabel(s1.system.majorCategory, s1.system.majorCategoryOther) || "-", min1 = getMinorCategoryLabel(s1.system.minorCategory, s1.system.minorCategoryOther) || "-";
         const maj2 = getMajorCategoryLabel(s2.system.majorCategory, s2.system.majorCategoryOther) || "-", min2 = getMinorCategoryLabel(s2.system.minorCategory, s2.system.minorCategoryOther) || "-";
         const category = s1.system.majorCategory === s2.system.majorCategory

@@ -1,30 +1,29 @@
 /**
- * @fileoverview 用途の消費先設定(consumeTargets)の解決・確認・適用(フェーズ11-6)。
+ * @fileoverview 用途の消費先設定(consumeTargets)の解決・確認・適用。
  *
- * 消費の原則(2026-07-04 確定): 全ての使用回数消費は用途の消費先設定からのみ発生する。
- * 旧来の「親アイテムの自動消費」「コンボ参加技能の遠隔消費」(自動スキャン)は全廃——
+ * 消費の原則: 全ての使用回数消費は用途の消費先設定からのみ発生する。
+ * 「親アイテムの自動消費」「コンボ参加技能の遠隔消費」(自動スキャン)はない——
  * 使用回数制限のある技能を組み合わせに参加させる場合は、その消費を用途に手動で設定する。
  * UI は D&D 5e の消費先(Consumption)設定を踏襲(行の追加/削除・消費量可変)。
  *
- * 消費先の種別(consumeTargets[].type・2026-07-18 再編):
+ * 消費先の種別(consumeTargets[].type):
  *   "item"        - アイテムの資源を消費。itemId 空="このアイテム自身"(用途の親)・値=同アクター内 Item ID。
  *                   resource="uses"(使用回数。神業も同じ) / "ammo"(残弾=射撃武器の弾数) /
  *                   "quantity"(個数=消費アイテム)。
- *   "actionRank"  - 実行アクターの AR(2026-07-12 ユーザー確定)。パリー等「AR を消費する」能力の
- *                   表現で、旧パリー専用の自動 AR−1 を置換=AR 消費もこの設定からのみ発生する。
+ *   "actionRank"  - 実行アクターの AR。パリー等「AR を消費する」能力の
+ *                   表現で、パリー専用の自動 AR−1 は無い=AR 消費もこの設定からのみ発生する。
  *                   **カット進行外は AR を消費できないため原則使用不可**(消費要求は進行外でも生きる・
  *                   支払えない=原則ブロック。チェックを外せば卓裁定で実行可)。
  *                   分身でも本体へ差し替えない(AR は実行アクター自身の戦闘リソース)。
  *   **負の量=回復**。リロード用途(タイミング: マイナー+残弾へのマイナス消費)はこれで表現する。
- *   itemId "@weapons"/"@weaponsFA" = その攻撃に使う武器の残弾(物理攻撃の用途・2026-12-09)。辞典の技能の
+ *   itemId "@weapons"/"@weaponsFA" = その攻撃に使う武器の残弾(物理攻撃の用途)。辞典の技能の
  *   用途からはキャラクターの武器を指せないため、攻撃のときに使用武器へ解決する。通常の射撃では FA 武器の
  *   残弾は減らず、フルオート射撃では FA 武器の残弾だけが減る(FA 武器の残弾はフルオート射撃で0になる)。
  *
- * アイテムの資源は**使用回数・残弾・個数の3つ**(2026-07-19 ユーザー裁定)。「武器を使用して攻撃する」で
+ * アイテムの資源は**使用回数・残弾・個数の3つ**。「武器を使用して攻撃する」で
  * 減る弾数と「アウトフィットを使用する」で減る使用回数はルール上まったく別の行為のため、
- * 1つの武器が両方の制限を同時に持ちうる(一度 uses へ一本化したが、この共存を落としていたため撤回)。
- * 個数(消費アイテム)も同じ枠組みで消費する(**自動消費は無い**——元々どこも減らしておらず、
- * 2026-07-19 に消費先として選べるようにした)。保持の形の違い(spent が増える/value が減る)は
+ * 1つの武器が両方の制限を同時に持ちうる。
+ * 個数(消費アイテム)も同じ枠組みで消費する(**自動消費は無い**——消費先として選んだときだけ減る)。保持の形の違い(spent が増える/value が減る)は
  * ITEM_RESOURCES のアダプタに閉じ込め、解決も適用も一本の経路で扱う(分岐を二重に持たない)。
  *
  * カウンター種別(kind): "uses"/"ammo"/"quantity"=当該資源の増減 / "ar"=actionRank.value 減算。
@@ -50,7 +49,7 @@ import { arFloorAllows, storedActionRank } from "../rules/combat-progression.mjs
 
 export { ATTACK_WEAPON_TARGETS };
 
-/** 消費先「この用途の使用回数」(用途が単独で持つ使用回数・2026-12-13)。itemId のセンチネル → 表示名 */
+/** 消費先「この用途の使用回数」(用途が単独で持つ使用回数)。itemId のセンチネル → 表示名 */
 export const USAGE_USES_TARGET = Object.freeze({ "@usage": "この用途の使用回数" });
 
 /**
@@ -72,7 +71,7 @@ function usageUsesMax(usage, evaluate) {
 }
 
 /**
- * 消費できるアイテム資源(2026-07-19)。使用回数・残弾・個数の3つ。
+ * 消費できるアイテム資源。使用回数・残弾・個数の3つ。
  * 資源ごとに保持の形が違う(使用回数/残弾は消費済み spent が増える・個数は残数 value が減る)ため、
  * **差分を読み書きのアダプタに閉じ込め**、解決も適用も一本の経路で扱う(分岐を二重に持たない)。
  *   enabled   … その資源を管理しているか(オフのアイテムへの消費行は無害な no-op)
@@ -81,8 +80,8 @@ function usageUsesMax(usage, evaluate) {
  * @type {Record<string, {label: string, enabled: Function, remaining: Function, max: Function, update: Function}>}
  */
 const ITEM_RESOURCES = {
-    // 最大値は**数値も式も受ける**ため、素値でなく実効値を読む(2026-08-09)。制限は複数ありうる
-    // (2026-12-12): 残りは制限ごとの残りの最小、表示の最大値はその最小を決めている制限のもの。
+    // 最大値は**数値も式も受ける**ため、素値でなく実効値を読む。制限は複数ありうる
+    //: 残りは制限ごとの残りの最小、表示の最大値はその最小を決めている制限のもの。
     // 使用は全ての制限で共有する(1回の消費でどの制限の消費済みも増える)
     uses: {
         label:     "使用回数",
@@ -101,7 +100,7 @@ const ITEM_RESOURCES = {
                 amount < 0 ? (sys?.ammo?.spent ?? 0) + amount : clampCounter((sys?.ammo?.spent ?? 0) + amount, ammoMaxTotalOf(sys))),
         }),
     },
-    // 個数(消費アイテム・2026-07-19 ユーザー指示で消費先に追加)。使用回数/残弾と違い
+    // 個数(消費アイテム)。使用回数/残弾と違い
     // **残数 value が直接減る**(常備化個数 max が上限)。自動消費は無く、増減はこの設定か手入力のみ。
     quantity: {
         label:     "個数",
@@ -125,12 +124,12 @@ function resourceKeyOf(resource) {
 }
 
 /**
- * 参加技能から消費行を導出する(Foundry 非依存・11-6 追補・2026-07-06 承認)。
+ * 参加技能から消費行を導出する(Foundry 非依存)。
  * 規則: 使用回数制限(isLimit)つきの参加技能それぞれ×1(親は type="parent")。
- * 旧・無条件の「親×1」既定行は全廃(2026-07-17 ユーザー指示「そもそもいらない」)——
- * 制限の無い親の行は実行時 no-op の飾りでしかなかった。
+ * 無条件の「親×1」既定行は置かない——
+ * 制限の無い親の行は実行時 no-op の飾りでしかない。
  * これは**設定欄への可視の入力補助**であり、実行時の消費の権威は consumeTargets のまま
- * (全廃した「実行時の隠れた自動スキャン」とは別物)。設定失念による消費漏れを防ぐ。
+ * (「実行時の隠れた自動スキャン」とは別物)。設定失念による消費漏れを防ぐ。
  * @param {string} parentItemId 親アイテムの ID
  * @param {Array<{id:string, system:object}>} skills 参加技能(親を含んでよい)
  * @returns {Array<{type:string, itemId:string, amount:number}>}
@@ -217,17 +216,17 @@ export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
 
 export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage, anyValues = {}, allowAfter = false,
     formulaResult = null } = {}) {
-    // 使用回数を消費しない技能(uses.free.<識別キー>・〈霞斬りⅡ〉・案9): その技能の使用回数の行を外す(0でも使える)
+    // 使用回数を消費しない技能(uses.free.<識別キー>・〈霞斬りⅡ〉): その技能の使用回数の行を外す(0でも使える)
     const freeKeys = actor ? gatherUsesFreeKeys(collectActorEffectBuffs(actor)) : new Set();
     if (freeKeys.size) targets = (targets ?? []).filter(t => {
         if (resourceKeyOf(t.resource) !== "uses") return true;
         const item = t.itemId ? consumeTargetItem(actor, t.itemId) : parentItem;
         return !freeKeys.has(item?.system?.identificationKey);
     });
-    // 消費数の式(2026-12-13): 実行アクターと用途の親アイテムで評価する。解決後は判定の結果(formulaResult)も入る
+    // 消費数の式: 実行アクターと用途の親アイテムで評価する。解決後は判定の結果(formulaResult)も入る
     const amountCtx = { anyValues, allowAfter,
         evaluateAmount: (f) => evaluateFormulaSync(f, buildFormulaData(actor, formulaResult, parentItem)) };
-    // 用途の使用回数(2026-12-13): 用途を持つ文書(アイテムか、組み合わせならアクター)の上で数える。分身でも差し替えない
+    // 用途の使用回数: 用途を持つ文書(アイテムか、組み合わせならアクター)の上で数える。分身でも差し替えない
     const usageCtx = usage?._id ? (() => {
         const onItem = parentItem?.system?.actions?.some?.(u => u?._id === usage._id);
         const host = onItem ? parentItem : (actor?.system?.actions?.some?.(u => u?._id === usage._id) ? actor : null);
@@ -236,7 +235,7 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
             evaluate: (f) => evaluateFormulaSync(f, buildFormulaData(actor, null, host === actor ? null : (host ?? parentItem))) };
     })() : {};
     // AR は実行アクター自身の戦闘リソース(分身でも本体へ差し替えない)。メインプロセスの行動者か、
-    // このプロセスの終了時に消費が決まっている分(pending)も渡す(2026-11-27)
+    // このプロセスの終了時に消費が決まっている分(pending)も渡す
     const ar = actor?.system?.actionRank ?? null;
     const state = globalThis.game?.combat?.actorArState?.(actor) ?? null;
     const actionRank = ar ? { inCombat: ar.inCombat, value: ar.value, maxTotal: ar.maxTotal,
@@ -302,11 +301,11 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
 export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = null, bounty = null, attackWeapons,
     usage = null, usageHostId = undefined, evaluate = null, evaluateAmount = null, anyValues = {}, allowAfter = false } = {}) {
     const resolveTarget = (t, type, amount) => {
-        // AR の消費(2026-07-12・2026-11-27 改訂): 対象アイテムを持たない=実行アクターの AR(行動時に減る)。
+        // AR の消費: 対象アイテムを持たない=実行アクターの AR(行動時に減る)。
         // カット進行外(inCombat でない)は AR を消費できない=残量 0 扱いで原則ブロック。
         // **AR を0未満になるように消費することはできない**(基本原則): 払える量(remaining)は、今の AR から
         // このプロセスの終了時に消費が決まっている分(pending)を引いた残り。メインプロセスの行動者(asMain)は
-        // その手番中は AR をコストにする用途を使えない(2026-11-27 ユーザー確定)。
+        // その手番中は AR をコストにする用途を使えない。
         // itemId はチェックボックス識別用のセンチネル(実アイテム ID と衝突しない)
         if (type === "actionRank") {
             const inCombat = actionRank?.inCombat === true;
@@ -323,7 +322,7 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
                 asMain,
             };
         }
-        // 報酬点の消費(2026-09-23): アクターの報酬点(bountyBase + bounty)を消費する。
+        // 報酬点の消費: アクターの報酬点(bountyBase + bounty)を消費する。
         // AR と同様にアクター直属のリソース。分身でも本体へ差し替えない。
         if (type === "bounty") {
             const base = Number(bounty?.bountyBase ?? 0);
@@ -336,9 +335,9 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
                 maxDisplay: effective,
             };
         }
-        // 使用武器の残弾(2026-12-09): 攻撃に使う武器ごとの行に開く。通常の射撃は FA 不可の武器、
+        // 使用武器の残弾: 攻撃に使う武器ごとの行に開く。通常の射撃は FA 不可の武器、
         // フルオート射撃は FA 可能な武器(実効値)。減らす武器が無ければ無消費
-        // この用途の使用回数(2026-12-13): 用途の uses(max が空なら制限なし=無消費)。行の itemId は用途を持つ
+        // この用途の使用回数: 用途の uses(max が空なら制限なし=無消費)。行の itemId は用途を持つ
         // アイテム(組み合わせはアクター=空)、usageId で用途を指す
         if (Object.hasOwn(USAGE_USES_TARGET, t.itemId ?? "")) {
             const hostId = usageHostId ?? parentItem?.id ?? "";
@@ -351,7 +350,7 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
                 resourceLabel: USAGE_USES_TARGET["@usage"],
                 remaining: Math.max(0, max - (Number(usage.uses?.spent) || 0)), maxDisplay: max }];
         }
-        // 使用武器の個数(2026-12-13): 使用武器のうち消費アイテムのもの(使い捨ての武器)ごとの行に開く
+        // 使用武器の個数: 使用武器のうち消費アイテムのもの(使い捨ての武器)ごとの行に開く
         if (Object.hasOwn(ATTACK_WEAPON_TARGETS, t.itemId ?? "")) {
             const resource = attackWeaponTargetResource(t.itemId);
             const res = ITEM_RESOURCES[resource];
@@ -367,7 +366,7 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
             return rows.length ? rows : [{ type, amount, resource, key: `${t.itemId}:${resource}`, itemId: t.itemId,
                 label: ATTACK_WEAPON_TARGETS[t.itemId], inert: true }];
         }
-        // 資源(2026-07-19): 使用回数(神業も同じ)/残弾。同型のため field 差し替えで解決する。
+        // 資源: 使用回数(神業も同じ)/残弾。同型のため field 差し替えで解決する。
         // key は行の識別子——**同じアイテムの別資源が並びうる**ため itemId では一意にならない
         // (例: 射撃武器の攻撃用途が「残弾×1」と「使用回数×1」を同時に消費する)
         const resource = resourceKeyOf(t.resource);
@@ -382,7 +381,7 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
         }
         const key = `${item.id}:${resource}`;
         // その資源を管理していないアイテム(使用回数制限なし・自動給弾・非消費アイテム)への
-        // 消費行は無害な no-op として扱う(設定不備の警告は出さない=従来の inert と同じ)
+        // 消費行は無害な no-op として扱う(設定不備の警告は出さない)
         if (!res.enabled(item.system)) {
             return { type, amount, resource, key, itemId: item.id, label: item.name, inert: true };
         }
@@ -395,7 +394,7 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
     };
     return (targets ?? []).flatMap((t, position) => {
         const type = t.type || "item";
-        // 消費数は式(2026-12-13): 0/負値(=回復・獲得)も許容(2026-07-18 ユーザー確定)。空は 1。
+        // 消費数は式: 0/負値(=回復・獲得)も許容。空は 1。
         // 行は配列番号(index)を持つ(@consumed.<行番号> の識別)。@any は使用時に点数を決める(anyValues)。
         // 解決後(after)は判定を行う用途の判定の経路だけ(allowAfter)。それ以外は解決前として扱う
         const index = Number.isInteger(t.index) ? t.index : position;
@@ -426,7 +425,7 @@ export function resolveConsumeRows(targets, { parentItem, getItem, actionRank = 
 const RESULT_REFERENCE = /@(achievement|diff|card|consumed)\b/;
 
 /**
- * 消費行の消費数(式)を評価する(2026-12-13)。数・数字の文字列はそのまま、空は 1。
+ * 消費行の消費数(式)を評価する。数・数字の文字列はそのまま、空は 1。
  * `@any` を含む式は点数(anyValue)が決まるまで量を持たない(needsAny)。評価できない式は error。端数は切り捨て
  * @param {string|number} formula
  * @param {((formula:string) => number|null)|null} evaluate
@@ -445,7 +444,7 @@ export function resolveConsumeAmount(formula, evaluate, anyValue = null) {
 }
 
 /**
- * 解決前に消費した点数を、用途の消費行の配列番号ごとに足す(`@consumed.<行番号>`・2026-12-13)。
+ * 解決前に消費した点数を、用途の消費行の配列番号ごとに足す(`@consumed.<行番号>`)。
  * 消費しなかった行(チェックを外した・資源を持たない)は 0。使用武器ごとに開いた行は合計する
  * @param {Array<object>} plan 消費の計画(行は index を持つ)
  * @param {number} count 用途の消費行の数
@@ -462,7 +461,7 @@ export function consumedAmountsOf(plan, count = 0) {
 }
 
 /**
- * 解決後の消費を行うか(2026-12-13)。成功したとき。目標値の無い判定(成否が決まらない)は、
+ * 解決後の消費を行うか。成功したとき。目標値の無い判定(成否が決まらない)は、
  * ファンブルとスート不一致を除いて行う
  * @param {{success?:boolean|null, fumble?:boolean, suitMismatch?:boolean}|null} result
  * @returns {boolean}
@@ -473,7 +472,7 @@ export function afterConsumptionApplies(result) {
 }
 
 /**
- * 解決後の消費の計画(2026-12-13)。判定の結果で評価し直した行のうち、使用時に同意した行(index と key)だけ。
+ * 解決後の消費の計画。判定の結果で評価し直した行のうち、使用時に同意した行(index と key)だけ。
  * 足りない行・量の決まらない行は消費せずに skipped へ回す(システムは止めない・戻すのは卓)。量 0 は何もしない
  * @param {Array<object>} rows 結果を入れて解決し直した行
  * @param {Array<{index:number, key:string}>} agreed 使用時に同意した解決後の行
@@ -505,7 +504,7 @@ export function buildAfterConsumptionPlan(rows, agreed, fallbackActorId) {
  * 解決済み行から消費プラン(適用可能な平データ)を組む(Foundry 非依存)。
  * チェック済み(checkedKeys に行の key が含まれる)の消費可能行のみ。残量不足はエラーを返す。
  * **照合は key**(=`itemId:resource`)——同じアイテムの使用回数と残弾が並ぶ場合があり、
- * itemId で照合すると両方まとめてオン/オフされてしまう(2026-07-19 残弾の再導入で顕在化)。
+ * itemId で照合すると両方まとめてオン/オフされてしまう(残弾の再導入で顕在化)。
  * @param {Array<object>} rows resolveConsumeRows の結果
  * @param {Set<string>} checkedKeys 消費に同意した行の key 集合
  * @param {string} fallbackActorId 行に targetActorId が無い場合のアクター ID
@@ -516,7 +515,7 @@ export function buildConsumptionPlan(rows, checkedKeys, fallbackActorId) {
     for (const row of rows) {
         if (row.inert || row.problem || !row.kind) continue;
         if (!checkedKeys.has(row.key ?? row.itemId)) continue;
-        // 解決後の行は、足りるかどうかを解決後に見る(2026-12-13)
+        // 解決後の行は、足りるかどうかを解決後に見る
         if (!row.after && !Number.isFinite(row.amount)) continue;
         if (!row.after && (row.remaining ?? 0) < row.amount) return { shortage: row };
         plan.push({
@@ -534,7 +533,7 @@ export function buildConsumptionPlan(rows, checkedKeys, fallbackActorId) {
 }
 
 /**
- * 消費の確認ダイアログの題(2026-12-09)。行う行の資源を、消費・回復(アイテム)・獲得(AR・報酬点)ごとに
+ * 消費の確認ダイアログの題。行う行の資源を、消費・回復(アイテム)・獲得(AR・報酬点)ごとに
  * まとめる(例: 「残弾の回復」「使用回数・AR の消費・報酬点の獲得」)。行う行が無ければ「消費」。
  * @param {Array<object>} rows resolveConsumeRows の結果
  * @returns {string}
@@ -562,11 +561,11 @@ export function consumptionTitle(rows) {
  * @returns {Promise<Array<object>|null>} 消費プラン(空=消費なし)。null=キャンセル/ブロック
  */
 export async function promptConsumption(actor, rows, { name = "", majorAction = false } = {}) {
-    // 任意の点数(@any・2026-12-13): 先に行ごとの点数を決める(使用武器ごとに開いた行は同じ点数)
+    // 任意の点数(@any): 先に行ごとの点数を決める(使用武器ごとに開いた行は同じ点数)
     const anyByIndex = new Map();
     for (const r of (rows ?? []).filter(r => r.needsAny && !r.inert && !r.problem && r.kind)) {
         if (anyByIndex.has(r.index)) continue;
-        // 負の量の式(-@any 等)は獲得・回復の行(報酬点を得る品・タスク18)。1 を入れて負になれば獲得と書く
+        // 負の量の式(-@any 等)は獲得・回復の行(報酬点を得る品)。1 を入れて負になれば獲得と書く
         const gain = Number(r.resolveAny?.(1)) < 0;
         const label = r.kind === "ar" || r.kind === "bounty" ? `${gain ? "獲得する" : "消費する"}${r.label}`
             : gain ? `回復する「${r.label}」の${r.resourceLabel ?? "使用回数"}`
@@ -588,7 +587,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     const consumable = (rows ?? []).filter(r => !r.inert && !r.problem && r.kind);
     const title = name ? `${consumptionTitle(rows)}: ${name}` : consumptionTitle(rows);
     const problems   = (rows ?? []).filter(r => r.problem);
-    // AR の消費は0未満にできない(基本原則・2026-11-27 ユーザー確定)。行えない場合はダイアログを出して止める
+    // AR の消費は0未満にできない(基本原則)。行えない場合はダイアログを出して止める
     // (消費チェックを外して実行する経路にはしない)。メインプロセスの行動者は、その手番中は AR をコストにする
     // 用途を使えない。メジャーアクション(majorAction)は、その分の AR も合わせて0未満にならないこと。
     const arRow = consumable.find(r => r.kind === "ar" && !r.after && r.amount > 0 && !r.outOfCombat);
@@ -617,7 +616,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     // ラベルは**素のテキスト**で組む(エスケープは ListSelectionDialog が行う)
     const options = consumable.map(r => {
         const amountLabel = r.amount > 1 ? `×${r.amount}` : "";
-        // 解決後の行(2026-12-13): 成否が決まって効果が確定した時に消費する。量は結果で決まることがある
+        // 解決後の行: 成否が決まって効果が確定した時に消費する。量は結果で決まることがある
         const afterLabel = r.after ? "（解決後）" : "";
         const sharedLabel = r.shared ? `（本体「${r.sharedOwnerName}」と共有）` : "";
         // AR 行は資源名でなくアクターの AR を消費する文言にする。
@@ -626,14 +625,14 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
         return {
             value:   r.key ?? r.itemId,
             checked: true,
-            // 負の量の AR は獲得(確定で AR へ足す・カット進行外は何もしない・2026-12-07)
+            // 負の量の AR は獲得(確定で AR へ足す・カット進行外は何もしない)
             // 量が判定の結果で決まる解決後の行は、消費か獲得かもまだ決まらない
             label: r.amount === null
                 ? `${r.kind === "ar" || r.kind === "bounty" ? r.label : `「${r.label}」の${resLabel}`}（解決後・量は判定の結果で決まる）${sharedLabel}`
                 : (r.kind === "ar"
                     ? (r.amount < 0 ? `AR を獲得×${-r.amount}` : `AR を消費×${r.amount}`)
                     : r.kind === "bounty"
-                        // 負の量は報酬点の獲得(確定で報酬点へ足す・2026-12-07)
+                        // 負の量は報酬点の獲得(確定で報酬点へ足す)
                         ? (r.amount < 0 ? `報酬点を獲得×${-r.amount}` : `報酬点を消費×${r.amount}`)
                         : r.amount < 0
                             ? `「${r.label}」の${resLabel}を回復${r.amount < -1 ? `×${-r.amount}` : ""}${sharedLabel}`
@@ -663,9 +662,9 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
         width:        400,
         confirmLabel: "実行する",
     });
-    // 中止(キャンセル / × で閉じる)は null。従来は `!result` で見ていたが、DialogV2 は
+    // 中止(キャンセル / × で閉じる)は null。`!result` で見ると、DialogV2 は
     // コールバックの戻り値が無いと action 文字列("cancel")を返すため中止と判定されず、
-    // `new Set("cancel")` が一致しないまま**消費せずに実行**へ進む恐れがあった(2026-09-07)
+    // `new Set("cancel")` が一致しないまま**消費せずに実行**へ進む恐れがあった
     if (picked === null) return null;
 
     const built = buildConsumptionPlan(rows, new Set(picked), actor?.id ?? "");
@@ -687,7 +686,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
 
 /**
  * 計画ごとの確定値。同じ文書の資源と領収記録を一緒に保存する。確定時点の残量で再確認し、
- * 同意した量を払えなければ例外にする(効果を成立させない・KI-074)。
+ * 同意した量を払えなければ例外にする(効果を成立させない)。
  */
 export function settleUsageCost({ uuid, id, rows }, user) {
     const path = receiptPath(id);
@@ -712,7 +711,7 @@ export function settleUsageCost({ uuid, id, rows }, user) {
             for (const [key, amount] of totals) {
                 const [kind, itemId, usageId] = JSON.parse(key);
                 if (kind === "usageUses") {
-                    // 用途の使用回数(2026-12-13): 用途を持つ文書(アイテム、空ならアクター)の system.actions を更新する
+                    // 用途の使用回数: 用途を持つ文書(アイテム、空ならアクター)の system.actions を更新する
                     const host = itemId ? actor.items.get(itemId) : actor;
                     if (itemId && host?.getFlag(SYSTEM_ID, "resourceReceipts")?.[id]?.signature === signature) continue;
                     if (!itemId && previous) continue;
@@ -737,16 +736,16 @@ export function settleUsageCost({ uuid, id, rows }, user) {
                         if (actor.system.actionRank?.inCombat) actorUpdate["system.actionRank.value"] = storedActionRank(actor) - amount;
                         continue;
                     }
-                    // 用途のコストとしての AR は行動時にその場で減らす(ユーザー確定)。AR は0未満にできない:
+                    // 用途のコストとしての AR は行動時にその場で減らす。AR は0未満にできない:
                     // このプロセスの終了時に消費が決まっている分も合わせて確かめる。メインプロセスの行動者は
-                    // その手番中は払えない(2026-11-27)。確定時点で改めて確かめる
+                    // その手番中は払えない。確定時点で改めて確かめる
                     const ar = actor.system.actionRank;
                     if (!ar?.inCombat) throw new Error("カット進行が終わったため AR を消費できません。");
                     const state = game.combat?.actorArState?.(actor);
                     if (state?.asMain) throw new Error("メインプロセス中は AR を消費する能力を使用できません。");
                     if (!arFloorAllows({ current: ar.value, pending: state?.pending ?? 0, extra: amount }))
                         throw new Error("AR が足りません。");
-                    // 効果を引く前の AR から減らす(2026-12-14)。足りるかどうかは効果込みの AR で確かめる
+                    // 効果を引く前の AR から減らす。足りるかどうかは効果込みの AR で確かめる
                     actorUpdate["system.actionRank.value"] = storedActionRank(actor) - amount;
                 } else if (kind === "bounty") {
                     if (previous) continue;
@@ -789,7 +788,7 @@ export function settleUsageCost({ uuid, id, rows }, user) {
 }
 
 /**
- * 解決後の消費を行う(2026-12-13)。用途の消費行のうち使用時に同意した解決後の行を、判定の結果を入れて
+ * 解決後の消費を行う。用途の消費行のうち使用時に同意した解決後の行を、判定の結果を入れて
  * 解決し直して消費する。足りない行は消費せずに知らせる(システムは止めない・戻すのは卓)
  * @param {Actor} actor 用途を使った人
  * @param {{itemId:string, usageId:string, rows:Array<{index:number, key:string, anyValue?:number}>}} after
@@ -837,7 +836,7 @@ export async function applyConsumptionPlan(plan) {
         if (!groups.has(key)) groups.set(key, { uuid, id, rows: [] });
         groups.get(key).rows.push({ kind: row.kind, itemId: row.itemId ?? null, ...(row.usageId ? { usageId: row.usageId } : {}), amount: row.amount });
     }
-    // 所有者が自分の Actor・Item へ直接支払う(RL 不要・2026-11-27 ユーザー裁定)。同じ計画の再試行は
+    // 所有者が自分の Actor・Item へ直接支払う(RL 不要)。同じ計画の再試行は
     // 領収記録で支払い済みの分を飛ばすため、二重に徴収しない。
     for (;;) {
         let paid = 0;
@@ -850,7 +849,7 @@ export async function applyConsumptionPlan(plan) {
         } catch (error) {
             ui.notifications.warn(`用途コストの確定を中断しました（${error.message}）。`);
             if (!paid && !error.costPartial) throw error;
-            // 支払い済みの分は自動で戻さない(2026-11-27 Code 推奨・裁定待ち)。未払いの分だけを再試行できる
+            // 支払い済みの分は自動で戻さない。未払いの分だけを再試行できる
             if (!await confirmDialog({ title: "用途コストの一部が未払い",
                 content: "<p>用途コストの一部が支払い済みです。未払いの分だけを再試行しますか？（支払い済みの分は戻りません）</p>" })) throw error;
         }

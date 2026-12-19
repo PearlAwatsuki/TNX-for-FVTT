@@ -1,9 +1,8 @@
 /**
- * @fileoverview システム全体で共有する識別子(2026-09-07 一本化)。
+ * @fileoverview システム全体で共有する識別子。
  *
- * 従来この値は各ファイルで `const SCOPE = "tokyo-nova-axleration";` と再宣言されており、
- * 名前も SCOPE / TNX_SCOPE / SCOPE_FLAGS / TNX_FLAG_SCOPE / TNX_TRANSFER_SCOPE の 5 通りに
- * 分かれ、さらに生の文字列のままの箇所も残っていた。定義を 1 箇所へ寄せる。
+ * 各ファイルで `const SCOPE = "tokyo-nova-axleration";` と再宣言したり生の文字列で書いたりせず、
+ * 定義を 1 箇所へ寄せる。
  *
  * テンプレートパス(`systems/tokyo-nova-axleration/templates/...`)とコンペンディウムの
  * パック ID(`tokyo-nova-axleration.general-skills` 等)はここでは扱わない——前者は

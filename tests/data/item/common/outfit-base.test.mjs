@@ -12,11 +12,11 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     expect(schema).toBeDefined();
   });
 
-  it("company(企業)は StringField で initial が ''(2026-12-10)", () => {
+  it("company(企業)は StringField で initial が ''", () => {
     expect(schema.company.options.initial).toBe("");
   });
 
-  it("furigana(フリガナ)は StringField で initial が ''(2026-12-10)", () => {
+  it("furigana(フリガナ)は StringField で initial が ''", () => {
     expect(schema.furigana.options.initial).toBe("");
   });
 
@@ -39,22 +39,22 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
       });
     }
 
-    it("旧 isCyber フラグは廃止されている(フェーズ16-1・副分類へ完全統合)", () => {
+    it("旧 isCyber フラグは持たない(migrateData で副分類へ移す)", () => {
       expect(schema).not.toHaveProperty("isCyber");
     });
 
-    it("isCarrying は BooleanField で initial が true (2026-06-13 ユーザー指示)", () => {
+    it("isCarrying は BooleanField で initial が true", () => {
       expect(schema.isCarrying).toBeInstanceOf(MockBooleanField);
       expect(schema.isCarrying.options.initial).toBe(true);
     });
 
-    it("fromStyleSkillKey は StringField で initial が空文字(10-2 由来マーク)", () => {
+    it("fromStyleSkillKey は StringField で initial が空文字(由来マーク)", () => {
       expect(schema.fromStyleSkillKey).toBeInstanceOf(MockStringField);
       expect(schema.fromStyleSkillKey.options.initial).toBe("");
     });
   });
 
-  describe("quantity (消費アイテムの個数、フェーズ6-2) が正しい", () => {
+  describe("quantity (消費アイテムの個数) が正しい", () => {
     it("quantity は {value, max} の SchemaField で initial 1・min 0・整数", () => {
       expect(schema.quantity).toBeInstanceOf(MockSchemaField);
       for (const key of ["value", "max"]) {
@@ -77,7 +77,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     });
   });
 
-  describe("part (部位) が正しい (フェーズ6-3: 複数部位対応で配列化)", () => {
+  describe("part (部位) が正しい (複数部位対応の配列)", () => {
     it("part は ArrayField で要素は {value, slots} の SchemaField", () => {
       expect(schema.part).toBeInstanceOf(MockArrayField);
       expect(schema.part.element).toBeInstanceOf(MockSchemaField);
@@ -94,7 +94,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     });
   });
 
-  describe("hack (電脳制御値) が正しい (フェーズ6-1)", () => {
+  describe("hack (電脳制御値) が正しい", () => {
     it("hack は {mode, value} の SchemaField で mode の choices は none/value のみ", () => {
       expect(schema.hack).toBeInstanceOf(MockSchemaField);
       expect(schema.hack.fields.mode).toBeInstanceOf(MockStringField);
@@ -105,7 +105,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     });
   });
 
-  describe("timing は持たない (2026-07-19 廃止: タイミングは用途側で管理する)", () => {
+  describe("timing は持たない (タイミングは用途側で管理する)", () => {
     it("schema.timing が存在しない", () => {
       expect(schema.timing).toBeUndefined();
     });
@@ -168,7 +168,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
       expect(schema.preserveExp.fields.value.options.initial).toBe(0);
     });
 
-    it("appearancePenalty は SchemaField で mode/value を持つ (フェーズ6-4 にて変更)", () => {
+    it("appearancePenalty は SchemaField で mode/value を持つ", () => {
       expect(schema.appearancePenalty).toBeInstanceOf(MockSchemaField);
       expect(schema.appearancePenalty.fields.mode).toBeInstanceOf(MockStringField);
       expect(schema.appearancePenalty.fields.value).toBeInstanceOf(MockNumberField);
@@ -216,7 +216,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
       expect(schema.uses.fields.isLimit.options.initial).toBe(false);
     });
 
-    it("uses.max は StringField で initial が空文字(数値も式も受ける・2026-08-09)", () => {
+    it("uses.max は StringField で initial が空文字(数値も式も受ける)", () => {
       expect(schema.uses.fields.max).toBeInstanceOf(MockStringField);
       expect(schema.uses.fields.max.options.initial).toBe("");
     });
@@ -239,7 +239,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     });
   });
 
-  describe("故障/破壊(2026-07-18)", () => {
+  describe("故障/破壊", () => {
     for (const key of ["isMalfunction", "isDestroyed"]) {
       it(`${key} は BooleanField で initial が false`, () => {
         expect(schema[key]).toBeInstanceOf(MockBooleanField);
@@ -249,7 +249,7 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
   });
 });
 
-describe("OutfitBaseTemplate.prepareDerivedData()（故障/破壊・準備固定・2026-07-18）", () => {
+describe("OutfitBaseTemplate.prepareDerivedData()（故障/破壊・準備固定）", () => {
   /** prepareDerivedData を素のオブジェクトへ適用して派生後の状態を返す。 */
   const derive = (over = {}) => {
     const sys = {
@@ -283,7 +283,7 @@ describe("OutfitBaseTemplate.prepareDerivedData()（故障/破壊・準備固定
   });
 });
 
-describe("副分類と旧 isCyber の完全統合(フェーズ16-1・2026-08-30 裁定)", () => {
+describe("副分類と旧 isCyber の移行", () => {
   const schema = OutfitBaseTemplate.defineSchema();
 
   it("additionalCategories は {major, minor} の ArrayField(initial 空文字)", () => {

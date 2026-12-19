@@ -32,7 +32,7 @@
             </li>
         {{/each}}
     </ol>
-    {{!-- 使用時付与用(2026-07-13 再設計): 「効果を対象に自動適用」オフのペイロード。
+    {{!-- 使用時付与用: 「効果を対象に自動適用」オフのペイロード。
          自動では効かず、用途の「適用される効果」で使用時にのみ付与される --}}
     {{#if effects.payload.length}}
     <div class="tnx-item-list__row tnx-item-list__row--header">
@@ -63,7 +63,7 @@
         {{/each}}
     </ol>
     {{/if}}
-    {{!-- 転送された効果(2026-07-13): 他アイテム由来の転送コピー。名前は斜体+供給元名で
+    {{!-- 転送された効果: 他アイテム由来の転送コピー。名前は斜体+供給元名で
          区別し、操作(切替・編集・削除)は通常の効果と同じ(コピー自身に効く) --}}
     {{#if effects.transferred.length}}
     <div class="tnx-item-list__row tnx-item-list__row--header">

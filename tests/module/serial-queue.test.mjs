@@ -3,7 +3,7 @@ import { runSerial } from "../../scripts/core/serial-queue.mjs";
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-describe("runSerial()（キーごとの直列実行・KI-049）", () => {
+describe("runSerial()（キーごとの直列実行）", () => {
     // 直列化していなければ、3つとも「まだ無い」と判断して3つ作る＝多重作成。
     // これが転送コピーが個数分できていた仕組みそのもの。
     it("同じキーの「探す→無ければ作る」が重ならない", async () => {

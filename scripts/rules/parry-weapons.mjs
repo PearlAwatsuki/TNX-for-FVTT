@@ -35,7 +35,7 @@ export function effectiveGuardValue(item) {
     return Number.isFinite(value) ? value : null;
 }
 
-/** パリーに使える品か。受け値を持つ武器・全身義体と、受け値を持つヴィークル(玄歩・2026-12-13)。 */
+/** パリーに使える品か。受け値を持つ武器・全身義体と、受け値を持つヴィークル(玄歩)。 */
 export function isParryWeaponEligible(item) {
     return ["weapon", "cyborg", "vehicle"].includes(item?.type) && effectiveGuardValue(item) !== null;
 }

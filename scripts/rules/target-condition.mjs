@@ -1,5 +1,5 @@
 /**
- * @fileoverview ダメージ修正の対象条件(2026-09-01 設計承認・正本 Game_Mechanics/Damage_Rules)。
+ * @fileoverview ダメージ修正の対象条件(正本 Game_Mechanics/Damage_Rules)。
  *
  * 「ウェットの対象には効果がない」「特定スタイルの対象にのみダメージ+n」のような、
  * **対象のありよう**で個別のダメージ修正行を有効/無効化する条件の照合。用途のダメージ修正行

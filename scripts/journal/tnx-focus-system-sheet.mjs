@@ -1,9 +1,8 @@
 /**
  * @fileoverview TnxFocusSystemSheet - FS判定シート。
  *
- * **JournalEntry のシート**である(2026-07-21 是正)。アクトシートと同じ持ち方で、
- * `Journal.registerSheet` で登録し、データは flags に置く。当初 JournalEntryPage の
- * サブタイプとして作ったのは Code の誤読で、JournalEntry はサブタイプを持てないため
+ * **JournalEntry のシート**である。アクトシートと同じ持ち方で、
+ * `Journal.registerSheet` で登録し、データは flags に置く。JournalEntry はサブタイプを持てないため
  * DataModel ではなく flags ＋ `focus-system-data.mjs` の正規化で表す。
  *
  * FS判定の**設定の置き場と閲覧用**。実行状態(進行値・カット数)は持たない——実行中 FS の

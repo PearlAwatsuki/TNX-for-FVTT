@@ -1,5 +1,5 @@
 /**
- * @fileoverview 技能選択プルダウンの共通ヘルパー(2026-07-09)。
+ * @fileoverview 技能選択プルダウンの共通ヘルパー。
  *
  * リアクション・代用判定・治療など「技能を選ばせる」全ダイアログで表示順と既定選択を統一する。
  * - 並び順: アクターシートと同じ手動並び順(item.sort)。**一般技能 → スタイル技能**の順に束ねる。
@@ -12,8 +12,7 @@ import { formatSkillName, skillSortPosition } from "../core/identification.mjs";
 /**
  * 一般技能 → スタイル技能 の順に並べ替える。各群の中は
  * ①手動並び順(item.sort=シートの並び) ②正規ソート順(識別キー) ③名前(ja) の優先で比較する
- * (①はアクター所持アイテムのみ持つ。辞典由来の軽量アイテムは②③で正規順=シートの既定順になる。
- * 2026-07-19 ユーザー指示=技能選択プルダウンの並びをシートのソート順へ統一)。
+ * (①はアクター所持アイテムのみ持つ。辞典由来の軽量アイテムは②③で正規順=シートの既定順になる)。
  */
 export function orderSkills(items) {
     const cmp = (a, b) => {
@@ -42,14 +41,14 @@ export function buildSkillOptions(items, { defaultName = "" } = {}) {
     return ordered.map(s => {
         const selected = !matched && !!defaultName && s.name === defaultName;
         if (selected) matched = true;
-        // 技能名の表示は 〈〉 整形(2026-07-18 ユーザー確定・識別マークは省く)
+        // 技能名の表示は 〈〉 整形(識別マークは省く)
         return { value: s.id, label: formatSkillName(s.name), selected };
     });
 }
 
 /**
  * 技能の組み合わせの表示(「〈電脳〉+〈ドミネート〉」)。一般技能 → スタイル技能の順(orderSkills)で並べ、
- * 各技能は formatSkillName で整形して「+」でつなぐ(2026-12-12 ユーザー指示の書式)。
+ * 各技能は formatSkillName で整形して「+」でつなぐ。
  * @param {Item[]} items 組み合わせの技能
  * @returns {string}
  */

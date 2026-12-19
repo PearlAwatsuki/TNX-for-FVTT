@@ -3,8 +3,7 @@ import "../setup.mjs";
 
 const { normalizeUsageExplanation } = await import("../../scripts/rules/usage-autofill.mjs");
 
-// 組み合わせ後の対象・射程・目標値・タイミングの解決のテストは usage-parameters.test.mjs(2026-11-29 移設)。
-// 解説参照/その他の「その他」への変換は KI-033(2026-07-19 ユーザー裁定)。
+// 組み合わせ後の対象・射程・目標値・タイミングの解決のテストは usage-parameters.test.mjs。
 
 describe("normalizeUsageExplanation()（保存済み用途の解説参照→その他の冪等正規化）", () => {
     it("対象・射程・目標値・タイミング(値/サブ選択)の解説参照を「その他」へ変換する", () => {

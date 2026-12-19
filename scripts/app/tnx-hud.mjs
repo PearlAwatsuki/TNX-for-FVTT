@@ -107,14 +107,14 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             context.scenePile = scenePile;
             context.topSceneCard = scenePile.cards.contents[scenePile.cards.contents.length - 1];
             // シーンカードはカード画像しか見えないので、ホバーでチャットカードと同じ意匠の
-            // ツールチップを出す(2026-08-16 ユーザー指示。説明が既に見えているシナリオ
+            // ツールチップを出す(説明が既に見えているシナリオ
             // コントロールパネルには付けない)。HTML はチャット投稿と同じ生成関数
             context.sceneCardTooltip = context.topSceneCard
                 ? await buildNeuroCardChatHTML(context.topSceneCard)
                 : null;
         }
 
-        // 情報項目(14-9): 上演中のアクトの情報項目を一覧表示する
+        // 情報項目: 上演中のアクトの情報項目を一覧表示する
         context.infoItems = await TnxHud._buildInfoItems();
 
         const userFlag = getUserFlagData(game.user);
@@ -200,7 +200,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             context.accessCards = accessPile.cards.contents;
         }
 
-        // --- ステータスカード(14-7): 提示式でなく状態からの自動表示 ---
+        // --- ステータスカード: 提示式でなく状態からの自動表示 ---
         context.statusCards = TnxHud._buildUserStatusCards(game.user);
 
         // --- 参加者パネル(自分以外の手札所持ユーザー。ステータス+手札を常時表示) ---
@@ -239,11 +239,10 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * ユーザーの現在ステータスカード群を組み立てる(14-7: 状態からの自動表示)。
+     * ユーザーの現在ステータスカード群を組み立てる(状態からの自動表示)。
      * 自分のステータスパネルと参加者パネルの各行が共用する。
      * 登場状態の三態はプレイヤーのみ・排他: シーンプレイヤー/登場中(プレート)/舞台裏。
-     * 舞台裏カード=文字通り舞台裏にいる(登場していない)の表示(2026-08-22 裁定。
-     * 旧「舞台裏枠の開始〜終了の間は全員に表示」は誤解釈につき撤回)。
+     * 舞台裏カード=文字通り舞台裏にいる(登場していない)ことの表示。
      * ゴースト/抹殺は担当キャラクターの状態から追加表示。
      * @param {User} user 対象ユーザー
      * @returns {Array<{img: string, label: string}|{plate: string, label: string}>}
@@ -319,7 +318,8 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         // - expanded 追加/削除 → サイドバー展開/収納 → CSS遷移(250ms)後に再測定
         // - active-{tab} 変化 → タブ切替 → 同上
         // chatNotifications が "pip"（通知バッジ）の場合は #chat-notifications が表示されないため
-        // 常に #sidebar 左端を基準にする。"cards"（チャットカード）の場合は従来通り。
+        // 常に #sidebar 左端を基準にする。"cards"（チャットカード）の場合は、チャットタブなら
+        // #sidebar・他のタブなら #ui-right の左端を基準にする。
         const content = document.querySelector("#sidebar-content");
         if (!content) return;
 
@@ -425,7 +425,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
         new CM(el, '.deck-card[data-action="drawFromDeck"]', wrapMenu([{
                 // 山札からの判定は判定ダイアログ経由に移行済み。ここは公開で1枚めくる汎用操作
-                // (2026-07-09 改名。判定には使わないが山札をめくる必要自体はありうる)
+                // (判定には使わないが山札をめくる必要自体はありうる)
                 label: "山札から1枚めくる",
                 icon: '<i class="fas fa-clone"></i>',
                 onClick: () => TnxActionHandler.flipFromDeck(),
@@ -617,7 +617,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             return;
         }
 
-        // ダメージカード待機中は手札クリック=ダメージカードを出す(判定と同じ操作系・12-3)
+        // ダメージカード待機中は手札クリック=ダメージカードを出す(判定と同じ操作系)
         if (isDamageCardPending()) {
             await executeDamageCardFromHand(cardId);
             return;
@@ -722,10 +722,10 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         document.body.classList.toggle("tnx-bottom-hud-expanded", hudExpanded);
     }
 
-    // ─── 情報項目(14-9・正本 Scenario_Progress「情報収集判定の裁定」) ──────────
+    // ─── 情報項目(正本 Scenario_Progress「情報収集判定」) ──────────
 
     /**
-     * HUD の情報項目一覧を組み立てる(上演中のみ)。公開状態3段階(2026-08-16 裁定):
+     * HUD の情報項目一覧を組み立てる(上演中のみ)。公開状態3段階:
      * PL には非公開を「非公開の情報」として存在だけ見せる(技能・目標値・内容は伏せる)。
      * ツールチップは**常設**(開示済み=内容/未開示=指定技能と目標値。チャットが流れた場合に
      * 備える)——送信カードと同じ組み立て(buildInfoCardData)＝チャットカード意匠。
@@ -742,7 +742,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             // PL の非公開項目は存在表示のみ(ツールチップ・判定ボタンなし)
             if (row.masked) return { ...row, hiddenMark: true, tooltipHtml: "", canCheck: false };
             const resolved = withResolvedInfoSkillNames(raw[i], nameByKey);
-            // 本文のエンリッチ(16-x): ツールチップ内でも @UUID コンテンツリンク等を解決する
+            // 本文のエンリッチ: ツールチップ内でも @UUID コンテンツリンク等を解決する
             const tooltipHtml = await foundry.applications.handlebars.renderTemplate(
                 "systems/tokyo-nova-axleration/templates/chat/info-card.hbs",
                 await enrichInfoCardData(buildInfoCardData(resolved), { relativeTo: journal }));
@@ -750,10 +750,10 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
                 ...row,
                 hiddenMark: !row.isPublic,   // RL 向け=非公開の印
                 tooltipHtml,
-                // 目標値チップ(2026-08-17 装飾化): 公開項目の目標値は卓に見える情報。
+                // 目標値チップ: 公開項目の目標値は卓に見える情報。
                 // 開示が進むとチップが埋まる=進捗の表現
                 tns: hudInfoTnChips(resolved),
-                // 判定ボタンは項目に1つ(2026-08-16 裁定)。公開項目・担当キャラクターあり・
+                // 判定ボタンは項目に1つ。公開項目・担当キャラクターあり・
                 // 挑める技能行がある場合のみ。RL は判定しない(管理はパネル)
                 canCheck: !game.user.isGM && row.isPublic && !!game.user.character
                     && infoDesignationRows(raw[i], nameByKey).length > 0,
@@ -761,7 +761,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         }));
     }
 
-    /** 情報収集判定の起動(項目の判定ボタン・14-9)。 */
+    /** 情報収集判定の起動(項目の判定ボタン)。 */
     static async _onInfoCheck(event, target) {
         event.preventDefault();
         await startInfoGatheringCheck(target.dataset.itemId);

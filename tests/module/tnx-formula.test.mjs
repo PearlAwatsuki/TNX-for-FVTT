@@ -20,7 +20,7 @@ describe("buildCheckFormulaData()（式評価用の判定結果コンテキス�
   });
 });
 
-describe("buildFormulaData()（AE と同じ system.* / @item.<識別キー> を式に供給・2026-07-10）", () => {
+describe("buildFormulaData()（AE と同じ system.* / @item.<識別キー> を式に供給）", () => {
   // getRollData() は AE と同じ system.* を @system.* として公開(initiative と同流儀)。
   // 所持アイテムは識別キーで @item.<key>.system.* として公開する。
   const actor = {
@@ -100,7 +100,7 @@ describe("normalizeFormulaItemRefs()（識別キーが数値始まり／非識�
   });
 });
 
-describe("evaluateFormulaSync()（AE 値の同期評価・2026-07-10）", () => {
+describe("evaluateFormulaSync()（AE 値の同期評価）", () => {
   it("純数値は Roll を介さず即返し", () => {
     expect(evaluateFormulaSync("5")).toBe(5);
     expect(evaluateFormulaSync("-2")).toBe(-2);
@@ -112,7 +112,7 @@ describe("evaluateFormulaSync()（AE 値の同期評価・2026-07-10）", () => 
   });
 });
 
-describe("evaluateBonusRows()（判定/ダメージの行を評価＋供給元帰属・2026-07-10）", () => {
+describe("evaluateBonusRows()（判定/ダメージの行を評価＋供給元帰属）", () => {
   const actor = {
     getRollData: () => ({ system: {} }),
     items: [{ name: "〈スタイルX〉", type: "styleSkill", system: { identificationKey: "style_x" } }],
@@ -125,7 +125,7 @@ describe("evaluateBonusRows()（判定/ダメージの行を評価＋供給元�
     expect(sources).toEqual([{ name: "〈スタイルX〉", value: 2 }, { name: "用途", value: 3 }]);
   });
 
-  it("label 行はそのまま帰属名に使う(識別キー逆引きを通さない・システム供給の固定ラベル=14-5)", async () => {
+  it("label 行はそのまま帰属名に使う(識別キー逆引きを通さない・システム供給の固定ラベル)", async () => {
     const { total, sources } = await evaluateBonusRows(
       [{ formula: "-4", label: "危険値（ホワイト）" }], actor);
     expect(total).toBe(-4);
@@ -140,7 +140,7 @@ describe("evaluateBonusRows()（判定/ダメージの行を評価＋供給元�
   });
 });
 
-describe("evaluateSelfBonus()（用途自身の修正値・専用欄・親アイテム名で帰属・2026-07-10）", () => {
+describe("evaluateSelfBonus()（用途自身の修正値・専用欄・親アイテム名で帰属）", () => {
   const actor = { getRollData: () => ({ system: {} }), items: [] };
   const bearer = { name: "〈カブトワリ〉の刃", system: { identificationKey: "kabutowari", attack: { total: 4 } } };
 

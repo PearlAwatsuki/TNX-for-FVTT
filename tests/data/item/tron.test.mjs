@@ -41,7 +41,7 @@ describe("TronDataModel.defineSchema()", () => {
   });
 });
 
-describe("TronDataModel identificationKey (フェーズ6-0)", () => {
+describe("TronDataModel identificationKey", () => {
   const schema = TronDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -50,7 +50,7 @@ describe("TronDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("TronDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("TronDataModel usage template", () => {
   const schema = TronDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

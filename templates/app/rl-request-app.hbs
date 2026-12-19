@@ -1,6 +1,6 @@
 <div class="rl-request-body">
 
-    {{!-- 読み込み元（アクトシートのプリセット・2026-07-20） --}}
+    {{!-- 読み込み元（アクトシートのプリセット） --}}
     {{#if presetGroups.length}}
         <div class="form-group rl-form-group">
             <label class="rl-label">読み込み元</label>
@@ -27,7 +27,7 @@
         </select>
     </div>
 
-    {{!-- 技能セクション（技能判定時のみ）。指定技能は複数可＝チップ列(2026-08-12)。
+    {{!-- 技能セクション（技能判定時のみ）。指定技能は複数可＝チップ列。
           一般技能はプルダウン、スタイル技能・ワークス専用技能はドロップで足す（一般技能も落とせる）。
           どちらから足しても同じチップ列に積まれる＝辞典をまたいだ指定ができる --}}
     <div class="skill-section">
@@ -38,7 +38,7 @@
                 <div class="tnx-tag-add-row">
                     <select data-skill-add class="tnx-tag-add">
                         <option value="">＋ 一般技能を追加</option>
-                        {{!-- 分類グループ×正規ソート順(シートの技能リストと同じ並び・2026-07-19) --}}
+                        {{!-- 分類グループ×正規ソート順(シートの技能リストと同じ並び) --}}
                         {{#each skillGroups}}
                             <optgroup label="{{this.label}}">
                                 {{#each this.skills}}

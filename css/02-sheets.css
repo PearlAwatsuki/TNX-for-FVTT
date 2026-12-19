@@ -1,7 +1,7 @@
 /**
  * キャストシートとアイテムシート(能力値・技能・スタイル技能・フォーム)
  *
- * css/tnx2.css(11,788 行)を役割で分けたもの(2026-09-07)。**読み込み順に意味がある**ため
+ * スタイルシートは役割で css/ の複数のファイルに分けてある。**読み込み順に意味がある**ため
  * ファイル名に連番を付け、system.json の styles も同じ順に並べる。後ろのファイルほど
  * 後勝ちする——順序を変えると見た目が変わる。
  */
@@ -157,7 +157,7 @@
     object-fit: contain;
     border: none;
 }
-/* 効果名+効果値の一まとまりを残り幅の中央に置く(2026-07-18)。text-align でなく flex 中央寄せ
+/* 効果名+効果値の一まとまりを残り幅の中央に置く。text-align でなく flex 中央寄せ
    =はみ出した squeeze-text の scaleX(原点中央)が中央で効く(アウトフィット表のパラメータ列と
    同じ手法)。入りきらない場合は squeeze-text で縮小 */
 .tokyo-nova.sheet.actor .tnx-bs-text-wrap {
@@ -177,7 +177,7 @@
     font-family: var(--tnx2-font-mono);
     color: var(--tnx2-text-secondary);
 }
-/* 効果値/チャート値の強調(2026-07-18 ユーザー確定: 大きめ・淡色・グロー)。順序はテンプレート側:
+/* 効果値/チャート値の強調(大きめ・淡色・グロー)。順序はテンプレート側:
    BS=「効果名n」・ダメージ=「nチャート名」 */
 .tokyo-nova.sheet.actor .tnx-bs-value {
     font-size: 1.2em;
@@ -335,7 +335,7 @@
     border-top: 1px solid var(--tnx2-border-subtle);
 }
 
-/* トループの種別・人数/エニグマポイント(フェーズ11-4)。報酬点ボックスの意匠(bounty-* クラス)を
+/* トループの種別・人数/エニグマポイント。報酬点ボックスの意匠(bounty-* クラス)を
    共有。入力は報酬点同様の平入力(スピナーなし・サイドバー幅対策) */
 .tokyo-nova.sheet.actor .sidebar-heads-group .heads-max {
     font-family: var(--tnx2-font-mono);
@@ -366,7 +366,7 @@
     color: var(--tnx2-text-secondary);
 }
 
-/* エキストラシート: 技能セクションと説明セクションの間隔(フェーズ11-5) */
+/* エキストラシート: 技能セクションと説明セクションの間隔 */
 .tokyo-nova.sheet.actor.extra .tnx-editor-section {
     margin-top: 16px;
 }
@@ -391,7 +391,7 @@
     font-weight: 400;
 }
 
-/* サイドバーの肖像の札(2026-11-28 改修)。肖像の映像の四隅にファインダーの角、その下端の角から縦線を下ろし、
+/* サイドバーの肖像の札。肖像の映像の四隅にファインダーの角、その下端の角から縦線を下ろし、
    CS(左寄せ)・AR(右寄せ・鏡写し)を下線付きの銘で吊るす。銘の下線の端に止めの刻み、手前に短い斜線の網掛け
    (この装飾は CS・AR と使用武器の攻撃・パリーだけで使う)。線は 2px。カット進行中は光らせず、数字と銘の色だけシアン。
    その下に報酬点のデータパネル(縦線は CS の線に、±の両端は左右の線に揃え、±は常に出す) */
@@ -730,7 +730,7 @@
     color: transparent;
 }
 
-/* トループレベル枠(市民ランク枠の共有)はミニラベルを LV にする(フェーズ11-4) */
+/* トループレベル枠(市民ランク枠の共有)はミニラベルを LV にする */
 .tokyo-nova.sheet.actor .profile-header .middle-header-section .troop-level-block .view-mode-rank .view-mode-label::before {
     content: "LV";
 }
@@ -769,7 +769,7 @@
 }
 
 /* 折ってはいけない塊(［状態タグ］《ルール用語》「名前」)。カードは幅が狭く日本語はどこでも折れるため、
-   囲みで閉じた語だけ nowrap にする(chat-text.mjs の keepTogether が付ける・2026-09-05) */
+   囲みで閉じた語だけ nowrap にする(chat-text.mjs の keepTogether が付ける) */
 .tnx-nobr {
     white-space: nowrap;
 }
@@ -782,7 +782,7 @@
 }
 
 /* 対象名(ラベル)は行の 60% までなら折らない——値(《神業》で防がれた)と幅を取り合って
-   縮められると、短い名前まで途中で折れてしまうため(2026-09-05)。60% を超える長い名前だけ折り返す */
+   縮められると、短い名前まで途中で折れてしまうため。60% を超える長い名前だけ折り返す */
 /* 後段の .tnx-card__field--wrap .tnx-card__field-label(flex-shrink:1)より強くするため2クラスで書く */
 .tnx-card__field--prevented.tnx-card__field--wrap .tnx-card__field-label,
 /* 後段の .cr-calc-row--wrap .cr-calc-label(flex-shrink:1)より強くするため2クラスで書く */
@@ -796,7 +796,7 @@
 }
 
 /* 成否行(.tnx-card__result)は flex(語間 gap つき)なので、本文は1要素にまとめる——塊の span が
-   そのまま flex アイテムになると語間が空く(2026-09-05) */
+   そのまま flex アイテムになると語間が空く */
 .tnx-card__result-text,
 .tnx-card__outcome-text,
 .cr-result__text {
@@ -804,8 +804,8 @@
     min-width: 0;
 }
 
-/* 他の神業として使う(17-5)の選択肢: 1行＝[区分の技能][参照先の神業][削除]。〈フォルム〉の対応表の
-   ように十数件並んでも一覧できるよう1行1選択肢にする(2026-09-05 是正) */
+/* 他の神業として使うの選択肢: 1行＝[区分の技能][参照先の神業][削除]。〈フォルム〉の対応表の
+   ように十数件並んでも一覧できるよう1行1選択肢にする */
 .tokyo-nova.sheet.item .tnx-asother-rows {
     display: flex;
     flex-direction: column;
@@ -825,7 +825,7 @@
     margin: 0;
 }
 
-/* 神業版のダメージカード: 防がれた/打ち消された結果は取り消し線で「起きなかった」ことを示す(2026-09-05) */
+/* 神業版のダメージカード: 防がれた/打ち消された結果は取り消し線で「起きなかった」ことを示す */
 .tnx-damage-card .tnx-card__field--voided .tnx-card__field-value,
 .tnx-damage-card .cr-calc-row--voided .cr-calc-val,
 .tnx-damage-card .tnx-card__field--voided .cr-req-field__value {
@@ -833,7 +833,7 @@
     color: var(--tnx2-text-muted);
 }
 
-/* 宿主(17-6・カゲムシャ)は所属ブロックの器を共有し、ミニラベルだけ HOST にする */
+/* 宿主(カゲムシャ)は所属ブロックの器を共有し、ミニラベルだけ HOST にする */
 .tokyo-nova.sheet.actor .profile-header .middle-header-section .host-block .view-mode-affiliation .view-mode-label::before {
     content: "HOST";
 }
@@ -906,7 +906,7 @@
     font-weight: 700;
     /* 行高=内容領域の高さ(32-境界2-上下パディング8=22px)=縦中央寄せの丸めを排除。
        閲覧モードも同じ input 部品+この同一ルールで描画するため、エンジンの実装差に
-       関わらずモード間で文字位置が構造的に一致する(2026-08-26) */
+       関わらずモード間で文字位置が構造的に一致する */
     line-height: 22px;
     color: var(--tnx2-text-primary);
     background: transparent;
@@ -954,7 +954,7 @@
     font-size: 11px;
     line-height: 1.4;
     box-sizing: border-box;
-    /* フリガナはアイテム名と同色(2026-08-31 ユーザー指摘=暗色をやめる) */
+    /* フリガナはアイテム名と同色(暗色をやめる) */
     color: var(--tnx2-text-primary);
     background: transparent;
     border: 1px solid transparent;
@@ -970,7 +970,7 @@
 
 /* 閲覧モードの名称表示(マーカー付き)。対応する入力欄とメトリクスを揃え、
    flex の縦中央揃えで block 時の上寄りを防ぐ */
-/* 閲覧モードの名前は編集と同じ input 部品(.charname-view-input)で描画する(2026-08-26)。
+/* 閲覧モードの名前は編集と同じ input 部品(.charname-view-input)で描画する。
    操作は受けない(readonly+pointer-events none)=見た目は静的テキストと同じ */
 .tokyo-nova.sheet.item .sheet-header .charname-view-input {
     pointer-events: none;
@@ -984,7 +984,7 @@
     padding: 1px 8px;
     font-size: 11px;
     line-height: 1.4;
-    /* フリガナはアイテム名と同色(2026-08-31 ユーザー指摘) */
+    /* フリガナはアイテム名と同色 */
     color: var(--tnx2-text-primary);
     box-sizing: border-box;
 }
@@ -1021,7 +1021,7 @@
     text-shadow: none;
 }
 
-/* アクターシートのタブ(2026-11-28 改修): ファイルの見出しのタブ。右上の角を落とした枠の札を並べ、選択中は上端がシアン */
+/* アクターシートのタブ: ファイルの見出しのタブ。右上の角を落とした枠の札を並べ、選択中は上端がシアン */
 .tokyo-nova.sheet.actor .sheet-tabs {
     gap: 3px;
     padding: 8px 10px 0;
@@ -1169,7 +1169,7 @@
     grid-column: 1 / -1;
 }
 
-/* 改造セクション(16-4・説明タブ): 行=内容+出所+削除。出所は履歴表示(淡色) */
+/* 改造セクション(説明タブ): 行=内容+出所+削除。出所は履歴表示(淡色) */
 .outfit-modifications .outfit-modification-row {
     display: flex;
     align-items: baseline;
@@ -1474,7 +1474,7 @@
     color: var(--tnx2-text-secondary);
 }
 
-/* 編集モード: キャラクター名とハンドルを左右に並べ、ヘッダーの高さを抑える(2026-11-28) */
+/* 編集モード: キャラクター名とハンドルを左右に並べ、ヘッダーの高さを抑える */
 .tokyo-nova.sheet.actor .profile-header .identity-edit-mode {
     display: grid;
     grid-template-rows: auto auto;
@@ -1609,7 +1609,7 @@
     min-width: 160px;
 }
 
-/* 神業のボタン(2026-11-28 改修): 技能名・タイミングの札と同じボタンの仲間。左端に太い帯、右下の角を落とし、
+/* 神業のボタン: 技能名・タイミングの札と同じボタンの仲間。左端に太い帯、右下の角を落とし、
    稲妻の右に名前を左寄せ */
 .tokyo-nova.sheet.actor .profile-header button.miracle-use-button {
     width: 168px;
@@ -1647,7 +1647,7 @@
     flex-direction: column;
     gap: 6px;
 }
-/* 編集モード: スタイル・神業の段の上下は 12px(段の間 6px より広く)。ヘッダーの高さを抑える(2026-11-28) */
+/* 編集モード: スタイル・神業の段の上下は 12px(段の間 6px より広く)。ヘッダーの高さを抑える */
 .tokyo-nova.sheet.actor.edit-mode .profile-header .styles-and-miracle-section {
     margin-top: 4px;
 }
@@ -1667,7 +1667,7 @@
     min-width: 0;
 }
 /* トループはスタイルスロットが1枠のことがある(トループ/エニグマ)ため全幅化させない。
-   3列相当の幅で固定(分身の3枠でも見た目は従来と同等) */
+   3列相当の幅で固定(分身の3枠でも他のシートと同じ見た目になる) */
 .tokyo-nova.sheet.actor.troop .style-slot {
     flex: 0 1 calc((100% - 10px) / 3);
 }
@@ -1743,7 +1743,7 @@
     align-items: center;
 }
 
-/* ヘッダーの能力値(2026-11-28 改修)。2px の縁の欄に「♠名前」、その下に「能力値 / 制御値」(制御値は少し小さく)。
+/* ヘッダーの能力値。2px の縁の欄に「♠名前」、その下に「能力値 / 制御値」(制御値は少し小さく)。
    能力値と制御値はそれぞれ押して判定(ポインタで光る) */
 .tokyo-nova.sheet.actor .header-abilities {
     padding-top: 12px;
@@ -1799,7 +1799,7 @@
     text-shadow: 0 0 10px var(--tnx2-accent-glow);
 }
 
-/* 閲覧モードのヘッダー: 消費経験点を ID・WORKS／スタイルの右に寄せ、独立した行を使わない(2026-11-28) */
+/* 閲覧モードのヘッダー: 消費経験点を ID・WORKS／スタイルの右に寄せ、独立した行を使わない */
 .tokyo-nova.sheet.actor:not(.edit-mode) .profile-header .middle-header-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1909,7 +1909,7 @@
    21. キャストシート: 能力値編集モード 入力行
    ================================================================ */
 
-/* ヘッダーの能力値の編集欄(2026-11-28): 編集時に本体の欄を狭めないよう高さを抑える。名前と「能力値 / 制御値」を
+/* ヘッダーの能力値の編集欄: 編集時に本体の欄を狭めないよう高さを抑える。名前と「能力値 / 制御値」を
    同じ行に、内訳の開閉はその下、成長・修正は項目名を入力の左に置く */
 .tokyo-nova.sheet.actor .header-abilities .ability-block {
     display: grid;
@@ -1994,7 +1994,7 @@
    ================================================================ */
 
 .skills-section { margin-top: 30px; }
-/* 技能タブの先頭(能力値はヘッダーへ移設・2026-11-28)。タブの上端に空きを作らない */
+/* 技能タブの先頭(能力値はヘッダーにある)。タブの上端に空きを作らない */
 .tokyo-nova.sheet.actor .tab.abilities > .skills-section:first-child,
 .tokyo-nova.sheet.actor .tab.abilities > .skills-section:first-child > .skills-section:first-child { margin-top: 0; }
 
@@ -2041,7 +2041,7 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
     width: 100%;
 }
 
-/* 技能名の札(2026-11-28 改修): 神業・タイミングの札と同じボタンの仲間。左端に太い帯、右下の角を落とし、左寄せ */
+/* 技能名の札: 神業・タイミングの札と同じボタンの仲間。左端に太い帯、右下の角を落とし、左寄せ */
 .skill-label-shape {
     background: var(--tnx2-bg-3);
     border: 2px solid var(--tnx2-border-active);
@@ -2364,7 +2364,7 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
 
 /* フィールドセット内の設定行: ラベル列(130px) + 入力列の 2 カラムで横並びにする。
    チェックボックス・ラジオ・スピナー行は上記の :has 行ルール(flex)の方が詳細度が
-   高いため、従来のレイアウト(ラベル左 + コントロール右寄せ)を維持する。 */
+   高いため、そちらのレイアウト(ラベル左 + コントロール右寄せ)のままになる。 */
 .tokyo-nova.sheet.item .tnx-form-field > .form-group {
     display: grid;
     grid-template-columns: 130px 1fr;
@@ -2407,7 +2407,7 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
 .array-row input[type="text"] { flex: 1; min-width: 0; }
 
 /* 技能: 行=カード([selects の2列グリッド] + 削除)。ラベルなし・詰める(部位エディタの2列グリッド踏襲)。
-   用途シートの対決セクションも同構造を踏襲する(2026-07-18)ため .tnx-usage-sheet にも適用 */
+   用途シートの対決セクションも同構造を踏襲するため .tnx-usage-sheet にも適用 */
 .tokyo-nova.sheet.item .tnx-combo-cards,
 .tokyo-nova.tnx-usage-sheet .tnx-combo-cards {
     display: flex;
@@ -2622,14 +2622,14 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
     padding-top: 20px;
 }
 
-/* 使用回数の最大値は数値も式も受ける(2026-08-09)。式が読める幅が要るので 60px 固定をやめるが、
+/* 使用回数の最大値は数値も式も受ける。式が読める幅が要るので 60px 固定をやめるが、
    長い式は入らない前提のため行いっぱいには広げず、**消費済み欄と同じ幅に揃える**
-   (2026-08-09 ユーザー指示)。式は左揃え・消費済みは数値なので中央揃えのまま。 */
+  。式は左揃え・消費済みは数値なので中央揃えのまま。 */
 .usage-limit-group:has(.usage-field--formula) .usage-field input { width: 190.26px; }
 
 .usage-field--formula input { text-align: left; }
 
-/* 使用回数の追加の制限(2026-12-12): 第1の制限と同じ2カラムの行を、区切り線を挟んで並べる */
+/* 使用回数の追加の制限: 第1の制限と同じ2カラムの行を、区切り線を挟んで並べる */
 .tokyo-nova.sheet.item .tnx-form-field > .form-group.tnx-uses-extra {
     border-top: 1px dashed var(--tnx2-border-subtle);
     padding-top: 6px;
@@ -2994,7 +2994,7 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
 }
 
 /* ================================================================
-   アクターシートの見出しとヘッダー(2026-11-28 改修)
+   アクターシートの見出しとヘッダー
    ================================================================ */
 /* 見出しの帯: 細い下線をやめ、左端にシアンの太い帯、右へ消えていく色の帯の札 */
 .tokyo-nova.sheet.actor .tnx-section-title,

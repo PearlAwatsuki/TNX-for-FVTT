@@ -1,4 +1,4 @@
-{{!-- 能力値(2026-11-28 タブ再編で技能タブの先頭からヘッダーへ移設)。どのタブでも見え、能力値判定・
+{{!-- 能力値(ヘッダーに置く)。どのタブでも見え、能力値判定・
      制御判定の起動口を兼ねる。編集モードは同じ位置に能力値管理(成長・修正)を出す(表示と編集の場所を
      一致させる)。能力値を持たないシート(features.abilities=false)では出さない --}}
 {{#if features.abilities}}
@@ -60,7 +60,7 @@
                         </div>
     {{else}}
                         <div class="abilities-grid view-mode-layout header-abilities__view">
-                            {{!-- 閲覧(2026-11-28 改修): 2px の縁の欄に「♠名前」、その下に「能力値 / 制御値」(制御値は少し小さく)。
+                            {{!-- 閲覧: 2px の縁の欄に「♠名前」、その下に「能力値 / 制御値」(制御値は少し小さく)。
                                  能力値を押すと能力値判定、制御値を押すと制御判定 --}}
                             {{#each system.abilities as |ability key|}}
                                 <div class="ability-display ability-panel">

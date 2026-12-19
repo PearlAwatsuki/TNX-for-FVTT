@@ -1,8 +1,8 @@
 /**
- * @fileoverview カット進行トラッカーの表示用の純ロジック(Foundry 非依存・テスト対象。フェーズ13-4)。
+ * @fileoverview カット進行トラッカーの表示用の純ロジック(Foundry 非依存・テスト対象)。
  * 正本: Combat_Flow.md「トラッカー上の表現＝サブターンモデル」。
  *
- * トラッカーが持つのは**進行と宣言だけ**(行動の起動・自動化は置かない=2026-07-22 ユーザー確定):
+ * トラッカーが持つのは**進行と宣言だけ**(行動の起動・自動化は置かない):
  * - フッター: 前進(nextTurn 相当=tnxAdvance)・メジャーなし終了・カット進行の開始/終了
  * - 行: 待機(候補の操作者)・行動不能 AR−1(RL)
  * 実際の起動先は TnxCombat のメソッド。
@@ -37,11 +37,11 @@ export function footerPlan({ hasCombat, started, phase, isGM, isMainOwner, isSpo
   if (!started) {
     return isGM ? [{ action: "tnxStartCombat", label: "カット進行の開始", primary: true }] : [];
   }
-  // メイン終了は1本(メジャー未実行も「メジャーで何もしなかった」扱い=AR−1・CS0・2026-07-22 裁定)
+  // メイン終了は1本(メジャー未実行も「メジャーで何もしなかった」扱い=AR−1・CS0)
   const nextButton = { action: "tnxAdvance", label: "次へ", primary: true };
   const endMainButtons = [{ action: "tnxAdvance", label: "手番終了", primary: true }];
   // 挿入メイン(割り込み・追加行動)中は通常の「手番終了」を出さず「割り込みを終了」1本にする
-  // (2026-07-26 全面改訂で2ボタン廃止)。AR を消費するかは用途宣言(consumesAr)で自動判定するため、
+  //。AR を消費するかは用途宣言(consumesAr)で自動判定するため、
   // 終了操作は1つでよい。終了で退避した進行位置へ復帰する(サスペンド／レジューム)。
   const endInterruptButtons = [{ action: "tnxInterruptEnd", label: "割り込みを終了", primary: true }];
   if (isInterruptMain) {
@@ -68,7 +68,7 @@ export function footerPlan({ hasCombat, started, phase, isGM, isMainOwner, isSpo
  * combatant 行の宣言操作。イニシアチブ中の候補(次のメイン行動者と確認されたキャラ)の行のみ:
  * 待機=その操作者(所有者)か RL(Combat_Flow §4)。
  * 行動不能の AR−1 は手動ボタンにしない——戦闘不能系タグ/脱落マークの読み取りで
- * イニシアチブの確認時に自動記帳する(confirmMain・2026-07-22 ユーザー指摘=脱落切替と機能が被る)。
+ * イニシアチブの確認時に自動記帳する(confirmMain・脱落切替と機能が被る)。
  *
  * 開始済みのカット進行では、所有者/RLにフェーズを問わず割り込み入口を表示する。
  * @param {{phase:string|null, isCandidate:boolean, isOwner:boolean, isGM:boolean, started?:boolean}} state

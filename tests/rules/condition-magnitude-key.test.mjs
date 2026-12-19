@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 与える／受けるBSの強度への加算キー(2026-12-13 計画 タスク9)
+// 与える／受けるBSの強度への加算キー
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const { applyConditionMagnitudeMods } = await import("../../scripts/rules/conditions.mjs");
 

@@ -455,7 +455,7 @@ describe("resolveEffectiveHandMaxSize()", () => {
   });
 });
 
-// ─── KI-020: 手札上限 AE 修正(層③) ───────────────────────────────────────────
+// ─── 手札上限 AE 修正(層③) ───────────────────────────────────────────
 
 describe("computeEffectiveHandMaxSize()", () => {
   it("base + mod を返す", () => {
@@ -489,10 +489,10 @@ describe("gatherHandMaxSizeMod()", () => {
     });
   });
 
-  it("GM はワールド内全ゲストの修正を受ける(RL 手札上限・フェーズ11-3)", () => {
+  it("GM はワールド内全ゲストの修正を受ける(RL 手札上限)", () => {
     const gm = { uuid: "User.gm", isGM: true };
     const actors = [
-      { type: "cast",  system: { ownerUserId: "User.gm", handMaxSizeMod: 1 } }, // GM 所有 cast は従来どおり
+      { type: "cast",  system: { ownerUserId: "User.gm", handMaxSizeMod: 1 } }, // GM 所有 cast は通常どおり
       { type: "guest", system: { handMaxSizeMod: 2 } },
       { type: "guest", system: { handMaxSizeMod: 1 } },
       { type: "troop", system: { handMaxSizeMod: 9 } }, // guest 以外は数えない

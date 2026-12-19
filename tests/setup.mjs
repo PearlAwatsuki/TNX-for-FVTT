@@ -3,7 +3,7 @@
  *
  * Foundry 環境なしでテストするための最小実装。
  * vitest.config.mjs の setupFiles に登録してあるため、**全テストで自動的に適用される**
- * (2026-09-07。従来は各テストが手で import しており、書き忘れると落ちていた)。
+ * (各テストが手で import する必要はない)。
  *
  * モックのクラスを名指しで使う場合だけ import する:
  *   import { MockSchemaField, MockNumberField } from "../../setup.mjs";

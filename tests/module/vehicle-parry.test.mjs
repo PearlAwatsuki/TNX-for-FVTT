@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 玄歩「このヴィークルを「受：6」の白兵武器としてパリーに使用可能（攻撃は不可）」(2026-12-13 計画 タスク33)
+// 玄歩「このヴィークルを「受：6」の白兵武器としてパリーに使用可能（攻撃は不可）」
 const { VehicleDataModel } = await import("../../scripts/data/item/vehicle.mjs");
 const { isParryWeaponEligible, buildParryGuardSnapshot } = await import("../../scripts/rules/parry-weapons.mjs");
 const { parryCandidateItems, attackCandidateItems } = await import("../../scripts/rules/parry-weapons.mjs");

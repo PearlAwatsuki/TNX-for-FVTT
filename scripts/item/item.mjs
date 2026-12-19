@@ -38,12 +38,12 @@ export class TokyoNovaItem extends Item {
      * D&D 方式: 用途自体が無いアイテムをロール/使用した時、アイテム名＋解説をそのままチャットに表示する。
      * 「用途の無いアイテムは説明が提示される」というアイテムの基本機能(エラー/ダイアログにしない)。
      *
-     * 宣言用途の使用カードもこのカードに統合(2026-08-30 ユーザー承認)。宣言は判定を行わず
+     * 宣言用途の使用カードもこのカードに統合。宣言は判定を行わず
      * 組み合わせが無いため効果文=解説を1枚で提示できる。適用効果ペイロードを渡すと
      * フラグに載せ、本文末尾に効果エリアを設ける(「効果を適用」ボタン/付与注記は
      * renderChatMessageHTML フックの renderUsageEffectButton がそこへ注入する)。
      * 帰結行(outcome)を渡すと、その使用で実際に起きたこと(治癒した状態など)がカードの末尾に出る
-     * ——帰結だけの短いカードを別に出さないため(2026-09-07 ユーザー指示)。
+     * ——帰結だけの短いカードを別に出さないため。
      * @param {object} [options]
      * @param {object|null} [options.usageEffects] 用途の適用効果ペイロード(宣言使用時のみ)
      * @param {?{icon:string, text:string}} [options.outcome] 帰結行(アイコンと文)
@@ -58,7 +58,7 @@ export class TokyoNovaItem extends Item {
         return ChatMessage.create({
             user:    game.user.id,
             speaker: ChatMessage.getSpeaker({ actor: this.actor ?? undefined }),
-            // 効果エリアは折りたたみ(details)の**外**に置く(2026-08-30 ユーザー指摘)——
+            // 効果エリアは折りたたみ(details)の**外**に置く——
             // 折りたたみは長い効果文を畳むためのもので、「効果を適用」はまだ押されていない
             // 操作のため、畳んでも隠れてはならない。枠はラッパーが引き受ける
             content: usageEffects

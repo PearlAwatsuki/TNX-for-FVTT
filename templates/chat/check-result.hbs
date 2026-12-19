@@ -1,4 +1,4 @@
-{{!-- 判定結果カード(基底の参照実装・2026-07-19 基底化／2026-09-05 統一規格へ)。
+{{!-- 判定結果カード(基底の参照実装)。
      骨格・見出し(タグ＝判定種別・名前＝技能名)・段は統一規格の部品で組み、
      カード行=check-card-row・標準計算行=check-calc-rows を積んで総計行と成否の行を足す。
      コンテキストは check-card-context.mjs の buildCheckCardContext(+固有分)が正。 --}}
@@ -6,7 +6,7 @@
 
     {{> "systems/tokyo-nova-axleration/templates/chat/parts/check-card-row.hbs"}}
 
-    {{!-- 登場判定の固有情報(2026-08-16): エリアは設定されているときだけ出す(「未定」を出さない) --}}
+    {{!-- 登場判定の固有情報: エリアは設定されているときだけ出す(「未定」を出さない) --}}
     {{#if appearance.hasInfo}}
         <div class="tnx-card__section cr-appearance-info">
             {{#if appearance.areaLabel}}{{> tnxCardField label="エリア" value=appearance.areaLabel}}{{/if}}
@@ -14,7 +14,7 @@
         </div>
     {{/if}}
 
-    {{!-- 購入判定の固有情報(16-3): 何を購入しようとしたか(＋改造して入手の内容=16-4) --}}
+    {{!-- 購入判定の固有情報: 何を購入しようとしたか(＋改造して入手の内容) --}}
     {{#if purchase}}
         <div class="tnx-card__section">
             {{> tnxCardField label="購入" value=purchase.itemName}}
@@ -22,7 +22,7 @@
         </div>
     {{/if}}
 
-    {{!-- 情報収集判定の固有情報(14-9): どの情報項目に挑んだか --}}
+    {{!-- 情報収集判定の固有情報: どの情報項目に挑んだか --}}
     {{#if infoCheck.title}}
         <div class="tnx-card__section">{{> tnxCardField label="情報" value=infoCheck.title}}</div>
     {{/if}}
@@ -39,7 +39,7 @@
         <div class="tnx-card__section">
             {{> tnxCardField label="カード値" value=result.cardValue}}
             {{> tnxCardField label="制御値" value=result.controlVal}}
-            {{!-- 状況修正(手動・2026-07-14): 制御値へ加算(成功条件の緩和/厳格化) --}}
+            {{!-- 状況修正(手動): 制御値へ加算(成功条件の緩和/厳格化) --}}
             {{#if manualModDisplay}}{{> tnxCardField label="修正（手動）" value=manualModDisplay}}{{/if}}
             {{#if hasCheckBonus}}
                 {{#if checkSources.length}}
@@ -68,32 +68,32 @@
         {{#if showSuccess}}
             {{#> tnxCardResult resultClass=(concat "tnx-card__result--" (ifThen result.success "success" "failure"))}}
                 {{#if result.success}}<i class="fas fa-check"></i> 成功{{else}}<i class="fas fa-times"></i> 失敗{{/if}}
-                {{!-- 強制失敗(2026-08-15 裁定): 達成値にかかわらず失敗になる判定はその理由を添える --}}
+                {{!-- 強制失敗: 達成値にかかわらず失敗になる判定はその理由を添える --}}
                 {{#if result.forcedFailure}}<span class="tnx-card__result-note">{{result.forcedFailure}}</span>{{/if}}
-                {{!-- 判定へのリアクション(6-5)に負けた判定 --}}
+                {{!-- 判定へのリアクションに負けた判定 --}}
                 {{#if result.reactionFailed}}<span class="tnx-card__result-note">{{result.reactionFailed}}</span>{{/if}}
                 {{#if hasTargetValue}}<span class="tnx-card__result-note">目標値 {{result.targetValue}}</span>{{/if}}
-                {{!-- 差分値の表示規約(Check_Rules 2026-07-08 確定): 目標値があれば判定の種類を問わず必ず表示 --}}
+                {{!-- 差分値の表示規約(Check_Rules「差分値」): 目標値があれば判定の種類を問わず必ず表示 --}}
                 {{#if diffDisplay}}<span class="tnx-card__result-note">差分値 {{diffDisplay}}</span>{{/if}}
             {{/tnxCardResult}}
         {{/if}}
     {{/if}}
 
-    {{!-- 登場の帰結(2026-08-16): 成功で自動適用された「登場」を卓に残る形で示す --}}
+    {{!-- 登場の帰結: 成功で自動適用された「登場」を卓に残る形で示す --}}
     {{#if appearance.appeared}}
         <div class="tnx-card__outcome">
             <i class="fas fa-door-open"></i> シーンに登場した{{#if appearance.ghost}}（ゴースト）{{/if}}
         </div>
     {{/if}}
 
-    {{!-- 購入の帰結(16-3): 成功で自動付与された入手を卓に残る形で示す --}}
+    {{!-- 購入の帰結: 成功で自動付与された入手を卓に残る形で示す --}}
     {{#if purchase.granted}}
         <div class="tnx-card__outcome">
             <i class="fas fa-cart-shopping"></i> {{purchase.itemName}}を入手した
         </div>
     {{/if}}
 
-    {{!-- 情報収集の帰結(14-9・KI-042 是正): 開示の実適用と表示を一致させる。初回描画では
+    {{!-- 情報収集の帰結: 開示の実適用と表示を一致させる。初回描画では
          infoCheck.disclosed は常に false(適用後に GM が同じ部品を挿入する)。ここで出るのは
          再判定の置き換え再構築で checkResult.infoDisclosed フラグが立っている場合のみ --}}
     {{#if infoCheck.disclosed}}

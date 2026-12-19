@@ -1,6 +1,6 @@
 <div class="rl-request-body">
 
-    {{!-- 読み込み元（アクトシートのプリセット・2026-07-21） --}}
+    {{!-- 読み込み元（アクトシートのプリセット） --}}
     {{#if presetGroups.length}}
         <div class="form-group rl-form-group">
             <label class="rl-label">読み込み元</label>
@@ -27,7 +27,7 @@
         </select>
     </div>
 
-    {{!-- ダメージの決め方（2026-07-24）。固定＝値をそのまま／カード＝命中確定後に通常のダメージ算出
+    {{!-- ダメージの決め方。固定＝値をそのまま／カード＝命中確定後に通常のダメージ算出
           （攻撃力＝基準値＋カード）。どちらも命中確定後にカバー等の「算出直前」効果を挟める --}}
     <div class="form-group rl-form-group">
         <label class="rl-label">ダメージの決め方</label>

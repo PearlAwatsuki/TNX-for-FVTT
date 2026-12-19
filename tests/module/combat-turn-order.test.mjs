@@ -185,7 +185,7 @@ describe("firstSpotId() / nextSpotId()（サブターン内のスポット走査
     expect(nextSpotId(l, "a")).toBe("b");
   });
 
-  it("行動できない者（戦闘不能タグ/脱落マーク）は走査から除外する（脱落扱い・2026-07-22）", () => {
+  it("行動できない者（戦闘不能タグ/脱落マーク）は走査から除外する（脱落扱い）", () => {
     const l = [
       P({ id: "a", csCurrent: 9, cantAct: true }),
       P({ id: "b", csCurrent: 7 }),
@@ -198,7 +198,7 @@ describe("firstSpotId() / nextSpotId()（サブターン内のスポット走査
     expect(firstSpotId([P({ id: "a", cantAct: true })])).toBeNull();
   });
 
-  it("eligibleIds を渡すと、その集合に含まれる参加者だけにスポットが止まる（用途のあるプロセス・13-6準備）", () => {
+  it("eligibleIds を渡すと、その集合に含まれる参加者だけにスポットが止まる（用途のあるプロセス）", () => {
     // a(CS9)/b(CS7)/c(CS5) のうち、そのプロセスに使える用途を持つのは b と c だけ
     const eligible = new Set(["b", "c"]);
     expect(firstSpotId(list, eligible)).toBe("b");     // a は該当なしで飛ばす
@@ -210,13 +210,13 @@ describe("firstSpotId() / nextSpotId()（サブターン内のスポット走査
     expect(firstSpotId(list, new Set())).toBeNull();
   });
 
-  it("eligibleIds 省略/ null は従来どおり全員（絞り込みなし）", () => {
+  it("eligibleIds 省略/ null は全員（絞り込みなし）", () => {
     expect(firstSpotId(list, null)).toBe("a");
     expect(firstSpotId(list)).toBe("a");
   });
 });
 
-describe("isMajorActionTiming()（用途タイミング→メジャーアクション判定・2026-07-26 一般則）", () => {
+describe("isMajorActionTiming()（用途タイミング→メジャーアクション判定）", () => {
   it("timing.value==='action' かつ actionName==='major' はメジャー（プロセス終了時 AR−1）", () => {
     expect(isMajorActionTiming({ value: "action", actionName: "major" })).toBe(true);
   });

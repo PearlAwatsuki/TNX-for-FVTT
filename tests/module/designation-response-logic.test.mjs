@@ -47,7 +47,7 @@ describe("standInMatchesKey()（指定充足の条件照合）", () => {
   });
 });
 
-describe("buildDesignationOptions()（応答選択肢の4系統・2026-08-26 設計）", () => {
+describe("buildDesignationOptions()（応答選択肢の4系統）", () => {
   const opts = buildDesignationOptions({
     rows: ROWS, actorSkills: SKILLS, classByKey, checkKind: "infoGathering",
   });

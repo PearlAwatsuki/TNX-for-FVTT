@@ -1,13 +1,11 @@
 /**
- * @fileoverview ワールドデータの一回限り移行を、版番号ひとつで管理する仕組み(2026-09-07)。
+ * @fileoverview ワールドデータの一回限り移行を、版番号ひとつで管理する仕組み。
  *
- * 経緯: 一回限りの処理が 4 つあり、**それぞれ別のゲート**を持っていた——真偽の設定が 2 つ、
- * 「スキーム番号 >= n」が 2 つ。実行順は ready フックに並んだ呼び出しの順、つまり行の並びが
- * 暗黙の依存関係になっており、増えるたびに設定を 1 つ足し、ゲートの書き方をその場で選ぶ、
- * という形になっていた。移行は**間違えると卓のデータが壊れて戻せない**種類の処理なので、
- * 追加のたびに作法が揺れるのは危うい。
+ * 移行は**間違えると卓のデータが壊れて戻せない**種類の処理なので、移行ごとに別のゲートを
+ * 持たせず、追加のたびに作法が揺れないようにする。実行順も呼び出しの並びという暗黙の依存関係には
+ * しない。
  *
- * ここでは版番号(dataVersion)を 1 つだけ持ち、表に並べた移行を昇順に適用する。
+ * 版番号(dataVersion)を 1 つだけ持ち、表に並べた移行を昇順に適用する。
  *
  * ## 移行を足すとき
  * 1. MIGRATIONS の末尾に `{ version: 次の番号, name, run }` を足す(**途中に挿し込まない**)。
@@ -120,7 +118,7 @@ export const MIGRATIONS = Object.freeze([
     {
         version: 8,
         name: "欠番（記録の無い移行で使われた番号）",
-        // 開発用のワールドの版番号が、このリポジトリの履歴に無い移行で 9 まで進んでいた(2026-12-05 確認)。
+        // 開発用のワールドの版番号が、このリポジトリの履歴に無い移行で 9 まで進んでいた。
         // その番号を再利用すると、そのワールドで新しい移行が実行されないため飛ばす
         run: async () => {},
     },
@@ -132,10 +130,10 @@ export const MIGRATIONS = Object.freeze([
     {
         version: 10,
         name: "行動資格: 空の資格＋リアクション用途のアクション技能の資格を埋める",
-        // 資格は技能の行動資格だけで決まるようになった(2026-12-05)。以前は空の資格とリアクション用途を
+        // 資格は技能の行動資格だけで決まる。古いデータでは空の資格とリアクション用途を
         // 持つアクション技能が汎用の資格だった。ただし、用途を書き換えると資格が空になる不具合でもこの形に
         // なっていた(辞典から取得した〈回避〉など)。辞典に同じ識別キーの技能があって資格を持つならその資格へ
-        // 戻し、無ければ以前の意味のとおり「リアクション（すべて）」にする
+        // 戻し、無ければ古いデータの意味のとおり「リアクション（すべて）」にする
         run: async () => {
             const { hasLegacyGenericQualification, ALL_REACTIONS } = await import("../rules/action-qualifications.mjs");
             const { SKILL_PACKS } = await import("../dictionary/skill-dictionary.mjs");
@@ -144,7 +142,7 @@ export const MIGRATIONS = Object.freeze([
                     && hasLegacyGenericQualification(item.toObject().system ?? {}));
             if (!targets.length) return;
             // 辞典の資格: 索引は資格(配列)を返さないため、対象の識別キーの技能だけを個別に読む
-            // (getDocument はキャッシュ優先で文書を差し替えない=KI-026)
+            // (getDocument はキャッシュ優先で文書を差し替えない)
             const keys = new Set(targets.map(item => item.system.identificationKey).filter(Boolean));
             const dictionary = new Map();
             for (const packName of Object.values(SKILL_PACKS)) {

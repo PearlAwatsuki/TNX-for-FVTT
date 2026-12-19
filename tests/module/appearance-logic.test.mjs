@@ -26,13 +26,13 @@ describe("canStartAppearanceCheck()（登場判定は1シーン1回）", () => {
   });
 });
 
-describe("appearanceCardInfo()（登場判定の専用チャットカード表示・2026-08-16）", () => {
+describe("appearanceCardInfo()（登場判定の専用チャットカード表示）", () => {
   it("登場文脈が無ければ null（通常の判定カードは無改変）", () => {
     expect(appearanceCardInfo(null, { success: true })).toBeNull();
     expect(appearanceCardInfo(undefined, { success: true })).toBeNull();
   });
 
-  it("エリアは設定されているときだけ出す（未設定で「未定」を出さない＝ユーザー指示）", () => {
+  it("エリアは設定されているときだけ出す（未設定で「未定」を出さない）", () => {
     expect(appearanceCardInfo({ actorId: "a", areaLabel: "ホワイト" }, { success: false }))
       .toEqual({ areaLabel: "ホワイト", ghost: false, appeared: false, hasInfo: true });
     expect(appearanceCardInfo({ actorId: "a", areaLabel: "" }, { success: false }))
@@ -62,14 +62,14 @@ describe("appearanceCheckParams()（エリア別 TN と危険値修正・Appeara
       .toEqual({ forcedFailure: null, targetValue: 10, modifier: 0 });
   });
 
-  it("グリーン10は危険値合計×1・ホワイト12は×2を達成値への修正とする（2026-08-07 裁定＝達成値に加算）", () => {
+  it("グリーン10は危険値合計×1・ホワイト12は×2を達成値への修正とする（達成値に加算）", () => {
     expect(appearanceCheckParams({ area: "green", appearanceModifier: -3 }))
       .toEqual({ forcedFailure: null, targetValue: 10, modifier: -3 });
     expect(appearanceCheckParams({ area: "white", appearanceModifier: -3 }))
       .toEqual({ forcedFailure: null, targetValue: 12, modifier: -6 });
   });
 
-  it("サンクチュアリ12は危険値ペナルティ装備の携帯で強制失敗（判定は行える・2026-08-15 裁定）", () => {
+  it("サンクチュアリ12は危険値ペナルティ装備の携帯で強制失敗（判定は行える）", () => {
     expect(appearanceCheckParams({ area: "sanctuary", appearanceModifier: 0, hasNegativeDangerItem: true }))
       .toEqual({ forcedFailure: "sanctuary", targetValue: 12, modifier: 0 });
     expect(appearanceCheckParams({ area: "sanctuary", appearanceModifier: 0, hasNegativeDangerItem: false }))
@@ -86,14 +86,14 @@ describe("appearanceCheckParams()（エリア別 TN と危険値修正・Appeara
       .toEqual({ forcedFailure: null, targetValue: 12, modifier: 0 });
   });
 
-  it("数値指定モード: TN は指定値・危険値係数はエリアに従う（14-7）", () => {
+  it("数値指定モード: TN は指定値・危険値係数はエリアに従う", () => {
     expect(appearanceCheckParams({ area: "white", appearanceModifier: -2, mode: "fixed", fixedValue: 15 }))
       .toEqual({ forcedFailure: null, targetValue: 15, modifier: -4 });
     expect(appearanceCheckParams({ area: "", appearanceModifier: -2, mode: "fixed", fixedValue: 9 }))
       .toEqual({ forcedFailure: null, targetValue: 9, modifier: 0 });
   });
 
-  it("登場不可モード: 判定は行えるが強制失敗（2026-08-15 裁定＝判定そのものはブロックしない）", () => {
+  it("登場不可モード: 判定は行えるが強制失敗（判定そのものはブロックしない）", () => {
     expect(appearanceCheckParams({ area: "red", mode: "none" }))
       .toEqual({ forcedFailure: "none", targetValue: null, modifier: 0 });
   });
@@ -143,7 +143,7 @@ describe("isAppearanceSkillKey()（登場判定の既定候補＝社会/コネ�
   });
 });
 
-describe("formatAppearanceSummary()（パネルの「登場：」行・2026-08-09 指示）", () => {
+describe("formatAppearanceSummary()（パネルの「登場：」行）", () => {
   it("指定技能＋目標値を「〈…〉〈…〉 10」形式で並べる", () => {
     expect(formatAppearanceSummary({
       mode: "area", targetValue: 10,
@@ -169,7 +169,7 @@ describe("formatAppearanceSummary()（パネルの「登場：」行・2026-08-0
   });
 });
 
-describe("normalizeAppearanceActors()（登場キャラクターの事前設定・14-8）", () => {
+describe("normalizeAppearanceActors()（登場キャラクターの事前設定）", () => {
   it("hideName の既定は false・アクター参照の無い行は落とす", () => {
     expect(normalizeAppearanceActors([
       { actorId: "a1" },
@@ -188,7 +188,7 @@ describe("normalizeAppearanceActors()（登場キャラクターの事前設定�
   });
 });
 
-describe("sceneEntryAppearances()（シーン入場で登場させる集合・14-8）", () => {
+describe("sceneEntryAppearances()（シーン入場で登場させる集合）", () => {
   it("シーンプレイヤーに事前設定を重ねる", () => {
     expect(sceneEntryAppearances(
       { appearanceActors: [{ actorId: "guest1", hideName: true }, { actorId: "guest2" }] },
@@ -214,7 +214,7 @@ describe("sceneEntryAppearances()（シーン入場で登場させる集合・14
   });
 });
 
-describe("groupCharacterChoices()（キャラクター選択の type 別グループ・14-8）", () => {
+describe("groupCharacterChoices()（キャラクター選択の type 別グループ）", () => {
   const actors = [
     { id: "c1", name: "キャスト", type: "cast" },
     { id: "g1", name: "ゲスト", type: "guest", appearing: true },
@@ -246,7 +246,7 @@ describe("groupCharacterChoices()（キャラクター選択の type 別グル�
   });
 });
 
-describe("areaTargetValue() / DEFAULT_APPEARANCE_TARGET（14-8）", () => {
+describe("areaTargetValue() / DEFAULT_APPEARANCE_TARGET", () => {
   it("エリアの固定目標値を返す", () => {
     expect(areaTargetValue("red")).toBe(8);
     expect(areaTargetValue("green")).toBe(10);
@@ -259,12 +259,12 @@ describe("areaTargetValue() / DEFAULT_APPEARANCE_TARGET（14-8）", () => {
     expect(areaTargetValue("nope")).toBeNull();
   });
 
-  it("手入力の初期値は 10（2026-08-09 ユーザー指定）", () => {
+  it("手入力の初期値は 10", () => {
     expect(DEFAULT_APPEARANCE_TARGET).toBe(10);
   });
 });
 
-describe("resolveSceneAppearance()（行＋実行時の上書きの合成・14-8）", () => {
+describe("resolveSceneAppearance()（行＋実行時の上書きの合成）", () => {
   it("台本のエリア指定は古い数値指定と実行時上書きより優先する", () => {
     const row = { appearanceMode: "fixed", area: "white", appearanceValue: 14, appearanceSkills: ["a"] };
     expect(resolveSceneAppearance(row, { area: "red", appearanceValue: 8, appearanceSkills: ["b"] }))
@@ -304,7 +304,7 @@ describe("resolveSceneAppearance()（行＋実行時の上書きの合成・14-8
   });
 });
 
-describe("pickTokenDropPosition()（登場トークンの配置位置・2026-08-23）", () => {
+describe("pickTokenDropPosition()（登場トークンの配置位置）", () => {
   it("盤面中央にグリッドスナップで置く", () => {
     expect(pickTokenDropPosition({
       center: { x: 1000, y: 1000 }, size: { width: 100, height: 100 }, gridSize: 100,
@@ -339,7 +339,7 @@ describe("pickTokenDropPosition()（登場トークンの配置位置・2026-08-
   });
 });
 
-describe("tokenDeletionImpliesExit()（トークン削除＝退場の判定・2026-08-23）", () => {
+describe("tokenDeletionImpliesExit()（トークン削除＝退場の判定）", () => {
   it("登場中アクターの最後の1体の削除は退場", () => {
     expect(tokenDeletionImpliesExit({ appearing: true, sameActorTokenCount: 1 })).toBe(true);
   });
@@ -354,7 +354,7 @@ describe("tokenDeletionImpliesExit()（トークン削除＝退場の判定・20
   });
 });
 
-describe("キャラクター側の登場不可（15-5/15-7・Damage_Rules・Appearance_Check）", () => {
+describe("キャラクター側の登場不可（Damage_Rules・Appearance_Check）", () => {
   it("行動不可は登場判定が自動失敗になる", () => {
     expect(appearanceCheckParams({ area: "red", appearanceBlock: "incapable" }).forcedFailure)
       .toBe("incapable");
@@ -370,7 +370,7 @@ describe("キャラクター側の登場不可（15-5/15-7・Damage_Rules・Appe
     expect(out.forcedFailure).toBe("incapable");
   });
 
-  it("塞がれていなければ従来どおり", () => {
+  it("塞がれていなければ通常どおり", () => {
     expect(appearanceCheckParams({ area: "red", appearanceBlock: null }).forcedFailure).toBeNull();
   });
 });

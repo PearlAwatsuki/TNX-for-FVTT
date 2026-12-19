@@ -25,7 +25,7 @@ describe("aggregateDefence()（防御力の合算・戦闘タブ規約）", () =
     expect(aggregateDefence(items).S).toBe(9);
   });
 
-  it("搭乗中(準備済み)ヴィークルの防御力も合算する(戦闘タブ合計と一致・2026-07-16)", () => {
+  it("搭乗中(準備済み)ヴィークルの防御力も合算する(戦闘タブ合計と一致)", () => {
     const items = [
       armor(2, 2, 2),
       { type: "vehicle", system: { isPrepared: true, defence: { mode: "value", S_defence: 4, P_defence: 3, I_defence: 1 } } },
@@ -69,8 +69,8 @@ describe("computeDamage()（攻撃側合計→恒久軽減→10上限→事後�
       .toEqual({ raw: 5, calc: 0, attack: 8, final: 8, stage: 8, capped: false });
   });
 
-  it("スタン/説得: 恒久軽減を引いた後＝算出の一番最後に10上限（2026-07-16 裁定=KI-024）", () => {
-    // KI-024 の正例: 攻撃側合計18・防御力5 → 13 → 10（旧実装 min(18,10)−5=5 は過小で誤り）
+  it("スタン/説得: 恒久軽減を引いた後＝算出の一番最後に10上限", () => {
+    // 攻撃側合計18・防御力5 → 13 → 10（min(18,10)−5=5 ではない）
     expect(computeDamage({ damageCard: 18, attackPower: 0, modifier: 0, mitigation: 5, stun: true }))
       .toEqual({ raw: 18, calc: 10, attack: 10, final: 10, stage: 10, capped: true });
     // 恒久軽減で10以下まで下がれば上限は掛からない
@@ -84,7 +84,7 @@ describe("computeDamage()（攻撃側合計→恒久軽減→10上限→事後�
       .toEqual({ raw: 7, calc: 7, attack: 7, final: 7, stage: 7, capped: false });
   });
 
-  it("事後修正(postModifier)は10上限の後に乗る（算出後〜適用前・2026-07-16 ユーザー裁定）", () => {
+  it("事後修正(postModifier)は10上限の後に乗る（算出後〜適用前）", () => {
     // 15 → 10上限 → 事後修正−5 → 5（上限前に合算すると min(15−5,10)=10 になってしまう）
     expect(computeDamage({ damageCard: 15, postModifier: -5, stun: true }))
       .toEqual({ raw: 15, calc: 10, attack: 5, final: 5, stage: 5, capped: true });
@@ -105,10 +105,10 @@ describe("computeDamage()（攻撃側合計→恒久軽減→10上限→事後�
   });
 });
 
-describe("splitSharedBonusRows()（対象ごと評価の行を共有/個別へ分ける・2026-09-01）", () => {
+describe("splitSharedBonusRows()（対象ごと評価の行を共有/個別へ分ける）", () => {
   const row = (name, value, note) => ({ name, value, ...(note ? { note } : {}) });
 
-  it("対象が1体なら全行が共有（従来と同じ見た目）", () => {
+  it("対象が1体なら全行が共有", () => {
     const rows = [row("技能A", 5), row("技能B", 3)];
     const { shared, extras } = splitSharedBonusRows([rows]);
     expect(shared).toEqual(rows);

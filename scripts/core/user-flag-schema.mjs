@@ -30,7 +30,7 @@ const FLAG_DEFAULTS = {
   handPileId: "",
   trumpCardPileId: "",
   handMaxSize: 4,
-  // 現在のシーンのシーンプレイヤーか(フェーズ14-2・2026-08-07 裁定=プレイヤー側の指定なので User が持つ)。
+  // 現在のシーンのシーンプレイヤーか(プレイヤー側の指定なので User が持つ)。
   // 書き込みはシーン開始/終了処理(session-state.mjs)が行う。
   isScenePlayer: false,
 };
@@ -139,7 +139,7 @@ export function historyRemove(historyMap, entryId) {
 // ─── Foundry 依存: 実効手札上限の解決 ───────────────────────────────────────
 
 /**
- * 実効手札上限を3層で合成する純粋関数(KI-020・層③)。
+ * 実効手札上限を3層で合成する純粋関数(層③)。
  * 実効上限 = max(0, base + AE 修正合計)。
  * base = User flag の明示値 ?? ゲーム設定の既定値。
  *
@@ -155,10 +155,9 @@ export function computeEffectiveHandMaxSize(base, mod) {
  * 手札上限 AE 修正(handMaxSizeMod)を合算する(層③)。
  * User は DataModel/AE を持てないため、アクターの AE 着地値 system.handMaxSizeMod を合算する。
  * - プレイヤー: 所有 cast(ownerUserId === user.uuid)から。
- * - RL(GM): ワールド内の全 guest から(フェーズ11-3・2026-07-03 確定)。ゲストは全員 RL の
+ * - RL(GM): ワールド内の全 guest から。ゲストは全員 RL の
  *   持ち物のため ownerUserId 相当の絞り込みを持たない。手札上限修正は基本「メインプロセス中」
- *   効果のため重複の懸念は実質ない(正本 Card_Operations.md「手札上限」。登場概念の導入
- *   =フェーズ14 後に「登場中のゲストのみ」へ差し替え可能)。
+ *   効果のため重複の懸念は実質ない(正本 Card_Operations.md「手札上限」)。
  *
  * @param {User|null|undefined} user
  * @returns {number}
@@ -182,7 +181,7 @@ export function gatherHandMaxSizeMod(user) {
  *
  * 層①: ゲーム設定 defaultHandMaxSize(既定)。
  * 層②: User flag handMaxSize(明示設定があれば base を上書き)。
- * 層③: 所有 cast の AE 修正合計(handMaxSizeMod、KI-020)。
+ * 層③: 所有 cast の AE 修正合計(handMaxSizeMod)。
  *
  * FLAG_DEFAULTS を経由しないことで「未設定」と「明示的に 4 を設定」を区別できる。
  *
@@ -201,7 +200,7 @@ export function resolveEffectiveHandMaxSize(user) {
 
 /**
  * 変更後の history マップと再計算した exp.total を一括で User flag に保存する。
- * exp.value / exp.spent はフェーズ2-2 の同期ロジックが担当するため変更しない。
+ * exp.value / exp.spent は経験点の同期ロジック(exp-user-sync.mjs)が担当するため変更しない。
  * @param {User} user  書き込み対象の Foundry User
  * @param {object} newHistoryMap  保存する新しい history マップ
  * @returns {Promise<User>}
@@ -250,7 +249,7 @@ export async function saveUserFlagCards(user, handPileId, trumpCardPileId) {
 }
 
 /**
- * シーンプレイヤーか否かを保存する(フェーズ14-2)。シーン開始/終了処理(session-state.mjs)が
+ * シーンプレイヤーか否かを保存する。シーン開始/終了処理(session-state.mjs)が
  * GM クライアントから全ユーザー分を付け替える。
  * @param {User} user
  * @param {boolean} value

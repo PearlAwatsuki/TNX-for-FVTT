@@ -1,13 +1,13 @@
 /**
- * @fileoverview 登場状態(フェーズ14-2・2026-08-07 ユーザー裁定)。
+ * @fileoverview 登場状態。
  *
  * 登場するのはプレイヤーでなく**キャラクター**なので、登場状態は **Actor のフラグ**が持つ
  * (`flags.tokyo-nova-axleration.appearing`)。キャスト・ゲスト・トループ・エキストラすべて同じ器。
- * RL は登場判定なしで誰でも登場させられる(14-8・シナリオコントロールパネルの操作と、台本の
+ * RL は登場判定なしで誰でも登場させられる(シナリオコントロールパネルの操作と、台本の
  * 事前設定)。その際に**名前を伏せる**指定ができ、対の `appearingHidden` フラグが持つ——卓には
  * 「？？？」と表示され、退場で登場状態と一緒に落ちる。登場状態は表示・参照のための状態
- * (対象化ゲートは 2026-08-08 裁定で作らない——「登場中しか対象にできない」はルールの説明で
- * あって実装指示ではなく、システムは可否を制限しない)。
+ * (対象化ゲートは作らない——「登場中しか対象にできない」はルールの説明で
+ * あって、システムは可否を制限しない)。
  *
  * フラグの直読み・直書きを散在させず、必ず本モジュールを経由すること(user-flag-schema と同じ規範)。
  */
@@ -21,7 +21,7 @@ import { registerVehicleTargetHUD } from "./vehicle-target-hud.mjs";
 import { prepareVehicleAppearance, syncVehicleTokens, crewVehicle, droneVehicle, registerVehicleHooks, vehicles, disembarkPositions, requestVehicleOperation, normalizeGhostOutfitPreparation } from "./vehicle-state.mjs";
 
 
-/** 名前を伏せて登場しているキャラクターの、卓に見せる表示名(2026-08-09 ユーザー指示)。 */
+/** 名前を伏せて登場しているキャラクターの、卓に見せる表示名。 */
 export const HIDDEN_ACTOR_NAME = "？？？";
 
 /** そのキャラクターが現在のシーンに登場しているか。 */
@@ -29,7 +29,7 @@ export function isAppearing(actor) {
     return actor?.getFlag?.(SYSTEM_ID, "appearing") === true;
 }
 
-/** 名前を伏せて登場しているか(14-8。登場状態と対で、退場時に一緒に落ちる)。 */
+/** 名前を伏せて登場しているか(登場状態と対で、退場時に一緒に落ちる)。 */
 export function isNameHidden(actor) {
     return actor?.getFlag?.(SYSTEM_ID, "appearingHidden") === true;
 }
@@ -63,10 +63,9 @@ export async function setAppearing(actor, appearing, { hideName, ghost = false }
         await actor.unsetFlag(SYSTEM_ID, "appearing");
         if (crewVehicle(actor)) await requestVehicleOperation("exit", { actorUuid: actor.uuid });
         await setNameHidden(actor, false);
-        // ゴーストも名前非公開と同様、登場と対のシーン単位の状態(2026-08-22 ユーザー指示
-        // 「名前の表示非表示と同様に」)＝退場で落とす
+        // ゴーストも名前非公開と同様、登場と対のシーン単位の状態＝退場で落とす
         await setGhost(actor, false);
-        // 退場＝そのキャラクターにとってのシーンの終わり(15-1)。時間管理が購読して
+        // 退場＝そのキャラクターにとってのシーンの終わり。時間管理が購読して
         // 「シーン中」の効果・使用回数を畳む。登場していなかった場合は発火しない
         if (wasAppearing) Hooks.callAll(TNX_HOOKS.actorExit, actor);
         return;
@@ -126,16 +125,16 @@ export async function clearAllAppearing() {
     }
 }
 
-// ─── 盤面反映(14-8 改修・2026-08-23): 登場状態 ⇄ アクティブ盤面のトークン**存在**の双方向同期 ──
-// 「トークンを盤面に出す＝登場」(2026-08-23 ユーザー指示。ココフォリア式の「登場エリアへ駒を
-// 移動」は FVTT では分かりづらいという裁定)。未登場=トークンが無い・登場=トークンが有る・
+// ─── 盤面反映: 登場状態 ⇄ アクティブ盤面のトークン**存在**の双方向同期 ──
+// 「トークンを盤面に出す＝登場」(ココフォリア式の「登場エリアへ駒を
+// 移動」は FVTT では分かりづらいため)。未登場=トークンが無い・登場=トークンが有る・
 // ゴースト本人と車両の乗員は非表示。ドローン・車両のコマを干渉と位置の窓口にする。
 // - 権威は Actor フラグ・トークンはその反映。登場フラグ→トークン作成/全削除・isGhost→不可視
 //   は activeGM クライアントが代行する
 // - 逆方向=RL の直接切替導線: トークンのドラッグ配置→登場・トークン削除→退場。削除は権限を
 //   持つ所有者(PL)でも退場になる
-// - **退場確認ダイアログはチーム退場時のみ**(2026-08-23 ユーザー裁定=ダイアログはチームの
-//   巻き込みを想定した提案だったため)。チームの退場連動(ゲーム設定 teamLinkedExit・既定オフ)
+// - **退場確認ダイアログはチーム退場時のみ**(ダイアログはチームの
+//   巻き込みに対する確認のため)。チームの退場連動(ゲーム設定 teamLinkedExit・既定オフ)
 //   が**自分以外の登場中メンバーに及ぶときだけ**確認し、単独の退場は×・トークン削除とも
 //   確認なしで即適用する。連動の適用は GM=直接・PL=teamExit ソケットで activeGM に委譲
 // - 不可視→isGhost の逆同期はしない(isGhost は CS 修正という機構的意味を持つため、盤面の
@@ -143,7 +142,7 @@ export async function clearAllAppearing() {
 // - 同一アクターの複数トークン(トループの分身コピー等)は、残りがある限り削除しても退場でない
 //   (tokenDeletionImpliesExit)。最後の1体の削除は deleteToken 後段(activeGM)が退場に落とす
 //   ——確認を経ない削除(一括削除含む)が連動退場を起こすことはない(連動は確認とセット)
-// ループは同値短絡で止まる。Scene 跨ぎの自動生成はしない(確定方針・対象はアクティブ盤面のみ)。
+// ループは同値短絡で止まる。Scene 跨ぎの自動生成はしない(対象はアクティブ盤面のみ)。
 
 /** 同期・確認済み削除が渡す操作オプション(退場フックのバイパス)。 */
 const SYNC_OPTION = "tnxAppearanceSync";
@@ -231,9 +230,9 @@ export function registerAppearanceTokenSync() {
 }
 
 /**
- * 手動退場の対象を解決する(チームの退場連動・2026-08-23 ユーザー裁定)。
+ * 手動退場の対象を解決する(チームの退場連動)。
  * sessionState の直読みはここだけ——session-state は本モジュールを import しているため、
- * 逆向きの import は循環になる(チーム操作の API は従来どおり session-state が正)。
+ * 逆向きの import は循環になる(チーム操作の API は session-state が正)。
  * @param {string} actorId
  * @returns {{targetIds: Array<string>, others: Array<string>, teamName: string}}
  */
@@ -246,7 +245,7 @@ export function manualExitTargets(actorId) {
 }
 
 /**
- * 手動退場を適用する(パネルの×・トークン削除確認後の共通の着地・2026-08-23)。
+ * 手動退場を適用する(パネルの×・トークン削除確認後の共通の着地)。
  * GM は直接適用し、PL は activeGM へ委譲する(チームメイトのアクターを更新できないため。
  * 対象の再解決も GM 側で行う=クライアントの主張を信用しない)。
  * @param {string} actorId 退場操作の対象(連動対象は GM 側で再解決)
@@ -267,7 +266,7 @@ export async function applyManualExit(actorId) {
 }
 
 /**
- * チーム退場の確認ダイアログ(2026-08-23 ユーザー裁定=確認はチーム退場時のみ)。
+ * チーム退場の確認ダイアログ(確認はチーム退場時のみ)。
  * 巻き込まれるメンバーを名前で明示する(名前非公開は displayActorName で伏せたまま)。
  * @param {Actor} actor 退場操作の対象
  * @param {{others: Array<string>, teamName: string, tokenDeletion?: boolean}} args
@@ -351,7 +350,7 @@ async function syncTokensForActorNow(actor) {
         return;
     }
     if (tokens.length) { await syncGhostVisibility(actor); return; }
-    // ゴーストであっても肉体コマ（ゴーストコマ）を生成する（ユーザー要望）。
+    // ゴーストであっても肉体コマ（ゴーストコマ）を生成する。
     const proto = await actor.getTokenDocument();
     const rect = scene.dimensions?.sceneRect
         ?? { x: 0, y: 0, width: scene.width ?? 0, height: scene.height ?? 0 };

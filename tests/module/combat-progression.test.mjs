@@ -63,7 +63,7 @@ describe("arDecrement()（AR−1・下限0）", () => {
   });
 });
 
-describe("記帳の更新オブジェクト（Combat_Flow §4-6・2026-07-26 一般則）", () => {
+describe("記帳の更新オブジェクト（Combat_Flow §4-6）", () => {
   it("AR 消費＝AR−1 かつ CSカレント0（AR減少⟺CS0・メジャー終了と行動不能で共通）", () => {
     expect(buildArDecrementUpdate({ actionRank: { value: 2 } })).toEqual({
       "system.actionRank.value": 1,
@@ -90,7 +90,7 @@ describe("記帳の更新オブジェクト（Combat_Flow §4-6・2026-07-26 一
   });
 });
 
-describe("割り込み（挿入メイン）＝サスペンド／レジューム＋consumesAr（2026-07-26 全面改訂）", () => {
+describe("割り込み（挿入メイン）＝サスペンド／レジューム＋consumesAr", () => {
   // 現在の進行状態(combat フラグと同形)。interruptConsumesAr は「現在走っている挿入メインが AR を
   // 消費するか」= 素の(無所有)プロセスや通常メインを走っているときは null。
   const CUR = (over = {}) => ({
@@ -181,7 +181,7 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
   });
 });
 
-// 相手の【AR】を −1 する効果(加算・2026-12-14 ユーザー指示): AR を書き込む処理は、効果を引く前の保存値から計算する。
+// 相手の【AR】を −1 する効果(加算): AR を書き込む処理は、効果を引く前の保存値から計算する。
 // 効果が切れれば保存値に戻る
 describe("効果を引く前の AR(保存値)", () => {
   it("保存値を返す(効果で −1 された値ではない)", () => {

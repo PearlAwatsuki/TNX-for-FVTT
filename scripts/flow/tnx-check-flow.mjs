@@ -105,7 +105,6 @@ export class TnxCheckFlow {
      */
     static async open(context) {
         // 判定起動時点のブロック(警告を出して開かない): 負傷の技能使用不可・重圧の能力値判定。
-        // ②使用不可は 2026-07-16 改訂で「警告のみ」→重圧に合わせて完全ブロックへ(ユーザー裁定)。
         const blockReason = TnxCheckFlow._activationBlockReason(context);
         if (blockReason) { ui.notifications.warn(blockReason); return; }
 
@@ -125,7 +124,7 @@ export class TnxCheckFlow {
         TnxCheckFlow._context.nextCheckCandidates = captureNextCheckEffects(game.actors.get(context.actorId));
         TnxCheckFlow._trumpMode = false;
 
-        // 社会下位区分の解決(2026-08-26): check.society.<区分> の照合用。キャストのコピーが旧く
+        // 社会下位区分の解決: check.society.<区分> の照合用。キャストのコピーが古く
         // societyClass を持たない場合に備え、辞典(+ワールド直下)の生きた値を起動時に ctx へ載せる
         // (_computeCheckBonus は同期のためここで先に解決する。コピー自身の値が優先=criteria 側)
         if (TnxCheckFlow._context.skillIds?.length) {
@@ -175,7 +174,7 @@ export class TnxCheckFlow {
                     return "準備済みのヴィークルが無いため、この判定は行えません。";
             }
         }
-        // 移動・離脱は、一般技能の「ヴィークル準備時」の印で行える技能が切り替わる(2026-12-12)
+        // 移動・離脱は、一般技能の「ヴィークル準備時」の印で行える技能が切り替わる
         if (["move", "escape"].includes(context.usageType)) {
             const vehicle = preparedVehicle(actor);
             const reason = vehicleActionBlockReason(context.usageType,
@@ -266,7 +265,7 @@ export class TnxCheckFlow {
         // 実効行には必ずoriginがある。入口が後から加えた行は別枠として保持する。
         ctx.usageExtraCheckBonuses ??= structuredClone((ctx.checkBonuses ?? []).filter(row => !row.origin));
         const input = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
-        // 使用武器の修正欄も解決し直す(持ち替えたら新しい武器の行に替わる・2026-12-13)
+        // 使用武器の修正欄も解決し直す(持ち替えたら新しい武器の行に替わる)
         const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
             usageWeaponSettingsInput(actor, input, parent));
         const supplied = resolution.effective;
@@ -284,7 +283,7 @@ export class TnxCheckFlow {
             damageBonusSelfCondition: supplied.damageBonusSelfCondition,
             damageType: supplied.damageType || ctx.attack.weaponDamageType || ctx.attack.damageType,
             damageTypeOptions: supplied.damageTypeOptions,
-            // 攻撃の相手への修正(2026-12-13): 参加した技能・使用武器の欄の行
+            // 攻撃の相手への修正: 参加した技能・使用武器の欄の行
             opposingParryGuardBonuses: supplied.opposingParryGuardBonuses ?? [],
             opposingDodgeBonuses: supplied.opposingDodgeBonuses ?? [],
             targetDefenceBonuses: supplied.targetDefenceBonuses ?? [],
@@ -309,12 +308,11 @@ export class TnxCheckFlow {
 
     /**
      * 判定ダイアログで組み合わせ技能を足したとき、組み合わせ結果(タイミング・対象・射程・目標値・対決)を
-     * 導き直し、**その判定でだけ**使う(2026-11-29 ユーザー裁定「新たに組み合わせを追加した場合に
-     * 再導出するのは、あくまでその判定における値のみ」)。用途の保存値・設定は変えない。足した技能を
+     * 導き直し、**その判定でだけ**使う。用途の保存値・設定は変えない。足した技能を
      * すべて外したら、開始時の値へ戻す。上書きのフラグが立っている項目は導き直さない(用途と同じ規則)。
      * 判定の文脈が持つのはタイミング・目標値・対決で、対象と射程は判定ダイアログより前の対象の決定で
      * 使い終わっているため、導き直しても反映する先が無い。
-     * 適用される効果(2026-12-07): 足した技能の「適用される効果」も、その判定の付与効果へ加える。
+     * 適用される効果: 足した技能の「適用される効果」も、その判定の付与効果へ加える。
      */
     static async _refreshUsageParameters(ctx, actor) {
         if (ctx.usageSettingsInput?.settingsVersion !== 1 || !actor) return;
@@ -398,7 +396,7 @@ export class TnxCheckFlow {
     }
 
     /**
-     * 状況修正(手動)を設定する(判定ダイアログのスピナーから・2026-07-14 ユーザー確定)。
+     * 状況修正(手動)を設定する(判定ダイアログのスピナーから)。
      * 通常判定=達成値へ加算・制御判定=制御値(成功条件)へ加算。カードプレイ時に読まれる。
      */
     static async _resolveReactionEffects(message, patch) {
@@ -473,7 +471,7 @@ export class TnxCheckFlow {
             const active = attackMessage?.getFlag(SYSTEM_ID, "attackCheck");
             const parent = actor.items.get(ctx.sourceItemId);
             // 技能の組み合わせ(アクター内用途)はアクターの側にある。リアクションの一覧で選んだ構成の
-            // 保存しない用途(2026-12-12)はリアクションの文脈が持つ
+            // 保存しない用途はリアクションの文脈が持つ
             const usage = ctx.reaction.usage ?? findUsageById(parent, ctx.sourceUsageId);
             const vehicle = preparedVehicle(actor);
             const skills = (ctx.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
@@ -540,7 +538,7 @@ export class TnxCheckFlow {
 
         const suit = TnxCheckFlow._normalizeSuit(card.suit);
 
-        // カード数字の上書き(AE check.cardValue・2026-07-13): 出したカードの数字を A〜K として
+        // カード数字の上書き(AE check.cardValue): 出したカードの数字を A〜K として
         // 扱い直す(以降の規約=A の21固定選択などは上書き後の数字に従う)。ジョーカー/切り札の
         // 宣言には適用しない。無印「判定」の機構のため制御判定は対象外
         const changed = await TnxCheckFlow._resolveCardChange(suit, TnxCheckFlow._cardValueOverride(ctx) ?? card.value, ctx);
@@ -629,7 +627,7 @@ export class TnxCheckFlow {
             return TnxCheckFlow._execute({ card, cardCheckValue, suit: declaredSuit, ctx, cardOverride, suitChangedFrom, fromDeck: true });
         }
 
-        // カード数字の上書き(AE check.cardValue・2026-07-13): 山札でも上書き後の数字に規約が従う
+        // カード数字の上書き(AE check.cardValue): 山札でも上書き後の数字に規約が従う
         // (K 等へ上書きすれば山札の絵札=FUMBLE)。制御判定は対象外
         const changed = await TnxCheckFlow._resolveCardChange(suit, TnxCheckFlow._cardValueOverride(ctx) ?? card.value, ctx);
         const cardNumeric = changed.numericValue;
@@ -665,7 +663,7 @@ export class TnxCheckFlow {
         return normalizeSuit(rawSuit); // 純関数へ委譲(tnx-check-engine・衰弱/重圧ドローと共用)
     }
 
-    /** カード数字の上書き(AE check.cardValue・2026-07-13)。無印判定のみ(制御判定は対象外)。 */
+    /** カード数字の上書き(AE check.cardValue)。無印判定のみ(制御判定は対象外)。 */
     static _cardValueOverride(ctx) {
         if (ctx.type === "controlCheck") return null;
         const actor = game.actors.get(ctx.actorId);
@@ -705,7 +703,7 @@ export class TnxCheckFlow {
                     action:   "cancel",
                     icon:     "fas fa-times",
                     label:    "キャンセル",
-                    // null を返すと DialogV2 が action 文字列 "cancel" で解決してしまう(KI-056)。
+                    // null を返すと DialogV2 が action 文字列 "cancel" で解決してしまう。
                     // 呼び出し側は 3 箇所とも `if (!declared)` で見るので false を返す——
                     // 文字列だと分割代入で suit=undefined になり、スート不一致=判定不成立の
                     // 失敗としてカードが投稿されていた(宣言を中止したのに判定が確定する)
@@ -868,8 +866,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     /**
      * キャスト Actor の能力値実効値コンテキストを構築する。
      * DataModel.prepareDerivedData が算出した実効値(system.<key>.total / .totalControl)を読む。
-     * 旧実装は実在しない system.equipped でスタイルをフィルタしており、達成値からスタイル
-     * 基本値が丸ごと欠落していた(KI-021)。一本化によりシート表示と同一の値になる。
+     * シート表示と同一の値になる(実在しない
+     * system.equipped でスタイルをフィルタしない)。
      */
     /** 判定に参加する技能(組み合わせ含む)の識別キー。 */
     static _skillKeysOf(actor, ctx) {
@@ -877,7 +875,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 修正の行の条件(案9)に使う、この判定の文脈。組み合わせた技能・この行動に使った武器(攻撃の武器/パリーの武器)・
+     * 修正の行の条件に使う、この判定の文脈。組み合わせた技能・この行動に使った武器(攻撃の武器/パリーの武器)・
      * 攻撃に使った武器の性質(攻撃なら自分の、リアクションなら相手の攻撃の)・タイミング。
      */
     static _checkContext(actor, ctx, { bountyUsed = false } = {}) {
@@ -905,7 +903,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const ab = sys[key] ?? {};
             abilities[key] = {
                 totalValue:   ab.total        ?? 0,
-                // リアクションの判定ではリアクションでだけ無視するBSの制御値への修正を除いた値(案12)
+                // リアクションの判定ではリアクションでだけ無視するBSの制御値への修正を除いた値
                 totalControl: (reaction ? ab.totalControlReaction : undefined) ?? ab.totalControl ?? 0,
             };
         }
@@ -913,7 +911,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 判定バフ(check./controlCheck.)を収集し、達成値に加える合計を返す(フェーズ9-3 v2)。
+     * 判定バフ(check./controlCheck.)を収集し、達成値に加える合計を返す。
      * アクター自身＋全所有アイテムの effects を集め、判定種別に応じた criteria で照合する。
      * 同一効果の重複適用は不可(effect identity 単位・最大採用)。stackable はスタック。
      * @param {Actor} actor
@@ -930,7 +928,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             TnxCheckFlow._checkContext(actor, ctx));
 
         // コンディション(BS)由来の達成値修正を合流する(酩酊=上方判定 -n、萎縮/憎悪=攻撃判定。
-        // 萎縮/憎悪の発火に必要な isAttack/targetMatched は攻撃判定モデル＝フェーズ12 が供給する)。
+        // 萎縮/憎悪の発火に必要な isAttack/targetMatched は攻撃判定モデル(攻撃フロー)が供給する)。
         const conditions  = TnxCheckFlow._gatherConditions(actor, ctx);
         const upward      = ctx.type !== "controlCheck";
         // 特定技能への達成値ペナルティ(眼部損傷)照合用: 参加技能(組み合わせ含む)の識別キー。
@@ -946,7 +944,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             skillKeys,
         });
         const jamSource = TnxCheckFlow._computeJammingSource(actor, conditions, upward);
-        // 攻撃する側からのドッジの達成値の修正(2026-12-13): 攻撃の記録で数値になったものを修正行として加える
+        // 攻撃する側からのドッジの達成値の修正: 攻撃の記録で数値になったものを修正行として加える
         const attackFlags = ctx.reaction?.attackMessageId
             ? globalThis.game?.messages?.get?.(ctx.reaction.attackMessageId)?.getFlag?.(SYSTEM_ID, "attackCheck") : null;
         const all = [...sources, ...condSources, ...(jamSource ? [jamSource] : []), ...opposingDodgeSources(attackFlags, ctx.reaction)];
@@ -954,7 +952,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 電子妨害(computed)による達成値修正を {name, value} で返す(フェーズ9-4)。
+     * 電子妨害(computed)による達成値修正を {name, value} で返す。
      * 準備中アウトフィットを記述子化し computeJammingPenalty で算出。強度違いは最大 n。
      * @returns {{name:string, value:number}|null}
      */
@@ -980,7 +978,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * アクター自身＋全所有アイテムの effects から condition(BS・戦闘不能)を読み取る(フェーズ9-4)。
+     * アクター自身＋全所有アイテムの effects から condition(BS・戦闘不能)を読み取る。
      * @param {Actor} actor
      * @returns {Array<object>} readCondition() 済みの配列
      */
@@ -1053,8 +1051,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         return Number.isInteger(result) ? result : 0;
     }
 
-    // 使用回数の消費(フェーズ11-6 で全面改訂): 旧 planUsesConsumption(参加技能の自動スキャン)と
-    // _consumeUses は廃止。全ての消費は用途の消費先設定(consumeTargets)からのみ発生し、
+    // 使用回数の消費: 全ての消費は用途の消費先設定(consumeTargets)からのみ発生し、
     // 解決・確認・適用は usage-consumption.mjs が担う(ctx.consumeUses には適用可能な平プランが入る)
 
     static async _execute({ card, cardCheckValue, suit, ctx, fromDeck = false, trumpUsed = false, trumpCardId = null, suitMismatch = false, suitChangedFrom = null, cardOverride = null }) {
@@ -1115,7 +1112,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             ctx.attack.targets = ctx.attack.targets.slice(0, 1);
         }
         // メジャーアクションは、その分の AR と同時に払う用途のコストの AR を合わせて0未満にならないこと
-        // (2026-11-27 ユーザー確定)。起動時にも確かめているが、カードを出すまでに AR が変わることがある
+        //。起動時にも確かめているが、カードを出すまでに AR が変わることがある
         if (!ctx.isRecheck && !ctx.majorChecked && isMajorActionTiming(ctx.usageTiming)) {
             const arCost = (ctx.consumeUses ?? []).filter(r => r.kind === "ar" && !r.after && r.actorId === actor.id)
                 .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
@@ -1130,7 +1127,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             }
             ctx.majorChecked = true;
         }
-        // 消費行の解決前／解決後(2026-12-13): 解決前の行だけを今払う。解決後の行は成否が決まって効果が
+        // 消費行の解決前／解決後: 解決前の行だけを今払う。解決後の行は成否が決まって効果が
         // 確定した時(攻撃はダメージの確定時)に、判定の結果を入れて量を決め直して払う。再判定は解決後の消費を起こさない
         const beforeUses = (ctx.consumeUses ?? []).filter(r => !r.after);
         const afterUses = ctx.isRecheck ? [] : (ctx.consumeUses ?? []).filter(r => r.after);
@@ -1167,12 +1164,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         game.tnx.hud?.render(false);
 
-        // メジャーアクション(2026-11-27 ユーザー確定): カードプレイ＝確定トリガーでメジャーが実行された。
+        // メジャーアクション: カードプレイ＝確定トリガーでメジャーが実行された。
         // メジャータイミングの用途なら本人の AR の消費を決める(プロセス終了時に AR−1＋CSカレント0・
         // 1プロセスにつき一度)。カット進行中でなければ no-op。成否・スート不一致は問わない(実行済みだから)。
         if (!ctx.isRecheck && isMajorActionTiming(ctx.usageTiming)) await TnxCombat.markMajorAction(actor);
 
-        // 《不可知》(17-6): 宣言で立てた「次の行動」の印をこの判定で消費し、結果に載せて攻撃カード・
+        // 《不可知》: 宣言で立てた「次の行動」の印をこの判定で消費し、結果に載せて攻撃カード・
         // ダメージカードへ運ぶ(リアクション不可・ダメージの状態に神業由来の印)。AR・CSカレントは
         // 割り込み機構(consumesAr=偽の挿入メイン)が担うのでここでは触らない
         const insensibleBy = actor.getFlag(SYSTEM_ID, "insensible") ?? null;
@@ -1181,7 +1178,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 能力値コンテキストを先に構築（報酬点プレビュー計算と本計算で共用）
         const abilitiesCtx = suitMismatch ? null : TnxCheckFlow._buildAbilitiesCtx(actor, ctx);
 
-        // 目標値「制御値」の用途(2026-12-13): 対象の、出したスートの能力値の制御値を目標値にする(攻撃に限らない)
+        // 目標値「制御値」の用途: 対象の、出したスートの能力値の制御値を目標値にする(攻撃に限らない)
         if (ctx.controlTargetRef && !suitMismatch && ctx.type !== "controlCheck") {
             const target = await fromUuid(ctx.controlTargetRef.uuid).catch(() => null);
             if (target) ctx.targetValue = controlTargetValue(target, SUIT_TO_ABILITY[suit]);
@@ -1191,9 +1188,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const partial = { cardValue: cardNumeric, consumed: consumedAmounts };
         const checkInfo  = suitMismatch ? { total: 0, sources: [] } : TnxCheckFlow._computeCheckBonus(actor, ctx, SUIT_TO_ABILITY[suit], { result: partial, withReferences: true });
         let checkBonus = checkInfo.total;
-        // 用途の判定ボーナス(達成値へ加算する式・2026-07-10)。①用途自身の修正値(専用欄・親アイテム名で
+        // 用途の判定ボーナス(達成値へ加算する式)。①用途自身の修正値(専用欄・親アイテム名で
         // 帰属)②供給元つきの追加行、の順に評価。式は @item.self=用途の親アイテム・@item.<識別キー>・
-        // アクター @system.*・@card(判定に使用したカードの値=カードプレイ後のため参照可・2026-07-11)を
+        // アクター @system.*・@card(判定に使用したカードの値=カードプレイ後のため参照可)を
         // 参照可。内訳に「判定ボーナス（供給元名）」として載せる。判定確定前のため @diff/@achievement は 0
         if (!suitMismatch) {
             const parentItem = ctx.sourceItemId ? actor.items.get(ctx.sourceItemId) : null;
@@ -1239,7 +1236,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 });
             }
         }
-        // 報酬点を使ったときにだけ乗る判定の修正(条件 bounty.used・マネージメントブレイン・案9)
+        // 報酬点を使ったときにだけ乗る判定の修正(条件 bounty.used・マネージメントブレイン)
         if (bountyUsed > 0) {
             const bountyRows = gatherBountyCheckBonusSources(collectActorEffectBuffs(actor),
                 TnxCheckFlow._checkCriteria(actor, ctx, SUIT_TO_ABILITY[suit]),
@@ -1279,18 +1276,18 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         result.formulaContributions = { baseline: checkInfo.baseline ?? [], sources: checkInfo.sources };
         result.consumed = consumedAmounts;
 
-        // 代用判定(2026-07-09): 指定と別の技能で判定した事実を結果に載せ、
+        // 代用判定: 指定と別の技能で判定した事実を結果に載せ、
         // 結果カードと要求カードの両方に明示する(可否・修正の裁定は卓)
         if (ctx.substitution) result.substitution = ctx.substitution;
 
-        // スート変更(2026-07-12): 元スートを結果に載せ、内訳に「スート変更（元→後）」を明示する
+        // スート変更: 元スートを結果に載せ、内訳に「スート変更（元→後）」を明示する
         if (suitChangedFrom !== null) result.suitChangedFrom = suitChangedFrom;
 
-        // カード数字の上書き(2026-07-13): 元→後を内訳に明示する
+        // カード数字の上書き: 元→後を内訳に明示する
         if (cardOverride) result.cardOverride = cardOverride;
         if (insensibleBy) result.insensibleBy = insensibleBy;
 
-        // 強制失敗(2026-08-15 ユーザー裁定「判定そのものはブロックしない」): 登場：不可等でも
+        // 強制失敗: 登場：不可等でも
         // 判定は行える(=手札を入れ替える権利は平等)が、結果は達成値にかかわらず必ず失敗する。
         // 達成値・内訳は生かし、成否だけを落とす(理由は結果カードの成否バナーに出す)
         if (ctx.forcedFailure) {
@@ -1299,9 +1296,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             result.forcedFailure = ctx.forcedFailure;
         }
 
-        // 再判定コンテキスト(2026-07-11): 元の構成から再実行するためのスナップショット(常時保存)。
+        // 再判定コンテキスト: 元の構成から再実行するためのスナップショット(常時保存)。
         // 継続処理を持つ判定(リアクション/NPC取得/治療/移動/controlNegate)は状態機械のリセットが
-        // 必要なため当面対象外(申し送り)
+        // 必要なため対象外
         const recheckCtx = TnxCheckFlow._buildRecheckContext(ctx);
         const nextCheckExpiry = { actorUuid: actor.uuid,
             entries: matchNextCheckEffects(actor, ctx.nextCheckCandidates, TnxCheckFlow._checkCriteria(actor, ctx, SUIT_TO_ABILITY[suit])) };
@@ -1310,22 +1307,22 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack?.isAttack) ctx.attack.nextCheckExpiry = nextCheckExpiry;
         // 消費した点数はダメージの式でも読む。攻撃の解決後の消費はダメージの確定時に行う(damage-flow)
         if (ctx.attack) ctx.attack.consumed = consumedAmounts;
-        // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill・2026-12-13)。判定中に足した技能も含む
+        // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)。判定中に足した技能も含む
         if (ctx.attack?.isAttack) ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
-        // 攻撃に組み合わせた技能の識別キー(修正の行の条件 combined.*・案9)。判定中に足した技能も含む
+        // 攻撃に組み合わせた技能の識別キー(修正の行の条件 combined.*)。判定中に足した技能も含む
         if (ctx.attack?.isAttack) ctx.attack.attackSkillKeys = TnxCheckFlow._skillKeysOf(actor, ctx);
-        // カバーの判定に組み合わせた技能(条件 covering.self・案9)。カバーの印に残る
+        // カバーの判定に組み合わせた技能(条件 covering.self)。カバーの印に残る
         if (ctx.covering) ctx.covering.skillIds = [...(ctx.skillIds ?? [])];
         if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
-        // 攻撃の相手への修正(2026-12-13): 攻撃する側の式をここで数値にし、攻撃の記録に載せる
+        // 攻撃の相手への修正: 攻撃する側の式をここで数値にし、攻撃の記録に載せる
         if (ctx.attack?.isAttack) ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result,
             actor.items?.get?.(ctx.sourceItemId) ?? null);
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す
-        // (成否保留・リアクション導線つき・12-2。attack-flow は本フローを import するため動的 import)。
+        // (成否保留・リアクション導線つき。attack-flow は本フローを import するため動的 import)。
         // 移動(ctx.movement)も通常カードの代わりに移動結果カードを出す(達成値÷10 段階・12)。
-        // 再判定(ctx.recheckMessageId)は新カードを出さず、元カードの達成値を置き換える(2026-07-14 確定)。
-        let resultMessage = null; // 通常の結果カード(情報収集の帰結行を実適用後に刻む宛先・KI-042)
+        // 再判定(ctx.recheckMessageId)は新カードを出さず、元カードの達成値を置き換える。
+        let resultMessage = null; // 通常の結果カード(情報収集の帰結行を実適用後に刻む宛先)
         if (ctx.recheckMessageId) {
             const replaced = await TnxCheckFlow._applyRecheckReplacement({ ctx, card, suit, result, cardCheckValue,
                 fromDeck, trumpUsed, suitMismatch, checkSources: checkInfo.sources });
@@ -1336,18 +1333,18 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         } else if (ctx.movement) {
             await postMovementCard({ payload: ctx.movement, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources: checkInfo.sources, recheckCtx });
         } else if (!ctx.reaction || ctx.reaction.open === true) {
-            // 対象ありのリアクションは通常の結果カードを出さない(2026-07-15 ユーザー確定)。書き換わった
+            // 対象ありのリアクションは通常の結果カードを出さない。書き換わった
             // シークレットリアクションカードが結果カードそのもの。再判定/修正の導線もそこへ載せる
             // (recheckCtx は下の completeReactionFromCheck がリアクションカードに保存する)。
-            // 対象のない対決判定へのリアクション(2026-07-19 ユーザー是正)は**通常の結果カード**を出す——カード値・
+            // 対象のない対決判定へのリアクションは**通常の結果カード**を出す——カード値・
             // 能力値等の計算内訳を持つ個別カードがリアクターごとに公開で残る(対決の帰結は能動側の
             // 対決判定カードにライブ表示)。再判定/修正の導線もこのカードに載る
             resultMessage = await TnxCheckFlow._postResultChat({ ctx, card, suit, result, fromDeck, trumpUsed, suitMismatch, checkSources: checkInfo.sources, recheckCtx });
         }
 
-        // 完了継続の初回適用(2026-09-07 一本化)。種別・実行順・ポリシーの正本は CONTINUATIONS で、
+        // 完了継続の初回適用。種別・実行順・ポリシーの正本は CONTINUATIONS で、
         // ここは表を順に回すだけ。再判定(ctx.recheckMessageId)では _applyRecheckReplacement 内の
-        // _rerunContinuation が種別ごとに再実行するため、ここでは二重実行しないようゲートする(2026-07-15)。
+        // _rerunContinuation が種別ごとに再実行するため、ここでは二重実行しないようゲートする。
         const contEnv = {
             messageId: resultMessage?.id ?? null,
             actorId:   ctx.actorId,
@@ -1367,7 +1364,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         await runContinuations("beforeSync");
 
         // RL 要求フロー: GM に結果を送信(再判定でも要求カードは追随させるためゲートしない)。
-        // FS 支援判定は、支援者が判定時に選んだ「支援する対象」を結果に載せる(per-target・2026-07-26)。
+        // FS 支援判定は、支援者が判定時に選んだ「支援する対象」を結果に載せる(per-target)。
         if (ctx.focusSupportTargetId) result.focusSupportTargetId = ctx.focusSupportTargetId;
         if (ctx.requestMessageId) {
             TnxSocketHandler.emitCheckResult(ctx.requestMessageId, ctx.actorId, result);
@@ -1376,7 +1373,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 残りの継続(表の並び順が実行順)
         await runContinuations("afterSync");
 
-        // 解決後の消費(2026-12-13): 攻撃以外は結果が出た今。成功したとき(目標値の無い判定はファンブル等を除く)
+        // 解決後の消費: 攻撃以外は結果が出た今。成功したとき(目標値の無い判定はファンブル等を除く)
         if (afterConsume && !ctx.attack?.isAttack && afterConsumptionApplies(result)) {
             await consumeAfterResolution(actor, afterConsume, result);
         }
@@ -1398,27 +1395,27 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             flags: {
                 [SYSTEM_ID]: {
                     checkResult: { actorId: ctx.actorId, result },
-                    // 用途の適用効果(あれば)。カードに「効果を適用」ボタンを出す(2026-07-10)
+                    // 用途の適用効果(あれば)。カードに「効果を適用」ボタンを出す
                     ...(ctx.usageEffects ? { usageEffects: ctx.usageEffects } : {}),
-                    // 再判定スナップショット(あれば・常時保存)。導線は数字クリック/付与/GMメニュー(2026-07-14)
+                    // 再判定スナップショット(あれば・常時保存)。導線はコンテキストメニュー/再判定付与
                     ...(recheckCtx ? { checkRecheck: recheckCtx } : {}),
                 },
             },
         });
     }
 
-    /** 結果カードの本文を構築する(新規投稿と再判定の置き換え着地で共用・2026-07-14 抽出)。
+    /** 結果カードの本文を構築する(新規投稿と再判定の置き換え着地で共用)。
      *  基底コンテキスト(buildCheckCardContext=カード行・標準計算行)に結果カード固有分
-     *  (成否・目標値・差分値・制御判定)を足す(2026-07-19 基底化)。 */
+     *  (成否・目標値・差分値・制御判定)を足す。 */
     static async _renderResultContent({ ctx, card, suit, result, fromDeck, trumpUsed, suitMismatch = false, checkSources = [], isRecheck = false, infoDisclosed = false }) {
         const actor = game.actors.get(ctx.actorId);
         const TYPE_LABEL = { skillCheck: "技能判定", controlCheck: "制御判定", abilityCheck: "能力値判定" };
         const isControlCheck = ctx.type === "controlCheck";
-        // 登場判定(2026-08-16)・情報収集判定(14-9): 用途を持たない判定のため、専用カードは
+        // 登場判定・情報収集判定: 用途を持たない判定のため、専用カードは
         // 判定文脈をキーにした描画の分岐で実現する(攻撃カード・移動カードと同型)
         const appearance = appearanceCardInfo(ctx.appearance, result);
         const purchase = purchaseCardInfo(ctx.purchase, result);
-        // 帰結行は開示の実適用と一致させる(KI-042): 初回描画では出さず、適用後に GM が挿入する。
+        // 帰結行は開示の実適用と一致させる: 初回描画では出さず、適用後に GM が挿入する。
         // 再判定の置き換え再構築では checkResult.infoDisclosed フラグから引き継ぐ
         const infoCheck = ctx.infoGathering
             ? { title: ctx.infoGathering.title ?? "", disclosed: infoDisclosed === true }
@@ -1441,7 +1438,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 cardImg:      card.img,
                 isControlCheck,
                 hasTargetValue: ctx.targetValue !== null,
-                // 差分値の表示規約(Check_Rules 2026-07-08): 目標値があれば判定の種類を問わず必ず表示
+                // 差分値の表示規約(Check_Rules): 目標値があれば判定の種類を問わず必ず表示
                 diffDisplay:  Number.isFinite(result.diff) ? (result.diff >= 0 ? `+${result.diff}` : `${result.diff}`) : null,
                 // 強制失敗は目標値なし(登場：不可)でも成否バナーを出す(必ず「失敗」+理由)
                 showSuccess:  !isControlCheck
@@ -1452,7 +1449,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 再判定の置き換え着地(2026-07-14 ユーザー確定)。新カードを投稿せず、元の結果カード/攻撃カードの
+     * 再判定の置き換え着地。新カードを投稿せず、元の結果カード/攻撃カードの
      * 達成値を再判定の結果で置き換える。内訳も新しい判定の構成のみに差し替える(元判定に働いた
      * 一回性の増強はルール上失われるため=事後修正 checkMods もリセット)。
      * - 攻撃: リアクションのやり直しはしない=解決済みなら保存済みの相手値で成否・差分を再解決
@@ -1466,7 +1463,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const blocked = TnxCheckFlow.recheckBlockReason(message);
         if (blocked) { ui.notifications.warn(blocked); return false; }
 
-        // 判定へのリアクション(6-5): リアクションのやり直しはしない=保存済みのリアクションで勝敗を導き直す
+        // 判定へのリアクション: リアクションのやり直しはしない=保存済みのリアクションで勝敗を導き直す
         // (対象のない対決判定へのリアクションと同じ)。負けていれば判定は失敗・達成値 0
         const crF = ctx.attack ? null : message.getFlag(SYSTEM_ID, "checkReaction");
         let checkReactionPatch = null;
@@ -1498,7 +1495,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (checkReactionPatch) patch[`flags.${SYSTEM_ID}.checkReaction`] = checkReactionPatch;
 
         if (ctx.attack) {
-            // 命中判定は全対象で共有(複数対象一括・2026-07-15)。再ロールした達成値で対象リスト全体を
+            // 命中判定は全対象で共有(複数対象一括)。再ロールした達成値で対象リスト全体を
             // 再解決し(リアクションのやり直しはしない)、上位状態も導き直す。
             const prev = message.getFlag(SYSTEM_ID, "attackCheck") ?? {};
             const { buildAttackCardContent, rebuildRecheckedTargets } = await import("./attack-flow.mjs");
@@ -1513,15 +1510,15 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // (リアクションのやり直しはしない=対象リストの再解決と同型)
             if (overall === "open") {
                 if (prev.openReactions?.length) {
-                    // 2026-07-18 任意・複数化: 成立の最高達成値1件との受動有利で再導出
+                    // 任意・複数化: 成立の最高達成値1件との受動有利で再導出
                     if (resolveOpenReactions(result.achievement ?? 0, prev.openReactions).failed) overall = "failed";
                 } else if (prev.openReaction?.resolved && prev.openReaction.mode) {
-                    // 旧形式(先着1件・2026-07-17)の互換
+                    // 旧形式(先着1件)の互換
                     const { hit } = resolveOpposed(result.achievement ?? 0, prev.openReaction.reactionAchievement ?? 0);
                     if (!hit) overall = "failed";
                 }
             }
-            // 移動(2026-07-19 ユーザー確定): 達成値10未満(=0段階)はその時点で移動失敗=判定失敗扱い。
+            // 移動: 達成値10未満(=0段階)はその時点で移動失敗=判定失敗扱い。
             // 再判定で回復すれば failedReason も外す
             if (ctx.attack.movement && overall !== "fumble" && overall !== "miss") {
                 const movementFailed = movementStagesFromAchievement(Number(result.achievement) || 0) === 0;
@@ -1529,7 +1526,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 patch[`flags.${SYSTEM_ID}.attackCheck.failedReason`] = movementFailed ? "movement" : null;
             }
             // 対象なしの対決で openReactions が未作成(作成時に全体失敗/移動失敗だった)なら、
-            // 仕切り直しで器を敷く=回復時にリアクション導線が開くように(2026-07-19)
+            // 仕切り直しで器を敷く=回復時にリアクション導線が開くように
             if (!(prev.targets?.length) && !prev.openReactions
                 && overall !== "fumble" && overall !== "miss") {
                 if (isOpposedConfrontation(ctx.attack.confrontation) && !prev.insensibleBy) {
@@ -1557,7 +1554,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             });
         } else if (ctx.reaction && ctx.reaction.open !== true) {
             // 対象ありのリアクション: 元カードが「リアクション判定の結果カード」。本文を基底＋対決情報で
-            // 再構築する(2026-07-19 基底化=内訳も新しい判定の構成に差し替え)。対決の再解決・フラグ更新は
+            // 再構築する(内訳も新しい判定の構成に差し替え)。対決の再解決・フラグ更新は
             // 下の _rerunContinuation(completeReactionFromCheck allowResolved)が行う。
             // 対象のない対決判定へのリアクションは通常の結果カードのため下の通常再描画に乗せる
             const { buildReactionResultContent } = await import("./attack-flow.mjs");
@@ -1581,7 +1578,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         await TnxCheckFlow._resolveReactionEffects(message, patch);
         await TnxSocketHandler.applyMessagePatch(message, patch);
         // 攻撃の再判定: 未解決の個別リアクションカードを新しい攻撃達成値へ追従(全体失敗なら削除)。
-        // 攻撃カードの author=攻撃者か GM の場合のみ(従来どおり。リアクションカードの更新権限がある)
+        // 攻撃カードの author=攻撃者か GM の場合のみ(リアクションカードの更新権限がある)
         if (ctx.attack && (game.user.isGM || message.isAuthor)) {
             const { refreshReactionCardsAfterRecheck } = await import("./attack-flow.mjs");
             await refreshReactionCardsAfterRecheck(message, {
@@ -1590,18 +1587,18 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             });
         }
 
-        // 継続処理の再実行(2026-07-15・リアクション対決再解決/治療等の失敗→成功のみ適用/NPC・移動は表示のみ)。
+        // 継続処理の再実行(リアクション対決再解決/治療等の失敗→成功のみ適用/NPC・移動は表示のみ)。
         // 各ハンドラが所有権に応じて GM 委譲するため、再判定者クライアントでそのまま呼ぶ。
         await TnxCheckFlow._rerunContinuation(ctx, result, { oldSuccess, messageId: message.id });
         return true;
     }
 
     /**
-     * 再判定(カードを出し直して判定値を再決定・2026-07-11 ユーザー確定)用のコンテキストを、
+     * 再判定(カードを出し直して判定値を再決定)用のコンテキストを、
      * 結果カードのフラグに保存できる形で組み立てる。**スナップショットは常時保存**し、
      * プレイヤーの直接入口(数字クリック)だけを用途の「再判定可能」(allowRecheck)でゲートする——
      * 事後付与(grantRecheck=達成値クリック)や GM メニューが判定後に働くための前提。
-     * 継続処理を持つ判定の再判定(2026-07-15 ユーザー確定・全種対応)。継続文脈を rc に載せ、
+     * 継続処理を持つ判定の再判定(全種対応)。継続文脈を rc に載せ、
      * 再判定/修正の着地で `_rerunContinuation` が種別ごとに再実行する(ポリシーは CONTINUATIONS)。
      * よって除外はしない(スナップショットは常時保存)。
      * @param {object} ctx 判定コンテキスト
@@ -1639,7 +1636,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             substitution:    ctx.substitution ?? null,
             manualMod:       ctx.manualMod ?? 0,
             requestMessageId: ctx.requestMessageId ?? null,
-            // 強制失敗(2026-08-15): 再判定でも失敗は覆らない(判定し直す権利はあるが帰結は同じ)
+            // 強制失敗: 再判定でも失敗は覆らない(判定し直す権利はあるが帰結は同じ)
             forcedFailure:   ctx.forcedFailure ?? null,
             ...(ctx.attack ? { attack: ctx.attack } : {}),
             ...(ctx.usageEffects ? { usageEffects: ctx.usageEffects } : {}),
@@ -1648,9 +1645,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 継続処理を再判定/修正の結果で再実行する(2026-07-15)。種別と再実行ポリシーは
-     * CONTINUATIONS レジストリが正本(2026-07-16 一本化)。継続は1判定に1種のため、
-     * 最初に見つかったキーだけを扱う(従来の分岐と同じ)。
+     * 継続処理を再判定/修正の結果で再実行する。種別と再実行ポリシーは
+     * CONTINUATIONS レジストリが正本。継続は1判定に1種のため、
+     * 最初に見つかったキーだけを扱う。
      * @param {object} cc 継続キーを持つオブジェクト(ctx か checkRecheck スナップショット)
      * @param {object} result 新しい判定結果(success/achievement/fumble)
      * @param {{oldSuccess?:boolean}} [opts] 旧成否(rerunOnSuccessOnly の遷移ゲート)
@@ -1667,10 +1664,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 再判定を不可にする理由を返す(なければ null)。導線3種(数字クリック/付与クリック/GMメニュー)と
+     * 再判定を不可にする理由を返す(なければ null)。導線(コンテキストメニュー/再判定付与の達成値クリック)と
      * startRecheck 本体が共用する。
-     * - 一度だけ(2026-07-14 ユーザー確定): 再判定系は「1度だけ」の能力=置き換え済みカードは不可。
-     * - ダメージ算出後(2026-07-14 ユーザー確定): 再判定系のタイミングは「判定の成功/失敗時」であり、
+     * - 一度だけ: 再判定系は「1度だけ」の能力=置き換え済みカードは不可。
+     * - ダメージ算出後: 再判定系のタイミングは「判定の成功/失敗時」であり、
      *   ダメージ算出後はタイミングが合わないため不可(巻き戻し禁止ではなくタイミング不一致が理由)。
      * @param {ChatMessage} message
      * @returns {string|null} 警告文(可能なら null)
@@ -1685,9 +1682,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 再判定を開始する(数字クリック/再判定付与の達成値クリック/GMメニューから)。
+     * 再判定を開始する(コンテキストメニュー/再判定付与の達成値クリックから)。
      * 保存済みコンテキストで判定フローを開き直し(カードを出し直して判定値を再決定)、
-     * 完了時に元カードの達成値を置き換える(recheckMessageId・2026-07-14 確定)。
+     * 完了時に元カードの達成値を置き換える(recheckMessageId)。
      * 使用回数は元判定で消費済みのため再消費しない。
      * @param {ChatMessage} message 再判定する結果カード
      * @param {object} [opts]
@@ -1702,7 +1699,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (blocked) { ui.notifications.warn(blocked); return; }
         const actor = game.actors.get(rc.actorId);
         if (!actor) { ui.notifications.warn("再判定するアクターが見つかりません。"); return; }
-        // 誰でも再判定を始められる(2026-12-12)。カードは押した人の手札か山札から出す
+        // 誰でも再判定を始められる。カードは押した人の手札か山札から出す
         if (!game.user.isGM && !rc.allowRecheck && !granted && !mergeSkill) {
             ui.notifications.warn("この判定には再判定を可能にする能力が必要です。");
             return;
@@ -1716,7 +1713,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (mergeSkill) {
             if (!skillIds.includes(mergeSkill.id)) {
                 skillIds   = [...skillIds, mergeSkill.id];
-                // 技能名の表示は 〈〉 整形(2026-07-18)
+                // 技能名の表示は 〈〉 整形
                 const mergeLabel = formatSkillName(mergeSkill.name);
                 skillLabel = skillLabel ? `${skillLabel}+${mergeLabel}` : mergeLabel;
             }
@@ -1771,8 +1768,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 damageType: supplied.damageType || rc.attack.weaponDamageType || rc.attack.damageType,
                 damageTypeOptions: supplied.damageTypeOptions } } : {}),
             ...(rc.usageEffects ? { usageEffects: rc.usageEffects } : {}),
-            // 継続文脈を再判定の実行 ctx へ引き継ぐ(_applyRecheckReplacement が種別ごとに再実行する・
-            // 2026-07-15)。種別は CONTINUATIONS レジストリから導出(2026-07-16 一本化)
+            // 継続文脈を再判定の実行 ctx へ引き継ぐ(_applyRecheckReplacement が種別ごとに再実行する)。種別は CONTINUATIONS レジストリから導出
             ...Object.fromEntries(Object.keys(CONTINUATIONS)
                 .filter(k => rc[k]).map(k => [k, rc[k]])),
             allowRecheck:    rc.allowRecheck === true, // 元と同じゲート(付与再判定で権利は増やさない)
@@ -1780,16 +1776,16 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             allowSuitChange: rc.allowSuitChange === true,
             usageAllowsSuitChange: rc.usageAllowsSuitChange ?? supplied.allowSuitChange ?? false,
             isRecheck:       true,
-            recheckMessageId: message.id, // 置き換え着地(2026-07-14): 完了時に元カードの達成値を置き換える
+            recheckMessageId: message.id, // 置き換え着地: 完了時に元カードの達成値を置き換える
         });
         return true;
     }
 
-    // ─── 達成値クリック待ちアクション(2026-07-11) ─────────────────────────────
+    // ─── 達成値クリック待ちアクション ─────────────────────────────
     // 用途の使用で「クリック待ち」モードに入り、チャットカードのクリックで発動する
     // 事後系メカニクスの共通機構。kind で動作とクリック先を分岐する:
     //   - "recheck"(再判定を付与): 結果カードの達成値クリック=その判定に起動技能を組み合わせた再判定。
-    //     宣言用途からの付与は判定でない=参加技能が無いため組み合わせずに再判定する(merge=false・2026-07-13)
+    //     宣言用途からの付与は判定でない=参加技能が無いため組み合わせずに再判定する(merge=false)
     // 排他(同時に1つ)・同じ用途の再使用でキャンセル。発動条件(失敗時のみ等)は自動強制しない(卓裁定)。
 
     /** @type {{kind:"recheck"|"protect"|"negate"|"evade", actorId:string, skillItemId:string, skillName:string, usageId:string, consumeUses:Array, merge:boolean}|null} */
@@ -1809,7 +1805,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * @param {Item} skill 用途の親技能
      * @param {{usageId?:string, consumeUses?:Array, merge?:boolean}} [opts]
      *   merge: 再判定の付与で起動技能を組み合わせるか(check 用途=true。宣言用途は判定でない=
-     *   参加技能が無いため false で素の再判定権のみ付与・2026-07-13 ユーザー確定)
+     *   参加技能が無いため false で素の再判定権のみ付与)
      */
     static startAchievementAction(kind, actor, skill, { usageId = "", usage = null, consumeUses = [], merge = true, asOther = null } = {}) {
         const MSG = {
@@ -1819,7 +1815,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                     ? `結果カードの達成値をクリックすると、その判定に「${skill.name}」を組み合わせて再判定します（「${skill.name}」をもう一度使用するとキャンセル）。`
                     : `結果カードの達成値をクリックすると、その判定を再判定します（「${skill.name}」をもう一度使用するとキャンセル）。`,
             },
-            // 防御タイプの神業(17-2): 発動点はそれぞれ別のカード
+            // 防御タイプの神業: 発動点はそれぞれ別のカード
             protect: {
                 cancel: "防御をキャンセルしました。",
                 start:  `ダメージ・チャットカードの対象をクリックすると、「${skill.name}」でそのダメージを防ぎます（「${skill.name}」をもう一度使用するとキャンセル）。`,
@@ -1838,7 +1834,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             ui.notifications.info(MSG.cancel);
             return;
         }
-        // usage=待ち受け開始時の用途そのもの(他の神業として使う神業は参照先の用途を持つ・17-5)・
+        // usage=待ち受け開始時の用途そのもの(他の神業として使う神業は参照先の用途を持つ)・
         // asOther=その参照先(印に添える)
         TnxCheckFlow._clickState = {
             kind, actorId: actor.id, skillItemId: skill.id, skillName: skill.name, usageId, usage, consumeUses, merge, asOther,
@@ -1861,7 +1857,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (!state) return;
         if (state.kind === "protect") return;      // 防御(適用前に防ぐ)の発動点はダメージカードの対象行(damage-flow 側)
         if (state.kind === "evade") return;        // 回避の発動点は攻撃カードの自分の対象行(attack-flow 側)
-        if (state.kind === "negate") {             // 打ち消し(17-2): その判定を失敗させる(miracle-flow 側)
+        if (state.kind === "negate") {             // 打ち消し: その判定を失敗させる(miracle-flow 側)
             const { handleNegateAchievementClick } = await import("./miracle-flow.mjs");
             await handleNegateAchievementClick(message);
             return;
@@ -1887,13 +1883,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
     /**
      * 判定の事後修正を適用する(GM の手動修正と、判定へのリアクションの一覧の更新)。技能による事後修正
-     * (用途「判定を修正」)は 2026-12-13 に廃止。フラグの達成値を更新し、目標値つき判定は
+     * (用途「判定を修正」)はない。フラグの達成値を更新し、目標値つき判定は
      * 成否・差分値を再計算、攻撃カードは解決済みなら対決を再解決する(ダメージカード算出後は不可)。
      * 修正の内訳はフラグ checkMods に積み、カードにライブ描画する。
      * 事後修正された判定を再判定すると修正はリセットされる(再判定はスナップショット=元の構成から
-     * 再実行するため・2026-07-11 ユーザー確定)。
-     * manual: GMメニュー「達成値を修正(手動)」からの裁定ツール経路({label, mod} 確定済み・
-     * 消費なし・ダメージ算出後も制限しない=2026-07-14)。
+     * 再実行するため)。
+     * manual: GMメニュー「達成値を修正(手動)」からの裁定ツール経路({label,mod} 確定済み・
+     * 消費なし・ダメージ算出後も制限しない)。
      */
     static async _applyCheckModify(message, { manual = null, checkReactions = null, unlockMismatch = false } = {}) {
         // unlockMismatch: GM メニュー「スート不一致を解除（手動）」(unlockSuitMismatch)。不一致を外して手動修正を適用する
@@ -1906,20 +1902,20 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const attackF = message.getFlag(SYSTEM_ID, "attackCheck");
         const checkF = message.getFlag(SYSTEM_ID, "checkResult");
         if (!checkF && !attackF) return;
-        // 判定へのリアクション(6-5): checkReactions はリアクションの一覧の更新(修正値なし・行を積まない)。
+        // 判定へのリアクション: checkReactions はリアクションの一覧の更新(修正値なし・行を積まない)。
         // 締切(ダメージ算出)は呼び出し側で検査済み。21固定でもリアクションに負ければ失敗する
         const crF = attackF ? null : (message.getFlag(SYSTEM_ID, "checkReaction") ?? null);
         const reactionUpdate = Array.isArray(checkReactions) && !!crF;
         if (Array.isArray(checkReactions) && !crF) return;
 
         // ダメージ算出後の攻撃は修正不可(算出済みダメージの巻き戻しは整合を壊す)。
-        // 手動修正(GMメニュー・manual)は卓の最終裁定ツールのため制限しない(2026-07-14)
+        // 手動修正(GMメニュー・manual)は卓の最終裁定ツールのため制限しない
         if (!manual && !reactionUpdate && TnxCheckFlow._damageRolledForCheck(message)) {
             ui.notifications.warn("ダメージカードを出した後の攻撃判定は修正できません。");
             return;
         }
 
-        // A の 21固定=バフもデバフも無視する完全固定(2026-07-15 ユーザー確定)。engine 段階でも報酬点・
+        // A の 21固定=バフもデバフも無視する完全固定。engine 段階でも報酬点・
         // 能力値・判定バフ/ボーナス・状況修正は無視済みだが、事後修正(判定へのリアクションの一覧の更新)も弾く。
         // GM 手動(manual)は管理者権限の最終裁定として通す。
         if (!reactionUpdate && checkF?.result?.fixedAt21 === true && !(manual && game.user.isGM)) {
@@ -1936,7 +1932,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // 手動修正(GMメニュー「達成値を修正」): 差分/上書きは呼び出し側で確定済み
             ({ mod, label, overrideTo } = manual);
         } else {
-            // 技能による事後修正(用途「判定を修正」)は廃止(2026-12-13)。手動修正・リアクション以外では何もしない
+            // 技能による事後修正(用途「判定を修正」)はない。手動修正・リアクション以外では何もしない
             return;
         }
 
@@ -1946,7 +1942,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             (message.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21 && !(manual && game.user.isGM)))) return;
 
         // 達成値の更新と帰結の再計算(上書きは差分に正規化済み=既存の合算機構にそのまま乗る)。
-        // 事後修正でも達成値は 0 未満にならない(下限クランプ・2026-07-15 ユーザー確定)
+        // 事後修正でも達成値は 0 未満にならない(下限クランプ)
         const newAch = Math.max(0, prevAch + mod);
         const mods = foundry.utils.deepClone(message.getFlag(SYSTEM_ID, "checkMods") ?? { rows: [] });
         if (!reactionUpdate) mods.rows.push({ label, value: mod, ...(overrideTo !== undefined ? { overrideTo } : {}) });
@@ -1955,13 +1951,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const patch = {};
         if (!reactionUpdate || mods.rows.length) patch[`flags.${SYSTEM_ID}.checkMods`] = mods;
         // 継続再実行の遷移判定用(目標値つきは下で更新)。不一致を解除した目標値の無い判定は成否を持たない。
-        // 目標値の無い判定の成否「なし」(null)は、そのまま残す(失敗にしない・2026-12-09)
+        // 目標値の無い判定の成否「なし」(null)は、そのまま残す(失敗にしない)
         let newSuccess = unlockMismatch ? null : (checkF?.result?.success ?? null);
         if (checkF) {
             patch[`flags.${SYSTEM_ID}.checkResult.result.achievement`] = newAch;
             if (unlockMismatch) patch[`flags.${SYSTEM_ID}.checkResult.result.suitMismatch`] = false;
             // 目標値つきは成否・差分値を再計算(差分値は成功時のみ=Check_Rules)。
-            // 強制失敗(2026-08-15)は達成値を修正しても成否が覆らない=成否の再計算をしない
+            // 強制失敗は達成値を修正しても成否が覆らない=成否の再計算をしない
             const tv = rc?.targetValue ?? checkF.result?.targetValue ?? null;
             if (rc?.forcedFailure || checkF.result?.forcedFailure || checkF.result?.fumble) {
                 newSuccess = false;
@@ -1977,7 +1973,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             }
             patch[`flags.${SYSTEM_ID}.checkResult.result.success`] = newSuccess;
         }
-        // 判定へのリアクション(6-5): リアクション前の達成値で勝敗を導き直す。負けていれば判定は失敗・達成値 0
+        // 判定へのリアクション: リアクション前の達成値で勝敗を導き直す。負けていれば判定は失敗・達成値 0
         let effectiveAch = newAch;
         let reactionFailed = null;
         if (crF && checkF) {
@@ -2027,7 +2023,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             }
             // 対象のない対決判定へのリアクション: 保存済みのリアクション達成値で再解決(ライブ成否)
             if (attackState === "open" || attackState === "failed") {
-                // 移動(2026-07-19): 達成値10未満(=0段階)は移動失敗=判定失敗扱い(回復すれば解除)
+                // 移動: 達成値10未満(=0段階)は移動失敗=判定失敗扱い(回復すれば解除)
                 let movementFailed = false;
                 if (attackF.movement) {
                     movementFailed = movementStagesFromAchievement(newAch) === 0;
@@ -2036,11 +2032,11 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 if (movementFailed) {
                     patch[`flags.${SYSTEM_ID}.attackCheck.state`] = "failed";
                 } else if (attackF.openReactions?.length) {
-                    // 2026-07-18 任意・複数化: 成立の最高達成値1件との受動有利で再導出
+                    // 任意・複数化: 成立の最高達成値1件との受動有利で再導出
                     const { failed } = resolveOpenReactions(newAch, attackF.openReactions);
                     patch[`flags.${SYSTEM_ID}.attackCheck.state`] = failed ? "failed" : "open";
                 } else if (attackF.openReaction?.resolved && attackF.openReaction.mode) {
-                    // 旧形式(先着1件・2026-07-17)の互換
+                    // 旧形式(先着1件)の互換
                     const { hit } = resolveOpposed(newAch, attackF.openReaction.reactionAchievement ?? 0);
                     patch[`flags.${SYSTEM_ID}.attackCheck.state`] = hit ? "open" : "failed";
                 } else if (attackF.movement) {
@@ -2079,19 +2075,19 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             TnxSocketHandler.emitCheckResult(rc.requestMessageId, rc.actorId, updatedResult);
         }
 
-        // 継続処理の再実行(再判定と同型・2026-07-15): rc に載る継続文脈を新達成値で再実行。
+        // 継続処理の再実行(再判定と同型): rc に載る継続文脈を新達成値で再実行。
         // リアクション=対決再解決/治療・回復・controlNegate=失敗→成功のみ適用/NPC・移動=表示のみ。
         await TnxCheckFlow._rerunContinuation(rc, updatedResult,
             { oldSuccess: checkF?.result?.success === true, messageId: message.id });
     }
 
     /**
-     * GMメニュー「達成値を修正(手動)」(2026-07-14 ユーザー確定): 加減算(既定)か上書き(チェック)で
+     * GMメニュー「達成値を修正(手動)」: 加減算(既定)か上書き(チェック)で
      * 達成値を修正し、事後修正(手動修正)行として適用する。処理が壊れた時の卓の最終裁定ツールの
      * ため制限しない(ダメージ算出後も可)。
      */
     static canManageCheckResult(message) {
-        // 誰でも使える(2026-12-12)
+        // 誰でも使える
         return !!message?.getFlag(SYSTEM_ID, "checkRecheck");
     }
 
@@ -2123,7 +2119,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * GMメニュー「スート不一致を解除（手動）」(2026-12-07): 判定の後でスートを変える効果(アウトフィットのフォーリングスター
+     * GMメニュー「スート不一致を解除（手動）」: 判定の後でスートを変える効果(アウトフィットのフォーリングスター
      * 「判定したカードを任意のスートに変更する」など)のため、スート不一致で不成立のカードを成立させる。
      * 新しい達成値を入れると不一致を外し、手動修正の行として達成値を置く(攻撃は対象をリアクション待ちから
      * 解決し直し、リアクションの判定は対決を解決し直す)。
@@ -2225,7 +2221,7 @@ export function renderRecheckButton(message, html) {
         };
         for (const r of mods.rows) {
             const v = Number(r.value) || 0;
-            // 上書き(2026-07-14)は「→N」表記(内部では差分に正規化して合算している)
+            // 上書きは「→N」表記(内部では差分に正規化して合算している)
             line(`修正（${esc(r.label)}）`, r.overrideTo !== undefined ? `→${r.overrideTo}` : (v >= 0 ? `+${v}` : String(v)));
         }
         host.appendChild(area);

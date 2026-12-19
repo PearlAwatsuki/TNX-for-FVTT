@@ -90,7 +90,7 @@ describe("detectUsageDefect()（用途不備検知・旧 _detectUsageDefect）",
     });
 });
 
-describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列挙・KI-025）", () => {
+describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列挙）", () => {
     // Foundry の Collection は for...of で値を返すため、Map 互換+値イテレータのモックを使う
     const mkActor = (items) => {
         const map = new Map(items.map(i => [i.id, i]));
@@ -122,7 +122,7 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
         expect(found.map(c => [c.item.id, c.usage._id])).toEqual([["m1", "u1"]]);
     });
 
-    it("指定技能自身(excludeItemId)の用途は除外する(従来のアイテム起動側が受け持つ)", () => {
+    it("指定技能自身(excludeItemId)の用途は除外する(アイテム起動側が受け持つ)", () => {
         const perception = { id: "p1", type: "generalSkill", system: { identificationKey: "perception", suits: all, actions: [
             { _id: "u1", type: "check", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
         ] } };
@@ -139,7 +139,7 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
         expect(enumerateRequestComboCandidates(actor, "perception", { excludeItemId: "p1" })).toEqual([]);
     });
 
-    it("「判定」タイプ以外・通常判定へ流れない判定用途は候補にしない(2026-07-19 裁定=判定タイプ限定)", () => {
+    it("「判定」タイプ以外・通常判定へ流れない判定用途は候補にしない(判定タイプ限定)", () => {
         const perception = { id: "p1", type: "generalSkill", system: { identificationKey: "perception", suits: all } };
         const style = { id: "s1", type: "styleSkill", system: { identificationKey: "", suits: all, actions: [
             { _id: "a", type: "physicalAttack", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
@@ -154,7 +154,7 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
         ] } };
         const actor = mkActor([perception, style]);
         const found = enumerateRequestComboCandidates(actor, "perception", { excludeItemId: "p1" });
-        // 廃止した再判定フラグは候補を除外しない。通常の判定用途(c/i)が残る。
+        // 旧再判定フラグは候補を除外しない。通常の判定用途(c/i)が残る。
         expect(found.map(c => c.usage._id)).toEqual(["c", "i"]);
     });
 
@@ -173,12 +173,12 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
     });
 });
 
-describe("buildRequestUsageChoices()（判定要求の第2段プルダウンの用途リスト・KI-025 改）", () => {
+describe("buildRequestUsageChoices()（判定要求の第2段プルダウンの用途リスト）", () => {
     const perception = { id: "p1", type: "generalSkill", name: "知覚", system: { actions: [
         { _id: "u1", type: "check" },
         { _id: "u2", type: "declaration" },                       // 宣言=判定タイプでない
         { _id: "u3", type: "declaration", grantRecheck: true },   // バフ宣言=判定タイプでない
-        { _id: "u4", type: "dodge" },                             // 行動種別タイプ=対象外(2026-07-19 裁定)
+        { _id: "u4", type: "dodge" },                             // 行動種別タイプ=対象外
         { _id: "u5", type: "check", grantRecheck: true },         // 旧フラグがあっても通常の判定
     ] } };
     const style = { id: "s1", type: "styleSkill", name: "見切り", system: { actions: [] } };
@@ -190,7 +190,7 @@ describe("buildRequestUsageChoices()（判定要求の第2段プルダウンの�
         ];
         const choices = buildRequestUsageChoices(perception, combos);
         expect(choices.map(c => c.usage._id)).toEqual(["u1", "u5", "c1", "c2"]);
-        // 実効名の親名は素の名前(「判定（知覚）」・2026-07-19 ユーザー指摘=〈〉は付けない)
+        // 実効名の親名は素の名前(「判定（知覚）」。〈〉は付けない)
         expect(choices[0].label).toBe("判定（知覚）");
         expect(choices[2].label).toBe("判定（見切り）");
         // 名前つきのコンボ候補は「用途名（親名）」で由来を判別可能に
@@ -203,7 +203,7 @@ describe("buildRequestUsageChoices()（判定要求の第2段プルダウンの�
         expect(buildRequestUsageChoices(null, [])).toEqual([]);
     });
 
-    it("長すぎる用途名は「…」省略・親名(技能名)は必ず残す(2026-07-19 ユーザー指示)", () => {
+    it("長すぎる用途名は「…」省略・親名(技能名)は必ず残す", () => {
         const longName = "あ".repeat(30);
         const combos = [{ item: style, usage: { _id: "c1", type: "check", name: longName } }];
         const [c] = buildRequestUsageChoices(null, combos);

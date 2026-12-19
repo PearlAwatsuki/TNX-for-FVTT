@@ -85,7 +85,7 @@ describe("OUTFIT_CATEGORIES", () => {
   });
 });
 
-describe("分類集合(フェーズ16-1・複数分類)", () => {
+describe("分類集合(複数分類)", () => {
   it("majorOfMinor: 小分類キーから大分類キーを引く(未知は空文字)", () => {
     expect(majorOfMinor("melee")).toBe("weapon");
     expect(majorOfMinor("biotech")).toBe("item");

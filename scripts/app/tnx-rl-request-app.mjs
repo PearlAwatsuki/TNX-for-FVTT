@@ -4,7 +4,7 @@
  * GM がシーンコントロールのボタンから開く ApplicationV2 フォーム。
  * 送信すると ChatMessage を生成し、対象 PL の手元に「判定する」ボタンが出現する。
  *
- * RL 要求フロー(フェーズ 8-5):
+ * RL 要求フロー:
  *   1. GM が判定要求ダイアログを開く（シーンコントロール → 判定要求ボタン）
  *   2. 判定種別・技能・目標値・対象 PL を入力して送信
  *   3. ChatMessage 生成 → 全クライアントに配信
@@ -32,8 +32,8 @@ function requestSkillNames() {
 }
 
 /**
- * 識別キーの列 → 指定技能の表示(**規則は全画面共通**＝`formatDesignatedSkills`・2026-08-15)。
- * **一般技能に限らず**スタイル技能・ワークス専用技能も引く(2026-08-12。指定技能を全技能へ
+ * 識別キーの列 → 指定技能の表示(**規則は全画面共通**＝`formatDesignatedSkills`)。
+ * **一般技能に限らず**スタイル技能・ワークス専用技能も引く(指定技能を全技能へ
  * 広げたため)。逆引きできないキーは生キーを出さず落とし、1 つも解決できないときだけ
  * 「（参照切れ）」にする(識別キーは保存する参照であって表示するものではない)。
  */
@@ -74,7 +74,7 @@ const SUIT_SYMBOLS = Object.freeze({
 
 /**
  * 判定種別のプルダウン選択肢(CHECK_TYPE_LABELS が正本)。テンプレートへ選択肢を書き写さない
- * ——写した側が欠けても気づけないため(2026-07-21 是正の一般化)。
+ * ——写した側が欠けても気づけないため。
  * @param {string} [selected]
  */
 export function checkTypeOptions(selected = "") {
@@ -98,7 +98,7 @@ export async function postCheckRequest({
     validSuits = [], targetValue = null, targetValueHidden = false,
     description = "", targets = [], extra = {},
 } = {}) {
-    // 指定技能は複数ありうる(FS判定の支援判定=2026-07-21)。単数の呼び出しはそのまま通す
+    // 指定技能は複数ありうる(FS判定の支援判定=)。単数の呼び出しはそのまま通す
     const keys = identificationKeys?.length ? [...identificationKeys]
                : (identificationKey ? [identificationKey] : []);
     const content = await foundry.applications.handlebars.renderTemplate(
@@ -148,7 +148,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
         form: {
             handler: TnxRlRequestApp._onSubmit,
             // 検証で弾いたときに閉じない(閉じると入力が全部消える)。送信できたら明示的に閉じる。
-            // 指定技能が必須になった 2026-08-12 以降は、弾かれる経路を普通に踏むため
+            // 指定技能は必須なので、弾かれる経路を普通に踏む
             closeOnSubmit: false,
         },
     };
@@ -162,9 +162,9 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
         // 技能プルダウン: 分類グループ(無条件取得技能/製作/芸術/操縦/社会/コネ)×正規ソート順
-        // =シートの技能リストと同じ並び(2026-07-19 ユーザー指示)
+        // =シートの技能リストと同じ並び
         const skillGroups = await loadGroupedGeneralSkillChoices();
-        // 読み込み元(アクトシートのプリセット・2026-07-20)。選ぶと各欄を自動投入する
+        // 読み込み元(アクトシートのプリセット)。選ぶと各欄を自動投入する
         const checkTypes = checkTypeOptions("skillCheck");
         const presetGroups = listCheckRequestPresets().map(g => ({
             label:   g.label,
@@ -184,10 +184,10 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     _onRender(context, options) {
         super._onRender(context, options);
         const el = this.element;
-        // 対象選択は4つのダイアログ共通の部品(2026-07-21)
+        // 対象選択は4つのダイアログ共通の部品
         this._picker = bindTargetPicker(el.querySelector(".tnx-target-picker"));
 
-        // 指定技能は複数可(2026-08-12)。状態はアプリ側に持ち、チップ列を描き直す
+        // 指定技能は複数可。状態はアプリ側に持ち、チップ列を描き直す
         this._skillKeys ??= [];
         this._wireSkillTags(el);
 
@@ -231,7 +231,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * 指定技能のタグ入力を配線する(2026-08-12)。**一般技能はプルダウン**(既存のグループ化選択肢)、
+     * 指定技能のタグ入力を配線する。**一般技能はプルダウン**(既存のグループ化選択肢)、
      * **スタイル技能・ワークス専用技能はドロップ**で足す——スタイルは 33 群あり、群ごとの
      * プルダウンを組むより辞典やシートから引いたほうが短い。一般技能も落とせる。
      * どちらから足しても同じチップ列に積まれるので、辞典をまたいだ指定が自然にできる。
@@ -320,19 +320,19 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static async _onSubmit(event, form, _formData) {
         const checkType = form.querySelector("[name=checkType]")?.value ?? "skillCheck";
 
-        // 指定技能（技能判定時のみ・複数可＝チップ列。2026-08-12）
+        // 指定技能（技能判定時のみ・複数可＝チップ列。）
         const identificationKeys = (checkType === "skillCheck") ? [...(this._skillKeys ?? [])] : [];
 
         // 技能/能力値ラベル
         let skillLabel;
         if (checkType === "skillCheck") {
             // 辞典に無い技能は**その場でアイテムを作ってドロップする**(ドロップが自由入力の役割を
-            // 果たす・2026-08-12 ユーザー指摘)。技能名の自由入力欄は廃止したので、指定は必須
+            // 果たす)。技能名の自由入力欄は無いので、指定は必須
             if (!identificationKeys.length) {
                 ui.notifications.warn("指定技能を1つ以上追加してください。");
                 return false;
             }
-            // 表示は指定技能の共通規則に通す(登場判定・情報項目と同じ書き方・2026-08-15)
+            // 表示は指定技能の共通規則に通す(登場判定・情報項目と同じ書き方)
             skillLabel = await requestSkillLabel(identificationKeys);
         } else {
             const abilityKey = form.querySelector("[name=abilityKey]")?.value ?? "reason";
@@ -362,7 +362,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
         // 説明文
         const description = form.querySelector("[name=description]")?.value?.trim() ?? "";
 
-        // 対象アクター(2026-07-19: ユーザー選択→アクター登録。判定ボタンはそのアクターの
+        // 対象アクター(ユーザーでなくアクターを登録する。判定ボタンはそのアクターの
         // 所有者権限を持つユーザーが押せる=接続状況・キャラクター割り当てに依存しない)
         const targets = toCheckRequestTargets(this._picker?.getTargets() ?? []);
         if (!targets.length) {
@@ -402,14 +402,14 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             targetValue,
         } = flagData;
 
-        // 技能判定(識別キーで技能を指定): 起動は唯一の起動関数へ集約(2026-07-15 ユーザー確定)。
+        // 技能判定(識別キーで技能を指定): 起動は唯一の起動関数へ集約。
         // 用途・コンボ・消費・判定ボーナス・適用効果はシートの技能クリックと全く同じ処理で解決し、
         // ここでは判定要求文脈(要求元・目標値・代用)だけを注入する。
-        // 代用判定(2026-07-09): 指定技能を持たなくてもハードブロックせず、別技能で代用できる
+        // 代用判定: 指定技能を持たなくてもハードブロックせず、別技能で代用できる
         // (可否・ペナルティの裁定は卓=修正は判定者が手入力)。組み合わせの可否はユーザー/RL が決める。
         // ※能力値判定・制御判定・技能名のみ(識別キー無し)の要求は技能アイテムを起動しないため直接 open。
         // 指定技能が複数の要求(FS判定の支援判定)は、どの技能で応じるかを先に選ぶ。
-        // 選んだ後は単数の要求と全く同じ経路を通る(KI-025 の二段階化には手を入れない)
+        // 選んだ後は単数の要求と全く同じ経路(用途を選ぶ第2段を含む)を通る
         const requestKeys = flagData.identificationKeys?.length
             ? flagData.identificationKeys
             : (identificationKey ? [identificationKey] : []);
@@ -422,10 +422,10 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 extra.substitution = resolved.substitution;
                 extra.manualMod = resolved.manualMod;
             }
-            // FS 支援判定(2026-08-05 ユーザー確定): 支援は普通にターゲットして行う。判定を行う時点で
+            // FS 支援判定: 支援は普通にターゲットして行う。判定を行う時点で
             // レティクルにした1体を支援対象とし、結果に載せて autoApplyFocusSupport が対象へ支援 AE を
             // 付与する。ターゲットが無い(または複数)ときは、他の用途と同じ対象選択ダイアログで1体を選ばせる
-            // (2026-08-06 ユーザー指摘＝中止でなくダイアログ。選ぶとレティクルも付与される)。以降のフローで
+            // (中止でなくダイアログ。選ぶとレティクルも付与される)。以降のフローで
             // レティクルが変わっても崩れないよう、押下時に確定して渡す。
             if (flagData.focusSystemKind === "support") {
                 let picked = [...(game.user?.targets ?? [])];
@@ -456,7 +456,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * 第2段: 指定技能で判定できる用途のプルダウン選択(KI-025 改・2026-07-19 ユーザー指示)。
+     * 第2段: 指定技能で判定できる用途のプルダウン選択。
      * 中身は用途名のリスト(buildRequestUsageChoices のラベル)。
      * @param {string} requestedLabel 〈〉整形済みの指定技能名
      * @param {Array<{item: Item, usage: object, label: string}>} choices
@@ -485,7 +485,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * 代用判定: 技能を選び、ペナルティ等の修正を手入力する(裁定は卓・2026-07-09)。
+     * 代用判定: 技能を選び、ペナルティ等の修正を手入力する(裁定は卓)。
      * @param {Actor} actor
      * @param {{matchedItem: Item|null, requestedLabel: string}} opts
      * @returns {Promise<?{item: Item, substitute: boolean, manualMod: number}>}
@@ -533,9 +533,9 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
 }
 
 /**
- * 指定技能(識別キー)への応答を解決する(判定要求と情報収集判定[14-9]で共用・2026-08-16 抽出)。
+ * 指定技能(識別キー)への応答を解決する(判定要求と情報収集判定で共用)。
  * 複数キーの選択 → 所持技能の実解決(REQUEST_SKILL_TYPES=一般/スタイル/ワークス) →
- * 用途・コンボ候補の選択(KI-025) → 代用判定、までを担い、起動パラメータを返す。
+ * 用途・コンボ候補の選択 → 代用判定、までを担い、起動パラメータを返す。
  * 起動そのものは呼び出し側が `activateItemCheck` で行う(唯一の起動関数への集約を保つ)。
  * @param {Actor} actor
  * @param {Array<string>} keys 指定技能の識別キー(1つ以上)
@@ -543,7 +543,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
  *          usedName: string}, manualMod?: number}>} null=キャンセル
  */
 export async function resolveDesignatedSkillResponse(actor, keys) {
-    // 統合リゾルバー(2026-08-26 設計)へ委譲: 指定技能(未所持はグレーアウト)・代用技能・
+    // 統合リゾルバーへ委譲: 指定技能(未所持はグレーアウト)・代用技能・
     // 代用判定を1つの縦積みボタンダイアログで選ぶ。指定充足(designationStandIn)は判定種別を
     // 持つ文脈(情報収集・登場)のみのため、判定要求(checkKind なし)では並ばない
     const label = await requestSkillLabel(keys);
@@ -560,11 +560,10 @@ export async function resolveDesignatedSkillResponse(actor, keys) {
 }
 
 /**
- * 判定要求カードの描画(目標値の可視性制御・「判定する」ボタン・結果の注入。フェーズ 8-5)。
+ * 判定要求カードの描画(目標値の可視性制御・「判定する」ボタン・結果の注入)。
  *
  * この描画は要求カードを作る側(TnxRlRequestApp)と対になるため、ここに置く
- * (2026-09-07 移設。従来は tnx.mjs のフック内に 70 行直書きされており、他のカードが
- * すべて機能側モジュールの render 関数を持つのに対して、ここだけ例外になっていた)。
+ * (他のカードと同じく、描画は機能側モジュールの render 関数が持つ)。
  *
  * @param {ChatMessage} message
  * @param {HTMLElement} html
@@ -608,7 +607,7 @@ export function renderCheckRequestCard(message, html) {
                     : result.success === false
                         ? ' <span class="cr-inline-failure"><i class="fas fa-times"></i> 失敗</span>'
                         : '';
-                // 代用判定(2026-07-09): 指定と別の技能で判定した事実を要求カードにも明示する
+                // 代用判定: 指定と別の技能で判定した事実を要求カードにも明示する
                 const subNote = result.substitution?.usedName
                     ? ` <span class="tnx-card__target-note">代用:${foundry.utils.escapeHTML(result.substitution.usedName)}</span>`
                     : '';
@@ -617,13 +616,13 @@ export function renderCheckRequestCard(message, html) {
             statusEl.replaceChildren(resultEl);
         } else if (flagData.status !== "closed") {
             // 未判定: 判定ボタンはそのアクターの所有者権限を持つユーザー(+GM)に出す
-            // (2026-07-19 ユーザー指示: 対象はアクター登録=ユーザー割り当て・接続状況に依存しない)
+            // (対象はアクター登録=ユーザー割り当て・接続状況に依存しない)
             const targetActor = game.actors.get(actorId);
             if (targetActor?.isOwner || game.user.isGM) {
                 const btn = document.createElement("button");
                 btn.type      = "button";
                 // テキストボタンは丸型(tnx-ring-btn)に詰め込まない。アイコンは判定=カードのため
-                // カードマーク(2026-07-09 修正。gavel=裁判官の木槌は「judgement」の誤訳由来)
+                // カードマーク(gavel=裁判官の木槌は「judgement」の誤訳由来)
                 btn.className = "tnx-chat-btn tnx-check-do-btn";
                 btn.innerHTML = '<i class="fas fa-diamond"></i> 判定する';
                 btn.addEventListener("click", () => {

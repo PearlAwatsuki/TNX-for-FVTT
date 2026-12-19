@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 目標値「制御値」の用途で、対象の制御値を目標値にする(攻撃に限らない・2026-12-13 ユーザー指示)
+// 目標値「制御値」の用途で、対象の制御値を目標値にする(攻撃に限らない)
 const { controlTargetRef, controlTargetValue } = await import("../../scripts/rules/control-target.mjs");
 
 describe("制御値が目標値になる対象", () => {

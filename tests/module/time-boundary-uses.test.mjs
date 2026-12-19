@@ -14,7 +14,7 @@ const consumable = (id, value, max, isConsumption = true) => ({
     system: { isConsumption, quantity: { value, max } },
 });
 
-describe("planItemBoundaryUpdates()（境界でのアイテム側リセット・15-2）", () => {
+describe("planItemBoundaryUpdates()（境界でのアイテム側リセット）", () => {
     it("「カット中N回」はカット終了で消費が戻る", () => {
         expect(planItemBoundaryUpdates([withUses("a", "cut", 2)], TNX_BOUNDARIES.cutEnd))
             .toEqual([{ _id: "a", "system.uses.spent": 0 }]);
@@ -94,7 +94,7 @@ describe("planItemBoundaryUpdates()（境界でのアイテム側リセット・
     });
 });
 
-describe("故障・破壊のアクト終了解除（15-5）", () => {
+describe("故障・破壊のアクト終了解除", () => {
     const broken = (id, malfunction, destroyed) => ({
         id, type: "weapon",
         system: { isMalfunction: malfunction, isDestroyed: destroyed },
@@ -119,7 +119,7 @@ describe("故障・破壊のアクト終了解除（15-5）", () => {
     });
 });
 
-describe("改造のアクト終了リセット（16-4 是正・KI-045）", () => {
+describe("改造のアクト終了リセット", () => {
     const modded = (id, rows) => ({ id, type: "weapon", system: { modifications: rows } });
 
     it("アクト終了で改造行が全て除去される（改造はアクト終了で元に戻る）", () => {
@@ -136,7 +136,7 @@ describe("改造のアクト終了リセット（16-4 是正・KI-045）", () =>
     });
 });
 
-describe("複数の制限の戻し(2026-12-12)", () => {
+describe("複数の制限の戻し", () => {
     // 〈運命の輪Ⅱ〉「1シーンに1回、1アクトに［レベル＋1］回」
     const wheel = (sceneSpent, actSpent) => ({
         id: "w", type: "styleSkill",
@@ -164,7 +164,7 @@ describe("複数の制限の戻し(2026-12-12)", () => {
     });
 });
 
-describe("「1メインプロセスに1回」(2026-12-12)", () => {
+describe("「1メインプロセスに1回」", () => {
     it("メインプロセス終了で戻る", () => {
         expect(planItemBoundaryUpdates([withUses("m", "mainProcess", 1)], TNX_BOUNDARIES.mainProcessEnd))
             .toEqual([{ _id: "m", "system.uses.spent": 0 }]);

@@ -1,13 +1,12 @@
 /**
- * @fileoverview import 整合性テスト(恒久テスト・2026-09-07)。
+ * @fileoverview import 整合性テスト(恒久テスト)。
  *
  * 相対 import が指すファイルが実在し、**名前つき import の名前がその先で実際に export
  * されている**ことを検証する。
  *
- * 経緯: システム ID の一本化で `export const TNX_FLAG_SCOPE` を削除したとき、他ファイルの
- * `import { TNX_FLAG_SCOPE }` が残って壊れた。ESLint は import の解決をしない(解決プラグインを
- * 入れていない)ため素通りし、たまたま該当モジュールにテストがあったから発覚しただけだった。
- * これから置き場の階層化と大きいファイルの分割が続くので、機械的に検証できるようにする。
+ * ESLint は import の解決をしない(解決プラグインを入れていない)ため、削除した export を
+ * 参照する import が残っても素通りする。置き場の階層化やファイルの分割でも崩れないよう、
+ * 機械的に検証する。
  *
  * template-integrity.test.mjs と同じく Foundry ランタイムに依存しない(Node.js 単体で完結)。
  */
@@ -61,8 +60,8 @@ function relativeImports(src) {
   }
   // 副作用のみ: import "./x.mjs"
   for (const m of src.matchAll(/^import\s*["'](\.[^"']+)["']/gm)) out.push({ from: m[1], names: [] });
-  // 動的 import(分割代入で受ける名前も見る・2026-12-08。循環回避の動的 import の
-  // 相対パスを、ファイルを別の階層へ切り出したときに直し忘れ、《万能道具》の効果の選択が開かなくなっていた)
+  // 動的 import(分割代入で受ける名前も見る。循環回避の動的 import の
+  // 相対パスは、ファイルを別の階層へ切り出したときに直し忘れやすい)
   for (const m of src.matchAll(/(?:const\s*\{([^}]*)\}\s*=\s*await\s+)?import\(\s*["'](\.[^"']+)["']\s*\)/g)) {
     const names = (m[1] ?? "").split(",").map(s => s.trim().split(":")[0].trim()).filter(Boolean);
     out.push({ from: m[2], names });

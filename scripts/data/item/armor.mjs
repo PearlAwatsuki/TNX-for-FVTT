@@ -4,7 +4,6 @@
  * 使用 template: base + outfitBase + usage
  * 固有フィールド: defence(mode/S/P/I) / controlMod / identificationKey
  *
- * 準拠データ: template.json > Item.armor
  */
 
 import { SystemDataModel } from "../abstract.mjs";

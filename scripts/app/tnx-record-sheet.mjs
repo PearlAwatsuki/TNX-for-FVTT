@@ -107,7 +107,7 @@ export class TnxRecordSheet extends HistoryInputStateMixin(HandlebarsApplication
     const header = this.element.querySelector(".window-header");
     if (!header) return;
 
-    // 再描画時や旧試作版から残った操作を先に除去し、入口を一組だけにする。
+    // 再描画時に残っている操作を先に除去し、入口を一組だけにする。
     header.querySelectorAll(".record-header-control, .edit-mode-toggle").forEach(element => element.remove());
 
     const title = header.querySelector(".window-title");

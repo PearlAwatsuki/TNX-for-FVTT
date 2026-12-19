@@ -1,5 +1,5 @@
 /**
- * @fileoverview 報酬点の配布カードの純ロジック(フェーズ12・2026-07-20)。
+ * @fileoverview 報酬点の配布カードの純ロジック。
  *
  * ルール上の「**前金**」(RL から依頼の対価として付与される)の実装
  * → [Bounty_Points.md]「RL による配布」。
@@ -56,7 +56,7 @@ export function markBountyReceived(f, uuid) {
  * その対象が受け取り済みか(カードの表示用。二重受け取りの防止はアクター側の受け取り印が担う)。
  *
  * uuid(`Actor.xxx`・`Scene.x.Token.y`)をキーに保存すると、Foundry は更新時にキーの「.」を入れ子に
- * 展開する(`{ Actor: { xxx: true } }`。v14.369 実機で確認・2026-11-27)。保存後の入れ子と、展開前の
+ * 展開する(`{ Actor: { xxx: true } }`。v14.369 実機で確認)。保存後の入れ子と、展開前の
  * 平らなキーの両方を読む。
  * @param {object} f 配布カードのフラグ
  * @param {string} uuid 対象アクターの uuid

@@ -3,7 +3,7 @@ import "../setup.mjs";
 import { resolveConsumeRows, promptConsumption } from "../../scripts/flow/usage-consumption.mjs";
 import { AmountInputDialog, ListSelectionDialog } from "../../scripts/ui/tnx-dialog.mjs";
 
-// 任意の点数(@any)を負の量の式(-@any)で書いた行=報酬点などを得る行。点数を尋ねる画面は「得る」と書く(タスク18)
+// 任意の点数(@any)を負の量の式(-@any)で書いた行=報酬点などを得る行。点数を尋ねる画面は「得る」と書く
 const evaluate = (f) => { try { return Function(`return (${f});`)(); } catch { return null; } };
 const parentItem = { id: "p1", type: "general", name: "レンタルハウス", system: {} };
 const labelsFor = async (amount, type = "bounty") => {

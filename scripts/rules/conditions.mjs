@@ -1,5 +1,5 @@
 /**
- * @fileoverview コンディション(BS・戦闘不能)の kind レジストリと適用ヘルパー(フェーズ9-4)。
+ * @fileoverview コンディション(BS・戦闘不能)の kind レジストリと適用ヘルパー。
  *
  * 設計正本: llm-wiki/01_Wiki/Game_Mechanics/Conditions.md
  *
@@ -22,7 +22,7 @@ import { outfitClassifications } from "../data/item/outfit-categories.mjs";
  * - numeric:      数値修正(コードが派生値/判定に加算)。酩酊・衰弱
  * - block:        行動制限(数値でない遮断)。恐慌・重圧・捕縛・気絶 等
  * - computed:     計算型(所持物等から算出)。電子妨害
- * - continuous:   継続ダメージ(発火は13/12)。邪毒
+ * - continuous:   継続ダメージ(クリンナップで rules/time-boundary.mjs が扱う)。邪毒
  * - attackTarget: 条件付き攻撃判定デバフ(対象UUID照合)。萎縮・憎悪
  * - terminal:     終端マーカー(キャラロスト)。完全死亡 等
  * - wound:        負傷(ダメージチャート)。直接効果は持たず inflicts/notes で表す
@@ -33,7 +33,7 @@ import { outfitClassifications } from "../data/item/outfit-categories.mjs";
 // 効果値は「固定(fixedMagnitude=欄なし)」と「可変(magnitudeField/abilityField/targetField/
 // weaponField=詳細タブ)」を区別。重複可否(stackable)は BS ごとにルール固定(切替不可)。
 // apply: "checkAndControl" / "control"。inflicts: 付与時に自動付与する別状態(汎用カスケード)。
-// 統合順(ユーザー確定 2026-06-23): BS → 戦闘不能 → 肉体 → 精神 → 社会。
+// 統合順: BS → 戦闘不能 → 肉体 → 精神 → 社会。
 const BS_AND_INCAPACITATION = {
   // --- バッドステータス(group: "bs") ---
   "panic":        { label: "恐慌",     group: "bs", img: "icons/svg/silenced.svg",    type: "block", block: "reaction",     stackable: false, resolveAt: "ownMainStart" },
@@ -55,8 +55,8 @@ const BS_AND_INCAPACITATION = {
   // 狼狽: ムーブアクション不可(moveActionBlockedBy)＋メジャーアクションの判定の達成値 -10
   // (majorCheckPenalty・gatherConditionCheckSources)。回復=マイナーアクションの使用(重圧と同型)。正本 Bad_Status「狼狽」
   "confusion":    { label: "狼狽",     group: "bs", img: "icons/svg/trap.svg",  type: "block", block: "move", majorCheckPenalty: 10, stackable: false, resolveAt: "action", payment: "minorUse" },
-  // --- 戦闘不能(group: "incapacitation"。メインプロセス不可の発火=13 で接続済み(blocksMainProcess)・回復は15。効果値なし・非重複) ---
-  // アイコンの使い分け(2026-07-22 ユーザー調整で確定): 髑髏=死そのもの(完全死亡)。気絶/失神=hazard
+  // --- 戦闘不能(group: "incapacitation"。メインプロセス不可は blocksMainProcess で判定。効果値なし・非重複) ---
+  // アイコンの使い分け: 髑髏=死そのもの(完全死亡)。気絶/失神=hazard
   // 共用・仮死/昏睡=unconscious 共用(段階の近い2種は共用の作法)。抹殺=cancel(社会的抹消)。
   // 負傷の既定(damage-chart: 肉体=blood/精神=sun/社会=padlock)と被るアイコンは避ける
   "faint":      { label: "気絶",     group: "incapacitation", img: "icons/svg/hazard.svg", type: "block", block: "mainProcess", stackable: false, resolveAt: "cutProgressionEnd" },
@@ -69,14 +69,14 @@ const BS_AND_INCAPACITATION = {
   "mind-break": { label: "精神崩壊", group: "incapacitation", img: "icons/svg/stoned.svg",      type: "terminal", stackable: false },
   // 抹殺(社会): アクト終了時に残っていた場合、社会的に抹殺され闇に葬られる(死亡する)効果。
   // 適用はアクト終了時(ポストアクト・正本 Damage_Rules/Time_Management)＝**アクト中は行動できる**
-  // (applyAtActEnd。blocksMainProcess の対象外＝2026-07-22 ユーザー訂正)
+  // (applyAtActEnd。blocksMainProcess の対象外)
   "erased":     { label: "抹殺",     group: "incapacitation", img: "icons/svg/cancel.svg",   type: "terminal", applyAtActEnd: true, stackable: false },
-  // 行動不可(2026-08-29 ユーザー裁定・正本 Damage_Rules): 仮死/昏睡を治療した後の**2シーン**。
+  // 行動不可(正本 Damage_Rules): 仮死/昏睡を治療した後の**2シーン**。
   // 「シーンへの登場も舞台裏判定も何もできない」——具体的には**登場判定が自動失敗**になり、
   // **舞台裏の手番が回らない**。期限はシーン番号(治療したシーン+2 から行動可)で、
   // 効果側の conditions.incapable.actableFromScene に持つ(シーン開始で解除)
   "incapable":  { label: "行動不可", group: "incapacitation", img: "icons/svg/pill.svg", type: "block", block: "mainProcess", blocksAppearance: true, blocksBackstage: true, stackable: false },
-  // 支配(2026-07-12 ユーザー確定): 特殊な精神ダメージのタグ。支配されたキャラクターは RL 操作に
+  // 支配: 特殊な精神ダメージのタグ。支配されたキャラクターは RL 操作に
   // なる=自動化なしで運用できる範囲(type なし=行動ブロックもロスト処理も持たないマーカー)。
   // 付与は主にタグ改変 AE(damage.replaceTag/addTag)経由: 昏睡/精神崩壊の上書き・抹殺への追加。
   // 解除: 上書き由来=昏睡と同じ(治療目標値20・replacedFrom フラグが根拠)/追加由来=追加元の
@@ -92,7 +92,7 @@ export const CONDITION_KINDS = Object.freeze({ ...BS_AND_INCAPACITATION, ...buil
 
 /**
  * 状態の表示名。**戦闘不能のタグはルールブックの表記どおり ［］ でくくる**——［完全死亡］［精神崩壊］
- * ［抹殺］［気絶］［仮死］［支配］等(2026-09-05 ユーザー指示「必ず［］をつけてください」)。
+ * ［抹殺］［気絶］［仮死］［支配］等。
  * BS・負傷(ダメージそのもの)は名前のまま。`quote` は文中で名前を区切る既存の書式(「恐慌」を付与 等)で、
  * 戦闘不能は ［］ が区切りを兼ねるので付けない。**状態を名前で出す箇所は必ずこの関数を通す**。
  * @param {string} kind 状態キー(CONDITION_KINDS のキー)
@@ -122,7 +122,7 @@ export const CONDITION_GROUP_LABELS = Object.freeze({
 
 /**
  * AE が持つ condition 種別を**すべて**返す。1 つの ActiveEffect は複数の状態(statuses)を
- * 持てるため、該当する status id を漏れなく集める(フェーズ9-4)。`flags…conditionKind` は
+ * 持てるため、該当する status id を漏れなく集める。`flags…conditionKind` は
  * フォールバック。CONFIG.statusEffects の独自 flags が付与時に伝播しない環境でも status id から得る。
  * @param {object} effect ActiveEffect(statuses / flags)
  * @returns {string[]} CONDITION_KINDS のキー配列
@@ -151,7 +151,7 @@ export function getConditionKind(effect) {
  * @returns {Array<object>}
  */
 /**
- * 項目を置き換えた負傷(案10・entryReplacedBy)の定義: その項目の効果(付ける状態・負傷そのものの効果)を外し、
+ * 項目を置き換えた負傷(entryReplacedBy)の定義: その項目の効果(付ける状態・負傷そのものの効果)を外し、
  * 名前と分類だけ残す。効果は置き換えた状態が担う。
  * @param {?object} def
  * @param {?string[]} replacedBy
@@ -189,7 +189,7 @@ export function readConditions(effect) {
       // 負傷が使用不可/ペナルティにする「特定技能」の選択結果(社会/コネの付与時確定・識別キー)。
       // 固定技能(知覚/信用)は def 側に持つため、ここは選択型のみ埋まる。
       targetSkill:   v.targetSkill || f.targetSkill || null,
-      // 次シーン発火の休眠: sceneDeferred な負傷は発火(=13/15 が sceneFired を立てる)まで休眠。
+      // 次シーン発火の休眠: sceneDeferred な負傷は発火(シーン開始の境界処理が sceneFired を立てる)まで休眠。
       // 付与経路に依らず def から導出する(instance フラグの設定漏れを避ける)。
       pendingScene:  def?.sceneDeferred === true && (v.sceneFired ?? f.sceneFired) !== true,
       targetMode:    def?.targetMode ?? null,
@@ -200,7 +200,7 @@ export function readConditions(effect) {
 
 /**
  * 付ける状態の強度に、与える側(system.condition.dealt.<種別>)と受ける側(system.condition.taken.<種別>)の
- * 加算を足したデータを返す(2026-12-13)。強度の欄がある種別だけ。結果は0未満にしない。
+ * 加算を足したデータを返す。強度の欄がある種別だけ。結果は0未満にしない。
  * 数字がまだ決まっていない状態(カードを引いて決める衰弱)には足さない。元のデータは書き換えない。
  * @param {object} data 付ける効果のデータ
  * @param {{dealt?:Array<object>, taken?:Array<object>, evaluateDealt?:Function, evaluateTaken?:Function}} buffs
@@ -234,7 +234,7 @@ export function readCondition(effect) {
 }
 
 /**
- * 適用中の負傷(等)が持つ部位スロット修正(partSlotMod)を集計する(2026-07-09/フェーズ12)。
+ * 適用中の負傷(等)が持つ部位スロット修正(partSlotMod)を集計する。
  * 例: 肉体7「腕部損傷」= 片手持ち −1(適用中のみ・治療で負傷が消えれば戻る)。
  * 同種の負傷が複数あれば加算する(両腕損傷=−2 等)。
  * 入力は **実効コンディション行**(`getEffectiveConditions` の出力)。無効(active=false)・
@@ -253,9 +253,9 @@ export function gatherPartSlotMods(conditions) {
   return mods;
 }
 
-// ───────── コンディション効果の無視ゲート(ignore.*・フェーズ12・ユーザー確定) ─────────
+// ───────── コンディション効果の無視ゲート(ignore.*) ─────────
 // 「自分が受けているコンディションの効果(数値ペナルティ・行動制限の両方)を消費段階で無視する」
-// 対象自己ゲート。タグ・BS・負傷そのものは残す(除去しない)。正本キー: Active_Effects.md「無視ゲート」。
+// 対象自己ゲート。タグ・BS・負傷そのものは残す(除去しない)。正本キー: Active_Effects.md「通常AE：ダメージ・状態」。
 // 実効コンディションを実効果として読む箇所は必ず getEffectiveConditions を経由する(生の
 // readConditions/actor.effects 直読みは ignore が効かない=readFlag と同じ「必ず経由」規約)。
 
@@ -297,7 +297,7 @@ export function gatherIgnoreRules(effectBuffs, { reaction = false } = {}) {
 }
 
 /**
- * アクターの実効コンディション一覧を返す唯一の正規アクセサ(フェーズ12)。各行(readConditions の要素)に
+ * アクターの実効コンディション一覧を返す唯一の正規アクセサ。各行(readConditions の要素)に
  * `effectIgnored`(その効果が ignore ゲートで無視されているか)を付与する。コンディションを**実効果として
  * 読む箇所は必ず本関数を経由**し、`effectIgnored` の行を飛ばす。存在自体(タグ・回復・治療・カスケード・
  * バッヂ表示)は別途 readConditions/actor.effects を使う(無視されても残るため)。
@@ -344,7 +344,7 @@ export function getEffectiveConditions(actor, { reaction = false } = {}) {
 }
 
 /**
- * 受けているBSの修正を変える効果(system.condition.<種別>.modifier・案12・2026-12-14)を集める(純関数)。
+ * 受けているBSの修正を変える効果(system.condition.<種別>.modifier)を集める(純関数)。
  * 値は数字だけ(ルール文の修正の値=マイナス)。type: override=その修正に変更 / それ以外=修正に足す。
  * @param {Array<{active?:boolean, changes?:Array<{key:string, value:any, type?:string, mode?:number}>}>} effectBuffs
  * @returns {Array<{kind:string, override:boolean, value:number}>}
@@ -395,10 +395,10 @@ export function moveActionBlockedBy(conditions, timing) {
 }
 
 /**
- * kind 定義がメインプロセス不可を意味するか(フェーズ13・カット進行の行動可否読み取り)。
+ * kind 定義がメインプロセス不可を意味するか(カット進行の行動可否読み取り)。
  * block:"mainProcess"(気絶/失神/仮死/昏睡)と terminal(完全死亡/精神崩壊)が該当。
  * **抹殺は該当しない**(applyAtActEnd＝アクト終了時に残っていた場合に適用される効果であり、
- * アクト中は行動できる・2026-07-22 ユーザー訂正)。支配(dominated)は操作者が変わるだけで
+ * アクト中は行動できる)。支配(dominated)は操作者が変わるだけで
  * メインプロセス自体は行えるため該当しない。
  * @param {object|null} def CONDITION_KINDS の定義
  * @returns {boolean}
@@ -420,14 +420,14 @@ export function actorCannotMainProcess(actor) {
 }
 
 /**
- * ある状態(kind)が `inflicts` で付与する別状態の **ActiveEffect 生成データ**を返す(フェーズ9-4)。
+ * ある状態(kind)が `inflicts` で付与する別状態の **ActiveEffect 生成データ**を返す。
  * 状態のみ(changes なし=コンディション)＋必要フラグ。ダメージ/カスケード由来は hideFromList=true で
  * AE 本体をリスト非表示(供給元が浮くため。状態アイコンは出る)。純粋関数(Foundry 非依存)。
  *
  * - ability:        付与状態の targetAbility(重圧の理性 等)
- * - controlNegate:  当面はそのまま付与し、`pendingControlNegate` フラグで保持(制御判定での無効/降格は
- *                   制御判定機構＝後続が解決)
- * - duration:       `durationNote` フラグで保持(失効発火は13/15)
+ * - controlNegate:  そのまま付与し、`pendingControlNegate` フラグで保持(制御判定での無効/降格は
+ *                   flow/condition-resolution.mjs が解決する)
+ * - duration:       `durationNote` フラグで保持(「治療まで」の回復の保留は rules/time-boundary.mjs が読む)
  *
  * @param {string} kind
  * @param {{hidden?:boolean}} [opts]
@@ -471,16 +471,16 @@ export function woundChartValue(effect) {
 }
 
 /**
- * ダメージチャートのタグ改変(2026-07-12 ユーザー確定・支配タグの導入)を inflicts 生成データへ
+ * ダメージチャートのタグ改変(支配タグの導入)を inflicts 生成データへ
  * 適用する(Foundry 非依存・純関数)。対象側の AE(damage.replaceTag.<元タグ>/damage.addTag.<元タグ>・
  * 値=CONDITION_KINDS のタグキー)で:
  * - replace: 付与されようとするタグを別のタグへ置き換える(例 昏睡/精神崩壊→支配)。
  *   置換後の効果に `replacedFrom`(元タグ)を記録する=上書き由来の支配は治療で「昏睡と同じ」
  *   (目標値20)とする根拠。チャート項目由来の条件(controlNegate 等)は新タグへ引き継ぐ
- *   (無効化条件はダメージ結果の性質として持ち越し=Code 既定・要調整なら見直し)。
+ *   (無効化条件はダメージ結果の性質として持ち越す)。
  * - add: 元タグが付与されるとき追加のタグも付与する(例 抹殺に支配を追加)。`addedFrom` を記録。
  *   追加分も同じ負傷に紐づく(woundSource 付与は呼び出し側の共通処理)=追加元チャートの治療で
- *   同時に解除される(ユーザー裁定)。
+ *   同時に解除される。
  * 未知のタグキー(CONDITION_KINDS に無い値)は無視する。
  * @param {Array<object>} dataList buildInflictedEffectsData の結果
  * @param {{replace?: Map<string,string>, add?: Map<string,string[]>}|null} mods
@@ -624,10 +624,9 @@ export function gatherConditionControlPenalty(conditions) {
 /** 電子妨害がアウトフィット個数を数えるカテゴリ(武器/サイバーウェア/トロン=大、アーマーギア/サイコアプリ=小)。 */
 const JAMMING_MAJOR = ["weapon", "cyberware", "tron"];
 const JAMMING_MINOR = ["armorGear", "psychoApp"];
-/** ウェットのアウトフィット識別キー(辞典の実値に合わせる。フェーズ16=辞典で確定)。 */
+/** ウェットのアウトフィット識別キー(辞典の実値に合わせる)。 */
 // ウェット(サイバーウェア非所持を表すバックグラウンド系アウトフィット)の識別キー。
-// 実値確定=2026-09-01 ユーザー裁定「background_wetの方が被りづらくて堅牢」(仮値 wet から確定。
-// 辞典側のウェットのアイテムはこの識別キーで入力する=検出条件)
+// 被りづらく堅牢な値にしてある。辞典側のウェットのアイテムはこの識別キーで入力する=検出条件
 export const WET_IDENT_KEY = "background_wet";
 
 /**
@@ -640,7 +639,7 @@ export const WET_IDENT_KEY = "background_wet";
  * - それ以外 → min(個数, 10)。
  *
  * 分類の照合は分類集合(outfitClassifications=主分類＋副分類・旧 isCyber 包摂)を経由する
- * (「複数の分類を持つアウトフィットは両方の分類として扱う」・フェーズ16-1)。
+ * (「複数の分類を持つアウトフィットは両方の分類として扱う」)。
  *
  * @param {number} n 強度
  * @param {Array<{majorCategory:?string, minorCategory:?string,
@@ -671,7 +670,7 @@ export function computeJammingPenalty(n, preparedOutfits, { isGhost = false } = 
 }
 
 /**
- * アクターがウェットか(2026-09-01 設計承認)。検出定義は電子妨害のウェット分岐と同一:
+ * アクターがウェットか。検出定義は電子妨害のウェット分岐と同一:
  * 準備中(または準備不要=部位「-」)のアウトフィットに識別キー {@link WET_IDENT_KEY} を持つ。
  * 消費者: ダメージ修正の対象条件(target-condition.mjs)・式の `@target.isWet`・
  * `damage.vsWet` 系 AE・用途の「ウェットの対象には効果がない」トグル。
@@ -737,7 +736,7 @@ export function gatherSkillUseWarnings(conditions, skillKeys, effectBlocks = [])
 }
 
 /**
- * 効果に持たせた使用不可(2026-12-07・ロードマップ 6-2)。負傷に限らない効果(〈記憶隠し〉〈封じ手〉
+ * 効果に持たせた使用不可。負傷に限らない効果(〈記憶隠し〉〈封じ手〉
  * 〈信念剥奪〉〈レイオフ〉〈アタッチメント〉の付与コピー等)が、付与時に選んだ技能(識別キー・
  * flags.blockedSkills)と報酬点(flags.bountyBlock)を使えなくする。アクター自身の効果だけを見る
  * (付与コピーはアクターに乗る。アイテム上の供給元は使用時付与のペイロードで、それ自体は効かない)。
@@ -759,7 +758,7 @@ export function gatherEffectUseBlocks(effects) {
 
 /**
  * 報酬点の使用不可(負傷の `bountyBlock`)なコンディションがあるか。技能判定時の使用可能報酬点を
- * 0 に落とし、消費ダイアログ自体をスキップする判断に使う(ユーザー裁定 2026-07-16)。
+ * 0 に落とし、消費ダイアログ自体をスキップする判断に使う。
  * 効果に持たせた報酬点の使用不可(gatherEffectUseBlocks の bounty)も含める。
  * @param {Array<object>} conditions readConditions 済み(effectIgnored 除外前提)の配列
  * @param {Array<{bounty:boolean}>} [effectBlocks] 効果に持たせた使用不可

@@ -9,7 +9,7 @@ const {
 
 const entry = (over = {}) => ({ uuid: "u", name: "テスト", img: "", type: "weapon", system: {}, sourceLabel: "アウトフィット", ...over });
 
-describe("BROWSER_TABS(2026-08-31 ユーザー明示のタブ8種)", () => {
+describe("BROWSER_TABS(タブ8種)", () => {
     it("タブは指定の8種・指定の順", () => {
         expect(BROWSER_TABS.map((t) => t.label)).toEqual([
             "スタイル技能", "アウトフィット", "一般技能", "スタイル", "神業",
@@ -31,7 +31,7 @@ describe("BROWSER_TABS(2026-08-31 ユーザー明示のタブ8種)", () => {
         expect(Object.keys(generalTab.packs)).toHaveLength(1);
     });
 
-    it("NPC タブの種別にキャストは無い(キャストは辞典に載せない・2026-08-31)", () => {
+    it("NPC タブの種別にキャストは無い(キャストは辞典に載せない)", () => {
         expect(NPC_TYPE_LABELS).not.toHaveProperty("cast");
     });
 });
@@ -46,7 +46,7 @@ describe("buildFilterGroups", () => {
 
     it("アウトフィットは大分類・小分類・ワークス専用装備・所属組織", () => {
         expect(buildFilterGroups("outfit").map((g) => g.key)).toEqual(["major", "minor", "works", "organization", "other"]);
-        // その他=式神装備・生体装備(2026-12-10 ユーザー指示)
+        // その他=式神装備・生体装備
         expect(buildFilterGroups("outfit").at(-1)).toEqual({ key: "other", label: "その他",
             options: [{ value: "shiki", label: "式神装備" }, { value: "biotech", label: "生体装備" }] });
     });
@@ -84,7 +84,7 @@ describe("entryGroupValues と filterEntries", () => {
         expect(filterEntries("outfit", [bio], { checks: { major: ["armor"] } })).toHaveLength(0);
     });
 
-    it("除く(excludes)は1つでも当たれば外し、含むと組み合わせられる(2026-12-10)", () => {
+    it("除く(excludes)は1つでも当たれば外し、含むと組み合わせられる", () => {
         const melee = entry({ system: { majorCategory: "weapon", minorCategory: "melee" } });
         const ranged = entry({ system: { majorCategory: "weapon", minorCategory: "ranged" } });
         const armor = entry({ system: { majorCategory: "armor", minorCategory: "armorGear" } });
@@ -163,7 +163,7 @@ describe("グループ整列", () => {
         expect(groups[1].minors[0].entries).toEqual([bio]);
     });
 
-    it("アウトフィットの式神装備は分類に関わらず末尾の「式神装備」にまとめる(2026-12-10)", () => {
+    it("アウトフィットの式神装備は分類に関わらず末尾の「式神装備」にまとめる", () => {
         const shiki = entry({ name: "式神刀", system: { isShiki: true, majorCategory: "weapon", minorCategory: "melee" } });
         const blade = entry({ name: "ブレイド", system: { majorCategory: "weapon", minorCategory: "melee" } });
         const odd = entry({ name: "謎", system: { majorCategory: "", minorCategory: "" } });
@@ -206,7 +206,7 @@ describe("グループ整列", () => {
         expect(readingKey(entry({ name: "ｻﾘｴﾙ" }))).toBe("さりえる");
     });
 
-    it("sortEntriesForTab: アウトフィット・スタイル技能などはあいうえお順(フリガナ優先・かなの種類を問わない)(2026-12-10)", () => {
+    it("sortEntriesForTab: アウトフィット・スタイル技能などはあいうえお順(フリガナ優先・かなの種類を問わない)", () => {
         const names = (tab, list) => sortEntriesForTab(tab, list).map((e) => e.name);
         const list = () => [
             entry({ name: "サリエル" }),

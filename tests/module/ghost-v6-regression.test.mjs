@@ -12,7 +12,7 @@ function ghostActor(items = []) {
     };
 }
 
-describe("v6 ゴースト回帰", () => {
+describe("ゴースト回帰", () => {
     it("HUD情報収集の明示例外は対象解決層でもドローンを要求しない", async () => {
         const actor = ghostActor();
         vi.stubGlobal("game", { user: { targets: new Set() }, actors: { contents: [] } });

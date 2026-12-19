@@ -10,7 +10,7 @@ const A = { uuid: "Actor.a", id: "a", name: "キャストA", img: "a.png" };
 const B = { uuid: "Actor.b", id: "b", name: "キャストB", img: "b.png" };
 const C = { uuid: "Actor.c", id: "c", name: "キャストC", img: "c.png" };
 
-describe("addTargets()（対象の追加・2026-07-21）", () => {
+describe("addTargets()（対象の追加）", () => {
   it("末尾に追加する", () => {
     expect(addTargets([A], [B]).map(t => t.uuid)).toEqual(["Actor.a", "Actor.b"]);
   });

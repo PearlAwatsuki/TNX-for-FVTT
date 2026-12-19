@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 
-// ダメージのカードの「このダメージを修正する技能を使う」(2026-12-12 計画 タスク5)
+// ダメージのカードの「このダメージを修正する技能を使う」
 let renderDamageCard, completeDamageModify, Socket;
 beforeAll(async () => {
     foundry.utils.deepClone = structuredClone;

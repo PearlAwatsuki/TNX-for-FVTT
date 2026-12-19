@@ -63,7 +63,7 @@
                         {{/if}}
                         {{#if features.troopLevel}}
                         {{!-- トループレベル(市民ランクの代替枠。能力値=スタイル基本値+トループレベル・Troops.md)。
-                             エニグマでは呼称「エニグマレベル」(2026-07-04 確定・troopLevelLabel で切替)。
+                             エニグマでは呼称「エニグマレベル」(troopLevelLabel で切替)。
                              値は取得技能のレベルがそのまま(NPC取得の起動時に転記・敵対トループは手入力)。
                              分身はレベル概念を持たない(本体の完全コピー・troopLevel=0 固定)ため出さない --}}
                         {{#unless (eq system.troopMode "bunshin")}}
@@ -106,7 +106,7 @@
                             </div>
                         </div>
                         {{/if}}
-                        {{!-- 宿主(17-6・カゲムシャ): アクトごとに RL が決定(スタイル説明)。RL だけがドロップで設定・解除できる。
+                        {{!-- 宿主(カゲムシャ): アクトごとに RL が決定(スタイル説明)。RL だけがドロップで設定・解除できる。
                              《神出鬼没》はこの宿主と自分のダメージ・状態を入れ替える。アクト終了で消える --}}
                         {{#if showHost}}
                         <div class="affiliation-block host-block">
@@ -131,7 +131,7 @@
                         {{/if}}
                     </div>
                     {{!-- スタイル概要(閲覧)。トループ種別では名前にスタイルが含まれるため出さない
-                         (showStyleSummary・2026-07-03 指示) --}}
+                         (showStyleSummary) --}}
                     {{#if showStyleSummary}}
                     <div class="view-mode-style-summary">
                         <span class="view-mode-label">スタイル：</span>
@@ -164,7 +164,7 @@
                                 <input type="number" name="system.exp.additional" value="{{system.exp.additional}}" class="exp-input">
                             </div>
                         </div>
-                        {{!-- 所有トループ級の消費小計(11-6): 消費経験点に算入済みの内訳表示 --}}
+                        {{!-- 所有トループ級の消費小計: 消費経験点に算入済みの内訳表示 --}}
                         {{#if ownedTroopExp}}
                         <div class="exp-troop-subtotal">
                             <span>うち所有トループ級：</span>
@@ -222,8 +222,7 @@
                         <h3 class="tnx-section-title tnx-section-title--center">神業</h3>
                         <div class="miracle-buttons-grid">
                             {{#each miracleSlotsForView as |dw|}}
-                                {{!-- 神業の使用はアイテムロール＝唯一の起動関数 _activateItemCheck へ(17-1)。
-                                     旧 useMiracle(素の HTML カード・自前消費)は撤去 --}}
+                                {{!-- 神業の使用はアイテムロール＝唯一の起動関数 _activateItemCheck へ --}}
                                 <button type="button" class="tnx-linked-btn miracle-use-button" data-action="startSkillCheck" data-item-id="{{dw._id}}" {{#if dw.isPlaceholder}}disabled{{/if}} {{#if dw.isDisabled}}disabled{{/if}} data-context-menu="miracle-view">
                                     <i class="fas fa-bolt"></i>
                                     <span class="tnx-linked-btn__label miracle-name__label">{{dw.name}}</span>

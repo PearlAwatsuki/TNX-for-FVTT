@@ -32,7 +32,7 @@ describe("buildProgressRequest()（進行判定の要求・ルール14）", () =
     expect(buildProgressRequest({ ...FS, progress: 6 }).identificationKeys).toEqual(["cracking"]);
   });
 
-  it("技能を複数指定した行はすべて渡す（2026-07-21）", () => {
+  it("技能を複数指定した行はすべて渡す", () => {
     const fs = { ...FS, rows: [{ threshold: 0, skillKeys: ["a", "b"], targetValue: 10 }] };
     expect(buildProgressRequest(fs).identificationKeys).toEqual(["a", "b"]);
   });

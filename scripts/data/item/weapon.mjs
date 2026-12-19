@@ -5,29 +5,24 @@
  * 固有フィールド: attack / guardValue / range / attackArea / isLaser /
  *               isFullAuto / FAValue / ammo / identificationKey
  *
- * 準拠データ: template.json > Item.weapon
- *
- * フェーズ6-2 の変更(2026-06-12 ユーザー確定):
- * - isthrow は削除。消費アイテムの概念は outfitBase の isConsumption / quantity に一般化。
- * - attackArea(攻撃範囲)を追加。設定時、判定アイテムで武器攻撃の用途を設定する際に
- *   範囲を上書きできる(none = 上書きしない。連携はフェーズ7 以降)。
+ * - 消費アイテムの概念は outfitBase の isConsumption / quantity が持つ。
+ * - attackArea(攻撃範囲): 設定時、判定アイテムで武器攻撃の用途を設定する際に
+ *   範囲を上書きできる(none = 上書きしない)。
  * - range(射程、略号「射」)は最低/最大の {min, max} 構造。
  *   最低射程が「なし」のとき最長射程は非表示(単点でも範囲でもない「射程なし」)。
  *   最低射程が値のとき最長射程が「なし」なら単点表記、値があれば「近～超遠」形式。
  *   最長射程の選択肢から「至近」を除く(最低射程でのみ意味を持つため)。
  * - guardValue は受け値(略号「受」)。パリィ失敗時にダメージから引かれる値。
  *   「なし / 数値」の {mode,value} 構造。
- * - isFullAuto: フルオート射撃可能。FAValue が FAn の n。**FA 値の自動加算は廃止**(2026-07-18)——
+ * - isFullAuto: フルオート射撃可能。FAValue が FAn の n。**FA 値の自動加算はしない**——
  *   ダメージに乗せたいときは用途のダメージボーナス式で @item.<識別キー>.system.FAValueTotal を手動参照。
  * - ammo(残弾): 弾数のカウンター。**使用回数(uses)とは別の資源**であり、両立する
- *   (2026-07-19 ユーザー裁定)——「武器を使用して攻撃する」で減る弾数と、「アウトフィットを使用する」
+ *  ——「武器を使用して攻撃する」で減る弾数と、「アウトフィットを使用する」
  *   で減る使用回数はルール上まったく別の行為のため、1つの武器が両方の制限を同時に持ちうる。
- *   一度は使用回数へ一本化したが(同日)、この共存を考慮していなかったため撤回・再導入した。
- *   形は uses と揃える({isLimit, max, spent}・残弾 = max − spent)。旧モデル(mode/value/current・
- *   null=満タン)には戻さない——専用のクランプ・回復ロジックを二重に持つ形だったため、
+ *   両者の共存を考慮し、残弾を使用回数に含めない。
+ *   形は uses と揃える({isLimit, max, spent}・残弾 = max − spent)。
  *   同型にして消費・回復(リロード=負値消費)を uses と同じ経路で処理する。
  *   自動給弾の武器は isLimit=false(残弾を管理しない)で表す。
- *   ※一本化時に破棄した旧 ammo データは復元しない(2026-07-19 ユーザー裁定の破棄が有効)。
  */
 
 import { SystemDataModel } from "../abstract.mjs";
@@ -38,7 +33,7 @@ import { ExtensibleTemplate } from "./common/extensible.mjs";
 import { attackField, modeValueField } from "./helpers.mjs";
 
 /**
- * 武器の射程の選択肢(2026-06-12 ユーザー確定)。
+ * 武器の射程の選択肢。
  * @type {Readonly<Record<string, string>>}
  */
 export const WEAPON_RANGES = Object.freeze({
@@ -77,7 +72,7 @@ export const WEAPON_RANGE_MAX_OPTIONS = Object.freeze({
 });
 
 /**
- * 攻撃範囲の選択肢(2026-06-12 ユーザー確定)。
+ * 攻撃範囲の選択肢。
  * none(-)は「判定の用途で範囲を上書きしない」を表す。
  * @type {Readonly<Record<string, string>>}
  */
@@ -118,13 +113,13 @@ export class WeaponDataModel extends SystemDataModel.mixin(
       }),
       isLaser:     new fields.BooleanField({ initial: false }),
       isFullAuto:  new fields.BooleanField({ initial: false }),
-      // スタン可能(2026-07-15 ユーザー確定): この武器でスタン攻撃を宣言できる(物理攻撃の能力ゲート)。
+      // スタン可能: この武器でスタン攻撃を宣言できる(物理攻撃の能力ゲート)。
       // 攻撃に使う武器のいずれかが true なら、判定ダイアログに「スタン攻撃として実行」チェックが出る。
       // 用途の canStun(スタイル技能の効果によるスタン付与)・生身(武器なし)も可否に含める。
       canStun:     new fields.BooleanField({ initial: false }),
       FAValue:     new fields.NumberField({ initial: 0 }),
-      // 残弾(射撃武器・搭載兵器。2026-07-19 再導入): 使用回数と同型のカウンター。
-      //   isLimit = 残弾を管理する(オフ=自動給弾・弾数無制限。旧 mode="-" に相当)
+      // 残弾(射撃武器・搭載兵器): 使用回数と同型のカウンター。
+      //   isLimit = 残弾を管理する(オフ=自動給弾・弾数無制限)
       //   max     = 装弾数 / spent = 撃った数 / 残弾 = max − spent
       // 消費・回復(リロード=負値消費)は用途の消費設定からのみ発生する(自動消費はしない)。
       ammo: new fields.SchemaField({
@@ -133,13 +128,13 @@ export class WeaponDataModel extends SystemDataModel.mixin(
         maxTotal: new fields.NumberField({ required: false, nullable: true }),
         spent:   new fields.NumberField({ initial: 0, min: 0, integer: true }),
       }),
-      // 生身変更装備(フェーズ10-6・2026-07-02 裁定): 生身(武器)のデータ——攻撃力と受け値——を
+      // 生身変更装備: 生身(武器)のデータ——攻撃力と受け値——を
       // 書き換える装備。書き換え結果は「生身」として扱われ、生身は単一のため複数準備でも
-      // 〈二刀流〉等で相互に合算参照できない(正本 Outfits.md「生身の変更」)。
+      // 〈二刀流〉等で相互に合算参照できない(正本 Outfits.md「全身義体・生身変更装備による生身の変更」)。
       // 戦闘タブの書き換え元候補(攻撃用/パリー用で別選択可)の抽出に使う。
       isFleshChange: new fields.BooleanField({ initial: false }),
       identificationKey: new fields.StringField({ initial: "" }),
-      // 判定修正・ダメージ修正(2026-12-13): この武器が用途の使用武器のとき、用途の修正行として加わる
+      // 判定修正・ダメージ修正: この武器が用途の使用武器のとき、用途の修正行として加わる
       // (rules/usage-skill-sync.mjs resolveUsageSettings)。判定修正は攻撃・パリーの判定に、ダメージ修正は
       // 攻撃だけに乗る。技能の欄と同じ名前・同じ形。武器のダメージは物理攻撃なので適用系統は持たない
       checkBonusSelf: new fields.StringField({ initial: "" }),
@@ -151,7 +146,7 @@ export class WeaponDataModel extends SystemDataModel.mixin(
         mode: new fields.StringField({ initial: "exclude" }),
         key: new fields.StringField({ initial: "" }),
       }),
-      // 攻撃の相手への修正(2026-12-13): この武器が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
+      // 攻撃の相手への修正: この武器が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
       // 対象の防御力に加える(rules/opposing-mods.mjs)。防御力はヴィークルの防御力だけにもできる
       opposingParryGuardBonus: new fields.StringField({ initial: "" }),
       opposingDodgeBonus: new fields.StringField({ initial: "" }),

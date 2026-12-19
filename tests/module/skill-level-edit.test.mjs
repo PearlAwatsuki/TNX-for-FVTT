@@ -37,7 +37,7 @@ describe("技能レベル編集と一時修正", () => {
     })).toBe(0);
   });
 
-  it("AEが無い場合は従来どおりスート数に応じて素のレベルを増やす", () => {
+  it("AEが無い場合はスート数に応じて素のレベルを増やす", () => {
     expect(baseLevelAfterSuitChange({
       baseLevel: 1, effectiveLevel: 1, selectedSuitCount: 2, checked: true,
     })).toBe(2);

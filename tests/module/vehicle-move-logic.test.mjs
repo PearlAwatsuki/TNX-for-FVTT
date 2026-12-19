@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { movementStagesFromAchievement } from "../../scripts/rules/vehicle-move.mjs";
 
-describe("movementStagesFromAchievement()（操縦移動＝達成値÷10・切り捨て・2026-07-09 確定）", () => {
+describe("movementStagesFromAchievement()（操縦移動＝達成値÷10・切り捨て）", () => {
   it("達成値÷10 の切り捨てを段階数として返す", () => {
     expect(movementStagesFromAchievement(10)).toBe(1);
     expect(movementStagesFromAchievement(19)).toBe(1);

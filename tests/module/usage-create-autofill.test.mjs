@@ -113,7 +113,7 @@ describe("用途作成時の自動入力", () => {
         });
     });
 
-    // 2026-11-28: 発動パラメータは常に導出する(上書きのフラグ)ため「参加技能から自動入力」ボタンは撤去した
+    // 発動パラメータは常に導出する(上書きのフラグ)ため「参加技能から自動入力」ボタンは無い
     it("自動入力ボタンは無く、上書きのフラグを持つ5項目すべてに切り替えがある", () => {
         const context = readFileSync(new URL("../../scripts/app/usage-sheet-context.mjs", import.meta.url), "utf8");
         const template = readFileSync(new URL("../../templates/app/usage-sheet.hbs", import.meta.url), "utf8");

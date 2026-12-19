@@ -89,7 +89,7 @@ export const EffectsSheetMixin = {
             // 状態自体はトークンのステータスアイコンで見える。技能由来 BS はフラグなし=表示)。
             const flags = effect.flags?.[SYSTEM_ID] ?? {};
             if (flags.hideFromList) continue;
-            // 転送コピー(2026-07-13): 他アイテム由来であることを「転送された効果」セクションで
+            // 転送コピー: 他アイテム由来であることを「転送された効果」セクションで
             // 明示する(物理コピー=このアイテム自身の効果なので通常の操作がそのまま効く)
             if (flags.transferredFrom !== undefined) {
                 effects.transferred.push({
@@ -100,7 +100,7 @@ export const EffectsSheetMixin = {
                 });
                 continue;
             }
-            // 使用時付与用ペイロード(2026-07-13 再設計): 「効果を対象に自動適用」オフの効果は
+            // 使用時付与用ペイロード: 「効果を対象に自動適用」オフの効果は
             // 自動では効かず、用途の「適用される効果」でのみ付与される。無効(disabled)と
             // 混同しないよう専用セクションに分ける(付与コピー grantedFrom は通常の効果として扱う)
             if (document.documentName === "Item" && effect.transfer === false
@@ -165,7 +165,7 @@ export const EffectsSheetMixin = {
         },
     },
 
-    // ─── V1 互換メソッド群 (CastSheet 移行完了後に削除) ──────────────────────
+    // ─── V1 互換メソッド群 ──────────────────────
 
     /** @deprecated V1 only。V2 シートでは ACTIONS を使うこと。 */
     activateEffectListListeners(html, document) {

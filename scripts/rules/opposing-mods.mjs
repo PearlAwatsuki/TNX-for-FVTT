@@ -1,5 +1,5 @@
 /**
- * 攻撃する側から、相手のパリーの受け値・ドッジの達成値・対象の防御力を変える修正(2026-12-13 計画 タスク10)。
+ * 攻撃する側から、相手のパリーの受け値・ドッジの達成値・対象の防御力を変える修正。
  *
  * 技能・武器の欄(opposingParryGuardBonus / opposingDodgeBonus / targetDefenceBonus)を、攻撃の用途の
  * 解決(rules/usage-skill-sync.mjs)が行に集める。行は攻撃の判定のときに攻撃する側で数値にし

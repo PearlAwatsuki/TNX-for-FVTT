@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// ダメージチャートの項目を番号で置き換える(案10・2026-12-14)
+// ダメージチャートの項目を番号で置き換える
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const { gatherChartEntryReplacements, resolveChartEntryReplacement, buildReplacedEntryEffectsData, weaponChartEntryEffects } =
     await import("../../scripts/rules/chart-entry-replace.mjs");

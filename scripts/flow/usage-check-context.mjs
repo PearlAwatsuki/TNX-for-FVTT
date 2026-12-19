@@ -1,13 +1,13 @@
 /**
- * @fileoverview 判定起動の共通前段(2026-07-16 一本化)。用途から通常判定(TnxCheckFlow.open)へ
+ * @fileoverview 判定起動の共通前段。用途から通常判定(TnxCheckFlow.open)へ
  * 渡すコンテキストの組み立てを、ここ一箇所に集約する。
  *
- * 従来はアクターシートの技能クリック(activateItemCheck)・攻撃(useAttack)・NPC取得
- * (useCheckAcquire)・回復(useRecovery)がそれぞれ同じ前処理(不備検知→参加技能解決→報酬点→
- * 消費→適用効果→目標値→判定ボーナス)をコピーして持っており、後から足した仕様(報酬点ブロック・
- * 適用効果・目標値欄・再判定可能)が専用フロー側に反映されない取りこぼしが繰り返されていた
- * (2026-07-16 ユーザー指摘の監査で確定)。専用フローは固有の前処理(武器・対象・回復対象の解決)と
- * 固有ペイロード(attack/npcAcquire/recovery)だけを持ち、共通部は本モジュールを通す。
+ * アクターシートの技能クリック(activateItemCheck)・攻撃(useAttack)・NPC取得(useCheckAcquire)・
+ * 回復(useRecovery)は同じ前処理(不備検知→参加技能解決→報酬点→消費→適用効果→目標値→
+ * 判定ボーナス)を本モジュールで共有する。各フローが前処理を別々に持つと、共通の仕様(報酬点
+ * ブロック・適用効果・目標値欄・再判定可能)が一部の経路にだけ反映されない取りこぼしが起きるため。
+ * 専用フローは固有の前処理(武器・対象・回復対象の解決)と固有ペイロード(attack/npcAcquire/recovery)
+ * だけを持ち、共通部は本モジュールを通す。
  */
 
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
@@ -25,10 +25,10 @@ import { controlTargetRef } from "../rules/control-target.mjs";
 /**
  * 技能ベース用途(check)の参加技能を解決する。ベース技能(用途の baseSkillRef 優先・未設定は親アイテム)＋
  * コンボ技能(skillRefs)＋非ベースの親技能の自動追加、および全技能の共通スート(getComboSuits)を返す。
- * 用途不備検知と判定実行で共用する(旧 TnxCharacterSheetBase._resolveSkillSet)。
+ * 用途不備検知と判定実行で共用する。
  */
 export function resolveUsageSkillSet(item, usage, actor) {
-    // ベース id は共通リゾルバに集約(2026-07-18)。起動時の最終フォールバック(未永続の瞬間に親へ)。
+    // ベース id は共通リゾルバに集約。起動時の最終フォールバック(未永続の瞬間に親へ)。
     const baseSkillId = effectiveBaseSkillId(usage, item);
     const isSkill = doc => ["generalSkill", "styleSkill"].includes(doc?.type);
     const candidate = actor?.items.get(baseSkillId);
@@ -45,12 +45,11 @@ export function resolveUsageSkillSet(item, usage, actor) {
 }
 
 /**
- * 判定要求(checkRequest)への応答として起動できる用途か(KI-025・2026-07-19)。
- * **「判定」タイプの用途に限定**(2026-07-19 ユーザー裁定。当初の Code 設計「通常判定へ流れない
- * フローだけ除外」を置き換え——リアクション・移動等の行動種別タイプは各自のフローから起動する
+ * 判定要求(checkRequest)への応答として起動できる用途か。
+ * **「判定」タイプの用途に限定**(リアクション・移動等の行動種別タイプは各自のフローから起動する
  * ものであり、判定要求への応答は素の判定用途)。判定タイプ内でも通常判定へ流れないもの
  * (固定値判定・クリック待ち系のバフ宣言フラグ)は要求カードに結果を返せないため除外
- * (NPC取得は 2026-12-06 からタイプなので、判定タイプの用途には含まれない)。
+ * (NPC取得は独自のタイプなので、判定タイプの用途には含まれない)。
  * 指定技能自身の用途とコンボ候補の両方にこの規則を適用する。
  */
 function canAnswerCheckRequest(usage) {
@@ -61,9 +60,8 @@ function canAnswerCheckRequest(usage) {
 
 /**
  * 判定要求への応答候補: 指定技能を参加技能(ベース/組み合わせ)に含む「他アイテムの用途」を
- * 列挙する(KI-025・2026-07-17 ユーザー指摘=組み合わせ判定は要求への正当な応答であり、
- * 代用判定(卓裁定つき)へ誤誘導しない)。指定技能そのもの(excludeItemId)は従来どおり
- * アイテム起動＝用途ピッカー側が受け持つため除外する。参加技能の一致は識別キーで判定。
+ * 列挙する(組み合わせ判定は要求への正当な応答であり、代用判定(卓裁定つき)へ誤誘導しない)。
+ * 指定技能そのもの(excludeItemId)はアイテム起動＝用途ピッカー側が受け持つため除外する。参加技能の一致は識別キーで判定。
  * 不備のある用途(ベース技能不明・共通スート無し)は起動しても中止されるため除外する。
  * @param {Actor} actor 応答するアクター
  * @param {string} identificationKey 要求された技能の識別キー
@@ -89,15 +87,14 @@ export function enumerateRequestComboCandidates(actor, identificationKey, { excl
 }
 
 /**
- * 判定要求の「〈技能名〉で判定」で選ばせる用途リスト(KI-025 改・2026-07-19 ユーザー指示:
- * ボタン列挙は量が多いとあふれるため二段階化=第2段のプルダウンの中身)。
+ * 判定要求の「〈技能名〉で判定」で選ばせる用途リスト(ボタン列挙は量が多いとあふれるため二段階に分けた、その第2段のプルダウンの中身)。
  * 指定技能自身の用途+コンボ候補の統合で、**どちらも「判定」タイプ限定**
- * (canAnswerCheckRequest・2026-07-19 ユーザー裁定=技能クリックの実行対象規則より狭い)。
- * ラベルは用途の実効名(usageDisplayName)＝親名は**素の名前**(「判定（知覚）」・実効名規約
- * 2026-07-17 確定。〈〉整形は技能名単体表示の一般則であり実効名内には適用しない=2026-07-19
- * ユーザー指摘で是正)。コンボ候補の名前つき用途は「用途名（親名）」で由来を判別可能にする。
- * 長すぎるラベルは**用途名の側だけ**を「…」省略する(2026-07-19 ユーザー指示: 技能名(親名)は
- * 確実に表示。閉じたセレクトは末尾=親名側から見切れるため、生成時に文字数で丸める)。
+ * (canAnswerCheckRequest・技能クリックの実行対象規則より狭い)。
+ * ラベルは用途の実効名(usageDisplayName)＝親名は**素の名前**(「判定（知覚）」・実効名規約。
+ * 〈〉整形は技能名単体表示の一般則であり実効名内には適用しない)。コンボ候補の名前つき用途は
+ * 「用途名（親名）」で由来を判別可能にする。
+ * 長すぎるラベルは**用途名の側だけ**を「…」省略する(技能名(親名)は確実に表示する。
+ * 閉じたセレクトは末尾=親名側から見切れるため、生成時に文字数で丸める)。
  * @param {Item|null} matchedItem 指定技能アイテム
  * @param {Array<{item: Item, usage: object}>} [comboCandidates] enumerateRequestComboCandidates の結果
  * @returns {Array<{item: Item, usage: object, label: string}>}
@@ -108,7 +105,7 @@ const REQUEST_USAGE_LABEL_MAX = 22;
 const REQUEST_USAGE_NAME_MIN = 4;
 
 /**
- * 「用途名（親名）」を上限に収める(2026-07-19 ユーザー指示: 技能名(親名)は確実に表示し、
+ * 「用途名（親名）」を上限に収める(技能名(親名)は確実に表示し、
  * 長すぎる用途名の側を「…」で省略する)。親名は削らない——親名(＋括弧)だけで上限に迫る場合は
  * 用途名を最小長まで残して超過を許容する。
  */
@@ -141,11 +138,11 @@ export function buildRequestUsageChoices(matchedItem, comboCandidates = []) {
 
 /**
  * 用途不備検知(機能): 設定済みの用途に不備があれば不備内容(文字列)を、無ければ null を返す。
- * 2026-07-17 行動種別再編: 判定を行う用途すべて(攻撃・リアクション・移動・治療(判定形)等)が対象
- * (旧 type==="check" 限定だと新タイプがベース技能・共通スートの検知を素通りする)。
+ * 判定を行う用途すべて(攻撃・リアクション・移動・治療(判定形)等)が対象
+ * (type==="check" だけに限ると、他のタイプがベース技能・共通スートの検知を素通りする)。
  */
 export function detectUsageDefect(item, usage, actor) {
-    // 宣言形は判定を行わない・固定達成値の用途は技能・スートを使わないため対象外(フェーズ11-5)
+    // 宣言形は判定を行わない・固定達成値の用途は技能・スートを使わないため対象外
     if (executionFormOf(usage) !== "check" || Number.isFinite(usage.fixedResult)) return null;
     const { baseSkill, validSuits } = resolveUsageSkillSet(item, usage, actor);
     if (!baseSkill) return "ベース技能が見つかりません";
@@ -191,7 +188,7 @@ export async function buildUsageCheckContext(actor, item, usage, {
         return null;
     }
 
-    // 対象解決(2026-07-18 決定表駆動): 用途の「対象」×「対決」で解決する(自身/単体の自動セルフ・
+    // 対象解決(決定表駆動): 用途の「対象」×「対決」で解決する(自身/単体の自動セルフ・
     // 未ターゲット時ダイアログ)。攻撃/対決フローは呼び出し前に解決済み=レティクルが
     // 立っているためここでは素通りする。適用効果の対象はこの時点のレティクルが正
     // 入口が対象を決めているとき(ダメージのカードから使う判定=カードで選んだ対象の行)はそれを使う
@@ -200,23 +197,23 @@ export async function buildUsageCheckContext(actor, item, usage, {
 
     // 参加技能(ベース＋コンボ)の解決
     const { allSkillIds, validSuits } = resolveUsageSkillSet(item, usage, actor);
-    // 技能名の表示は 〈〉 整形(2026-07-18 ユーザー確定): 例「〈白兵〉+〈運動〉」
+    // 技能名の表示は 〈〉 整形: 例「〈白兵〉+〈運動〉」
     const skillLabel = allSkillIds
         .map(id => formatSkillName(actor.items.get(id)?.name ?? ""))
         .filter(Boolean)
         .join("+");
 
-    // 使用回数の消費を確認(用途の消費先設定＝consumeTargets 由来・11-6。残量不足でチェック時は
+    // 使用回数の消費を確認(用途の消費先設定＝consumeTargets 由来。残量不足でチェック時は
     // ブロック)。分身は本体側カウンターへ差し替えて共有(Troops.md)。確定した平プランは判定実行時に適用
-    // 解決後の行(2026-12-13)は、解決前／解決後を選べる用途だけが持つ
+    // 解決後の行は、解決前／解決後を選べる用途だけが持つ
     const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { attackWeapons, usage,
         allowAfter: consumeTimingSelectable(usage) });
     const usesPlan = await promptConsumption(actor, consumeRows, { name: item.name,
         majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
     if (usesPlan === null) return null;
 
-    // 用途の適用効果: 付与ペイロードを用意して結果カードに載せる(2026-07-10)。適用は
-    // カードの効果セクション(トレイ)から対象所有者/GM が行う(2026-08-30 再設計)
+    // 用途の適用効果: 付与ペイロードを用意して結果カードに載せる。適用は
+    // カードの効果セクション(トレイ)から対象所有者/GM が行う
     const usageEffects = await prepareUsageEffectPayload(actor, item, usage,
         effectTargetOverride !== undefined
             ? { targetOverride: effectTargetOverride }
@@ -230,10 +227,10 @@ export async function buildUsageCheckContext(actor, item, usage, {
         skillIds:        allSkillIds,
         skillLabel,
         validSuits,
-        // 目標値(2026-07-13 ユーザー確定): 数字=そのまま目標値・解説参照/その他=自由記入欄の
+        // 目標値: 数字=そのまま目標値・解説参照/その他=自由記入欄の
         // 式を評価(空/評価不能はなし)・制御値/達成値/登場目標値=別メカニクス(具体値は引かない)
         targetValue:     await resolveUsageTargetValue(usage, actor, item, targetValueExtra ?? {}),
-        // 目標値が用途から来たか(判定中に組み合わせ技能を足したときに導き直す対象・2026-11-29)。
+        // 目標値が用途から来たか(判定中に組み合わせ技能を足したときに導き直す対象)。
         // 入口が目標値を差し替える(判定要求・攻撃=対決で確定 等)ときは偽にする
         targetValueFromUsage: true,
         usageTargetValueExtra: targetValueExtra ?? {},
@@ -248,17 +245,17 @@ export async function buildUsageCheckContext(actor, item, usage, {
         checkBonusSelfStackable: usage.checkBonusSelfStackable === true,
         sourceItemId:    item.id,   // 用途の親アイテム(@item.self の解決に使う)
         sourceUsageId:   usage._id,
-        // メジャーアクション記帳の判定に使う(2026-07-26 一般則)。ドラッグ改造の
-        // マイナーアクション化(16-4)は実効タイミングとしてここで解決される
+        // メジャーアクション記帳の判定に使う。ドラッグ改造の
+        // マイナーアクション化は実効タイミングとしてここで解決される
         usageTiming:     effectiveUsageTiming(usage, item.system),
-        // 用途タイプ・種別: usageCheck/timingCheck バフの照合に使う(2026-09-24)
+        // 用途タイプ・種別: usageCheck/timingCheck バフの照合に使う
         usageType:       usage.type ?? null,
         usageKind:       isAttackType(usage.type) ? "attack" : isReactionType(usage.type) ? "reaction" : null,
         attackWeaponKind: null, // 白兵/射撃の区別は攻撃フローで上書き
         usageEffects,               // 付与効果ペイロード(null=効果なし)
-        // 付与効果の対象(判定中に組み合わせ技能を足して効果を導き直すときに使う・2026-12-07)
+        // 付与効果の対象(判定中に組み合わせ技能を足して効果を導き直すときに使う)
         usageEffectTargets: effectTargetOverride !== undefined ? effectTargetOverride : resolvedTargetRefs,
-        allowRecheck:    usage.allowRecheck === true, // 再判定可能(用途の設定・2026-07-11)
+        allowRecheck:    usage.allowRecheck === true, // 再判定可能(用途の設定)
         allowSuitChange: usage.allowSuitChange === true,
     };
 }

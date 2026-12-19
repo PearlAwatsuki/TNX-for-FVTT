@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-// 用途一覧(usage-list.hbs)のボタン配線の回帰テスト(2026-07-17)。
-// 経緯: 自前リスナー(毎レンダー個別バインド→委譲一回バインド)はどちらも寿命管理の穴で
-// 「ボタンが無反応」を繰り返したため全廃し、コア標準の data-action ディスパッチに一本化した
+// 用途一覧(usage-list.hbs)のボタン配線の回帰テスト。
+// 自前リスナー(毎レンダー個別バインド・委譲一回バインド)は寿命管理の穴で
+// 「ボタンが無反応」になりうるため使わず、コア標準の data-action ディスパッチを使う
 // (コアはフレーム生成のたびに配線するため開き直し・再レンダーで死なない)。
 // このテストはテンプレートの data-action とシートの DEFAULT_OPTIONS.actions 登録の対応、
 // および自前バインドの再導入をソーステキストで検知する(シートクラスは foundry グローバル
@@ -35,7 +35,7 @@ describe("用途一覧のボタン配線(usage-list.hbs ⇔ TokyoNovaItemSheet.a
     }
   });
 
-  it("自前のクリックバインド(委譲/個別)が再導入されていない", () => {
+  it("自前のクリックバインド(委譲/個別)を持たない", () => {
     expect(sheetSrc).not.toContain("_bindUsageListDelegation");
     expect(sheetSrc).not.toContain('.action-create");');
     expect(sheetSrc).not.toMatch(/querySelector(All)?\("\.action-(create|use|edit|delete)/);

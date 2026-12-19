@@ -1,9 +1,9 @@
 import { isValueEntry, syncViewModeCheckboxes } from "../ui/sheet-input-state.mjs";
 /**
- * @fileoverview TnxCharacterSheetBase - アクターシート共通基底(フェーズ11-2 共通部品化)
+ * @fileoverview TnxCharacterSheetBase - アクターシート共通基底
  *
- * 旧 TokyoNovaCastSheet の共通機能(コンテキスト準備・技能/アウトフィット/戦闘/部位・判定起動・
- * ドラッグ&ドロップ・コンテキストメニュー・編集モード・スピナー・CS/AR・神業表示)を基底化したもの。
+ * アクターシートの共通機能(コンテキスト準備・技能/アウトフィット/戦闘/部位・判定起動・
+ * ドラッグ&ドロップ・コンテキストメニュー・編集モード・スピナー・CS/AR・神業表示)を持つ。
  * cast 固有(EXP 系・セッション履歴)は tnx-cast-sheet.mjs に残る。
  * PARTS は各シート(派生クラス)が定義する。テンプレートの差異は SHEET_FEATURES → features で
  * ゲートする(templates/actor/parts/ の partial 群を共有)。
@@ -143,8 +143,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     // ─── 非表示になる項目のリセット ────────────────────────────────────────────
 
     /**
-     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(2026-12-06 ユーザー方針
-     * 「非表示になる項目はリセットしてください。例外はありません」「このシステム全体の方針です」)。
+     * 更新データに、変更後の状態で非表示になる項目の初期値を足して返す(非表示になる項目は初期値へ戻す。例外はなく、システム全体の規則)。
      * どの項目がいつ非表示かの正本は rules/actor-hidden-fields.mjs。
      * @param {object} update actor.update に渡す更新データ
      * @returns {object}
@@ -170,7 +169,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const context = await super._prepareContext(options);
         context.actor = this.actor;
         context.system = this.actor.system;
-        // 現在AR の入力欄は保存値(効果を引く前)を出す。効果込みの値を出すと、保存のたびに効果の分が入る(2026-12-14)
+        // 現在AR の入力欄は保存値(効果を引く前)を出す。効果込みの値を出すと、保存のたびに効果の分が入る
         context.actionRankStored = storedActionRank(this.actor);
         context.owner = this.actor.isOwner;
         context.isEditable = this.isEditable;
@@ -188,7 +187,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         context.showAffiliation = true;
         // スタイルの役割(ペルソナ/キー/シャドウ)表示。トループ/エニグマは持たない(troop シートが上書き)
         context.showStyleRoles = true;
-        // 宿主(17-6): カゲムシャのスタイル(識別キー kagemusha)を持つキャラクターにだけ出す。RL がアクトごとに
+        // 宿主: カゲムシャのスタイル(識別キー kagemusha)を持つキャラクターにだけ出す。RL がアクトごとに
         // 設定(ドロップ)。名前はライブ解決(削除済みは name フォールバック=ライブ解決原則)
         context.showHost = hasKagemushaStyle(this.actor.items);
         context.canEditHost = game.user.isGM;
@@ -210,7 +209,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             }
         );
 
-        // ライフパスは cast 固有(features.lifePath。guest は持たない＝2026-07-03 再訂正)
+        // ライフパスは cast 固有(features.lifePath。guest は持たない)
         if (this.sheetFeatures.lifePath) {
             const lifepathDefs = [
                 { key: "origin",     label: "出自" },
@@ -248,8 +247,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         }
 
         // スートの表示名。テンプレートは title="{{suitData.label}}" にそのまま出すので、
-        // ここは**表示文字列**を置く(2026-09-07 是正)。従来は "TNX.Suits.spade" という
-        // 翻訳キーが入っており、localize を通していないテンプレートでは生キーが出ていた
+        // ここは**表示文字列**を置く。"TNX.Suits.spade" のような翻訳キーを置くと、
+        // localize を通していないテンプレートでは生キーが出る
         context.TNX = {
             SUITS: {
                 spade:   { label: "スペード", icon: "fa-solid fa-spade" },
@@ -262,7 +261,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const allStyles   = this.actor.items.filter(i => i.type === 'style');
         const allMiracles = this.actor.items.filter(i => i.type === 'miracle');
         context.equippedAffiliations = this.actor.items.filter(i => i.type === 'organization');
-        // 部署技能(ワークス技能の部署フラグ)を取得している場合、所属名はその技能名で上書き(2026-07-03 確定)
+        // 部署技能(ワークス技能の部署フラグ)を取得している場合、所属名はその技能名で上書き
         context.affiliationDisplay   = findDepartmentSkillName(this.actor.items)
             ?? (context.equippedAffiliations[0]?.name || "フリーランス");
 
@@ -306,12 +305,12 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
                             statusId,
                             name:    statusConfig.name,
                             valueText:  TnxCharacterSheetBase._bsValueText(this.actor, conds.find(c => c.kind === statusId), e),
-                            // ダメージ(負傷)は「nチャート名」・BS は「効果名n」の順(2026-07-18 ユーザー確定)
+                            // ダメージ(負傷)は「nチャート名」・BS は「効果名n」の順
                             valueFirst: CONDITION_KINDS[statusId]?.type === "wound",
                             img:     statusConfig.img,
                             details: ig?.ignored ? (ig.manual ? "手動で無視中" : (ig.by ? `「${ig.by}」により無視` : "効果を無視中")) : (bsFlags?.details || ""),
                             ignored: ig?.ignored === true,
-                            // 行動を支払って回復できる BS は、閲覧モードの左クリックで回復する(2026-11-28)
+                            // 行動を支払って回復できる BS は、閲覧モードの左クリックで回復する
                             recoverable: !!CONDITION_KINDS[statusId]?.payment,
                         });
                         hasStatusCondition = true;
@@ -361,7 +360,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     }
 
     /**
-     * ゲーム設定の部位プリセットを読み込み、このキャストの部位スロットを作成する(フェーズ10)。
+     * ゲーム設定の部位プリセットを読み込み、このキャストの部位スロットを作成する。
      * 既存の部位スロットがある場合は確認のうえ置換する。新規キャストへの流し込み(preCreateActor)を
      * 既存キャストにも手動で適用できるようにするもの。
      */
@@ -416,7 +415,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         }
     }
 
-    /** 宿主のドロップ(RL のみ・17-6): キャスト/ゲストのアクター。自分自身は不可 */
+    /** 宿主のドロップ(RL のみ): キャスト/ゲストのアクター。自分自身は不可 */
     async _onHostDrop(event) {
         event.preventDefault();
         event.stopPropagation();
@@ -442,7 +441,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     _onRender(context, _options) {
         super._onRender(context, _options);
         bindListDragDrop(this);
-        // 宿主のドロップ受け(RL のみ・トループの所有者欄と同方式・17-6)
+        // 宿主のドロップ受け(RL のみ・トループの所有者欄と同方式)
         const hostZone = this.element.querySelector(".cast-host-dropzone");
         if (hostZone && game.user.isGM) {
             hostZone.addEventListener("dragover", (ev) => ev.preventDefault());
@@ -454,10 +453,10 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         el.classList.toggle("view-mode", !context.isEditMode);
         syncViewModeCheckboxes(el, context.isEditMode);
 
-        // アイテム行のカード・ツールチップ(16-2): レンダー後に非同期で属性を流し込む
+        // アイテム行のカード・ツールチップ: レンダー後に非同期で属性を流し込む
         // (ホバー時には出来上がっている・HUD シーンカードのツールチップと同方式)
         applyItemCardTooltips(el, this.actor);
-        // @UUID コンテンツリンクのカード・ツールチップ(16-x): 解説展開パネル等のリンクに適用
+        // @UUID コンテンツリンクのカード・ツールチップ: 解説展開パネル等のリンクに適用
         applyContentLinkCardTooltips(el);
 
         for (const [group, tab] of Object.entries(this.tabGroups)) {
@@ -483,7 +482,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
         // 使用不可の判定トリガーをグレーアウト＋クリック不能に(再利用: applyTriggerDisable)。
         // ・技能: 負傷の使用不可(skillBlock)に該当する技能(造反/人脈消失/口座凍結 等)と、
-        //   効果に持たせた使用不可(付与時に選んだ技能・6-2)。
+        //   効果に持たせた使用不可(付与時に選んだ技能)。
         // ・能力値判定: 重圧の対象能力値(制御判定トリガーは対象外=重圧でも制御は可)。
         const blockConds = TnxCheckFlow._gatherConditions(this.actor);
         const effectBlocks = gatherEffectUseBlocks(this.actor.effects);
@@ -539,8 +538,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         // 技能・アイテム行のドラッグ(並び替え・ワールド/辞典への持ち出し)。
         // V2 は DEFAULT_OPTIONS.dragDrop を自動処理しないため明示的にバインドする。
         // ドロップ側は ActorSheetV2 既存の処理に委ねる(drop: false で二重発火を防止)。
-        // 閲覧モードでも有効(2026-08-31 ユーザー指示。従来の編集モード限定ゲートは
-        // アウトフィットタブが「ドラッグできない」ように見える原因だった)
+        // 閲覧モードでも有効(編集モードに限ると、アウトフィットタブが「ドラッグできない」
+        // ように見える)
         new foundry.applications.ux.DragDrop.implementation({
             dragSelector: ".item-list .item, .style-skills-list .item, .skills-list-view .item, .outfit-groups-container .outfit-row:not(.outfit-row--option):not(.outfit-row--header)",
             dropSelector: null,
@@ -742,7 +741,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             skills: g.skillIds.map(id => byId.get(id)).filter(Boolean),
         }));
 
-        // 技能解説の展開パネル用エンリッチ(16-x): @UUID コンテンツリンク等を解決した HTML を
+        // 技能解説の展開パネル用エンリッチ: @UUID コンテンツリンク等を解決した HTML を
         // id 逆引きで渡す(テンプレは lookup で参照。素の system.description 直渡しを置換)
         const enrichText = (t) => foundry.applications.ux.TextEditor.enrichHTML(t ?? "", { async: true });
         context.enrichedSkillDescriptions = Object.fromEntries(await Promise.all(
@@ -774,7 +773,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
                 - parseFloat(parentStyle.paddingRight)
                 - 2;
             const contentWidth = el.scrollWidth;
-            // 技能名の札が斜めに描かれているとき(親に skew が掛かっている)だけ逆の傾きで文字を起こす(2026-11-28)
+            // 技能名の札が斜めに描かれているとき(親に skew が掛かっている)だけ逆の傾きで文字を起こす
             const isSkewedLabel = el.classList.contains('skill-label-content') && parentStyle.transform !== 'none';
             const transformBase = isSkewedLabel ? 'skewX(25deg)' : '';
             // 非表示タブ等で親幅が取れない(clientWidth=0)ときは縮小しない(scaleX(NaN/∞)回避)。
@@ -795,7 +794,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     /**
      * 住宅施設に紐づく住宅エリアの修正値を解決する。
-     * 実体は `residence-area.mjs`(14-8 でシーンの舞台選択と共用するため切り出し)。
+     * 実体は `residence-area.mjs`(シーンの舞台選択と共用する)。
      */
     static async _resolveHousingAreaMods(sys) {
         return resolveHousingAreaMods(sys);
@@ -926,7 +925,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
         // 経験点はレベルを書いた結果を消費集計(updateCastExp)が全量再計算するため、ここは
         // レベルを書き込むだけでよい。**残量による中止はしない**——所持量を超える消費を
-        // システムが止める筋合いはない(前借り・後払いは卓が決めること。KI-040)。
+        // システムが止める筋合いはない(前借り・後払いは卓が決めること)。
         await item.update(updateData);
     }
 
@@ -1053,7 +1052,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const item   = this.actor.items.get(itemId);
         if (!item) return;
         // 不変条件(住宅の携帯固定・携帯が準備の前提・装備先の連動)は planOutfitFlagToggle が
-        // 正本。アイテムシートのヘッダからも同じ規則で切り替わる(2026-09-07 一本化)
+        // 正本。アイテムシートのヘッダからも同じ規則で切り替わる
         await applyOutfitFlagToggle(item, target.dataset.flag, this.actor);
     }
 
@@ -1187,7 +1186,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const enrichedDescription = await foundry.applications.ux.TextEditor.enrichHTML(
             item.system.description, { async: true }
         );
-        // チャットカードの統一規格(item-card.hbs)で組む(2026-09-05)
+        // チャットカードの統一規格(item-card.hbs)で組む
         const content = await foundry.applications.handlebars.renderTemplate(
             "systems/tokyo-nova-axleration/templates/chat/item-card.hbs",
             { typeLabel: "スタイル", name: item.name, description: enrichedDescription });
@@ -1283,17 +1282,17 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     static async _onRecalculateBounty(event, _target) {
         event.preventDefault();
-        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact・案3・2026-12-14)
+        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact)
         await this._update({ "system.bountyBase": Math.max(0,
             TnxCharacterSheetBase._computeMundaneTotalValue(this.actor) + (Number(this.actor.system.bountyPreactMod) || 0)) });
     }
 
     /**
-     * BS/負傷バッジに付す効果値/対象の表記を返す(2026-07-15・正本 Bad_Status.md の表記に従う)。
+     * BS/負傷バッジに付す効果値/対象の表記を返す(正本 Bad_Status.md の表記に従う)。
      * 値/対象が「効果や名前で決まるもの」(酩酊(大/小)・恐慌 等)は空文字＝表示しない。
      * カードで決まるもの(重圧の指定なし・衰弱のスート引き)も、引いた後は保存された値/対象を表示する。
      * 表示順はテンプレート側(valueFirst): BS=名前の後「効果名n」・負傷=名前の前「nチャート名」
-     * (2026-07-18 ユーザー確定)。
+     *。
      * @param {Actor} actor バッジの持ち主(対象武器=このアクターの武器・生身の解決に使う)
      * @param {object|null} cond readConditions の 1 要素
      * @param {ActiveEffect|null} effect バッジの元 AE(負傷のチャート値の読み取りに使う)
@@ -1302,20 +1301,20 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     static _bsValueText(actor, cond, effect = null) {
         const def = cond?.def;
         if (!def || def.fixedMagnitude !== undefined) return ""; // 固定値/名前で明示=表示なし
-        // 負傷: チャート値を数字直付けで表示(邪毒と同型・2026-07-18 ユーザー指摘で表示化。
+        // 負傷: チャート値を数字直付けで表示(邪毒と同型。
         // 保存された woundValue 優先・手動付与は kind から導出=woundChartValue)
         if (def.type === "wound") {
             const v = woundChartValue(effect);
             return v ? String(v) : "";
         }
-        // 対象能力値はスート記号で表す(♠理性/♣感情/♥生命/♦外界・2026-07-19 ユーザー確定:
+        // 対象能力値はスート記号で表す(♠理性/♣感情/♥生命/♦外界。
         // 能力値名だと能力値の値と紛らわしく、「生命の制御値」等はバッジ幅に収まらないため)
         const ABIL_SUIT = { reason: "♠", passion: "♣", life: "♥", mundane: "♦" };
         // 変動する強度(邪毒・電子妨害): 名前に数字を直付け(括弧なし)。Bad_Status `[BS：邪毒n]`/`[BS：電子妨害n]`
         if (def.magnitudeField && (def.type === "continuous" || def.type === "computed")) {
             return cond.magnitude ? String(cond.magnitude) : "";
         }
-        // 衰弱: 全制御値版=-n / スート引き版=♥-n(括弧なし=2026-07-19 ユーザー確定)。
+        // 衰弱: 全制御値版=-n / スート引き版=♥-n(括弧なし)。
         // ルール表記は Bad_Status `[BS：衰弱(-数字)]`
         if (def.magnitudeField && def.apply === "control") {
             if (cond.targetAbility) return `${ABIL_SUIT[cond.targetAbility] ?? "?"}-${cond.magnitude}`;
@@ -1342,9 +1341,8 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     // ─── 判定起動 ────────────────────────────────────────────────────────────
 
-    // 参加技能の解決(旧 _resolveSkillSet)と用途不備検知(旧 _detectUsageDefect)は、判定起動の
-    // 共通前段(usage-check-context.mjs の resolveUsageSkillSet / detectUsageDefect)へ移設した
-    // (2026-07-16 一本化。攻撃/NPC取得/回復の専用フローと共用するため)。
+    // 参加技能の解決と用途不備検知は、判定起動の共通前段(usage-check-context.mjs の
+    // resolveUsageSkillSet / detectUsageDefect)が行う(攻撃/NPC取得/回復の専用フローと共用するため)。
 
     static async _onStartSkillCheck(event, target) {
         event.preventDefault();
@@ -1425,13 +1423,13 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         return actor.system.mundane.total;
     }
 
-    // ─── コンバットスピード(フェーズ10-5) ───────────────────────────────────
+    // ─── コンバットスピード ───────────────────────────────────
 
     /** number-input-spinner の＋。data-field のパスを 1 増やす(アイテムシートと同方式)。 */
     static async _onIncrementField(_event, target) {
         const field = target.dataset.field;
         if (!field) return;
-        // 保存値から増やす(効果で変わった値から計算すると効果の分が保存値に入る・2026-12-14)
+        // 保存値から増やす(効果で変わった値から計算すると効果の分が保存値に入る)
         const current = foundry.utils.getProperty(this.actor._source, field) ?? foundry.utils.getProperty(this.actor, field) ?? 0;
         await this._update({ [field]: current + 1 });
     }
@@ -1447,7 +1445,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     }
 
     /**
-     * プレアクト初期化(フェーズ10-5・正本 Combat_Flow.md): CSベースの能力値項
+     * プレアクト初期化(正本 Combat_Flow.md): CSベースの能力値項
      * floor((理性+感情+生命)÷2) を**その時点の実効値**から焼き込み(以後追従しない)、
      * CS を CSベース実効値で初期化する。修正項(freeMod・タップ修正・AE)はライブのため、
      * 現在の実効ベースからオーバーレイ分を保って value に写す。
@@ -1459,9 +1457,9 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     }
 
     /**
-     * 行動を支払って BS を回復する(15-4・正本 Bad_Status「行動を支払って回復する BS」)。
-     * 2026-11-28 タブ再編で戦闘タブの回復ボタンから、状態タブの BS カードの左クリックへ移した
-     * (右クリックは従来のメニュー)。確認ダイアログで支払いを示し、確定で支払いと回復が同時に済む。
+     * 行動を支払って BS を回復する(正本 Bad_Status「行動を支払って回復する BS」)。
+     * 状態タブの BS カードの左クリックで起動する(右クリックはメニュー)。
+     * 確認ダイアログで支払いを示し、確定で支払いと回復が同時に済む。
      *
      * 回復は**その種別を全て**——重圧・捕縛は「全回復」であり、捕縛を武器ごとに複数受けていても
      * 1 回のメジャー放棄で戻る。メジャーの放棄は**行動の放棄というアクションを行ったもの**とみなすため、
@@ -1487,7 +1485,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         if (!ids.length) return;
         if (MAJOR_PAYMENTS.has(CONDITION_KINDS[kind]?.payment)) {
             const { TnxCombat } = await import("../combat/tnx-combat.mjs");
-            // メジャーアクションの放棄も AR の消費。AR を0未満にはできない(2026-11-27 ユーザー確定)
+            // メジャーアクションの放棄も AR の消費。AR を0未満にはできない
             if (!TnxCombat.canPerformMajorAction(this.actor)) {
                 await noticeDialog({ title: "回復できません",
                     content: `<p>AR が足りないため、メジャーアクションを放棄できません（現在の AR ${Number(this.actor.system?.actionRank?.value) || 0}）。</p>` });
@@ -1499,7 +1497,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
     }
 
     // 武器の参照宣言(weaponRefs)は編集モードのドロップダウン(name バインド・submitOnChange)で
-    // 直接保存されるため、専用アクションは持たない(フェーズ10-6・2026-07-02)。
+    // 直接保存されるため、専用アクションは持たない。
 
     /** @override 実体は sheet-drop.mjs(既定処理へ委ねる判断だけ super を呼べるここで受ける)。 */
     async _onDropItem(event, data) {

@@ -1,5 +1,5 @@
 /**
- * @fileoverview 戦闘タブの表示データ組み立て(2026-09-07 シート基底から移設)。
+ * @fileoverview 戦闘タブの表示データ組み立て。
  *
  * 用途の timing(タイミング)で節に分け、行動可否・警告・神業の表示形を作る。アクターの
  * アイテムと状態を読むだけで、シートの状態(編集モード・DOM)には触れない。
@@ -16,16 +16,16 @@ import { usageParentName } from "../core/usage-derivation.mjs";
 import { attackCandidateItems, parryCandidateItems } from "../rules/parry-weapons.mjs";
 
 /**
- * 戦闘タブの表示データ(フェーズ10-6・表示中心)。正本は Outfits.md「生身・パラメータの適用宣言・
- * 携帯/準備の適用範囲」「生身の変更」(2026-07-02)と Combat_Flow.md・Damage_Rules.md。
- * 一覧は置かない(武器/防具の一覧はアウトフィットタブの仕事・2026-07-02 ユーザー確定)。出すのは——
+ * 戦闘タブの表示データ(表示中心)。正本は Outfits.md「生身・パラメータの適用宣言・
+ * 携帯/準備の適用範囲」「生身の変更」と Combat_Flow.md・Damage_Rules.md。
+ * 一覧は置かない(武器/防具の一覧はアウトフィットタブの仕事)。出すのは——
  * - 生身ライン: 攻撃用/パリー用それぞれの「現在の生身」。既定は未変更の生身
  *   (アクターの baseAttack/baseGuard=攻I+0/受0)で、準備済みの全身義体・生身変更装備
  *   (isFleshChange)を書き換え元として選択できる(便宜的事前設定・非強制)。
- *   通常武器の使用は攻撃判定の用途に移管(案2)。〈二刀流〉等の合算は12の判定フロー側。
+ *   通常武器の使用は攻撃判定の用途に移管。〈二刀流〉等の合算は12の判定フロー側。
  * - 防御力: 全ての義体を含む種別ごとの合計(S/P/I)。物理ダメージ算出の減算項(消費は12)。
  * (技能タブ先頭の技能の組み合わせの一覧は prepareComboList が別に組む。)
- * - 効果系(負傷・BS)は状態タブの領分で、戦闘タブには置かない(2026-07-02 ユーザー確定)。
+ * - 効果系(負傷・BS)は状態タブの領分で、戦闘タブには置かない。
  */
 export function prepareCombatData(actor, context) {
     const boarding = crewVehicle(actor);
@@ -37,12 +37,12 @@ export function prepareCombatData(actor, context) {
     const mvT = (f) => f?.mode === "value" ? (f.total ?? f.value) : null;
     const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0);
 
-    // 選択候補: 準備済みの武器全体＋全身義体(2026-07-02 再改修)。〈二刀流〉〈黒羽の矢〉等は
+    // 選択候補: 準備済みの武器全体＋全身義体。〈二刀流〉〈黒羽の矢〉等は
     // その技能の判定時に扱うため、ここでは「基本として選択している武器」を事前設定する。
     // 生身変更装備(isFleshChange)・全身義体は生身のデータを書き換えていることを示すため
     // 「生身（アウトフィット名）」と表記する(例: 全身義体セイバーセンス→「生身（セイバーセンス）」)。
     const candidates = attackCandidateItems(items).sort(bySort);
-    // パリーの候補は受け値を持つ品。受け値を持つヴィークルも選べる(玄歩・2026-12-13)
+    // パリーの候補は受け値を持つ品。受け値を持つヴィークルも選べる(玄歩)
     const parryCandidates = parryCandidateItems(items).sort(bySort);
     const displayName = (i) =>
         (i.type === "cyborg" || readFlag(i.system, "isFleshChange")) ? `生身（${i.name}）` : i.name;
@@ -78,18 +78,17 @@ export function prepareCombatData(actor, context) {
     context.combatParryWeaponChoices = parryChoices;
 
     // 防御力: 種別ごとの合計(準備済みの armor/cyborg/vehicle。防具・義体は合算適用・搭乗中
-    // ヴィークルの防御力も加算する・2026-07-09 ユーザー確定)。ダメージ算出でも同じ値を使うため、
-    // 合算はダメージ算出と同一の aggregateDefence に一本化する(2026-07-16 ユーザー指摘=戦闘タブの合計)。
+    // ヴィークルの防御力も加算する)。ダメージ算出でも同じ値を使うため、
+    // 合算はダメージ算出と同一の aggregateDefence で行う(戦闘タブの合計)。
     context.combatDefenceTotal = addCharacterDefence(aggregateDefence(vehicleDefenceItems(actor)), actor.system?.characterDefence);
 
 }
 
 /**
- * 技能の組み合わせ(アクター内用途)の一覧(技能タブの先頭・2026-11-29)。アクターが持つ用途を
+ * 技能の組み合わせ(アクター内用途)の一覧(技能タブの先頭)。アクターが持つ用途を
  * 用途の timing で束ね、各行はその用途を起動するボタン(ベース技能をアイテムとして起動する)。
- * 旧「タイミングごとの使用技能・アウトフィット」(アイテムの用途を集めて並べる一覧)をこれに置き換えた
- * (ユーザー裁定「用途を収集して一覧に表示する機能も同時に無くします」)。
- * - 空のタイミングは群ごと出さない(2026-11-28 ユーザー指示「空欄のものは完全に非表示」)。並びはルール上の行動順。
+ * アイテムの用途を集めて並べる一覧は作らない。
+ * - 空のタイミングは群ごと出さない。並びはルール上の行動順。
  * - 差し込みタイミングは「タイミング」選択肢の名前つき値と「その他」の自由記述の二通りで、項目がある
  *   場合だけ標準群の後ろに出す。自由記述なしの「その他」と「解説参照」は「その他」群(末尾)。
  * - タイミング「-」(指定なし=どのタイミングとも組み合わせ可能)の用途は「指定なし」群(最後)。
@@ -165,7 +164,7 @@ export function prepareComboList(actor, context) {
 /**
  * 神業のボタン(枠)を組む。**枠の数は母数(uses.max の土台)**で、使用回数を増やす効果
  * (《ファイト！》の AE)では増やさない——枠はキャラクターが持つ神業の数を表すもので、
- * 合計 3 が上限だから(2026-09-06 ユーザー指示「ボタンの総数が3で最大になるように」)。
+ * 合計 3 が上限だから。
  * 増えた回数は**枠の有効/無効**に効く(使い切った枠が再び押せるようになる)。
  * @param {Item[]} miracles 神業アイテム
  * @returns {object[]} 枠(合計 3 まで)
@@ -175,12 +174,12 @@ export function prepareMiraclesForDisplay(miracles) {
     const items = [...miracles];
     // 枠の配り方: **まず各神業に1枠**、余りを母数の大きい順ではなく並び順に配る。
     // こうしないと、ある神業の回数が増えたときに他の神業の枠を食い潰してしまう
-    // (2026-09-06 ユーザー指摘「別の神業のボタンだったものが置き換えられてしまう」)
+    //
     const counts = items.map(() => 0);
     let budget = MAX_SLOTS;
     for (let i = 0; i < items.length && budget > 0; i++) { counts[i] = 1; budget--; }
     for (let i = 0; i < items.length && budget > 0; i++) {
-        // 神業も汎用 uses(残り = max − spent)に一本化(2026-07-18)。枠の数は母数(AE を数えない)
+        // 神業も汎用 uses(残り = max − spent)に一本化。枠の数は母数(AE を数えない)
         const want = Math.max(1, usesMaxBaseOf(items[i].system));
         const add = Math.min(want - counts[i], budget);
         if (add > 0) { counts[i] += add; budget -= add; }

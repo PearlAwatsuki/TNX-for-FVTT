@@ -1,8 +1,7 @@
 /**
  * @fileoverview コンディションのカード決定(衰弱/重圧のドロー)と controlNegate(制御判定での無効/降格)
- * の解決メカニクス(フェーズ9-4)。設計: Conditions.md §8 / damage-chart の controlNegate。
+ * の解決メカニクス。設計: Conditions.md §8 / damage-chart の controlNegate。
  *
- * 実機確認はダメージ判定システム(フェーズ12)が要るため未検証。メカニクスのみ実装し、修正は12。
  * 純粋ロジック(conditionNeedsDraw / drawResultFlags / negateOutcome)は Foundry 非依存でテスト可能。
  * Foundry 連携(山札ドロー・チャット受付・制御判定)はその上に載せる。
  */
@@ -29,10 +28,10 @@ import { itemDisplayName } from '../core/identification.mjs';
 export { conditionNeedsDraw, drawResultFlags, negateOutcome };
 
 /**
- * ダメージ値からチャートを参照し、該当する**負傷状態をアクターに付与**する(フェーズ9-4)。
+ * ダメージ値からチャートを参照し、該当する**負傷状態をアクターに付与**する。
  * 付与した負傷状態は status のみ・hideFromList(ダメージ由来=供給元が浮く)。付与で createActiveEffect
  * フックが走り、inflicts のカスケード(BS/戦闘不能)＋ドロー/controlNegate 受付が連動する。
- * ダメージ値の**算出本体(カード＋攻撃力−軽減)はフェーズ12**で、本関数はその適用入口。
+ * ダメージ値の**算出本体(カード＋攻撃力−軽減)は damage-flow**で、本関数はその適用入口。
  * @param {Actor} actor
  * @param {"physical"|"mental"|"social"} category
  * @param {number} value 最終ダメージ(チャート参照値は min(value,21)、0=付与なし)
@@ -42,15 +41,15 @@ export async function applyDamageChartResult(actor, category, value, { persuade 
   const kind = getDamageChartKind(category, value);
   if (!kind || !actor) return null;
   const def = CONDITION_KINDS[kind];
-  // 項目の置き換え(案10): 攻撃に使った武器の効果(entryDealt)→受ける側の効果の順。負傷に記し、
+  // 項目の置き換え: 攻撃に使った武器の効果(entryDealt)→受ける側の効果の順。負傷に記し、
   // 付ける状態はフック(item-transfer)が置き換える
   const entryReplacedBy = resolveChartEntryReplacement(category, value, {
     dealt: entryDealt ?? {}, taken: gatherChartEntryReplacements(collectActorEffectBuffs(actor), "taken") });
-  // extraFlags(17-3): 神業由来の印(fromMiracle)等を負傷に刻む。カスケード(createActiveEffect フック)が
+  // extraFlags: 神業由来の印(fromMiracle)等を負傷に刻む。カスケード(createActiveEffect フック)が
   // 付与する戦闘不能・BS にも同じ印が伝わる
   // 治療の目標値算出(「それ以外＝そのダメージの数値」)のため、発生時のダメージ値と系統を負傷に保存する。
   // 付与で走る createActiveEffect フックが、この負傷の inflicts(戦闘不能・BS)への woundSource 紐づけ・
-  // 社会/コネの選択(promptWoundSkillSelection)を担う(付与経路を問わない=2026-07-16 是正)。
+  // 社会/コネの選択(promptWoundSkillSelection)を担う(付与経路を問わない)。
   // 休眠(次シーン)は def.sceneDeferred から readConditions が導出する(フラグ設定不要)。
   // persuade=説得(精神)は、フック側で戦闘不能タグ(効果タグ)を付けない目印。BS は通常どおり付与。
   const data = {
@@ -129,7 +128,7 @@ async function promptSelectRestrictedSkill(actor, category, woundLabel) {
 }
 
 /**
- * 効果に持たせた「付与するときに使用不可にする技能を選ぶ」(2026-12-07・ロードマップ 6-2)。
+ * 効果に持たせた「付与するときに使用不可にする技能を選ぶ」。
  * アクターに乗った効果がこの印を持ち、技能がまだ決まっていなければ、付与したユーザーの画面で
  * 対象の技能(一般技能・スタイル技能)から選ばせ、識別キーを flags.blockedSkills に保存する。
  * createActiveEffect フックから呼ぶ(付与経路を問わない)。候補は絞らない(どの技能かは卓が決める)。
@@ -211,7 +210,7 @@ async function drawOneToDiscard() {
  * 付与された状態(衰弱/重圧でドロー要)に対し「効果決定」チャットを出す。
  * ボタンと結果はカードを分けず、同一カードの状態領域をフラグ(conditionDraw)から
  * ライブ描画する(未解決=山札を引くボタン/解決後=結果表示に置換。checkRequest/攻撃カードと
- * 同型・2026-07-12 ユーザー指示でカード2枚方式を廃止)。
+ * 同型)。
  * @param {Actor} actor
  * @param {ActiveEffect} effect
  * @param {string} kind
@@ -219,7 +218,7 @@ async function drawOneToDiscard() {
 export async function postDrawPrompt(actor, effect, kind, { magnitude = null } = {}) {
   const label = conditionDisplayName(kind);
   // 邪毒はクリンナップのたびに引く継続ダメージ。誰が引くかは卓に委ねる(受けたキャラクターを
-  // 操作しているプレイヤーか RL が引く想定・2026-08-29 ユーザー)ため、ボタンは全体に出す
+  // 操作しているプレイヤーか RL が引く想定)ため、ボタンは全体に出す
   const promptText = kind === "poison"
     ? "クリンナップの継続ダメージをカードで決定します。"
     : "この状態の効果をカードで決定します。";
@@ -227,7 +226,7 @@ export async function postDrawPrompt(actor, effect, kind, { magnitude = null } =
     "systems/tokyo-nova-axleration/templates/chat/condition-prompt.hbs",
     { label, promptText }
   );
-  // 全体公開(2026-07-11 ユーザー確定: 個人送信チャットは判定要求の任意選択以外に存在させない)
+  // 全体公開(個人送信チャットは判定要求の任意選択以外に存在させない)
   await ChatMessage.create({
     content,
     speaker: ChatMessage.getSpeaker({ actor }),
@@ -308,16 +307,16 @@ export async function executeConditionDraw(actor, effect, kind, message = null) 
     ? `${ABIL[flags.targetAbility] ?? "?"}の制御値 -${flags.magnitude}`
     : `${ABIL[flags.targetAbility] ?? "?"}を使う判定が不可`;
 
-  // 効果決定カード自身の状態領域を結果表示に置き換える(カードを分けない・2026-07-12)。
+  // 効果決定カード自身の状態領域を結果表示に置き換える(カードを分けない)。
   // フラグ更新は非作者なら GM へ委譲(applyMessagePatch=自スコープフラグ限定の汎用パッチ委譲)
   if (message) {
     await TnxSocketHandler.applyMessagePatch(message,
       { resolved: true, suit, value, wild, detail }, "conditionDraw");
     return;
   }
-  // 旧形式カード(フラグ無し・保存済みの静的ボタン)からの呼び出しは従来どおり別カードで記録
+  // 旧形式カード(フラグ無し・保存済みの静的ボタン)からの呼び出しは別カードで記録
   await postConditionOutcome(actor, {
-    // 統一規格: タグ＝カードの種別・タイトル＝名前(2026-09-05)
+    // 統一規格: タグ＝カードの種別・タイトル＝名前
     title: conditionDisplayName(kind), tag: "効果決定",
     status: "info", text: detail,
   });
@@ -356,7 +355,7 @@ async function promptJokerWildcard(kind) {
  * RL 判定要求と同じ標準機構(check-request.hbs + checkRequest フラグ)を使い、「判定する」は
  * 通常の制御判定フロー(手札から出す・山札判定・失敗する権利)をそのまま起動する。
  * 完了時は TnxCheckFlow の完了継続(ctx.controlNegate → resolveControlNegateFromCheck)が
- * 結果の適用だけを行う(フェーズ9 の簡易山札ドロー方式は 2026-07-08 ユーザー指示で全廃)。
+ * 結果の適用だけを行う(簡易山札ドロー方式はない)。
  * @param {Actor} actor
  * @param {ActiveEffect} effect 付与された(無効化されうる)状態
  * @param {string} kind
@@ -373,7 +372,7 @@ export async function postControlNegatePrompt(actor, effect, kind, controlNegate
     ? `${label}は制御判定に成功すると${conditionDisplayName(controlNegate.downgradeTo, { quote: true })}に降格します。`
     : `${label}は制御判定に成功すると無効化されます。`;
 
-  // 対象はアクターで登録する(2026-07-19 ユーザー指示で checkRequest 全体を統一)。
+  // 対象はアクターで登録する(checkRequest 全体で共通)。
   // 「判定する」ボタンはそのアクターの所有者権限を持つユーザー(+GM)に描画時に出る
   const targets = [{ actorId: actor.id, actorName: actor.name }];
 
@@ -391,7 +390,7 @@ export async function postControlNegatePrompt(actor, effect, kind, controlNegate
     }
   );
 
-  // 全体公開(2026-07-08 ユーザー指示: 直接送信=whisper にしない)
+  // 全体公開(直接送信=whisper にしない)
   await ChatMessage.create({
     content,
     speaker: ChatMessage.getSpeaker({ actor }),
@@ -424,12 +423,12 @@ export async function postControlNegatePrompt(actor, effect, kind, controlNegate
 /**
  * 制御判定の完了継続(TnxCheckFlow._execute → ctx.controlNegate): 結果を状態に適用する。
  * 判定そのものは通常の制御判定フローで行われており、ここでは成功=無効/降格・
- * 失敗=状態継続の適用だけを行う(判定に独自処理を挟まない=2026-07-08 ユーザー裁定)。
+ * 失敗=状態継続の適用だけを行う(判定に独自処理を挟まない)。
  * 帰結は戻り値で返し、要求カードのライブ書き換え(checkRequest の結果注入)に載せる
- * (別の結果カードは出さない=2026-07-08 ユーザー指示)。
+ * (別の結果カードは出さない)。
  *
  * 制御判定「無効」を持つダメージ(腹部損傷=気絶・心臓停止=仮死・恐怖=恐慌 等)は、その効果が
- * **ダメージそのもの**であり、負傷と付与状態(戦闘不能/BS)は区別されない(2026-07-09 ユーザー裁定)。したがって:
+ * **ダメージそのもの**であり、負傷と付与状態(戦闘不能/BS)は区別されない。したがって:
  * - **無効化**: 付与状態に紐づく負傷(woundSource)も含め**ダメージ全体を消滅**させる(戦闘不能でも
  *   BS でも同様=タグだけ外して負傷を残さない)。※通常の〈医療〉治療は BS を残す(独立効果)が、
  *   制御判定の「無効」はダメージ自体を resist するので付与状態ごと消える。
@@ -475,7 +474,7 @@ export async function resolveControlNegateFromCheck(negateCtx, result) {
     return { text: `${label}→${toLabel}に降格` };
   }
   // 受付済みマークの除去(フラグ由来=inflicts のみ。状態定義直下の controlNegate(動転)は
-  // フラグを持たないため何もしない=2026-07-22)
+  // フラグを持たないため何もしない)
   if (effect.getFlag(SYSTEM_ID, `conditions.${kind}`)?.pendingControlNegate !== undefined) {
     await effect.unsetFlag(SYSTEM_ID, `conditions.${kind}.pendingControlNegate`);
   }
@@ -493,7 +492,7 @@ export function bindConditionChatButtons(root) {
       if (!actor || !effect) return ui.notifications.warn("対象の状態が見つかりません。");
       b.disabled = true;
       if (b.dataset.type === "draw") await executeConditionDraw(actor, effect, b.dataset.kind);
-      // negate は判定要求カード(checkRequest)方式に移行済み(2026-07-08)。旧カードの残骸ボタン用の案内のみ
+      // negate は判定要求カード(checkRequest)方式。旧カードの残骸ボタン用の案内のみ
       else if (b.dataset.type === "negate") ui.notifications.warn("この受付は旧形式です。状態を付与し直すと新しい制御判定要求カードが出ます。");
     });
   }
@@ -501,11 +500,10 @@ export function bindConditionChatButtons(root) {
 
 
 /**
- * 邪毒の継続ダメージの受付を出す(15-6・Bad_Status「邪毒」)。
+ * 邪毒の継続ダメージの受付を出す(Bad_Status「邪毒」)。
  *
  * 「クリンナッププロセスのたびに、山札から1枚引いて**出た数字 ＋ 強度**点の肉体ダメージ」。
- * **カードは自動で引かない**(2026-08-29 ユーザー指示「自動でカードを引かれると訳が分からない
- * ことになる」)——受けたキャラクターを操作しているプレイヤーか RL が、衰弱/重圧と同じ
+ * **カードは自動で引かない**——受けたキャラクターを操作しているプレイヤーか RL が、衰弱/重圧と同じ
  * 「効果決定」カードのボタンで引く。
  * @param {Actor} actor
  * @param {ActiveEffect} effect 邪毒の効果
@@ -516,7 +514,7 @@ export async function postPoisonDrawPrompt(actor, effect, magnitude = 0) {
 }
 
 /**
- * 邪毒の受付カードで「山札を引く」が押されたときの解決(15-6)。引いた数字＋強度の肉体ダメージを
+ * 邪毒の受付カードで「山札を引く」が押されたときの解決。引いた数字＋強度の肉体ダメージを
  * 既存のチャート適用経路に流し、カード自身の状態領域を結果表示に置き換える。
  * @param {Actor} actor
  * @param {ActiveEffect} effect

@@ -146,7 +146,7 @@ describe("clampUsesMaxTotalForActor()（AE 適用後の 0clamp・整数化）", 
   });
 });
 
-describe("複数の制限(2026-12-12・使用は全ての制限で共有)", () => {
+describe("複数の制限(使用は全ての制限で共有)", () => {
   // 〈運命の輪Ⅱ〉「1シーンに1回、1アクトに［レベル＋1］回」(レベル2)
   const wheel = (sceneSpent, actSpent) => ({ uses: { isLimit: true, type: "scene", max: "1", maxTotal: 1, spent: sceneSpent,
     extraLimits: [{ type: "act", max: "@skill.wheel_of_fate_2.level + 1", maxTotal: 3, spent: actSpent }] } });
@@ -194,7 +194,7 @@ describe("複数の制限(2026-12-12・使用は全ての制限で共有)", () =
     expect(usesRemainingOf({ uses: { isLimit: false, max: "", spent: 0 } })).toBeNull();
   });
 
-  it("追加の制限が無いアイテムの更新は従来どおり消費済みだけ", () => {
+  it("追加の制限が無いアイテムの更新は消費済みだけ", () => {
     expect(usesSpendUpdate({ uses: { isLimit: true, max: "2", maxTotal: 2, spent: 0 } }, 1)).toEqual({ "system.uses.spent": 1 });
   });
 });

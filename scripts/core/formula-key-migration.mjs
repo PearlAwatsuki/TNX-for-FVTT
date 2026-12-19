@@ -61,7 +61,7 @@ export function planFormulaKeyMigration(formula, { items = [], bearer = null, re
             }
             return `@${prefix}.${outfitPath(old[2])}`;
         }
-        // スタイルレベル(2026-12-12): 旧 `@item.<スタイル>.system.level` → `@style.<スタイル>.level`
+        // スタイルレベル: 旧 `@item.<スタイル>.system.level` → `@style.<スタイル>.level`
         if (target.type === "style" && old[2] === "level" && target.system?.identificationKey)
             return `@style.${target.system.identificationKey}.level`;
         issues.push({ key: token, reason: "技能・アウトフィット以外の旧Item参照" });
@@ -83,7 +83,7 @@ export function planItemFormulaMigration(source, context = {}) {
         if (plan.changed) { changes.push({ path, before: owner[key], after: plan.value }); owner[key] = plan.value; }
     };
     convert(data.system?.uses, "max", "system.uses.max");
-    // 追加の制限の最大値も式の欄(2026-12-12)
+    // 追加の制限の最大値も式の欄
     for (const [i, row] of (Array.isArray(data.system?.uses?.extraLimits) ? data.system.uses.extraLimits : []).entries())
         convert(row, "max", `system.uses.extraLimits.${i}.max`);
     for (const [i, usage] of (data.system?.actions ?? []).entries()) {

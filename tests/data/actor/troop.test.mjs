@@ -24,7 +24,7 @@ describe("TroopDataModel.defineSchema()", () => {
     }
   });
 
-  describe("BiographyTemplate のフィールドが含まれる（フェーズ11-4 で追加・ユーザー意向）", () => {
+  describe("BiographyTemplate のフィールドが含まれる", () => {
     const biographyKeys = ["handle", "charaname_ruby", "citizenRank", "description"];
     for (const key of biographyKeys) {
       it(`schema.${key} が存在する`, () => {
@@ -33,7 +33,7 @@ describe("TroopDataModel.defineSchema()", () => {
     }
   });
 
-  describe("ActorBaseTemplate（カード管理フィールドは User flag へ一本化済み）", () => {
+  describe("ActorBaseTemplate（カード管理フィールドは User flag が持つ）", () => {
     const actorBaseKeys = ["handPileId", "trumpCardPileId"];
     for (const key of actorBaseKeys) {
       it(`schema.${key} を持たない`, () => {
@@ -47,7 +47,7 @@ describe("TroopDataModel.defineSchema()", () => {
   });
 
   describe("troop 固有フィールド", () => {
-    it("memo を持たない（フェーズ11-4 で biography.description へ統合・廃止）", () => {
+    it("memo を持たない（biography.description が持つ）", () => {
       expect(schema).not.toHaveProperty("memo");
     });
 
@@ -72,7 +72,7 @@ describe("TroopDataModel.defineSchema()", () => {
       expect(schema.troopMode.options.choices).toEqual(["troop", "enigma", "bunshin"]);
     });
 
-    it("sourceName を持たない（分身元は所有者参照から導出・2026-07-07 廃止）", () => {
+    it("sourceName を持たない（分身元は所有者参照から導出）", () => {
       expect(schema).not.toHaveProperty("sourceName");
     });
 
@@ -83,7 +83,7 @@ describe("TroopDataModel.defineSchema()", () => {
       expect(schema.troopLevel.options.integer).toBe(true);
     });
 
-    it("旧 isEnigmaMode を持たない（種別ドロップダウンに置換・2026-07-03 修正）", () => {
+    it("旧 isEnigmaMode を持たない（種別ドロップダウンが持つ）", () => {
       expect(schema).not.toHaveProperty("isEnigmaMode");
     });
 
@@ -92,7 +92,7 @@ describe("TroopDataModel.defineSchema()", () => {
       expect(schema.hasWorks.options.initial).toBe(false);
     });
 
-    it("ownerActorRef（所有者=取得元アクター参照・11-6）は SchemaField{uuid, name}", () => {
+    it("ownerActorRef（所有者=取得元アクター参照）は SchemaField{uuid, name}", () => {
       expect(schema.ownerActorRef).toBeInstanceOf(MockSchemaField);
       expect(schema.ownerActorRef.fields).toHaveProperty("uuid");
       expect(schema.ownerActorRef.fields).toHaveProperty("name");
@@ -140,7 +140,7 @@ describe("TroopDataModel.migrateData()（旧フィールド移行）", () => {
     expect(source).not.toHaveProperty("isEnigmaMode");
   });
 
-  it("旧 sourceName は除去する（分身元は所有者参照から導出・2026-07-07 廃止）", () => {
+  it("旧 sourceName は除去する（分身元は所有者参照から導出）", () => {
     const source = TroopDataModel.migrateData({ sourceName: "時雨" });
     expect(source).not.toHaveProperty("sourceName");
   });

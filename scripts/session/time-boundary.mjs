@@ -1,14 +1,14 @@
 /**
- * @fileoverview 時間境界の購読と適用(フェーズ15・Foundry グルー)。
+ * @fileoverview 時間境界の購読と適用(Foundry グルー)。
  *
- * フェーズ13-6 と 14-2 が発火してきた境界イベントの**唯一の購読口**。境界ごとの手続きを
+ * カット進行(TnxCombat)とセッション進行(session-state)が発火する境界イベントの**唯一の購読口**。境界ごとの手続きを
  * 各機構に散らさず、ここ 1 本に集約する——「何が・いつ・どう畳まれるか」は宣言側
  * (効果の持続欄・`uses.type`・`CONDITION_KINDS`)に置き、本モジュールは宣言を読んで
  * 適用するだけにする。境界が増えても購読口は増えず、適用順序も一箇所で決まる。
  *
  * 判断は純ロジック(`rules/time-boundary.mjs`)に置き、ここはドキュメントの走査と更新に徹する。
  *
- * **適用は黙って行う**(2026-08-29 ユーザー裁定・チャット報告をしない)。
+ * **適用は黙って行う**(チャット報告をしない)。
  * **実行は activeGM のみ**——他人のアクターを更新する権限が要るため(appearance-state と同じ作法)。
  *
  * 対象アクターの範囲(→ Time_Management「適用のされ方」):
@@ -37,7 +37,7 @@ function isApplier() {
  * 1 アクターについて、その境界で失効する効果を除去する。
  *
  * アクターに乗っている効果に加え、**アイテムに着地した付与コピー**も実体として失効させる
- * (KI-048)。アイテムに乗る供給元の定義(消すとアイテムの設定そのものが失われる)と転送コピー
+ *。アイテムに乗る供給元の定義(消すとアイテムの設定そのものが失われる)と転送コピー
  * (供給元が正)は残す——判別は `planItemGrantExpiry` が持つ。
  * @param {Actor} actor
  * @param {string} boundary TNX_BOUNDARIES の値
@@ -51,7 +51,7 @@ async function expireEffectsOn(actor, boundary) {
 }
 
 /**
- * 1 アクターについて、その境界で戻る使用回数・消費アイテムの個数をリセットする(15-2)。
+ * 1 アクターについて、その境界で戻る使用回数・消費アイテムの個数をリセットする。
  * @param {Actor} actor
  * @param {string} boundary TNX_BOUNDARIES の値
  */
@@ -61,7 +61,7 @@ async function resetItemsOn(actor, boundary) {
 }
 
 /**
- * 1 アクターについて、その境界で回復する BS を除去する(15-4)。
+ * 1 アクターについて、その境界で回復する BS を除去する。
  * 酩酊(大)のように別の BS へ変わるものは、除去と同時に変換先を付与する。
  * @param {Actor} actor
  * @param {string} boundary TNX_BOUNDARIES の値
@@ -100,15 +100,15 @@ export async function applyBoundary(boundary, actors, { mainActorId = null } = {
         await recoverConditionsOn(actor, boundary, !!mainActorId && actor.id === mainActorId);
         if (boundary === TNX_BOUNDARIES.actEnd) await cleanupDamageOn(actor);
         if (boundary === TNX_BOUNDARIES.cleanup) await tickPoisonOn(actor);
-        // 宿主(17-6): アクト終了で消す(アクトごとに RL が決め直す)
+        // 宿主: アクト終了で消す(アクトごとに RL が決め直す)
         const actorPatch = planActorBoundaryUpdates(actor.system, boundary);
         if (Object.keys(actorPatch).length) await actor.update(actorPatch);
     }
 }
 
 /**
- * クリンナップの邪毒(15-6)。**カードは自動で引かない**——受付カードを出すだけで、
- * 受けたキャラクターを操作しているプレイヤーか RL がボタンで引く(2026-08-29 ユーザー指示)。
+ * クリンナップの邪毒。**カードは自動で引かない**——受付カードを出すだけで、
+ * 受けたキャラクターを操作しているプレイヤーか RL がボタンで引く。
  * ドローとチャート適用は condition-resolution の領分で、ここは「誰にいつ起こるか」だけを決める。
  * @param {Actor} actor
  */
@@ -122,7 +122,7 @@ async function tickPoisonOn(actor) {
 }
 
 /**
- * アクト終了の残存ダメージ消去(15-5・Scenario_Progress「ポストアクト」)。
+ * アクト終了の残存ダメージ消去(Scenario_Progress「ポストアクト」)。
  * 終端状態(完全死亡・精神崩壊・抹殺)は残す——キャラロストは後始末で無かったことにしない。
  * @param {Actor} actor
  */
@@ -148,7 +148,7 @@ export function registerTimeBoundaries() {
 
     // メインプロセスの終了。「メインプロセス中」の効果は**誰のメインプロセスかを問わず**
     // 失効する(Time_Management)ため登場中の全員が対象だが、萎縮・憎悪の回復は**本人**だけ。
-    // クリンナップは酩酊・電子妨害の回復(と 15-6 の邪毒)の境界。
+    // クリンナップは酩酊・電子妨害の回復(と邪毒)の境界。
     Hooks.on(TNX_HOOKS.processEnd, (_combat, data) => {
         if (!isApplier()) return;
         if (data?.phase === "main") {
@@ -165,7 +165,7 @@ export function registerTimeBoundaries() {
         applyBoundary(TNX_BOUNDARIES.cutEnd, listAppearingActors());
     });
 
-    // カット進行の終了。シーンは終わらせない(Combat_Flow「終了は非連動」)ため、
+    // カット進行の終了。シーンは終わらせない(Combat_Flow「カット境界とシーンの関係」)ため、
     // カットまでの持続だけを畳む。
     Hooks.on(TNX_HOOKS.cutProgressionEnd, () => {
         if (!isApplier()) return;
@@ -204,9 +204,9 @@ export function registerTimeBoundaries() {
 
 
 /**
- * 逮捕令状(社会17)の適用を購読する(15-7・正本 Appearance_Check)。
+ * 逮捕令状(社会17)の適用を購読する(正本 Appearance_Check)。
  *
- * 負傷が付いたら **①チームから抜けてから ②退場** する(2026-08-23 裁定＝強制退場は退場連動に
+ * 負傷が付いたら **①チームから抜けてから ②退場** する(強制退場は退場連動に
  * 乗せない)。以後この負傷が生きている間は登場判定が自動失敗になり(appearanceBlockOf)、
  * 負傷自体は「次のシーン」が終われば消える(付与シーン+2 から自由＝シーン開始で期限を切る)。
  *

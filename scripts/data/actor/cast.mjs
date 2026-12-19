@@ -1,7 +1,7 @@
 /**
  * @fileoverview CastDataModel - キャスト Actor の DataModel
  *
- * フェーズ11-3 で共通基底化: 共有フィールド(lifePath・partSlots・報酬点・生身・weaponRefs・
+ * 共有フィールド(lifePath・partSlots・報酬点・生身・weaponRefs・
  * handMaxSizeMod・outfitMod 等)と派生値パイプライン(prepareDerivedData・AE 適用)は
  * CharacterBaseDataModel(common/character-base.mjs)にある。
  * 本クラスは cast 固有＝セッション履歴クラスタ(ownerUserId / syncWithOwner / history / exp)のみを
@@ -29,7 +29,7 @@ export class CastDataModel extends CharacterBaseDataModel {
         total:      new fields.NumberField({ initial: 0 }),
         additional: new fields.NumberField({ initial: 0 }),
       }),
-      // ライフパスも cast 固有(ゲストは持たない＝2026-07-03 再訂正・フェーズ6 記録どおり)
+      // ライフパスも cast 固有(ゲストは持たない)
       lifePath: new fields.SchemaField({
         origin: new fields.SchemaField({
           itemUuid: new fields.StringField({ initial: "" }),

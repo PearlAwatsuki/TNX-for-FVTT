@@ -1,6 +1,6 @@
 import { setForcedDeletion } from "../core/forced-deletion.mjs";
 /**
- * @fileoverview EXP 同期の純粋関数群(フェーズ2-2)
+ * @fileoverview EXP 同期の純粋関数群
  *
  * cast → User flag EXP 同期に使う純粋関数。
  * Foundry 環境不要のためユニットテスト可能。
@@ -27,7 +27,6 @@ export function calcSharedSpent(castExpList) {
  *
  * 結合ルール: { ...userHistory, ...castHistory }
  * 同一 ID が両者に存在する場合は cast 側が優先される。
- * これは旧 _onDrop の { ...playerHistory, ...castHistory } と同仕様。
  * ID は randomID のため通常は重複しない。
  *
  * @param {object|null|undefined} castHistory  cast.system.history

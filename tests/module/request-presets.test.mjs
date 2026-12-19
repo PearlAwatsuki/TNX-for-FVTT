@@ -50,7 +50,7 @@ describe("collectPresets()（アクトシートのプリセットをジャーナ
     expect(collectPresets(JOURNALS, "bountyGrants")).toEqual([]);
   });
 
-  it("ジャーナルの ID も持つ（効果の付与元はジャーナルを跨いで一意に指す・2026-07-21）", () => {
+  it("ジャーナルの ID も持つ（効果の付与元はジャーナルを跨いで一意に指す）", () => {
     const groups = collectPresets(
       [{ id: "j1", name: "第1話", flags: { [SCOPE]: { effectGrants: [{ id: "e1" }] } } }],
       "effectGrants",
@@ -99,7 +99,7 @@ describe("checkRequestPresetToForm()（プリセット → フォーム値）", 
     targetValue: 14, targetValueHidden: true, description: "静かに開ける",
   };
 
-  it("各欄へ写像する（指定技能は複数可＝配列・2026-08-12）", () => {
+  it("各欄へ写像する（指定技能は複数可＝配列）", () => {
     expect(checkRequestPresetToForm(preset)).toEqual({
       checkType: "skillCheck",
       identificationKeys: ["electronics"],
@@ -121,14 +121,14 @@ describe("checkRequestPresetToForm()（プリセット → フォーム値）", 
     expect(f.identificationKeys).toEqual([]);
   });
 
-  it("技能名の自由入力・スート指定は持たない（ドロップが自由入力の役割を果たすため廃止・2026-08-12）", () => {
+  it("技能名の自由入力・スート指定は持たない（ドロップが自由入力の役割を果たす）", () => {
     const f = checkRequestPresetToForm({ ...preset, customSkillName: "でっち上げ技能", validSuits: ["spade"] });
     expect(f).not.toHaveProperty("customSkillName");
     expect(f).not.toHaveProperty("validSuits");
   });
 });
 
-describe("presetSkillKeys()（判定要求プリセットの指定技能・複数化の読み替え・2026-08-12）", () => {
+describe("presetSkillKeys()（判定要求プリセットの指定技能・複数化の読み替え）", () => {
   it("配列があればそれを使う（空要素は落とす）", () => {
     expect(presetSkillKeys({ identificationKeys: ["melee", "", "element_fire"] }))
       .toEqual(["melee", "element_fire"]);
@@ -179,7 +179,7 @@ describe("newCheckRequestPreset() / newBountyPreset()（新規行）", () => {
   });
 });
 
-describe("newDamageGrantPreset() / damagePresetToForm()（ダメージ付与の事前設定・2026-07-21）", () => {
+describe("newDamageGrantPreset() / damagePresetToForm()（ダメージ付与の事前設定）", () => {
   it("新規行は生身の攻撃と同じ既定値を持つ（既定モードは固定）", () => {
     const p = newDamageGrantPreset();
     expect(p.category).toBe("physical");

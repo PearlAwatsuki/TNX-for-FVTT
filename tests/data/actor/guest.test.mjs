@@ -37,7 +37,7 @@ describe("GuestDataModel.defineSchema()", () => {
     }
   });
 
-  describe("キャスト共有フィールドが含まれる（フェーズ11-3・ゲストはセッション履歴とライフパス以外キャストと同一）", () => {
+  describe("キャスト共有フィールドが含まれる（ゲストはセッション履歴とライフパス以外キャストと同一）", () => {
     const sharedKeys = [
       "partSlots", "isGhost",
       "bounty", "bountyBase",
@@ -68,7 +68,7 @@ describe("GuestDataModel.defineSchema()", () => {
     expect(guestOnly).toEqual([]);
   });
 
-  describe("ActorBaseTemplate（カード管理フィールドは User flag へ一本化済み）", () => {
+  describe("ActorBaseTemplate（カード管理フィールドは User flag が持つ）", () => {
     const actorBaseKeys = ["handPileId", "trumpCardPileId"];
     for (const key of actorBaseKeys) {
       it(`schema.${key} を持たない`, () => {

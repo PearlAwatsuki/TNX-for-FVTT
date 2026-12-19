@@ -1,5 +1,5 @@
 /**
- * @fileoverview 技能の旧欄「ダメージ軽減」(damageReductionSelf ほか・〜2026-12-12)を保存データから消す移行(2026-12-13)。
+ * @fileoverview 技能の旧欄「ダメージ軽減」(damageReductionSelf ほか)を保存データから消す移行。
  *
  * 旧欄は読み込みのたびに migrateDamageReduction(data/item/common/skill-base.mjs)がダメージ修正の欄へ移すが、
  * 保存データに残ると、ダメージ修正の欄を書き換えても次の読み込みで旧欄の値が上書きする。

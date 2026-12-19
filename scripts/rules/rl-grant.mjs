@@ -1,9 +1,9 @@
 /**
- * @fileoverview RL 任意付与の純ロジック(フェーズ12・正本 Damage_Rules.md「RL による任意のダメージ付与」)。
+ * @fileoverview RL 任意付与の純ロジック(正本 Damage_Rules.md「RL による任意のダメージ付与」)。
  *
  * 判定を経由せず RL がギミックとして与えるダメージ(罠・落下・爆発・環境ダメージ・
  * FS判定の敗北時処理)を、**既存のダメージカード以降のフローにそのまま合流**させる。
- * 軽減を通すかどうかの選択肢は持たない(2026-07-20 裁定): 防護点で軽減できないダメージは
+ * 軽減を通すかどうかの選択肢は持たない: 防護点で軽減できないダメージは
  * **種別 X** で表現でき、軽減技能の可否は口頭ないし自由記述で伝えれば足りるため、
  * RL 専用の分岐を作らない。
  *
@@ -28,7 +28,7 @@ export const RL_DAMAGE_CATEGORIES = Object.freeze([
 ]);
 
 /**
- * ダメージの決め方(2026-07-24 ユーザー確定)。RL 任意ダメージも命中確定後の「ダメージ算出前」
+ * ダメージの決め方。RL 任意ダメージも命中確定後の「ダメージ算出前」
  * フェーズ(カバー等が使える)を挟み、そこから固定値かカードを出す通常算出かを選ぶ。
  */
 export const RL_DAMAGE_MODES = Object.freeze([
@@ -64,7 +64,7 @@ function resolveDamageType(category, damageType) {
 export function buildRlDamageRollFlag({ targets = [], category, value, damageType = "", note = "" } = {}) {
     const amount = Math.max(0, Number(value) || 0);
     // 種別は対応防御力の引き先(defenceForType)。X は対応防御力が無く軽減なし＝「防護点で軽減できない
-    // ダメージ」を表す手段(2026-07-20 裁定)。精神・社会に対応防御力の概念は無いので持たせない
+    // ダメージ」を表す手段。精神・社会に対応防御力の概念は無いので持たせない
     const type = resolveDamageType(category, damageType);
     return {
         attackMessageId:  null,
@@ -94,7 +94,7 @@ export function buildRlDamageRollFlag({ targets = [], category, value, damageTyp
 }
 
 /**
- * RL 任意ダメージの「ダメージ算出前」中間カードのフラグを組み立てる(2026-07-24 ユーザー確定)。
+ * RL 任意ダメージの「ダメージ算出前」中間カードのフラグを組み立てる。
  *
  * 攻撃カード(`attackCheck`)の器を流用する——命中確定後〜ダメージ算出前のフェーズ(カバー等の
  * 「算出直前」効果が使えるタイミング)を、RL 任意ダメージにも与えるため。判定は経由しないので

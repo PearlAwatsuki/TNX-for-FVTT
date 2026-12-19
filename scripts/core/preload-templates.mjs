@@ -1,5 +1,5 @@
 /**
- * @fileoverview Handlebars テンプレートの事前読み込み(2026-09-07 tnx.mjs から移設)。
+ * @fileoverview Handlebars テンプレートの事前読み込み。
  *
  * partial として使うテンプレートは参照される前に読み込まれている必要がある。一覧が長いのは
  * テンプレートの数だけ行が要るためで、システム起動の筋道とは読む理由が違う。
@@ -25,7 +25,7 @@ export async function preloadHandlebarsTemplates() {
         "systems/tokyo-nova-axleration/templates/parts/focus-system-editor.hbs",
 
         // === Chat ===
-        // 判定結果系カードの基底部品(2026-07-19 基底化): 全カードが参照するためパーシャルとして先読み
+        // 判定結果系カードの基底部品: 全カードが参照するためパーシャルとして先読み
         "systems/tokyo-nova-axleration/templates/chat/parts/check-card-row.hbs",
         "systems/tokyo-nova-axleration/templates/chat/parts/check-calc-rows.hbs",
         "systems/tokyo-nova-axleration/templates/chat/parts/info-disclose-outcome.hbs",
@@ -69,7 +69,7 @@ export async function preloadHandlebarsTemplates() {
         "systems/tokyo-nova-axleration/templates/dialog/target-selection-dialog.hbs",
 
         // === Partials ===
-        // アクターシート共通部品(フェーズ11-2。cast/guest 等で共有・features フラグで差異をゲート)
+        // アクターシート共通部品(cast/guest 等で共有・features フラグで差異をゲート)
         "systems/tokyo-nova-axleration/templates/actor/parts/sidebar.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/header.hbs",
         "systems/tokyo-nova-axleration/templates/actor/parts/tab-abilities.hbs",
@@ -91,13 +91,13 @@ export async function preloadHandlebarsTemplates() {
         "systems/tokyo-nova-axleration/templates/app/usage-sheet-combo.hbs",
         "systems/tokyo-nova-axleration/templates/app/usage-sheet-bonus-rows.hbs",
         "systems/tokyo-nova-axleration/templates/app/usage-sheet-override-toggle.hbs",
-        // 辞典カード(16-2。ブラウザの種別別カードとアイテム・ツールチップの共用部品)
+        // 辞典カード(ブラウザの種別別カードとアイテム・ツールチップの共用部品)
         "systems/tokyo-nova-axleration/templates/app/dictionary-card.hbs",
 
         // === User Sheets ===
         "systems/tokyo-nova-axleration/templates/user/record-sheet.hbs",
     ];
-    // チャットカードの統一規格(2026-09-05)。骨格と段は**短い別名のパーシャル**で登録する——
+    // チャットカードの統一規格。骨格と段は**短い別名のパーシャル**で登録する——
     // パーシャルブロック({{#> tnxCard}}…{{/tnxCard}})はパスでは書けないため。
     // カードを作る側はこの別名だけを使い、器・見出し・段のマークアップを各所で組まない。
     const cardPartials = {

@@ -48,7 +48,7 @@ describe("defenceField()", () => {
 });
 
 describe("modeValueField()", () => {
-  it("mode / value のみを持つ(effectMod は廃止)", () => {
+  it("mode / value のみを持つ(effectMod は持たない)", () => {
     const field = modeValueField(["none", "value"]);
     expect(field).toBeInstanceOf(MockSchemaField);
     expect(field.fields).toHaveProperty("mode");
@@ -71,7 +71,7 @@ describe("attackField()", () => {
     expect(attackField()).toBeInstanceOf(MockSchemaField);
   });
 
-  it("damageType / value の 2 フィールドを持つ(effectMod/mod は廃止)", () => {
+  it("damageType / value の 2 フィールドを持つ(effectMod/mod は持たない)", () => {
     const field = attackField();
     expect(field.fields).toHaveProperty("damageType");
     expect(field.fields).toHaveProperty("value");
@@ -79,7 +79,7 @@ describe("attackField()", () => {
     expect(field.fields).not.toHaveProperty("mod");
   });
 
-  it("damageType は choices 付き StringField で initial が空文字 (単一選択、フェーズ6-2)", () => {
+  it("damageType は choices 付き StringField で initial が空文字 (単一選択)", () => {
     const field = attackField();
     expect(field.fields.damageType).toBeInstanceOf(MockStringField);
     expect(field.fields.damageType.options.initial).toBe("");
@@ -107,7 +107,7 @@ describe("computeItemEffectiveValues()（v2: total=base）", () => {
     computeItemEffectiveValues(sys);
     expect(sys.guardValue.total).toBe(3);
     expect(sys.attack.total).toBe(4);
-    // ダメージ種別の実効値(2026-07-13): 上書き AE の着地先(素値 damageType は不変)
+    // ダメージ種別の実効値: 上書き AE の着地先(素値 damageType は不変)
     expect(sys.attack.damageTypeTotal).toBe("I");
   });
 
@@ -168,7 +168,7 @@ describe("checkChangeMatches()", () => {
     expect(checkChangeMatches("check.society_*", crit)).toBe(true);
     expect(checkChangeMatches("check.kabutowari_cut", crit)).toBe(true);
   });
-  it("グループ参照(社会下位区分)は criteria.skills の societyClass で照合(2026-08-26)", () => {
+  it("グループ参照(社会下位区分)は criteria.skills の societyClass で照合", () => {
     const crit = { type: "skill", skills: [
       { key: "society_street", societyClass: "industry" },
       { key: "melee", societyClass: "" },
@@ -185,7 +185,7 @@ describe("checkChangeMatches()", () => {
     expect(checkChangeMatches("controlCheck.reason", { type: "control", ability: "reason" })).toBe(true);
     expect(checkChangeMatches("check.reason", { type: "control", ability: "reason" })).toBe(false);
   });
-  it("判定全般（check.all・2026-07-13）: 技能判定・能力値判定に合致し制御判定には合致しない", () => {
+  it("判定全般（check.all）: 技能判定・能力値判定に合致し制御判定には合致しない", () => {
     expect(checkChangeMatches("check.all", { type: "skill", skillKeys: ["melee"] })).toBe(true);
     expect(checkChangeMatches("check.all", { type: "ability", ability: "reason" })).toBe(true);
     expect(checkChangeMatches("check.all", { type: "control", ability: "reason" })).toBe(false);
@@ -208,7 +208,7 @@ describe("gatherCheckBonusSources()（チャット内訳）", () => {
     ]);
   });
 
-  // 「重複可」1つにまとめた規則(2026-12-13 ユーザー指示): 1つの効果から1回の判定が受ける修正は1回分。
+  // 「重複可」1つにまとめた規則: 1つの効果から1回の判定が受ける修正は1回分。
   // 銭蜘蛛の実データ(check.perception・check.stealth・check.cybertech が各 +1)で〈知覚〉と〈電脳〉を組み合わせる
   const spider = [{ key: "check.perception", value: "1" }, { key: "check.stealth", value: "1" }, { key: "check.cybertech", value: "1" }];
   const comboKeys = { type: "skill", skillKeys: ["perception", "cybertech"] };
@@ -261,7 +261,7 @@ describe("damageVsChangeMatches()（ダメージ対象バフ・攻撃対象の�
     expect(damageVsChangeMatches("system.ability.reason", crit)).toBe(false);
   });
 
-  describe("damage.vsWet / damage.vsNotWet（対象のウェット状態で照合・2026-09-01）", () => {
+  describe("damage.vsWet / damage.vsNotWet（対象のウェット状態で照合）", () => {
     const wet    = { styles: [], works: [], isWet: true,  category: "physical" };
     const notWet = { styles: [], works: [], isWet: false, category: "physical" };
 
@@ -298,7 +298,7 @@ describe("damageVsChangeMatches()（ダメージ対象バフ・攻撃対象の�
   });
 });
 
-describe("damageDealtChangeMatches() / gatherDamageDealtSources()（与えるダメージバフ・2026-07-11）", () => {
+describe("damageDealtChangeMatches() / gatherDamageDealtSources()（与えるダメージバフ）", () => {
   it("系統なし(damage.dealt)は全系統・系統つきは一致時のみ", () => {
     expect(damageDealtChangeMatches("damage.dealt", "physical")).toBe(true);
     expect(damageDealtChangeMatches("damage.dealt", "social")).toBe(true);
@@ -337,7 +337,7 @@ describe("gatherDamageVsSources()（対象バフの内訳・判定バフと同�
   });
 });
 
-describe("damageTakenChangeMatches() / gatherDamageTakenSources()（受けるダメージ軽減AE・2026-07-17）", () => {
+describe("damageTakenChangeMatches() / gatherDamageTakenSources()（受けるダメージ軽減AE）", () => {
   const crit = { category: "physical", damageType: "S", attackerStyles: ["kabuki"], attackerWorks: ["union"] };
 
   it("parseEffectTargetKey: taken は系統/ダメージ種別セレクタ・from は攻撃者のスタイル/ワークス", () => {
@@ -376,14 +376,14 @@ describe("damageTakenChangeMatches() / gatherDamageTakenSources()（受けるダ
       { identity: "miss", name: "対象外", changes: [{ key: "damage.fromStyle.tatara", value: "-9" }] },
     ];
     expect(gatherDamageTakenSources(effs, crit)).toEqual([
-      { name: "鉄壁", value: -5 },   // 当たった行(-2・-5)のうち最小の1行(2026-12-13 指示)。同 identity の -3 より効果大
+      { name: "鉄壁", value: -5 },   // 当たった行(-2・-5)のうち最小の1行。同 identity の -3 より効果大
       { name: "呪い", value: 2 },
       { name: "対カブキ", value: -4 },
       { name: "重ねがけ", value: -1 },
     ]);
   });
 
-  it("taken と fromStyle が同一効果に併記されても、重複可でなければ最も効果の大きい1行だけ（2026-12-13 指示で 2026-07-17 の合算を改めた）", () => {
+  it("taken と fromStyle が同一効果に併記されても、重複可でなければ最も効果の大きい1行だけ", () => {
     const effs = [
       { identity: "dual", name: "複合軽減", changes: [{ key: "damage.taken", value: "-2" }, { key: "damage.fromStyle.kabuki", value: "-6" }] },
     ];
@@ -427,7 +427,7 @@ describe("collectActorEffectBuffs()（アクター＋所有アイテムの effec
   });
 });
 
-describe("actorCardValueOverride()（カード数字の上書き・2026-07-13）", () => {
+describe("actorCardValueOverride()（カード数字の上書き）", () => {
   const mkActor = (value) => ({
     effects: [{ id: "e1", active: true, flags: {}, changes: [{ key: "check.cardValue", value }] }],
     items: [],
@@ -449,7 +449,7 @@ describe("actorCardValueOverride()（カード数字の上書き・2026-07-13）
   });
 });
 
-describe("物理転送（itemChangeTargets / buildTransferredEffectData・2026-07-13 再設計）", () => {
+describe("物理転送（itemChangeTargets / buildTransferredEffectData）", () => {
   const weapon = { documentName: "Item", id: "w1", type: "weapon", system: { identificationKey: "buki", minorCategory: "melee", majorCategory: "weapon" } };
   const genSkill = { documentName: "Item", id: "s1", type: "generalSkill", system: { identificationKey: "shanai" } };
   const optionBearer = { documentName: "Item", id: "o1", name: "強化オプション", system: { parentItemId: "w1" } };
@@ -535,7 +535,7 @@ describe("物理転送（itemChangeTargets / buildTransferredEffectData・2026-0
 });
 
 describe("resolveItemTotalPath()", () => {
-  it("フルパス正規化(2026-07-13): 素値/実効どちらの綴りでも必ず実効(total 系)へ着地する", () => {
+  it("フルパス正規化: 素値/実効どちらの綴りでも必ず実効(total 系)へ着地する", () => {
     expect(resolveItemTotalPath("attack.value")).toBe("attack.total");
     expect(resolveItemTotalPath("attack.total")).toBe("attack.total");
     expect(resolveItemTotalPath("attack")).toBe("attack.total");
@@ -547,7 +547,7 @@ describe("resolveItemTotalPath()", () => {
     expect(resolveItemTotalPath("defence.S_total")).toBe("defence.S_total");
   });
 
-  it("ダメージ種別は実効フィールドへ(設定欄の素値には書かない・2026-07-13 訂正)", () => {
+  it("ダメージ種別は実効フィールドへ(設定欄の素値には書かない)", () => {
     expect(resolveItemTotalPath("attack.damageType")).toBe("attack.damageTypeTotal");
     expect(resolveItemTotalPath("attack.damageTypeTotal")).toBe("attack.damageTypeTotal");
   });
@@ -565,20 +565,20 @@ describe("resolveItemTotalPath()", () => {
     expect(resolveItemTotalPath("cyberSecurity")).toBe("cyberSecurityTotal");
   });
 
-  it("特性フラグ(フェーズ12): 素/実効どちらの綴りも実効フィールドへ", () => {
+  it("特性フラグ: 素/実効どちらの綴りも実効フィールドへ", () => {
     expect(resolveItemTotalPath("isFullAuto")).toBe("isFullAutoTotal");
     expect(resolveItemTotalPath("isFullAutoTotal")).toBe("isFullAutoTotal");
     expect(resolveItemTotalPath("suits.spade")).toBe("suits.spadeTotal");
     expect(resolveItemTotalPath("suits.spadeTotal")).toBe("suits.spadeTotal");
   });
 
-  it("使用回数の最大値(KI-038・2026-08-09): 素/実効どちらの綴りも uses.maxTotal へ着地する", () => {
+  it("使用回数の最大値: 素/実効どちらの綴りも uses.maxTotal へ着地する", () => {
     expect(resolveItemTotalPath("uses.max")).toBe("uses.maxTotal");
     expect(resolveItemTotalPath("uses.maxTotal")).toBe("uses.maxTotal");
   });
 });
 
-describe("特性フラグ AE(フェーズ12)", () => {
+describe("特性フラグ AE", () => {
   it("flagTotalPath: 素パス → 実効パス(末尾に Total)", () => {
     expect(flagTotalPath("isFullAuto")).toBe("isFullAutoTotal");
     expect(flagTotalPath("suits.spade")).toBe("suits.spadeTotal");
@@ -616,13 +616,13 @@ describe("特性フラグ AE(フェーズ12)", () => {
     expect(parseBooleanFlagValue("xyz")).toBeNull();
   });
 
-  it("AE_FLAG_PARAMS は故障/破壊を含む(AE で書き換え可能・2026-07-18)", () => {
+  it("AE_FLAG_PARAMS は故障/破壊を含む(AE で書き換え可能)", () => {
     expect(AE_FLAG_PARAMS).toContain("isMalfunction");
     expect(AE_FLAG_PARAMS).toContain("isDestroyed");
   });
 });
 
-describe("アウトフィット故障/破壊ヘルパー(2026-07-18)", () => {
+describe("アウトフィット故障/破壊ヘルパー", () => {
   it("isOutfitServiceImmune: サービス大分類のみ true", () => {
     expect(isOutfitServiceImmune({ majorCategory: "service" })).toBe(true);
     expect(isOutfitServiceImmune({ majorCategory: "weapon" })).toBe(false);
@@ -655,7 +655,7 @@ describe("アウトフィット故障/破壊ヘルパー(2026-07-18)", () => {
   });
 });
 
-describe("parseEffectTargetKey()（フェーズ12: 名前装飾・部位)", () => {
+describe("parseEffectTargetKey()（名前装飾・部位)", () => {
   it("名前装飾: 素のキー name＝乗っているアイテム自身の名前", () => {
     expect(parseEffectTargetKey("name")).toMatchObject({ scope: "itemName", conditions: [] });
   });
@@ -681,7 +681,7 @@ describe("parseEffectTargetKey()（フェーズ12: 名前装飾・部位)", () =
   });
 });
 
-describe("parseEffectTargetKey()（コンディション効果の無視ゲート ignore.*・フェーズ12）", () => {
+describe("parseEffectTargetKey()（コンディション効果の無視ゲート ignore.*）", () => {
   it("ignore.all＝あらゆる効果", () => {
     expect(parseEffectTargetKey("ignore.all")).toMatchObject({ scope: "ignore", mode: "all", conditions: [] });
   });
@@ -717,13 +717,13 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("system.control.reason")).toMatchObject({ scope: "control", path: "reason" });
   });
 
-  it("値: 素のパラメータキー＝効果が乗るアイテム自身（2026-07-13 再設計）", () => {
+  it("値: 素のパラメータキー＝効果が乗るアイテム自身", () => {
     expect(parseEffectTargetKey("system.attack.value")).toMatchObject({ scope: "self", path: "attack.value" });
     expect(parseEffectTargetKey("system.attack.damageType")).toMatchObject({ scope: "self", path: "attack.damageType" });
     expect(parseEffectTargetKey("system.level")).toMatchObject({ scope: "self", path: "level" });
   });
 
-  it("self/parent は廃止を維持し、skill は技能専用の公開キー", () => {
+  it("self/parent は受けず、skill は技能専用の公開キー", () => {
     expect(parseEffectTargetKey("system.self.attack")).toBeNull();
     expect(parseEffectTargetKey("system.parent.attack")).toBeNull();
     expect(parseEffectTargetKey("system.skill.melee.level")).toMatchObject({ scope: "skill", selector: "melee", path: "level", capability: true });
@@ -735,7 +735,7 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("system.category.weapon.attack")).toMatchObject({ scope: "category", selector: "weapon", path: "attack" });
   });
 
-  it("疑似分類: system.category.generalSkill/styleSkill（2026-07-13 再設計）", () => {
+  it("疑似分類: system.category.generalSkill/styleSkill", () => {
     expect(parseEffectTargetKey("system.category.generalSkill.level")).toMatchObject({ scope: "category", selector: "generalSkill", path: "level" });
     expect(parseEffectTargetKey("system.category.styleSkill.level")).toMatchObject({ scope: "category", selector: "styleSkill", path: "level" });
   });
@@ -744,7 +744,7 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("system.category.armor.defence.S")).toMatchObject({ scope: "category", selector: "armor", path: "defence.S" });
   });
 
-  it("値: cs の3層(base/value/current・フェーズ10-5)", () => {
+  it("値: cs の3層(base/value/current)", () => {
     expect(parseEffectTargetKey("system.cs.base")).toMatchObject({ scope: "cs", path: "base", conditions: [] });
     expect(parseEffectTargetKey("system.cs.value")).toMatchObject({ scope: "cs", path: "value" });
     expect(parseEffectTargetKey("system.cs.current")).toMatchObject({ scope: "cs", path: "current" });
@@ -755,7 +755,7 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("system.cs")).toBeNull();
   });
 
-  it("値: ar.max(付与ARの実効・フェーズ11)", () => {
+  it("値: ar.max(付与ARの実効)", () => {
     expect(parseEffectTargetKey("system.ar.max")).toMatchObject({ scope: "ar", path: "max", conditions: [] });
   });
 
@@ -780,24 +780,24 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("controlCheck.style.kabutowari")).toBeNull();
   });
 
-  it("判定全般: check.all（無印「判定」＝能力値+技能判定・2026-07-13）", () => {
+  it("判定全般: check.all（無印「判定」＝能力値+技能判定）", () => {
     expect(parseEffectTargetKey("check.all")).toMatchObject({ scope: "anyCheck" });
     // 制御判定は対象外(能力値のみのため null)
     expect(parseEffectTargetKey("controlCheck.all")).toBeNull();
   });
 
-  it("カード数字の上書き: check.cardValue（値は A〜K・2026-07-13）", () => {
+  it("カード数字の上書き: check.cardValue（値は A〜K）", () => {
     expect(parseEffectTargetKey("check.cardValue")).toMatchObject({ scope: "cardValue" });
     expect(parseEffectTargetKey("controlCheck.cardValue")).toBeNull(); // 制御判定は対象外
   });
 
-  it("スート変更マーカー: check.suitChange（値不要・2026-07-12）", () => {
+  it("スート変更マーカー: check.suitChange（値不要）", () => {
     expect(parseEffectTargetKey("check.suitChange")).toMatchObject({ scope: "suitChange" });
     // 制御判定は対象外(能力値のみのため null)
     expect(parseEffectTargetKey("controlCheck.suitChange")).toBeNull();
   });
 
-  it("ダメージタグ改変: damage.replaceTag.<タグ> / damage.addTag.<タグ>（支配タグ・2026-07-12）", () => {
+  it("ダメージタグ改変: damage.replaceTag.<タグ> / damage.addTag.<タグ>（支配タグ）", () => {
     expect(parseEffectTargetKey("damage.replaceTag.stupor")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "stupor" });
     expect(parseEffectTargetKey("damage.replaceTag.mind-break")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "mind-break" });
     expect(parseEffectTargetKey("damage.addTag.erased")).toMatchObject({ scope: "damageTag", mode: "add", tag: "erased" });
@@ -811,26 +811,26 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("damage.other.x")).toBeNull();   // 未知サブキー
   });
 
-  it("与えるダメージバフ: damage.dealt[.<系統>](2026-07-11)", () => {
+  it("与えるダメージバフ: damage.dealt[.<系統>]", () => {
     expect(parseEffectTargetKey("damage.dealt")).toMatchObject({ scope: "damageDealt", category: null });
     expect(parseEffectTargetKey("damage.dealt.physical")).toMatchObject({ scope: "damageDealt", category: "physical" });
     expect(parseEffectTargetKey("damage.dealt.social")).toMatchObject({ scope: "damageDealt", category: "social" });
     expect(parseEffectTargetKey("damage.dealt.slash")).toBeNull(); // 未知系統
   });
 
-  it("生身のダメージ種別上書き: system.baseAttack.damageType → 実効フィールドへ（2026-07-13）", () => {
+  it("生身のダメージ種別上書き: system.baseAttack.damageType → 実効フィールドへ", () => {
     expect(parseEffectTargetKey("system.baseAttack.damageType")).toMatchObject({ scope: "baseAttackType" });
     expect(parseEffectTargetKey("system.baseAttack.value")).toBeNull(); // 他はネイティブ
   });
 
-  it("アイテム狙いの識別キー記法: item.<識別キー>.system.*（式と同じ綴り・2026-07-13）", () => {
+  it("アイテム狙いの識別キー記法: item.<識別キー>.system.*（式と同じ綴り）", () => {
     expect(parseEffectTargetKey("item.melee.system.attack.value"))
       .toMatchObject({ scope: "skill", selector: "melee", prefix: false, path: "attack.value" });
     expect(parseEffectTargetKey("item.society_*.system.level"))
       .toMatchObject({ scope: "skill", selector: "society_", prefix: true, path: "level" });
     expect(parseEffectTargetKey("item.buki.system.attack.damageType"))
       .toMatchObject({ scope: "skill", selector: "buki", path: "attack.damageType" });
-    // self/parent セレクタは廃止(自身=素のキー・準備先=AE 設定のチェック)
+    // self/parent セレクタは使わない(自身=素のキー・準備先=AE 設定のチェック)
     expect(parseEffectTargetKey("item.self.system.attack")).toBeNull();
     expect(parseEffectTargetKey("item.parent.system.attack")).toBeNull();
     expect(parseEffectTargetKey("item.melee.attack")).toBeNull(); // system 抜きは不可
@@ -846,13 +846,13 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
   it("不正・ネイティブキーは null（未知名前空間は素のパラメータキーとして解釈）", () => {
     expect(parseEffectTargetKey("")).toBeNull();
     expect(parseEffectTargetKey("noDotKey")).toBeNull();
-    expect(parseEffectTargetKey("system.handMaxSizeMod")).toBeNull();   // ネイティブ(KI-020)
+    expect(parseEffectTargetKey("system.handMaxSizeMod")).toBeNull();   // ネイティブ
     expect(parseEffectTargetKey("system.unknown.x")).toMatchObject({ scope: "self", path: "unknown.x" });
     expect(parseEffectTargetKey(undefined)).toBeNull();
   });
 });
 
-describe("自動適用ゲート（effectAutoApplies・2026-07-13 再設計）", () => {
+describe("自動適用ゲート（effectAutoApplies）", () => {
   const onItem = (over = {}) => ({ parent: { documentName: "Item" }, transfer: true, flags: {}, ...over });
 
   it("アクター上の効果・親なしは常に生きる", () => {
@@ -883,7 +883,7 @@ describe("使用時付与のアイテム着地（analyzeGrantLanding / itemGrant
     expect(analyzeGrantLanding([{ key: "check.melee" }, { key: "system.ability.reason.value" }])).toBe("actor");
     expect(analyzeGrantLanding([])).toBe("actor");
   });
-  it("着地種別: 【CSカレント】・【AR】のキーはキャラクターへ着地する(用途で付ける1カットの上書き・2026-12-14)", () => {
+  it("着地種別: 【CSカレント】・【AR】のキーはキャラクターへ着地する(用途で付ける1カットの上書き)", () => {
     expect(analyzeGrantLanding([{ key: "system.combatSpeed.current" }])).toBe("actor");
     expect(analyzeGrantLanding([{ key: "system.actionRank.value" }])).toBe("actor");
     expect(analyzeGrantLanding([{ key: "system.combatSpeedMod" }])).toBe("item");
@@ -935,9 +935,9 @@ describe("evalEffectConditions()（条件評価）", () => {
   });
 });
 
-// KI-049（2026-09-02）: 供給元1つ×アイテム1つに対して転送コピーは1つだけ、が不変条件。
-// 同時多発のフックで多重に作られた過去のデータも、次の同期で1つへ畳めるようにする。
-describe("planTransferCopySync()（供給元×アイテムごとの転送コピーの合わせ方・KI-049）", () => {
+// 供給元1つ×アイテム1つに対して転送コピーは1つだけ、が不変条件。
+// 多重に作られたデータも、次の同期で1つへ畳めるようにする。
+describe("planTransferCopySync()（供給元×アイテムごとの転送コピーの合わせ方）", () => {
   it("狙っていてコピーが無ければ作る", () => {
     expect(planTransferCopySync([], true)).toEqual({ update: null, create: true, delete: [] });
   });
@@ -961,10 +961,10 @@ describe("planTransferCopySync()（供給元×アイテムごとの転送コピ�
   });
 });
 
-// 供給元が正なので同期のたびにコピーを上書きしていたが、内容が同じでも書いていた(2026-09-07)。
+// 供給元が正なので同期のたびにコピーを上書きしていたが、内容が同じでも書いていた。
 // 埋め込み効果の update は派生再計算とシート再描画を伴い、アイテムを 1 つ足すたびに全コピーを
 // 書き直すため、初期技能の一括インポートや辞典からの連続ドラッグで累積していた。
-describe("transferCopyIsCurrent()（同じ内容なら書かない・2026-09-07）", () => {
+describe("transferCopyIsCurrent()（同じ内容なら書かない）", () => {
   const data = () => ({
     name: "強化", img: "icons/a.webp", disabled: false, transfer: false, origin: "Item.s.ActiveEffect.e",
     changes: [{ key: "system.attack.value", value: "2", type: "add", priority: null }],
@@ -1035,10 +1035,10 @@ describe("transferCopyIsCurrent()（同じ内容なら書かない・2026-09-07�
   });
 });
 
-// 2026-09-02 ユーザー確定: アイテムのパラメータ変更（エンチャント）は対象アイテムへ物理転送するが、
+// アイテムのパラメータ変更（エンチャント）は対象アイテムへ物理転送するが、
 // 技能のレベルは「キャラクターが持つ技能のレベル」なのでキャラクター付与にする。分かれ目は
 // **乗り先がモノ（アウトフィット）かキャラクターの一部か**。
-describe("isOutfitItem()（モノか＝物理転送の対象か・2026-09-02）", () => {
+describe("isOutfitItem()（モノか＝物理転送の対象か）", () => {
   it("アウトフィットはモノ", () => {
     for (const type of ["weapon", "armor", "cyborg", "vehicle", "tron", "tap", "ianus", "residence", "combiner", "general"]) {
       expect(isOutfitItem({ type })).toBe(true);
@@ -1057,7 +1057,7 @@ describe("isOutfitItem()（モノか＝物理転送の対象か・2026-09-02）"
   });
 });
 
-describe("analyzeGrantLanding()（乗り先の種別で着地を分ける・2026-09-02）", () => {
+describe("analyzeGrantLanding()（乗り先の種別で着地を分ける）", () => {
   const weapon = { id: "w1", type: "weapon", system: { identificationKey: "buki", majorCategory: "weapon", minorCategory: "melee", attack: {} } };
   const skill  = { id: "s1", type: "generalSkill", system: { identificationKey: "shageki", level: 1 } };
   const items  = [weapon, skill];
@@ -1066,7 +1066,7 @@ describe("analyzeGrantLanding()（乗り先の種別で着地を分ける・2026
     expect(analyzeGrantLanding([{ key: "item.shageki.system.level" }], items)).toBe("actor");
   });
 
-  it("モノ（武器）を狙う付与は従来どおりアイテムへ着地する", () => {
+  it("モノ（武器）を狙う付与はアイテムへ着地する", () => {
     expect(analyzeGrantLanding([{ key: "item.buki.system.attack.value" }], items)).toBe("item");
   });
 
@@ -1075,17 +1075,17 @@ describe("analyzeGrantLanding()（乗り先の種別で着地を分ける・2026
     expect(analyzeGrantLanding([{ key: "system.category.styleSkill.uses.max" }])).toBe("actor");
   });
 
-  it("該当するアイテムが1件も無ければ従来どおりアイテム着地（候補なしの警告経路に載せる）", () => {
+  it("該当するアイテムが1件も無ければアイテム着地（候補なしの警告経路に載せる）", () => {
     expect(analyzeGrantLanding([{ key: "item.motteinai.system.attack.value" }], items)).toBe("item");
   });
 
-  it("素のパラメータキーは従来どおりアイテム着地（付与先を選ぶ）", () => {
+  it("素のパラメータキーはアイテム着地（付与先を選ぶ）", () => {
     expect(analyzeGrantLanding([{ key: "system.attack.value" }], items)).toBe("item");
   });
 });
 
-// 2026-09-02: 技能・神業を狙う効果がキャラクター付与へ移ったため、旧経路で技能アイテムの上に
-// 作られていた転送コピーは「存在してはならないもの」になった（残すと遠隔適用と二重に乗る）。
+// 技能・神業を狙う効果はキャラクター付与なので、旧経路で技能アイテムの上に
+// 作られた転送コピーは「存在してはならないもの」（残すと遠隔適用と二重に乗る）。
 // 起動時に一回だけ掃除する（部位キーの移行と同じ版番号ゲート）。触るのは転送コピーだけ。
 describe("planCapabilityTransferCleanup()（キャラクターの一部を表すアイテム上の転送コピーの一回限り掃除）", () => {
   const SC = "tokyo-nova-axleration";
@@ -1148,10 +1148,9 @@ describe("itemKindLabel()（種別タグに出すアイテムの区分）", () =
   });
 });
 
-// 携帯中/準備済みの不変条件(2026-09-07)。アクターシートの _onToggleOutfitFlag にだけ実装され、
-// アイテムシートの _onToggleFlag は素で反転していたため、同じ操作でも入口によって結果が
-// 違っていた(アイテムシートからは「携帯していないのに準備済み」を作れた)。両方から呼ぶ
-// 純関数に切り出して一本化する。
+// 携帯中/準備済みの不変条件。アクターシートの _onToggleOutfitFlag にだけ実装され、
+// アクターシートとアイテムシートの両方から呼ぶ純関数。入口によって結果が違うと
+// 「携帯していないのに準備済み」を作れてしまうため、共通の不変条件をここで検証する。
 describe("planOutfitFlagToggle()（携帯中/準備済みの不変条件）", () => {
   const item = (system, id = "i1") => ({ id, system });
 
@@ -1178,7 +1177,7 @@ describe("planOutfitFlagToggle()（携帯中/準備済みの不変条件）", ()
     expect(plan.update).toEqual({ "system.isCarrying": true });
   });
 
-  it("携帯していなければ準備できない（黙って無視＝従来挙動）", () => {
+  it("携帯していなければ準備できない（黙って無視）", () => {
     const plan = planOutfitFlagToggle(item({ isCarrying: false, isPrepared: false }), "isPrepared");
     expect(plan.blocked?.reason).toBe("needsCarrying");
     expect(plan.blocked?.message).toBe("");

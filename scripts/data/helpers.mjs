@@ -21,7 +21,6 @@ export function damageField() {
 
 /**
  * 能力値(reason / passion / life / mundane)の14フィールド構造を返す SchemaField。
- * template.json > Actor.templates.attributes.reason 等の構造に準拠。
  *
  * @returns {foundry.data.fields.SchemaField}
  */
@@ -68,7 +67,7 @@ export function computeAttributeFinal(ability, styles, outfitMod = 0, outfitCont
     styleValue   += (s.value   ?? 0) * level;
     styleControl += (s.control ?? 0) * level;
   }
-  // v2: effectMod 項は廃止(バフは適用パスが total へ直接効かせる)。0clamp は
+  // effectMod 項は持たない(バフは適用パスが total へ直接効かせる)。0clamp は
   // バフ適用後に行うため、ここでは clamp しない素の base 合計を返す。
   return {
     total:        (ability.growth        ?? 0) + styleValue   + (ability.mod        ?? 0) + outfitMod,
@@ -84,7 +83,7 @@ export const OUTFIT_ITEM_TYPES = new Set([
 
 /**
  * 「キャラクター」として場に居るアクター type(表示順=キャスト→ゲスト→トループ→エキストラ)。
- * シーンへの登場は 4 種すべてが対象(2026-08-09 ユーザー裁定)。
+ * シーンへの登場は 4 種すべてが対象。
  */
 export const CHARACTER_ACTOR_TYPES = Object.freeze(["cast", "guest", "troop", "extra"]);
 
@@ -96,10 +95,10 @@ export function modeValueTotal(field) {
 
 /**
  * 携帯中アウトフィットから outfitMod(制御値修正・CS修正)と appearanceModifier(危険値合計)を
- * 集計する純粋関数(フェーズ9-2、B-2 派生化。CS はフェーズ10-5 でフラグ駆動化)。
+ * 集計する純粋関数。
  *
  * - 制御値修正: 準備済み(isPrepared)かつ携帯中のアウトフィットのみ加算。
- * - CS修正(タップ・2026-07-02 裁定): 「ゴースト時は適用しない」フラグで一元化。
+ * - CS修正(タップ): 「ゴースト時は適用しない」フラグで一元化。
  *   - フラグ OFF: 一般原則どおり準備済みでのみ加算(combatSpeed)。ゴースト無関係。
  *   - フラグ ON: 携帯起点で別枠に加算(combatSpeedGhostIgnorable)。ゴースト登場中の
  *     読み飛ばしは呼び出し側(CastDataModel)が行う(決定値に触れない「修正項の条件付き除外」)。
@@ -116,9 +115,9 @@ export function computeOutfitAggregates(items) {
     if (!OUTFIT_ITEM_TYPES.has(item.type)) continue;
     const s = item.system;
     if (!s?.isCarrying) continue;
-    // 準備で解禁される常時効果は、部位「-」等の準備不要品(noPrepareRequired)も適用する(2026-07-09)。
+    // 準備で解禁される常時効果は、部位「-」等の準備不要品(noPrepareRequired)も適用する。
     // ※ここは _applyEffectBuffs より前(prepareDerivedData 前半)で走るため base を読む——AE による
-    //   noPrepareRequired の反転はまだ乗っていない(フェーズ12・順序境界)。実行時ゲート
+    //   noPrepareRequired の反転はまだ乗っていない(順序境界)。実行時ゲート
     //   (ダメージ/判定/戦闘表示)は AE 後に走るため実効(readFlag)を読む。
     const applies = !!(s.isPrepared || s.noPrepareRequired);
     const controlValue = modeValueTotal(s.controlMod);
@@ -136,18 +135,17 @@ export function computeOutfitAggregates(items) {
 }
 
 /**
- * 戦闘速度(combatSpeed)の3層モデル(フェーズ10-5・正本 Combat_Flow.md「コンバットスピード」)。
+ * 戦闘速度(combatSpeed)の3層モデル(正本 Combat_Flow.md「コンバットスピード」)。
  * 各層とも「決定値(再計算不可・保存)＋修正値(ライブ)」で表現する:
  * - base:    CSベースの能力値項スナップショット。「プレアクト初期化」で
  *            floor((理性+感情+生命)÷2) をその時点の実効値から焼き込む(以後追従しない)。
  * - value:   CS(中段)。プレアクト初期化で CSベース実効値から設定。
- * - current: CSカレント(カット中の自動管理はフェーズ13)。
+ * - current: CSカレント(カット中は自動管理)。
  * - freeMod: CSベースへの手動修正(ライブ加算)。
- * シート表示は常に単一の「CS」で、3層は内部データ(ユーザー裁定 2026-07-02)。どの層を表示するかは
+ * シート表示は常に単一の「CS」で、3層は内部データ。どの層を表示するかは
  * **自動制御**: カット(戦闘)進行中=カレント／それ以外=CS。ベースは編集モードの内部参照のみ。
  * initiative も表示中の値(displayTotal)を読む。
  * 実効値(baseTotal/valueTotal/currentTotal/displayTotal)は派生算出する(保存しない)。
- * 旧 mod フィールドは 3層モデルに役割がないため削除(フェーズ10-5・§4.3 承認済み)。
  *
  * @returns {foundry.data.fields.SchemaField}
  */
@@ -164,7 +162,7 @@ export function combatSpeedField() {
 }
 
 /**
- * シートに「CS」として表示する層の実効値を返す純粋関数(フェーズ10-5・自動制御)。
+ * シートに「CS」として表示する層の実効値を返す純粋関数(自動制御)。
  * カット(戦闘)進行中はカレント、それ以外は CS(中段)。initiative もこの値を読む。
  * カット開始時にカレントへ CS が自動セットされる(tnx.mjs の戦闘フック)ため、
  * セットアップ時点の表示・initiative は CS と一致し、セットアップ行動での修正が
@@ -180,17 +178,17 @@ export function resolveCombatSpeedDisplayTotal(cs, inCombat) {
 /**
  * AR(アクションランク)の付与基準値(ルール定数)。
  * AR はキャラクター作成で決まる常設ステータスではなく「カット進行のシーン開始時に 1 付与」
- * される(付与型。正本 Combat_Flow.md「アクションランク」＝ユーザー解釈 2026-07-03・ルール未明記)。
+ * される(付与型。正本 Combat_Flow.md「アクションランク」。ルールブックに明記はない解釈)。
  * このためキャラクター側に基準値の入力欄を持たず、この定数＋修正で実効付与値を派生する。
  */
 export const ACTION_RANK_GRANT = 1;
 
 /**
- * アクションランク(AR)の { value, freeMod } SchemaField を返す(フェーズ11)。
+ * アクションランク(AR)の { value, freeMod } SchemaField を返す。
  * value=現在AR(カット進行中のみ意味を持つ)、freeMod=付与値への手動修正(ライブ・例外的な直接介入)。
  * 実効付与値 maxTotal = ACTION_RANK_GRANT + freeMod (+ AE) は派生算出(保存しない)。
  * 付与型のためカット進行外は AR の値を持たない——シート表示は「なし」
- * (2026-07-03 裁定。表示分岐はテンプレート側が inCombat で行う)。
+ * (表示分岐はテンプレート側が inCombat で行う)。
  *
  * @returns {foundry.data.fields.SchemaField}
  */
@@ -203,12 +201,12 @@ export function actionRankField() {
 }
 
 /**
- * トループの固定名を導出する純粋関数(フェーズ11-4・正本 Troops.md「種別と名前の規則」)。
+ * トループの固定名を導出する純粋関数(正本 Troops.md「種別と名前の規則」)。
  * - troop: 「(スタイル名)・トループ（(トループレベル)レベル）」例: カブトワリ・トループ（2レベル）
  *   - ワークスを設定(hasWorks)かつ組織名あり: 「(組織名)（(スタイル名)(トループレベル)レベル）」
  *     例: トキオシティポリス（カブトワリ2レベル）。組織未設定の間はフラグ OFF と同じ挙動。
  * - bunshin: 「(分身元キャラ)の分身」——分身元は**所有者アクター参照のライブ解決名**を渡す
- *   (2026-07-07 確定。旧 sourceName テキスト入力は廃止＝分身元は所有者そのもの)
+ *   (分身元は所有者そのもの)
  * - enigma: null(名前は自由入力＝固定しない)
  * スタイル名・分身元が無い等、導出材料が無いときも null(固定しない)。
  *
@@ -220,9 +218,9 @@ export function actionRankField() {
  * @returns {string|null}
  */
 /**
- * 取得済みの「部署技能」(ワークス技能の部署フラグ・フェーズ11-4)の名前を返す。
+ * 取得済みの「部署技能」(ワークス技能の部署フラグ)の名前を返す。
  * 部署技能を取得している場合、所属名(ワークス名)の表示がこの技能の名前で上書きされる
- * (トループはトループ名の組織名部分も。2026-07-03 確定)。無ければ null。
+ * (トループはトループ名の組織名部分も)。無ければ null。
  *
  * @param {Iterable<{type:string, name:string, system:object}>} items  アクターの全アイテム
  * @returns {string|null}

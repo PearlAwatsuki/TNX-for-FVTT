@@ -1,10 +1,10 @@
 /**
  * @fileoverview ダメージチャートの負傷状態(肉体/精神/社会 × 1〜21)定義。
  *
- * §4.1 境界(ユーザー確定 2026-06-23・Damage_Rules.md): 負傷名・チャート値→効果の対応・付与する条件は
- * **同梱**する。同梱しないのは効果文(プロセ)のみ＝設定アプリでユーザー入力(本ファイルに持たない)。
+ * 同梱の境界(Damage_Rules.md): 負傷名・チャート値→効果の対応・付与する条件は
+ * **同梱**する。同梱しないのは効果文(プロセ)のみ(本ファイルに持たない)。
  *
- * 設計(ユーザー確定 2026-06-23): BS・戦闘不能タグ・ダメージ(負傷)を**すべて同列の状態(condition)**
+ * 設計: BS・戦闘不能タグ・ダメージ(負傷)を**すべて同列の状態(condition)**
  * として用意し、`inflicts` で「状態の付与＝指定した別状態の自動付与」を表す(汎用カスケード)。
  * 本ファイルは負傷状態(1〜21・0=ダメージなしは状態なし)を定義し、conditions.mjs が
  * CONDITION_KINDS へ統合する(BS→戦闘不能→肉体→精神→社会の順)。
@@ -15,19 +15,19 @@
  * - type:    "wound"(別状態のカスケードは inflicts、負傷自身の直接効果は下記フィールドで表す)
  * - inflicts:[{ kind, ability?, controlNegate?, duration? }] 付与する別状態(BS/戦闘不能)
  *     - controlNegate:{ ability, downgradeTo? } 指定能力値の制御判定成功で無効/降格
- *     - duration: "治療まで" 等(発火は13/15)
+ *     - duration: "治療まで" 等(回復の保留は rules/time-boundary.mjs が読む)
  * - controlNegate(状態直下): 付与状態を持たない負傷自身の制御判定(動転=感情)。要求カードは
- *   inflicts 版と同じ機構で自動化し、成功でダメージ消滅(2026-07-09 裁定の一般則)
- * - 旧 notes(UI 表示される説明文)は規約違反のため全廃(2026-07-22 ユーザー)。未自動化の機構効果は
+ *   inflicts 版と同じ機構で自動化し、成功でダメージ消滅(裁定の一般則)
+ * - UI 表示用の説明文(notes)は持たない。未自動化の機構効果は
  *   各状態行のコードコメントに残す(自動化したらコメントごと構造化フィールドへ昇格する)
- * - 負傷自身の直接効果(2026-07-16 ユーザー確定・負傷そのものが課す。BS へのカスケードではない):
+ * - 負傷自身の直接効果(負傷そのものが課す。BS へのカスケードではない):
  *     - skillPenalty:{ skillKey, value } 特定技能の上方判定に -value(眼部損傷=〈知覚〉-5)。技能は識別キーで指定
  *     - skillBlock:{ skillKey } or { category:"society"|"contact" } 特定技能の使用(判定)不可=警告のみ。
  *       固定は skillKey(信用=stature 等)、カテゴリ選択は付与時にユーザーが該当技能を選び targetSkill に確定
  *     - bountyBlock:true 報酬点の使用不可(技能判定時の消費ダイアログをスキップ)
- *     - sceneDeferred:true 「次シーン」発火=付与時は休眠(pendingScene)、発火機構(13/15)が有効化する
+ *     - sceneDeferred:true 「次シーン」発火=付与時は休眠(pendingScene)、シーン開始の境界処理(session/time-boundary.mjs)が有効化する
  *
- * カード決定型(衰弱・能力値未指定の重圧)は付与時に Conditions.md §8 のドロー機構へ繋ぐ(未実装)。
+ * カード決定型(衰弱・能力値未指定の重圧)は付与時に Conditions.md「8. カード決定型 BS のドロー機構」へ繋ぐ(flow/condition-resolution.mjs)。
  */
 
 const ABIL_LIFE = "life", ABIL_PASSION = "passion", ABIL_REASON = "reason", ABIL_MUNDANE = "mundane";
@@ -40,7 +40,7 @@ const PHYSICAL = {
   "phys-4":  { label: "嗅味覚消失" },
   "phys-5":  { label: "背部裂傷" },
   "phys-6":  { label: "胸部損傷",     inflicts: [{ kind: "weakness" }] },
-  // partSlotMod.part は部位キー(フェーズ12・one-hand=片手持ち)。照合はキー優先・旧ラベルも後方互換で引ける
+  // partSlotMod.part は部位キー(one-hand=片手持ち)。照合はキー優先・旧ラベルも後方互換で引く
   "phys-7":  { label: "腕部損傷",     partSlotMod: { part: "one-hand", delta: -1 } },
   "phys-8":  { label: "衝撃",         inflicts: [{ kind: "confusion" }] },
   "phys-9":  { label: "朦朧",         inflicts: [{ kind: "doped-minor" }] },
@@ -69,9 +69,9 @@ const MENTAL = {
   "ment-7":  { label: "戦慄",       inflicts: [{ kind: "weakness" }] },
   "ment-8":  { label: "恐怖",       inflicts: [{ kind: "panic", controlNegate: { ability: ABIL_PASSION } }] },
   // 動転: 手に持った物を落とす(感情の制御判定で無効)。制御判定要求は自動化(状態自身の
-  // controlNegate=成功でダメージ消滅・2026-07-09 裁定の一般則)。失敗時に物を落とす処理は卓運用
+  // controlNegate=成功でダメージ消滅の一般則)。失敗時に物を落とす処理は卓運用
   "ment-9":  { label: "動転", controlNegate: { ability: ABIL_PASSION } },
-  // 元資料は「恐慌」だが誤り(BS「恐慌」との名称衝突・エラッタ相当)。正=「茫然自失」(2026-07-15 ユーザー確定)
+  // 元資料は「恐慌」だが誤り(BS「恐慌」との名称衝突・エラッタ相当)。正=「茫然自失」
   "ment-10": { label: "茫然自失",   inflicts: [{ kind: "swoon", controlNegate: { ability: ABIL_PASSION } }] },
   "ment-11": { label: "自我危機",   inflicts: [{ kind: "stupor", controlNegate: { ability: ABIL_REASON, downgradeTo: "swoon" } }] },
   "ment-12": { label: "驚愕", actionRankLoss: 1 },
@@ -106,9 +106,9 @@ const SOCIAL = {
   "soc-14": { label: "造反",         skillBlock: { category: "society" } },
   "soc-15": { label: "人脈消失",     skillBlock: { category: "contact" } },
   "soc-16": { label: "襲撃",         inflicts: [{ kind: "pressure", duration: "治療まで" }] },
-  // 逮捕令状(15-7・自動化済み): 付与でチームから抜けてから退場し(退場連動に乗せない=2026-08-23 裁定)、
+  // 逮捕令状(自動化済み): 付与でチームから抜けてから退場し(退場連動には乗せない)、
   // 以後この負傷が生きている間は登場判定が自動失敗になる。負傷自体は「次のシーン」が
-  // 終われば消える=付与シーン+2 から自由(2026-08-29 裁定・正本 Appearance_Check)
+  // 終われば消える=付与シーン+2 から自由(正本 Appearance_Check)
   "soc-17": { label: "逮捕令状", forcesExit: true, blocksAppearance: true, freeAfterScenes: 2 },
   "soc-18": { label: "権力剥奪",     inflicts: [{ kind: "pressure", ability: ABIL_MUNDANE, duration: "治療まで" }] },
   "soc-19": { label: "暗殺",         derivedDamage: { category: "physical", cards: 1 } },

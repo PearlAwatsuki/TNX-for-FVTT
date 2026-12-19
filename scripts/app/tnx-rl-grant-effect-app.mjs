@@ -4,9 +4,9 @@
  * 付与元は「所持アイテムの効果」「アクトのプリセット」「その場で新規作成」から選ぶ。
  * 選択値は effectSourceKey で 1 つの文字列へ畳み、resolveEffectSource が付与コピーへ戻す。
  *
- * RL 任意付与(フェーズ12・2026-07-20 設計確定)の一部。判定を経由せず、RL がギミックや
+ * RL 任意付与の一部。判定を経由せず、RL がギミックや
  * ペナルティとして対象へ与える。対象はダイアログ内の共通の対象選択リスト(target-picker)で
- * 選ぶ(2026-07-21 ユーザー指示)——判定要求・報酬点の配布とも同じ形式。
+ * 選ぶ——判定要求・報酬点の配布とも同じ形式。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -40,7 +40,7 @@ function itemEffectSource(item) {
 }
 
 /**
- * 効果の付与元プルダウンのグループを集める(2026-07-21)。
+ * 効果の付与元プルダウンのグループを集める。
  * アクトのプリセット → アクターの所持アイテム → ワールドのアイテムの順。
  */
 function collectEffectSourceGroups() {
@@ -98,8 +98,8 @@ async function resolveEffectSource(key, composed) {
  * (衰弱の数字・重圧の対象能力値)・カスケード・制御判定による無効化は、付与経路を問わない
  * 既存の createActiveEffect フックが担うため、ここでは値を埋めない。
  *
- * 効果は**切り離したコピー**として複製する(供給元の更新・削除に追随しない)。付与元は3通り
- * (2026-07-21 拡張): アクトのプリセット・アイテムの効果・その場で組む。
+ * 効果は**切り離したコピー**として複製する(供給元の更新・削除に追随しない)。付与元は3通り:
+ * アクトのプリセット・アイテムの効果・その場で組む。
  * その場で組む場合は標準の効果シートを開く(`effect-authoring.mjs`)——独自エディタは作らない。
  */
 export class TnxRlGrantEffectApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -232,7 +232,7 @@ export class TnxRlGrantEffectApp extends HandlebarsApplicationMixin(ApplicationV
     }
 }
 
-/** シーンコントロールから開く(GM のみ)。対象はダイアログ内で選ぶ(2026-07-21)。 */
+/** シーンコントロールから開く(GM のみ)。対象はダイアログ内で選ぶ。 */
 export function openRlGrantEffect() {
     new TnxRlGrantEffectApp().render(true);
 }

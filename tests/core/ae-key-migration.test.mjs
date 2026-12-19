@@ -24,7 +24,7 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data).toEqual(source);
         expect(plan.changed).toBe(false);
     });
-    it("アウトフィットの【CSカレント】・【AR】のキーは品自身の欄でないので、付与AEへ変換しない(2026-12-14)", () => {
+    it("アウトフィットの【CSカレント】・【AR】のキーは品自身の欄でないので、付与AEへ変換しない", () => {
         const bearer = { type: "general", system: {} };
         const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "override", value: "-1" }, { key: "system.actionRank.value", type: "add", value: "-1" }] };
         const plan = planEffectKeyMigration(source, { bearer });
@@ -32,7 +32,7 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data.type).toBeUndefined();
         expect(plan.changed).toBe(false);
     });
-    it("自動適用(transfer: true)の品自身の欄の効果は、通常の効果のまま残す(自身に付ける付与AEは自動適用では効かない・2026-12-14)", () => {
+    it("自動適用(transfer: true)の品自身の欄の効果は、通常の効果のまま残す(自身に付ける付与AEは自動適用では効かない)", () => {
         const bearer = { type: "weapon", system: {} };
         const source = { _id: "e", type: "base", transfer: true, changes: [{ key: "system.attack.value", type: "add", value: "@skill.melee.level" }] };
         const plan = planEffectKeyMigration(source, { bearer });

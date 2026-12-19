@@ -1,5 +1,5 @@
 /**
- * @fileoverview キャストと User flag の経験点同期(フェーズ2-2)。
+ * @fileoverview キャストと User flag の経験点同期。
  *
  * 経験点の権威は User flag にあり、キャストはそれを写している。ownerUserId の記録・
  * syncWithOwner の切り替えに応じて双方向の初回同期と由来分離を行う。GM クライアントのみ実行。
@@ -109,13 +109,3 @@ export async function performUnsyncSeparation(castActor, ownerUser) {
     const recordSheet = foundry.applications?.instances?.get(`tnx-record-sheet-${ownerUser.id}`);
     if (recordSheet?.rendered) recordSheet.render();
 }
-
-// アウトフィット集計(outfitMod / appearanceModifier)はフェーズ9-2 で
-// CastDataModel.prepareDerivedData の派生算出へ移行した(B-2)。
-// 派生値を DB に書き戻すフック方式(updateCastOutfitMods / updateCastAppearanceModifier /
-// recalcOutfitAggregates)・起動時スキャン・isGhost 変更時の再集計は撤去。
-
-// ActiveEffect 設定シートの詳細タブに TNX の設定(重複可・準備先・付与先)を注入する(フェーズ9-3 v2/v3)。
-// 注入フィールドは name="flags.tokyo-nova-axleration.*" を与えて**ネイティブ項目と同じフォーム送信で
-// 保存**する(2026-07-13 ユーザー指摘で是正: 即時 setFlag はドキュメント更新→シート再描画で
-// 未保存のフォーム状態(transfer のオン等)を巻き戻すため廃止)。

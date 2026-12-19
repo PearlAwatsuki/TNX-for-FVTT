@@ -1,5 +1,5 @@
 /**
- * @fileoverview 用途の目標値解決(2026-07-13 ユーザー確定)。
+ * @fileoverview 用途の目標値解決。
  *
  * 目標値の選択肢はデータ(技能固有値)から拾われるもので、中身は用途で決めるが、
  * データから拾える目標値を無視して良いわけでもない——選択肢ごとに扱いを固定する:
@@ -11,7 +11,7 @@
  * - enterDifficulty(登場目標値): 登場判定のメカニクス側で目標値が明示される想定 → 同上
  * - blank/none: 目標値なし
  *
- * 目標値の入力先はこの一箇所(発動タブ)に一本化する(回復専用の式欄は廃止=2026-07-13。
+ * 目標値の入力先はこの一箇所(発動タブ)とする(回復専用の式欄は無い。
  * 同じ値の入力先を二重化しない)。
  */
 
@@ -23,7 +23,7 @@ import { buildFormulaData, evaluateFormula } from "./tnx-formula.mjs";
  * @param {Actor|null} actor 実行アクター
  * @param {Item|null} bearerItem 用途の親アイテム(@item.self)
  * @param {{condition?: {magnitude:number, woundValue:number}, outfit?: {buy:number}}} [extra]
- *   追加の式コンテキスト(治療用途=condition.*・改造用途=outfit.*(16-4)。
+ *   追加の式コンテキスト(治療用途=condition.*・改造用途=outfit.*。
  *   outfit.buy=対象アウトフィットの購入値実効=「目標値に購入値が指定されている」技能の受け皿)
  * @returns {Promise<number|null>} 目標値。null=目標値なし(成否は他メカニクス/卓裁定)
  */

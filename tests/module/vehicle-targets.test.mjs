@@ -80,7 +80,7 @@ describe("乗員の攻撃対象とドローン経路", () => {
     });
 });
 
-describe("対象の選択ダイアログ(2026-12-09)", () => {
+describe("対象の選択ダイアログ", () => {
     afterEach(() => vi.unstubAllGlobals());
     it("キャンセル(false)は中止として null を返し、例外にしない", async () => {
         const other = { uuid: "Actor.o", name: "相手", type: "cast", system: {} };

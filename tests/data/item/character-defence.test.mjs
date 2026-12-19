@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// キャラクターの防御力への加算(2026-12-13 計画 タスク9: 〈ハードロック〉・邪血紋・パリングエッジ 等)
+// キャラクターの防御力への加算(〈ハードロック〉・邪血紋・パリングエッジ 等)
 const { parseEffectTargetKey } = await import("../../../scripts/data/item/helpers.mjs");
 const { CharacterBaseDataModel } = await import("../../../scripts/data/actor/common/character-base.mjs");
 const { addCharacterDefence, defenceForType } = await import("../../../scripts/rules/damage.mjs");

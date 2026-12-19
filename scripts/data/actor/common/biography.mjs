@@ -4,7 +4,6 @@
  * 使用 Actor type: cast / guest / extra
  * SystemDataModel.mixin() の引数として各 Actor DataModel に合成して使う。
  *
- * 準拠データ: template.json > Actor.templates.biography
  */
 
 import { SystemDataModel } from "../../abstract.mjs";

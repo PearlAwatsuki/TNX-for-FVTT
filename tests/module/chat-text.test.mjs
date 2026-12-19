@@ -1,6 +1,6 @@
 /**
- * チャットカードの文字組み(2026-09-05)。
- * 正本: llm-wiki/01_Wiki/Game_Mechanics/Conditions.md「表記規約」・カードの折り返しの是正。
+ * チャットカードの文字組み。
+ * 正本: llm-wiki/01_Wiki/Game_Mechanics/Conditions.md「表記規約」・カードの折り返し。
  */
 import { describe, it, expect } from "vitest";
 import { keepTogether } from "../../scripts/chat/chat-text.mjs";

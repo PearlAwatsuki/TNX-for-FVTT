@@ -1,13 +1,12 @@
 /**
- * @fileoverview アクターシートのアイテム・カードツールチップ(フェーズ16-2)。
+ * @fileoverview アクターシートのアイテム・カードツールチップ。
  *
  * シート上で内容が見えないアイテム行(一般技能・スタイル技能・アウトフィット・神業・スタイル)に
- * カーソルオンで、**辞典ブラウザと同じカード**をツールチップ表示する(2026-08-30 ユーザー指定。
- * 適用範囲の整理は Phase_16_Tasks_Detail。住宅エリア=シートに並ばない/ライフパス=内容が
+ * カーソルオンで、**辞典ブラウザと同じカード**をツールチップ表示する(住宅エリア=シートに並ばない/ライフパス=内容が
  * デフォルト表示のため対象外)。
  *
  * 所持アイテムなので値は AE 込み**実効値**で出る(カードビルダーが total 優先で読む)。
- * 配線は HUD シーンカードのツールチップ(14-8)と同じ data-tooltip-html 方式——レンダー後に
+ * 配線は HUD シーンカードのツールチップと同じ data-tooltip-html 方式——レンダー後に
  * 非同期でカード HTML を組み立てて属性へ流し込む(ホバー時には出来上がっている)。
  */
 
@@ -22,7 +21,7 @@ const { renderTemplate } = foundry.applications.handlebars;
 
 /**
  * スタイル技能・アウトフィットのツールチップは辞典ブラウザと**同じ大きさのカード**にする
- * (2026-08-31 ユーザー指示)。寸法はブラウザの CSS(tnx2.css の --tnx-dict-card-w と
+ *。寸法はブラウザの CSS(tnx2.css の --tnx-dict-card-w と
  * 種別別高さ)と対で保守する。tall=ヴィークル/全身義体/式神装備(4/3 高)。
  */
 const TOOLTIP_CARD_SIZES = Object.freeze({
@@ -101,7 +100,7 @@ async function buildCardTooltipHtml(item, { maps, actor = null, sizes = TOOLTIP_
     });
     if (!card) return null;
     const html = await renderTemplate(DICTIONARY_CARD_TEMPLATE, { card });
-    // 固定サイズ化(2026-08-31 ユーザー指示=辞典ブラウザと同じ大きさ)。tall=ヴィークル/
+    // 固定サイズ化(辞典ブラウザと同じ大きさ)。tall=ヴィークル/
     // 全身義体/式神装備。長文のスクロールは共通 CSS に任せる
     const tall = item.type === "vehicle" || item.type === "cyborg" || readFlag(item.system, "isShiki");
     const size = kind === "outfit" ? (tall ? sizes?.outfitTall : sizes?.outfit) : sizes?.[kind];
@@ -124,7 +123,7 @@ export async function applyItemCardTooltips(root, actor) {
 }
 
 /**
- * コンテンツリンク用のカード寸法(16-x): リンク先ホバーは全カード種別を固定サイズで出す
+ * コンテンツリンク用のカード寸法: リンク先ホバーは全カード種別を固定サイズで出す
  * (自然高だと長文で巨大化するため)。styleSkill/outfit はシート行ツールチップと同一。
  */
 const LINK_TOOLTIP_SIZES = Object.freeze({
@@ -137,7 +136,7 @@ const LINK_TOOLTIP_SIZES = Object.freeze({
 
 /**
  * @UUID コンテンツリンクのうち、辞典カード対象のアイテムを指すものへカード・ツールチップを
- * 付ける(16-x・2026-08-31 ユーザー承認)。チャット・シート・ジャーナル・ブラウザカード内の
+ * 付ける。チャット・シート・ジャーナル・ブラウザカード内の
  * リンクすべてが対象(レンダー後フックから呼ぶ)。クリック挙動はコアのまま(シートを開く)。
  * @param {HTMLElement} root 描画済みのルート要素
  */

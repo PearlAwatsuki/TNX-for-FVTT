@@ -1,7 +1,7 @@
 /**
- * @fileoverview ダメージの対象行ごとの適用(KI-073・2026-11-27 簡素化)。
+ * @fileoverview ダメージの対象行ごとの適用。
  *
- * - 誰でも適用を押せる(2026-12-12)。押した人が持つ対象は手元で、持たない対象は RL が適用する
+ * - 誰でも適用を押せる。押した人が持つ対象は手元で、持たない対象は RL が適用する
  *   (damage-flow の applyDelegatedDamageRow)。
  * - 効果は冪等にしてある: 負傷は適用ID(damageApplication)で一度だけ作られ、頭数は対象 Actor の
  *   領収記録、派生ドローはドロー記録で重ならない。だから途中で失敗・切断しても「もう一度押す」だけでよく、
@@ -92,8 +92,7 @@ export function applyDamageRow(message, index, revision, input, apply) {
 }
 
 /**
- * 算出後に削除された対象の行を「適用なし」で閉じる(RL のみ)。閉じないとカードが部分適用のまま残る
- * (HEAD は解決できた対象だけで適用済みにしていた)。
+ * 算出後に削除された対象の行を「適用なし」で閉じる(RL のみ)。閉じないとカードが部分適用のまま残る。
  * @returns {Promise<boolean>}
  */
 export function closeMissingTarget(message, index) {

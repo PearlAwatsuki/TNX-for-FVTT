@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 案3(2026-12-14): プレアクトで獲得する報酬点への修正 system.bounty.preact(GPウィナー、別れた家族 ほか)
+// プレアクトで獲得する報酬点への修正 system.bounty.preact(GPウィナー、別れた家族 ほか)
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const { buildPreActInit } = await import("../../scripts/rules/session.mjs");
 

@@ -1,6 +1,6 @@
-{{!-- 効果セクション(トレイ・2026-08-30 再設計): 「効果」見出しで開閉する折りたたみ。
+{{!-- 効果セクション(トレイ): 「効果」見出しで開閉する折りたたみ。
       初期=展開・「効果を適用」押下で畳む(クライアントローカル・メッセージは書き換えない)。
-      対象行=チェックボックスで適用先を選ぶ(判定・宣言の対象のチェック=カードに保存・2026-12-12)。
+      対象行=チェックボックスで適用先を選ぶ(判定・宣言の対象のチェック=カードに保存)。
       攻撃・対決判定のカードは対象の行のチェックに従い、ここにはチェックボックスを置かない(fixed)。代償効果(self)は「→ 自分」表記で、
       同じボタンで使用者へ同時付与される。描画/操作の配線は usage-effects.mjs。 --}}
 <button type="button" class="tnx-effect-tray-toggle" data-action="trayToggle">
@@ -8,7 +8,7 @@
 </button>
 <div class="tnx-effect-tray-content">
     {{#each targets}}
-    {{!-- ウェット無効(noEffectVsWet・2026-09-01): 対象行を外してグレーアウト+注記(黙って消さない) --}}
+    {{!-- ウェット無効(noEffectVsWet): 対象行を外してグレーアウト+注記(黙って消さない) --}}
     {{#if this.fixed}}
     <div class="tnx-effect-target-row{{#if this.wetBlocked}} tnx-trigger-disabled{{/if}}">
         <span>{{this.name}}{{#if this.wetBlocked}}（ウェット無効）{{/if}}</span>

@@ -22,7 +22,7 @@
                 <div class="card-slot">
                     {{#if (and scenePile scenePile.cards.size)}}
                         {{!-- カード画像しか見えないので、ホバーでチャットカードと同じ意匠の
-                              ツールチップを出す(2026-08-16・data-tooltip-html) --}}
+                              ツールチップを出す(data-tooltip-html) --}}
                         <div class="deck-card scene-card-display" data-drop-zone="scene" data-tooltip-html="{{sceneCardTooltip}}" data-tooltip-class="tnx-neuro-card-tooltip">
                             <img src="{{topSceneCard.img}}" alt="{{topSceneCard.name}}">
                         </div>
@@ -37,9 +37,9 @@
 
         <div class="hud-panel hud-insert-area">
             <span class="card-slot-label">情報項目</span>
-            {{!-- 情報収集判定(14-9)。点線枠は実要素の受け皿(2026-08-17 是正=旧 ::after の
-                  擬似要素は子を持てず、項目が枠の外に並んでいた)。項目は装飾プレート
-                  (2026-08-17 ユーザー指示): 非公開=施錠風・公開=アクセント枠・目標値チップは
+            {{!-- 情報収集判定。点線枠は実要素の受け皿(擬似要素は
+                  子を持てず、項目が枠の外に並んでしまう)。項目は装飾プレート
+                 : 非公開=施錠風・公開=アクセント枠・目標値チップは
                   開示が進むと埋まる。ツールチップ常設・判定ボタンは項目に1つ --}}
             <div class="hud-info-frame">
                 {{#each infoItems as |info|}}

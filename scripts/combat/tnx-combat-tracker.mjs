@@ -1,5 +1,5 @@
 /**
- * @fileoverview TnxCombatTracker — カット進行のサイドバートラッカー(フェーズ13-4)。
+ * @fileoverview TnxCombatTracker — カット進行のサイドバートラッカー。
  *
  * 既定のコンバットトラッカー(v13 ApplicationV2)を上書きし、サブターンモデル(正本
  * Combat_Flow.md「トラッカー上の表現」)で表示する:
@@ -80,7 +80,7 @@ export class TnxCombatTracker extends CombatTracker {
       isMainOwner: !!main?.actor?.isOwner,
       isSpotOwner: !!spot?.actor?.isOwner,
       candidateName: candidate?.name ?? null,
-      // 挿入メイン(割り込み)中は終了2ボタン(終了 / AR を−1して終了)へ切り替える(13-5)
+      // 挿入メイン(割り込み)中は終了2ボタン(終了 / AR を−1して終了)へ切り替える
       isInterruptMain: !!this._tnxInterruptMainId,
       canRewind: (combat?.progressionHistory?.length ?? 0) > 0,
     });
@@ -95,7 +95,6 @@ export class TnxCombatTracker extends CombatTracker {
     context.tnxPhaseRow = {
       label: processLabel(phase),
       // メインプロセスはカット進行の主役(キャラの行動本体)なので、見出しはメイン中にこそ光らせる
-      // (2026-07-22 ユーザー指摘＝当初の「サブターン中のみ点灯」は逆)
       active: phase === "main",
       candidateName: this._tnxCandidateId
         ? combat.combatants.get(this._tnxCandidateId)?.name ?? null
@@ -112,17 +111,17 @@ export class TnxCombatTracker extends CombatTracker {
     // AR・CSカレントの表示は、描画しているカット進行が開始済みか(combat.started)で直接判定する。
     // アクターの派生フラグ combatSpeed.inCombat は reset された時点に依存して陳腐化し(ラウンドを
     // 変えない更新では refreshDisplays が走らない)、行ごとに AR が出たり出なかったりする原因に
-    // なるため使わない(2026-07-22 ユーザー指摘)。開始前は素の CS・AR なし、開始後はカレント・現在AR。
+    // なるため使わない。開始前は素の CS・AR なし、開始後はカレント・現在AR。
     const started = !!combat.started;
     turn.tnxCs = String(started ? (cs?.currentTotal ?? 0) : (cs?.valueTotal ?? 0));
     turn.tnxAr = started ? String(p.ar) : null;
     turn.tnxActable = p.actorType !== "extra";
     // 行動不能(cantAct)の見た目は core の脱落表示に一本化(自動脱落マーク=tnx.mjs のフック。
-    // 独自グレーアウトは二重表示になるため撤去=2026-07-22 ユーザー確定)
+    // 独自グレーアウトは二重表示になるため持たない)
     turn.tnxIsMain = combatant.id === this._tnxMainId;
     turn.tnxIsSpot = combatant.id === this._tnxSpotId;
     turn.tnxIsCandidate = isCandidate;
-    // 挿入メイン(割り込み)の行は通常メインと視覚的に区別する(13-5・造語ラベルは置かず行装飾で)
+    // 挿入メイン(割り込み)の行は通常メインと視覚的に区別する(造語ラベルは置かず行装飾で)
     turn.tnxIsInterruptMain = combatant.id === this._tnxInterruptMainId;
     // 開始済みのカット進行では、所有者/RLに常設の割り込み入口を出す。
     turn.tnxRowActions = rowActions({
@@ -170,7 +169,7 @@ export class TnxCombatTracker extends CombatTracker {
   static async _onPhase()       { await this.viewed?.advancePhase(); }
   static async _onWait(event, target) { await this.viewed?.declareWait(combatantIdOf(target)); }
 
-  // 割り込み(挿入メイン): 入口=行の「割り込み」・終了=フッターの「割り込みを終了」1本(2026-07-26)。
+  // 割り込み(挿入メイン): 入口=行の「割り込み」・終了=フッターの「割り込みを終了」1本。
   // AR消費は開始時に選択する。終了時は元の進行へ戻る。
   static async _onInterrupt(event, target) {
     const combat = this.viewed;

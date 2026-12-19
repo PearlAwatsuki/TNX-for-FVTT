@@ -3,7 +3,7 @@ import "../setup.mjs";
 
 const { resolveUsageTargetValue } = await import("../../scripts/rules/usage-target-value.mjs");
 
-describe("resolveUsageTargetValue()（目標値の一本化・2026-07-13 ユーザー確定）", () => {
+describe("resolveUsageTargetValue()（目標値の解決）", () => {
   it("数字: 特定の目標値が必ず入る=そのまま目標値", async () => {
     expect(await resolveUsageTargetValue({ targetValue: "number", targetValueNumber: 15 }, null, null)).toBe(15);
   });

@@ -56,7 +56,7 @@ describe("ResidenceDataModel.defineSchema()", () => {
     });
   });
 
-  describe("修正値フィールド(*Mod)は持たない(フェーズ6-4 で housingArea へ移管)", () => {
+  describe("修正値フィールド(*Mod)は持たない(housingArea が持つ)", () => {
     const modFields = [
       "buyRatingMod",
       "preserveExpMod",
@@ -77,7 +77,7 @@ describe("ResidenceDataModel.defineSchema()", () => {
   });
 });
 
-describe("ResidenceDataModel identificationKey (フェーズ6-0)", () => {
+describe("ResidenceDataModel identificationKey", () => {
   const schema = ResidenceDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -86,7 +86,7 @@ describe("ResidenceDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("ResidenceDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("ResidenceDataModel usage template", () => {
   const schema = ResidenceDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

@@ -3,7 +3,7 @@ import { MockBooleanField } from "../setup.mjs";
 
 const { SkillBaseTemplate } = await import("../../scripts/data/item/common/skill-base.mjs");
 
-// 技能のダメージ修正を1つの欄にまとめる(2026-12-12 計画 タスク1)。増加は正・軽減は負の式で記録し、
+// 技能のダメージ修正を1つの欄にまとめる。増加は正・軽減は負の式で記録し、
 // どこで効くかは技能が加わった用途の種類で決まる。リアクションの「ダメージ軽減」欄はこの欄へ移す。
 const migrate = source => SkillBaseTemplate.migrateData(structuredClone(source));
 const reactionTiming = [{ value: "action", actionName: "reaction" }];

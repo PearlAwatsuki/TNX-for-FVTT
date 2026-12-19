@@ -1,7 +1,7 @@
 /**
  * HUD(下バー・右カラム・手札・参加者)
  *
- * css/tnx2.css(11,788 行)を役割で分けたもの(2026-09-07)。**読み込み順に意味がある**ため
+ * スタイルシートは役割で css/ の複数のファイルに分けてある。**読み込み順に意味がある**ため
  * ファイル名に連番を付け、system.json の styles も同じ順に並べる。後ろのファイルほど
  * 後勝ちする——順序を変えると見た目が変わる。
  */
@@ -90,7 +90,7 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     gap: 8px;
 }
 
-/* ── パネル基底: 情報項目プレートと同じ角落とし3層構造(2026-08-22 リデザイン) ──
+/* ── パネル基底: 情報項目プレートと同じ角落とし3層構造(リデザイン) ──
    ::before=枠レイヤー(左アクセントバー3px+グロー枠色・切り欠き形状に追従する drop-shadow)・
    ::after=内側の地(奥行きグラデ+斜めテクスチャ)。ホスト自身には clip-path/filter を掛けない
    (掛けるとパネル内に生成されるコンテキストメニューの fixed 配置が壊れ、描画も切り取られる)。
@@ -164,9 +164,9 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     min-width: 120px;
 }
 
-/* ── 情報項目(14-9): 上演中のアクトの情報項目一覧 ──
-   受け皿の点線枠は実要素(2026-08-17 是正=旧 ::after は擬似要素で子を持てず項目が枠外に
-   並んでいた)。項目は装飾プレート(2026-08-17 ユーザー指示=簡素すぎる見た目の是正):
+/* ── 情報項目: 上演中のアクトの情報項目一覧 ──
+   受け皿の点線枠は実要素(擬似要素は子を持てず、項目が枠外に並んでしまう)。
+   項目は装飾プレート:
    公開=アクセント枠+グロー・非公開=施錠風に彩度を落とす・目標値チップは開示で埋まる */
 .tnx-hud .hud-info-frame {
     display: flex;
@@ -308,11 +308,6 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     text-shadow: 0 0 5px rgba(0, 200, 224, 0.9);
 }
 
-/* 旧: .hud-insert-area::after の点線枠(擬似要素)は 2026-08-17 に実要素 .hud-info-frame へ
-   置換した(擬似要素は子を持てず、情報項目が枠の外に並んでいたため)。
-   旧「プレイヤー手札エリア」(右カラム・revealPlayerHands 時のみ)は参加者パネル
-   (.participants-area・下バー)へ置き換えた */
-
 .tnx-hud .neuro-cards-row {
     display: flex;
     flex-direction: row;
@@ -396,7 +391,7 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     transition: max-width 0.4s ease-in-out, padding-left 0.4s ease-in-out, padding-right 0.4s ease-in-out, opacity 0.4s ease-in-out, margin-right 0.4s ease-in-out;
 }
 
-/* ── ステータスカードエリア(14-7・状態からの自動表示)。
+/* ── ステータスカードエリア(状態からの自動表示)。
       手札の左隣に置き、カードは手札・切り札と同サイズ(100x150) ── */
 .tnx-hud .status-card-area {
     flex-direction: column;
@@ -861,13 +856,13 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 /* パネル見出しは六角ネオンチップ。発光は「面の塗り」でなく「管(リム)と文字」に持たせる
-   ——面を縦グラデで陰影付けすると安っぽく見える(2026-08-22 ユーザー指摘)。
+   ——面を縦グラデで陰影付けすると安っぽく見える。
    面はダークガラスの平塗り・リムは clip 形状に追従する二段 drop-shadow(芯+ブルーム)・
    文字は近接+広域の二層グロー */
 .tnx-hud .card-slot-label {
     font-family: var(--tnx2-font-mono);
     font-size: 0.7em;
-    /* 白の太字ゴシックはネオンに見えない(2026-08-22 ユーザー指摘)——文字自体を発光色にし、
+    /* 白の太字ゴシックはネオンに見えない——文字自体を発光色にし、
        ウェイトは落とす(発光体は細い方が管らしい)。面は背景より一段暗い黒ガラスに沈めて分離する */
     font-weight: 500;
     letter-spacing: 0.12em;
@@ -908,8 +903,8 @@ body.tnx-bottom-hud-expanded #hotbar {
 
 /* ── 判定待機 (check-pending) ─────────────────────────────────── */
 
-/* パネルの枠と地をゴールド系に切り替えて待機を示す(旧・破線 outline は角落とし
-   プレート化に伴い撤去。カード側のゴールドグローと合わせて視認させる) */
+/* パネルの枠と地をゴールド系に切り替えて待機を示す(カード側のゴールドグローと
+   合わせて視認させる) */
 .tnx-hud .hand-area.check-pending::before {
     background: linear-gradient(90deg, #ffd700 0 3px, rgba(255, 205, 60, 0.8) 3px);
     filter: drop-shadow(0 0 7px rgba(255, 215, 0, 0.5));
@@ -1125,7 +1120,7 @@ body.tnx-bottom-hud-expanded #hotbar {
     opacity: 0.65;
 }
 
-/* 状況修正(手動)のスピナー行(2026-07-14): ラベル+スピナーを1行に */
+/* 状況修正(手動)のスピナー行: ラベル+スピナーを1行に */
 .check-manual-mod {
     display: flex;
     gap: 8px;
@@ -1164,7 +1159,7 @@ body.tnx-bottom-hud-expanded #hotbar {
     min-width: 0;
 }
 
-/* スタン/説得の宣言トグル(2026-07-15): 攻撃の判定のみ・既定オフのインラインチェック */
+/* スタン/説得の宣言トグル: 攻撃の判定のみ・既定オフのインラインチェック */
 .check-stun-toggle {
     display: flex;
     justify-content: center;
@@ -1203,7 +1198,6 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 /* ── チャットカードの統一規格 ──────────────────────────────────────────
-   2026-09-05 ユーザー指示「そもそもチャットカードの形式を完全に統一規格にしてください」。
    **全てのチャットカードはこの骨格の中に段を積む**。器 .tnx-card / 見出し .tnx-card__head
    (種別タグ＋名前) / 本文 .tnx-card__body。段は機能で分かれる:
      .tnx-card__field  ラベル＝値の1行(内訳・状態・数値。変種 --total/--wrap/--tn)
@@ -1224,7 +1218,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 /* 見出し: 名前(技能名・アイテム名・配布物名) | 種別タグ(右寄せ＝元の判定カードの配置)。
-   **1行に収める**——タグが次の行へ回るのは見出しとしておかしい(2026-09-06 ユーザー指摘)。
+   **1行に収める**——タグが次の行へ回るのは見出しとしておかしい。
    タグは幅に上限があり、長い種別名は横に縮めて収まるので、名前の取り分は常に残る */
 .tnx-card__head,
 .cr-head,
@@ -1241,7 +1235,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 /* 種別のチップは折り返さない(長い名前に押されて「SCE / NE 2」と割れるため) */
 /* 種別タグ: 元からある判定カードのタグ(.cr-type-tag)の意匠のまま——**塗りつぶしにしない**。
    塗りつぶすと本文色を敷く安全網(.chat-message .message-content [class*="tnx-"])に負けて
-   「明るい地に白文字」になり読めない(2026-09-05 ユーザー指摘)。文字色は安全網より詳細度を上げて置く */
+   「明るい地に白文字」になり読めない。文字色は安全網より詳細度を上げて置く */
 .chat-message .message-content .tnx-card__tag,
 .chat-message .message-content .cr-type-tag,
 .chat-message .message-content .cr-req-type-tag {
@@ -1257,10 +1251,10 @@ body.tnx-bottom-hud-expanded #hotbar {
     padding: 1px 5px;
 }
 
-/* タグの幅は内容なり、ただし**上限**を置く(2026-09-06 ユーザー指示)。上限を超える種別名は
+/* タグの幅は内容なり、ただし**上限**を置く。上限を超える種別名は
    横に縮めて収める(fitCardTags)。上限は**一番長い種別名「アーティフィシャルボディ」(12文字)を
    縮めても潰れて見えない幅**——12文字がそのまま収まる幅(13.2em)では長すぎて名前を押し出す。
-   実測: 8em＝81px で 12文字は 0.57 倍。ここまでは条件付き書体のように読める(隔離実機で見比べ)。
+   実測: 8em＝81px で 12文字は 0.57 倍。ここまでは条件付き書体のように読める。
    幅はタグの文字サイズ基準(1em = タグの1文字ぶん)。border-box なので枠と内側余白を含む */
 .chat-message .message-content .tnx-card__tag {
     max-width: 8em;
@@ -1292,8 +1286,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 /* 長文(効果文)を持つカードは**見出しそのものが開閉の起点**(details/summary)。
-   解説カードが以前から採っていた作法で、畳むための見出しを別に足さない
-   (2026-09-05 ユーザー指摘「カードのヘッダーそのものが見出しで、折り畳み、展開もそこが起点」) */
+   畳むための見出しを別に足さない */
 .tnx-card__disclose > .tnx-card__head {
     cursor: pointer;
     list-style: none;
@@ -1430,7 +1423,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 .cr-req-field__label {
     font-size: 0.9em;
     color: var(--tnx2-text-secondary);
-    /* 短いラベル(攻撃/目標値 等)は折り返さず横に保ち、長い値側を折り返させる(2026-07-15) */
+    /* 短いラベル(攻撃/目標値 等)は折り返さず横に保ち、長い値側を折り返させる */
     flex-shrink: 0;
     white-space: nowrap;
 }
@@ -1457,7 +1450,7 @@ body.tnx-bottom-hud-expanded #hotbar {
     align-items: center;
 }
 
-/* 可変長のラベル(供給元名＋対象条件の理由 等)を持つ行だけ折り返す(2026-09-01)。
+/* 可変長のラベル(供給元名＋対象条件の理由 等)を持つ行だけ折り返す。
    基底の nowrap/flex-shrink:0 を打ち消して見切れを防ぐ(合計行の例外と同じ扱い) */
 .tnx-card__field--wrap .tnx-card__field-label,
 .cr-calc-row--wrap .cr-calc-label,
@@ -1474,7 +1467,7 @@ body.tnx-bottom-hud-expanded #hotbar {
     font-size: 0.95em;
     font-weight: 600;
     color: var(--tnx2-text-primary);
-    /* 合計行だけは例外: 対象名込みの長いラベルを折り返させ、右の数値を潰さない(2026-07-15)。
+    /* 合計行だけは例外: 対象名込みの長いラベルを折り返させ、右の数値を潰さない。
        基底の nowrap/flex-shrink:0 を打ち消す */
     flex-shrink: 1;
     min-width: 0;
@@ -1490,12 +1483,12 @@ body.tnx-bottom-hud-expanded #hotbar {
     color: var(--tnx2-text-accent);
     text-align: right;
     line-height: 1;
-    /* 合計値は一続きの数字として保つ(狭いカードでの縦折り返しを防ぐ・2026-07-15) */
+    /* 合計値は一続きの数字として保つ(狭いカードでの縦折り返しを防ぐ) */
     white-space: nowrap;
     flex-shrink: 0;
 }
 
-/* 総計行の単位表記(「1 段階」等): 数字は大きく・単位は控えめに(移動段階の強調表示・2026-07-19) */
+/* 総計行の単位表記(「1 段階」等): 数字は大きく・単位は控えめに(移動段階の強調表示) */
 .tnx-card__field-value--total .tnx-card__field-unit,
 .cr-total-num .cr-total-unit {
     font-size: 0.5em;
@@ -1589,7 +1582,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 /* 帰結の行: 成功で自動適用された帰結(登場・入手・情報開示)を卓に残す。
-   2026-09-05 まで登場/購入/情報で3つの名前に割れていたものを1つにした */
+   登場/購入/情報で共通の1つの段(後ろの別名は過去ログのカード用) */
 .tnx-card__outcome,
 .cr-flow-outcome,
 .cr-appearance-outcome,

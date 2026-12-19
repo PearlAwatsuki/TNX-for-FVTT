@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// 自分がパリーしたときの受け値への加算(2026-12-13 計画 タスク9: スパイクダム・アイアンホース・精霊の盾)
+// 自分がパリーしたときの受け値への加算(スパイクダム・アイアンホース・精霊の盾)
 const { parseEffectTargetKey, gatherParryGuardSources } = await import("../../../scripts/data/item/helpers.mjs");
 
 describe("system.guard.parry", () => {

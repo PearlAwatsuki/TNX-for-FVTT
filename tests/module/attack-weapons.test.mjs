@@ -23,7 +23,7 @@ it("射撃は選択した射撃武器の実体と射程を使い、準備・参�
   expect(resolvePhysicalAttackWeapons(actor, usage).error).toContain("参照先");
 });
 
-describe("resolveAttackRangeValue()（射程「武器」の実体解決・2026-07-13）", () => {
+describe("resolveAttackRangeValue()（射程「武器」の実体解決）", () => {
   it("実効射程=最長(max 優先・max='none' の単一射程は min)", () => {
     expect(resolveAttackRangeValue([w("none", "short")])).toBe("short");
     expect(resolveAttackRangeValue([w("short", "superLong")])).toBe("superLong");
@@ -34,14 +34,14 @@ describe("resolveAttackRangeValue()（射程「武器」の実体解決・2026-0
     expect(resolveAttackRangeValue([w("none", "superLong"), w("none", "short")])).toBe("short");
   });
 
-  it("武器なし・射程なしは至近(close)=生身の射程(ユーザー確定)", () => {
+  it("武器なし・射程なしは至近(close)=生身の射程", () => {
     expect(resolveAttackRangeValue([])).toBe("close");
     expect(resolveAttackRangeValue([w("none", "none")])).toBe("close");
     expect(resolveAttackRangeValue([{ system: {} }])).toBe("close");
   });
 });
 
-describe("resolveAttackRangeSpan()（射程の幅解決・2026-07-16）", () => {
+describe("resolveAttackRangeSpan()（射程の幅解決）", () => {
   it("単一武器は自身の幅をそのまま返す(近～遠が潰れない)", () => {
     expect(resolveAttackRangeSpan([w("short", "long")])).toEqual({ min: "short", max: "long" });
     expect(resolveAttackRangeSpan([w("close", "superLong")])).toEqual({ min: "close", max: "superLong" });
@@ -61,8 +61,8 @@ describe("resolveAttackRangeSpan()（射程の幅解決・2026-07-16）", () => 
       .toEqual({ min: "long", max: "none" });
   });
 
-  it("交差が成立しない組み合わせは従来の単点(最短実効)へフォールバック", () => {
-    // 至近(単点) × 中～遠 → 至近(従来の resolveAttackRangeValue と同じ)
+  it("交差が成立しない組み合わせは単点(最短実効)へフォールバック", () => {
+    // 至近(単点) × 中～遠 → 至近(resolveAttackRangeValue と同じ)
     expect(resolveAttackRangeSpan([w("close", "none"), w("middle", "long")]))
       .toEqual({ min: "close", max: "none" });
   });

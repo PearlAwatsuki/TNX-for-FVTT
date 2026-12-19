@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// その技能の使用回数を消費しない(〈霞斬りⅡ〉・案9・2026-12-14)
+// その技能の使用回数を消費しない(〈霞斬りⅡ〉)
 const { parseEffectTargetKey, gatherUsesFreeKeys } = await import("../../scripts/data/item/helpers.mjs");
 const { resolveConsumeRowsForActor } = await import("../../scripts/flow/usage-consumption.mjs");
 

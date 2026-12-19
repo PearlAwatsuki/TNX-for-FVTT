@@ -4,8 +4,6 @@
  * 使用 Item type: generalSkill / styleSkill
  * SystemDataModel.mixin() の引数として各 Item DataModel に合成して使う。
  *
- * 準拠データ: template.json > Item.templates.skillBase
- * 設計方針: llm-wiki/02_System/Design_Review_Entries.md B-0「論点3: 共通 template の継承戦略」参照
  */
 
 import { SystemDataModel } from "../../abstract.mjs";
@@ -15,7 +13,7 @@ import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS }
 const OLD_REDUCTION_KEYS = ["damageReductionSelf", "damageReductionCategories", "damageReductionSelfStackable"];
 
 /**
- * リアクションの「ダメージ軽減」(〜2026-12-12)を、ダメージ修正の欄へ負の式で移す。
+ * リアクションの「ダメージ軽減」(〜)を、ダメージ修正の欄へ負の式で移す。
  * 両方に値があるときは、タイミングがリアクションなら旧軽減を、それ以外は今のダメージ修正を採る。
  * @param {object} source 技能の system(更新の差分でもよい)
  */
@@ -47,26 +45,26 @@ export class SkillBaseTemplate extends SystemDataModel {
       isAction: new fields.BooleanField({ initial: false }),
       actionQualifications: new fields.ArrayField(new fields.StringField({ initial: "" })),
 
-      // 行動(設定タブ「行動」): この技能で行える行動(行動資格・2026-12-12 ユーザー指示で資格だけにした)。
+      // 行動(設定タブ「行動」): この技能で行える行動(行動資格のみを持つ)。
       // 組み合わせて達成値やダメージを増やすだけの技能は資格を持たない。その修正は「判定」の側に置く。
       // 「組み合わせた判定で○○を行う(行える)」技能は、その技能が資格を持つ(ベースでも組み合わせた側でも)。
       // 攻撃: この技能で攻撃を行える。攻撃方法は資格の一部(〈白兵〉物理・〈心理〉精神・〈圧力〉社会)
       dealsDamage: new fields.BooleanField({ initial: false }),
       attackMethod: new fields.StringField({ initial: "physical", choices: ["physical", "mental", "social"] }),
-      // 移動・離脱・治療・修理(2026-12-12)。改造とNPC取得は［改造技能］［トループ取得技能］の分類が担う
+      // 移動・離脱・治療・修理。改造とNPC取得は［改造技能］［トループ取得技能］の分類が担う
       moves: new fields.BooleanField({ initial: false }),
       escapes: new fields.BooleanField({ initial: false }),
       treats: new fields.BooleanField({ initial: false }),
       repairs: new fields.BooleanField({ initial: false }),
-      // ヴィークル準備時(2026-12-12): 移動・離脱・ドッジ・移動妨害・離脱妨害へのリアクションのうち、ヴィークルを
+      // ヴィークル準備時: 移動・離脱・ドッジ・移動妨害・離脱妨害へのリアクションのうち、ヴィークルを
       // 準備しているときに行うもの(VEHICLE_SWITCHED_ACTIONS)。一般技能だけを絞る(action-qualifications.mjs)
       vehicleActions: new fields.ArrayField(new fields.StringField({ initial: "" })),
-      // 以下は「判定」に置く、組み合わせた判定への修正(資格とは別・2026-12-12)
+      // 以下は「判定」に置く、組み合わせた判定への修正(資格とは別)
       // ダメージ: 攻撃の判定に加わったときのダメージ修正。種別・スタンは物理攻撃のときに効く
       // 空欄は「武器に従う」。choices を持つ StringField は明示しないと空欄を拒否する。
       damageType: new fields.StringField({ initial: "", blank: true, choices: ["", "reference", "S", "P", "I", "X"] }),
       canStun: new fields.BooleanField({ initial: false }),
-      // ダメージ修正(2026-12-12 1つの欄にまとめた): 増加は正・軽減は負の式。どこで効くかは技能が加わった用途の
+      // ダメージ修正(1つの欄にまとめた): 増加は正・軽減は負の式。どこで効くかは技能が加わった用途の
       // 種類で決まる(攻撃=与えるダメージ・ダメージのカードから使う判定/宣言=そのダメージ・リアクション=成立時の軽減)。
       // 適用系統は未設定なら全系統。攻撃方法とは独立した適用範囲。
       damageBonusCategories: new fields.SchemaField({
@@ -83,17 +81,17 @@ export class SkillBaseTemplate extends SystemDataModel {
       }),
       // 値を使うときに入力する(装備で値が決まる技能など)。オンなら式・重複可・対象条件は持たない
       damageBonusManual: new fields.BooleanField({ initial: false }),
-      // リアクション・カバー・購入(2026-12-08)の資格。リアクションは手段ごとの行動資格、カバーは系統を持つ
+      // リアクション・カバー・購入の資格。リアクションは手段ごとの行動資格、カバーは系統を持つ
       reacts: new fields.BooleanField({ initial: false }),
       covers: new fields.BooleanField({ initial: false }),
       purchases: new fields.BooleanField({ initial: false }),
-      // リアクションの修正(資格とは別・2026-12-12): 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへの
+      // リアクションの修正(資格とは別): 勝利で判定を失敗させる・複数対象(選んだ他の対象それぞれへの
       // リアクションとしても扱う)
       reactionFailsCheck: new fields.BooleanField({ initial: false }),
       reactionMultiTarget: new fields.BooleanField({ initial: false }),
-      // リアクション: 対決不可の判定にもリアクションできる(2026-12-05 用途の設定から技能の許可へ)
+      // リアクション: 対決不可の判定にもリアクションできる(用途の設定から技能の許可へ)
       ignoresUnopposable: new fields.BooleanField({ initial: false }),
-      // カバー: 代わりに受けられる攻撃の系統(2026-12-06・〈カバーリング〉=肉体・〈見えざる盾〉=精神・〈替え玉〉=社会)。
+      // カバー: 代わりに受けられる攻撃の系統(〈カバーリング〉=肉体・〈見えざる盾〉=精神・〈替え玉〉=社会)。
       // 参加技能すべてで可の系統だけ有効(usage-skill-sync.mjs)
       coverCategories: new fields.SchemaField({
         physical: new fields.BooleanField({ initial: true }),
@@ -103,7 +101,7 @@ export class SkillBaseTemplate extends SystemDataModel {
       // リアクション: 参加したパリーへの受け値修正
       guardBonusSelf: new fields.StringField({ initial: "" }),
       guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
-      // 攻撃の相手への修正(2026-12-13): この技能が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
+      // 攻撃の相手への修正: この技能が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
       // 対象の防御力に加える(rules/opposing-mods.mjs)。防御力はヴィークルの防御力だけにもできる
       opposingParryGuardBonus: new fields.StringField({ initial: "" }),
       opposingDodgeBonus: new fields.StringField({ initial: "" }),
@@ -122,15 +120,15 @@ export class SkillBaseTemplate extends SystemDataModel {
     if (source.acquisitionModification === undefined && source.actions?.some(a => a.acquireModified === true)) {
       source.acquisitionModification = "@item.self.system.levelTotal";
     }
-    // リアクション・カバーの切り替え(2026-12-08)の前からある技能: 資格に値があればオンにする。
-    // 修正(受け値・軽減・判定失敗・複数対象・対決不可・改造値)は資格ではないので見ない(2026-12-12)。
+    // リアクション・カバーの切り替えの前からある技能: 資格に値があればオンにする。
+    // 修正(受け値・軽減・判定失敗・複数対象・対決不可・改造値)は資格ではないので見ない。
     // 更新の差分にもかかるので、オンにするだけで、オフには決してしない
     const filled = v => String(v ?? "").trim() !== "";
     const narrowed = cats => !!cats && Object.values(cats).some(v => v === false);
     const turnOn = (key, has) => { if (source[key] === undefined && has) source[key] = true; };
     turnOn("reacts", (source.actionQualifications ?? []).some(filled));
     turnOn("covers", narrowed(source.coverCategories));
-    // 技能の「ヴィークル準備時」(〜2026-12-12・技能の判定の用途すべてにヴィークルを求めた)は、行動ごとの印へ
+    // 技能の「ヴィークル準備時」(〜・技能の判定の用途すべてにヴィークルを求めた)は、行動ごとの印へ
     if (source.requiresVehicle === true && source.vehicleActions === undefined) {
       source.vehicleActions = [...VEHICLE_SWITCHED_ACTIONS];
     }
@@ -139,7 +137,7 @@ export class SkillBaseTemplate extends SystemDataModel {
   }
 
   /**
-   * @override 用途を書き換える更新に、行動資格を必ず載せる(2026-12-09)。
+   * @override 用途を書き換える更新に、行動資格を必ず載せる。
    * 保存データに資格が無い技能(保存し直していない辞典の技能・古いワールドの技能)は、読み込みのたびに
    * 旧タイプの用途(ドッジ…)から資格を導いている(migrateReactionUsages)。用途を書き換えると用途は
    * 新しいタイプ(リアクション)で保存されるが、資格は手元の値と変わらないので Foundry の差分で落ちて
@@ -161,15 +159,15 @@ export class SkillBaseTemplate extends SystemDataModel {
 
   /**
    * @override
-   * 技能レベルの実効値 `levelTotal` を base(level)で派生算出する(フェーズ9-3 v2)。
+   * 技能レベルの実効値 `levelTotal` を base(level)で派生算出する。
    * バフはアクターの適用パスが total へ直接効かせる。level(base)は書き換えない。
    */
   prepareDerivedData() {
     super.prepareDerivedData?.();
     this.levelTotal = this.level ?? 0;
-    // 行動資格の真偽フラグ(2026-12-12): 素の値を行動資格から導く。AE の資格フラグはこの実効値へ着地する
+    // 行動資格の真偽フラグ: 素の値を行動資格から導く。AE の資格フラグはこの実効値へ着地する
     this[QUALIFICATION_FLAG_ROOT] = qualificationFlags(this);
-    // 特性フラグの実効値(フェーズ12): suits.*Total / isActionTotal / usesBountyTotal / noComboTotal 等。
+    // 特性フラグの実効値: suits.*Total / isActionTotal / usesBountyTotal / noComboTotal 等。
     // AE のオン/オフ上書きはアクターの適用パスが実効側へ効かせる(base 不変)
     computeFlagEffectiveValues(this);
   }

@@ -1,7 +1,7 @@
 /**
  * @fileoverview ドキュメントの作成/更新/削除に連動するフックの登録。
  *
- * tnx.mjs の init フックから切り出したもの(2026-09-07)。**呼ぶ順序に意味がある**ため、
+ * tnx.mjs の init フックから切り出したもの。**呼ぶ順序に意味がある**ため、
  * tnx.mjs 側は元の並びのまま順に呼ぶ。ここで並びを変えないこと。
  */
 
@@ -34,7 +34,7 @@ async function setupDefaultSkills(actor) {
             return;
         }
 
-        // インデックスで対象を絞ってから個別取得する(2026-07-17 是正): getDocuments の一括
+        // インデックスで対象を絞ってから個別取得する: getDocuments の一括
         // 再取得はパック内の全キャッシュ文書を新インスタンスへ差し替え、開いている辞典シートを
         // 孤児化させる(用途削除が画面に反映されない実因と同経路)。getDocument はキャッシュ優先で
         // 差し替えを起こさない
@@ -50,7 +50,7 @@ async function setupDefaultSkills(actor) {
         if (toImport.length === 0) {
             // 本システムはルールブックのデータを同梱していない(著作権配慮・README「著作権」)。
             // 辞典が空のままだと「新規キャストに初期技能が入らない」が**無言で**起きるため、
-            // 理由を伝える(2026-09-07 ユーザー確定)
+            // 理由を伝える
             ui.notifications.warn("一般技能の辞典が空のため、初期技能を入れられませんでした。"
                 + "本システムはルールブックのデータを同梱していないため、辞典への登録は各自で行ってください。");
             return;
@@ -84,7 +84,7 @@ export function registerDocumentHooks() {
     Hooks.on("preCreateItem", (item, data, options, userId) => {
         // 一般技能がエキストラ直下に作られる場合(辞典インポート・ドロップ等の全経路)、
         // エキストラは固定値判定しか行えないため、元データの「判定」等の固定値以外の用途を
-        // 自動削除し、固定値用途が無ければ自動追加する(2026-07-04 確定)
+        // 自動削除し、固定値用途が無ければ自動追加する
         if (data.type === "generalSkill" && item.parent?.type === "extra") {
             const original = data.system?.actions ?? [];
             const kept = original.filter(a => a.type === "check" && Number.isFinite(a.fixedResult));
@@ -92,7 +92,7 @@ export function registerDocumentHooks() {
                 kept.push({
                     _id:             foundry.utils.randomID(),
                     type:            "check",
-                    // 用途名の既定は空(2026-07-17): 実効名=親アイテム名
+                    // 用途名の既定は空: 実効名=親アイテム名
                     name:            "",
                     description:     "",
                     timing:          { value: "blank", actionName: "blank", processName: "blank", timingOther: "" },
@@ -117,7 +117,7 @@ export function registerDocumentHooks() {
                 "system.actions": [{
                     _id:             foundry.utils.randomID(),
                     type:            "check",
-                    // 用途名の既定は空(2026-07-17): 実効名=親アイテム名
+                    // 用途名の既定は空: 実効名=親アイテム名
                     name:            "",
                     description:     "",
                     timing:          { value: "blank", actionName: "blank", processName: "blank", timingOther: "" },
@@ -129,7 +129,7 @@ export function registerDocumentHooks() {
                     damageType:      "",
                     checkBonuses:    [],
                     damageBonuses:   [],
-                    // 消費既定は空(2026-07-17 ユーザー指示=無条件の「親×1」既定行は全廃)
+                    // 消費既定は空(無条件の「親×1」既定行は持たない)
                     consumeTargets:  [],
                 }],
             });
@@ -179,26 +179,26 @@ export function registerDocumentHooks() {
             setupDefaultSkills(actor);
         }
 
-        // ゲスト: 名前あり NPC＝リンクトークン。基本13技能もキャスト同様に流し込む(フェーズ11-3。
-        // disposition は敵味方が場合によるため既定のまま)
+        // ゲスト: 名前あり NPC＝リンクトークン。基本13技能もキャスト同様に流し込む
+        // (disposition は敵味方が場合によるため既定のまま)
         if (actor.type === "guest") {
             await actor.update({ "prototypeToken.actorLink": true });
             setupDefaultSkills(actor);
         }
 
-        // トループ: heads(人数/エニグマポイント)をリソースバーへ既定割当(フェーズ11-4)。
+        // トループ: heads(人数/エニグマポイント)をリソースバーへ既定割当。
         // 判定はキャストと同じため基本13技能も流し込む。トークンは非リンク既定(複数部隊を並べる)
         if (actor.type === "troop") {
             await actor.update({
                 "prototypeToken.bar1.attribute": "heads",
                 "prototypeToken.displayBars": CONST.TOKEN_DISPLAY_MODES.OWNER_HOVER,
             });
-            // 分身は本体からの再同期で全アイテムを写すため 13 技能を流し込まない(2026-07-08 修正。
-            // 非同期シードが再同期(全削除→コピー)の後に着地して二重取得になる競合の防止)
+            // 分身は本体からの再同期で全アイテムを写すため 13 技能を流し込まない
+            // (非同期シードが再同期(全削除→コピー)の後に着地して二重取得になる競合の防止)
             if (actor.system.troopMode !== "bunshin") setupDefaultSkills(actor);
         }
 
-        // エキストラ: 名前ありの端役＝リンクトークン。基本は名前のみのため技能は流し込まない(フェーズ11-5)
+        // エキストラ: 名前ありの端役＝リンクトークン。基本は名前のみのため技能は流し込まない
         if (actor.type === "extra") {
             await actor.update({ "prototypeToken.actorLink": true });
         }
@@ -206,11 +206,11 @@ export function registerDocumentHooks() {
 
     // **同期のフックにする**: Foundry の pre 系フックは戻り値を同期で見るため、async にすると
     // `return false` が Promise になり削除を止められない。止めたつもりの削除がそのまま通り、
-    // 後から届く update が「もう無い文書」に当たってサーバがエラーを返していた(KI-051・2026-09-05)。
+    // 後から届く update が「もう無い文書」に当たってサーバがエラーを返していた。
     // 中で必要な非同期処理は投げっぱなしにする(止める判断は同期で済ませてから行う)。
     Hooks.on("preDeleteItem", (item) => {
         if (item.type === "miracle" && item.actor) {
-            // 母数(uses.max)が2以上なら削除でなく-1(多重取得の1つを外す)。2026-07-18 uses 一本化
+            // 母数(uses.max)が2以上なら削除でなく-1(多重取得の1つを外す)
             const update = miracleRemovalUpdate(item.system);
             if (update) {
                 item.update(update);   // 削除は下で止めるので、この更新は投げっぱなしでよい
@@ -242,8 +242,8 @@ export function registerDocumentHooks() {
         }
     });
 
-    // 宿主(17-6)はカゲムシャのスタイルを持つときだけ表示する。そのスタイルを外して隠れたら初期値へ戻す
-    // (2026-12-06 ユーザー方針「非表示になる項目はリセットしてください」・rules/actor-hidden-fields.mjs)。
+    // 宿主はカゲムシャのスタイルを持つときだけ表示する。そのスタイルを外して隠れたら初期値へ戻す
+    // (rules/actor-hidden-fields.mjs)。
     // 削除した本人のクライアントだけが書く
     Hooks.on("deleteItem", (item, _options, userId) => {
         if (userId !== game.user.id || item.type !== "style" || !item.actor) return;
@@ -254,7 +254,7 @@ export function registerDocumentHooks() {
         actor.update({ "system.host": { uuid: "", name: "" } });
     });
 
-    // スタイル技能の「適用される効果」(2026-12-07): 一覧に入れたエフェクトを削除したら一覧からも外す。
+    // スタイル技能の「適用される効果」: 一覧に入れたエフェクトを削除したら一覧からも外す。
     // 技能の更新で、組み合わせた用途の自動の行も外れる(usage-derivation.mjs)。削除した本人のクライアントだけが書く
     Hooks.on("deleteActiveEffect", (effect, _options, userId) => {
         const item = effect.parent;
@@ -274,10 +274,10 @@ export function registerDocumentHooks() {
             const oldLevel = item.system.level || 1;
             const newLevel = foundry.utils.getProperty(changes, "system.level");
     
-            // レベル変更時の神業母数(uses.max)連動(2026-07-18 uses 一本化):
-            // 母数 = 連動スタイルの合計レベル(上限3・「母数=スタイルレベルと同一」ユーザー確定)。
+            // レベル変更時の神業母数(uses.max)連動:
+            // 母数 = 連動スタイルの合計レベル(上限3・母数はスタイルレベルと同一)。
             // 万能神業(ファイト！等)による増加は AE で uses.max に乗る(ここでは基礎値のみ維持)——
-            // AE は実効値 uses.maxTotal へ着地する(2026-08-09・KI-038 で着地点を新設)。
+            // AE は実効値 uses.maxTotal へ着地する。
             if (newLevel !== undefined && newLevel !== oldLevel) {
                 (async () => {
                     try {
@@ -320,9 +320,9 @@ export function registerDocumentHooks() {
      * Cardの子ドキュメントが作成された際にUIを更新するフック。
      * カードが手札や捨て札に移動した（描画された、プレイされた）場合などに作動します。
      */
-    // GM 専用: シーンコントロールに「判定要求」ボタンを追加（フェーズ 8-5）
+    // GM 専用: シーンコントロールに「判定要求」ボタンを追加
     // V13: controls は配列ではなくグループ名をキーとするオブジェクト
-    // FS判定パネルは**全員**に出す(PL の参照手段を兼ねる・2026-07-20 ユーザー指示)
+    // FS判定パネルは**全員**に出す(PL の参照手段を兼ねる)
     Hooks.on("getSceneControlButtons", (controls) => {
         let tokenGroup;
         if (Array.isArray(controls)) {
@@ -333,7 +333,7 @@ export function registerDocumentHooks() {
             tokenGroup = controls?.["tokens"] ?? controls?.["token"];
         }
         if (!tokenGroup) return;
-        // 全員可視のパネル起動ボタン: シナリオコントロール(14-3)・FS判定(12-5)
+        // 全員可視のパネル起動ボタン: シナリオコントロール・FS判定
         const panelTools = [
             {
                 name:    "tnxScenarioControl",
@@ -361,8 +361,8 @@ export function registerDocumentHooks() {
         }
     });
 
-    // シナリオコントロールパネルと HUD の情報項目(14-9)の表示は台本(アクトシートのフラグ)に
-    // 追随する(14-3)。実行状態(sessionState)の変化は設定の onChange が再描画する。
+    // シナリオコントロールパネルと HUD の情報項目の表示は台本(アクトシートのフラグ)に
+    // 追随する。実行状態(sessionState)の変化は設定の onChange が再描画する。
     Hooks.on("updateJournalEntry", (doc, changes, options) => {
         if (options?.tnxAEMigration) return;
         if (changes.flags?.[SYSTEM_ID]?.handouts) {
@@ -388,13 +388,13 @@ export function registerDocumentHooks() {
         });
     }
 
-    // 登場状態(Actor フラグ)の変化にパネルの「登場中」表示・チームのゲートを追随させる(14-5)。
-    // 名前の非公開(14-8)も同じ一覧の表示を変えるため同じ購読に乗せる。
-    // 担当キャラクターのゴースト切替は HUD のステータス表示(14-7)にも反映する
+    // 登場状態(Actor フラグ)の変化にパネルの「登場中」表示・チームのゲートを追随させる。
+    // 名前の非公開も同じ一覧の表示を変えるため同じ購読に乗せる。
+    // 担当キャラクターのゴースト切替は HUD のステータス表示にも反映する
     Hooks.on("updateActor", (actor, changes) => {
         const f = changes.flags?.[SYSTEM_ID];
         const appearanceKeys = ["appearing", "-=appearing", "appearingHidden", "-=appearingHidden"];
-        // ゴースト切替(2026-08-22)はチップのトグル表示を変えるため、パネルも追随させる
+        // ゴースト切替はチップのトグル表示を変えるため、パネルも追随させる
         if ((f && appearanceKeys.some(key => key in f)) || changes.system?.isGhost !== undefined) {
             foundry.applications.instances.get("tnx-scenario-panel")?.render(false);
         }
@@ -406,10 +406,10 @@ export function registerDocumentHooks() {
         }
     });
 
-    // HUD のステータス表示(14-7)・参加者パネルの追随: シーンプレイヤー(User flag)・
+    // HUD のステータス表示・参加者パネルの追随: シーンプレイヤー(User flag)・
     // 手札の割り当て変更はどのユーザーの分でも HUD に映る
     // RL への記帳依頼(operationRequests/operationReplies・authority-request.mjs)は HUD に映らないので
-    // 再描画しない(依頼1回につき User 更新が3回走り、全クライアントの HUD を描き直していた)
+    // 再描画しない(依頼1回につき User 更新が3回走るため、描き直すと全クライアントの HUD を無駄に描き直す)
     Hooks.on("updateUser", (user, changes) => {
         const keys = Object.keys(changes.flags?.[SYSTEM_ID] ?? {});
         if (keys.some(key => key !== "operationRequests" && key !== "operationReplies")) {
@@ -430,19 +430,19 @@ export function registerDocumentHooks() {
         });
     }
 
-    // 登場状態 ⇄ アクティブ盤面のトークン存在の双方向同期(2026-08-23 改修: 登場=トークン
+    // 登場状態 ⇄ アクティブ盤面のトークン存在の双方向同期(登場=トークン
     // 配置・退場=トークン削除・ゴースト=不可視。フラグ→トークンは activeGM が代行)
     registerAppearanceTokenSync();
 
-    // 時間境界の購読=失効・リセット・回復の適用本体(15-1)。13-6/14-2 が発火してきた
-    // 境界イベントに、ここで初めて購読者が付く(適用は activeGM のみ)
+    // 時間境界の購読=失効・リセット・回復の適用本体。カット・シーン・アクトの境界イベントを
+    // ここで購読する(適用は activeGM のみ)
     registerTimeBoundaries();
 
-    // 逮捕令状(社会17)の適用=チーム離脱→退場→登場不可の期限(15-7・activeGM のみ)
+    // 逮捕令状(社会17)の適用=チーム離脱→退場→登場不可の期限(activeGM のみ)
     registerForcedExitWounds();
 
     // サブシーンの表示はドキュメントを書き換えず、クライアント側で背景テクスチャを差し替える
-    // (14-4 是正・シーン読み込みを走らせない)。適用フラグの更新(updateScene)と canvasReady で
+    // (シーン読み込みを走らせない)。適用フラグの更新(updateScene)と canvasReady で
     // 再適用し、パネルの「適用中」表示も追随させる
     Hooks.on("updateScene", (scene) => {
         foundry.applications.instances.get("tnx-subscene-panel")?.render(false);
@@ -472,7 +472,7 @@ export function registerDocumentHooks() {
                 onChange: () => new TnxRlRequestApp().render(true),
                 visible: true,
             },
-            // RL 任意ダメージ付与(フェーズ12・2026-07-20): 判定を経由しないギミックのダメージ。
+            // RL 任意ダメージ付与: 判定を経由しないギミックのダメージ。
             // 対象はレティクルで明示する
             tnxGrantDamage: {
                 name:    "tnxGrantDamage",
@@ -482,7 +482,7 @@ export function registerDocumentHooks() {
                 onChange: () => openRlGrantDamage(),
                 visible: true,
             },
-            // RL 任意の状態・効果付与(フェーズ12・2026-07-20)
+            // RL 任意の状態・効果付与
             tnxGrantEffect: {
                 name:    "tnxGrantEffect",
                 title:   "状態・効果の付与",
@@ -491,7 +491,7 @@ export function registerDocumentHooks() {
                 onChange: () => openRlGrantEffect(),
                 visible: true,
             },
-            // 報酬点の配布(前金・フェーズ12・2026-07-20。負数で没収)
+            // 報酬点の配布(前金・負数で没収)
             tnxGrantBounty: {
                 name:    "tnxGrantBounty",
                 title:   "報酬点の配布",
@@ -500,7 +500,7 @@ export function registerDocumentHooks() {
                 onChange: () => openRlGrantBounty(),
                 visible: true,
             },
-            // サブシーン(フェーズ14-4): 名前付き盤面状態の保存・切替(RL 専用の道具)
+            // サブシーン: 名前付き盤面状態の保存・切替(RL 専用の道具)
             tnxSubScenes: {
                 name:    "tnxSubScenes",
                 title:   "サブシーン",

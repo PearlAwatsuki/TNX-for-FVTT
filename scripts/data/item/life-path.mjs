@@ -4,13 +4,11 @@
  * 使用 template: base
  * 固有フィールド: lifePathType / skillName / identificationKey
  *
- * 準拠データ: template.json > Item.lifePath
- *
  * 注意:
  * - lifePathType はライフパスの区分。出自(origin)/ 経験(experience)/ 邂逅(encounter)
- *   の 3 種のみ(フェーズ6-0 でユーザー確定。旧コメントの「運命」は誤りだった)。
+ *   の 3 種のみ(「運命」は含まない)。
  *   キャストシート詳細タブのスロットキー(system.lifePath.origin 等)と対応し、
- *   ドロップ時のスロット・型検証に使う(フェーズ6-5)。
+ *   ドロップ時のスロット・型検証に使う。
  * - Cast Actor の system.lifePath(origin / experience / encounter を持つ
  *   SchemaField)とは別物。こちらは Actor 側のサブフィールドであり、本 DataModel
  *   とは無関係。

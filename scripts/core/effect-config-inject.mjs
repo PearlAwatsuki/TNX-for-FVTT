@@ -1,10 +1,10 @@
 /**
- * @fileoverview ActiveEffect 設定シートへの TNX 項目の注入(フェーズ9-3 v2/v3)。
+ * @fileoverview ActiveEffect 設定シートへの TNX 項目の注入。
  *
  * 重複可・準備先・付与先といった本システム固有の設定を、コアの詳細タブへ足す。
  * 注入フィールドは name="flags.<システムID>.*" を与えて**ネイティブ項目と同じフォーム送信で
- * 保存**する(2026-07-13 ユーザー指摘で是正: 即時 setFlag はドキュメント更新→シート再描画で
- * 未保存のフォーム状態(transfer のオン等)を巻き戻すため廃止)。
+ * 保存**する(即時 setFlag はドキュメント更新→シート再描画で未保存のフォーム状態(transfer の
+ * オン等)を巻き戻すため使わない)。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -30,10 +30,10 @@ export function registerEffectConfigInjection() {
         const root = element instanceof HTMLElement ? element : element?.[0];
         if (!root) return;
 
-        // 上書き系キーの値入力を選択式にする(2026-07-13 ユーザー確定・ベタ打ちさせない):
+        // 上書き系キーの値入力を選択式にする(ベタ打ちさせない):
         // - check.cardValue: 判定に使用したカードの数字の上書き(A〜K)
         // - *.attack.damageType: ダメージ種別の上書き(S/P/I/X)
-        // - 特性フラグ(フェーズ12): オン/オフ(true/false)
+        // - 特性フラグ: オン/オフ(true/false)
         // options は {value,label} 可(未指定は value=label)。
         const opt = (value, label) => ({ value, label: label ?? value });
         const flagKeyParam = (key) => {
@@ -47,7 +47,7 @@ export function registerEffectConfigInjection() {
               options: ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"].map(o => opt(o)) },
             { match: (k) => k.endsWith(".attack.damageType") || k === "system.baseAttack.damageType",
               options: ["S", "P", "I", "X"].map(o => opt(o)) },
-            // 特性フラグのオン/オフ(フェーズ12)。キーが登録フラグを指すとき値をオン/オフの選択に
+            // 特性フラグのオン/オフ。キーが登録フラグを指すとき値をオン/オフの選択に
             { match: (k) => !!flagKeyParam(k), options: [opt("true", "オン"), opt("false", "オフ")] },
         ];
         const syncChangeValueInputs = () => {
@@ -92,7 +92,7 @@ export function registerEffectConfigInjection() {
                     valueEl.replaceWith(inp);
                 }
                 // 部位行の追加(system.part.<部位キー> 等)の値は and/or[:消費数]。自由入力を保ったまま
-                // datalist で補助する(消費数付き and:2 も打てるよう select にはしない・フェーズ12)
+                // datalist で補助する(消費数付き and:2 も打てるよう select にはしない)
                 const parsed = parseEffectTargetKey((keyInput.value ?? "").trim());
                 if (parsed?.scope === "partAdd" && !parsed.relation && valueEl.tagName === "INPUT") {
                     valueEl.setAttribute("list", "tnx-ae-part-relation");
@@ -107,7 +107,7 @@ export function registerEffectConfigInjection() {
             }
         };
         // キー入力の補助 datalist(変更キーの全キー一覧。正本は wiki Active_Effects §2 と parseEffectTargetKey)。
-        // 方針(2026-07-23 ユーザー確定): リスト形式の思想＝完全性。**有限の組合せは実キーで全列挙**
+        // リスト形式の思想＝完全性。**有限の組合せは実キーで全列挙**
         // (分類×パラメータ・アイテム狙い×パラメータも含む)。**`<key>` プレースホルダは識別キーの指定のみ**に使う
         // (技能/スタイル/ワークス/アイテムの識別キー＝唯一の任意入力軸)。候補が多いのでコンボボックス側で
         // 表示上限＋「他N件」を出す(データは全件・絞り込みで到達)。
@@ -126,7 +126,7 @@ export function registerEffectConfigInjection() {
             // アイテム狙い・分類狙いで共通の「乗り先アイテムの属性」軸。
             const attrs = [
                 "buy", "hide", "appearancePenalty", "hack", "preserveExp",             // 全アウトフィット共通
-                "attack", "attack.damageType", "guardValue", "FAValue", "range.step", "range.stepMax", // 武器(射程の段階・2026-12-13)
+                "attack", "attack.damageType", "guardValue", "FAValue", "range.step", "range.stepMax", // 武器(射程の段階)
                 "defence.S", "defence.P", "defence.I", "controlMod",                    // 防具/義体/ヴィークル/IANUS
                 "speedFactor", "passenger",                                            // ヴィークル
                 "cycle", "combatSpeedMod",                                             // タップ
@@ -136,7 +136,7 @@ export function registerEffectConfigInjection() {
             ];
 
             // 判定バフ(§2.7): 固定＋能力値・制御判定は全列挙、識別キー狙いは `<key>`(識別キー)雛形。
-            // 社会下位区分(2026-08-26)は有限4値のため実キーで全列挙(SOCIETY_CLASSES と対応)
+            // 社会下位区分は有限4値のため実キーで全列挙(SOCIETY_CLASSES と対応)
             const checkKeys = [
                 "check.all", "check.cardValue", "check.suitChange",
                 ...abilities.map(a => `check.${a}`),
@@ -147,7 +147,7 @@ export function registerEffectConfigInjection() {
                 "check.society.industry", "check.society.organization",
                 "check.society.nation.appearance", "check.society.city.appearance",
                 "check.society.industry.appearance", "check.society.organization.appearance",
-                // 攻撃系・タイミング系の固定判定補正(2026-09-24)
+                // 攻撃系・タイミング系の固定判定補正
                 "check.physicalAttack", "check.mentalAttack", "check.socialAttack",
                 "check.meleeAttack", "check.rangedAttack",
                 "check.dodge", "check.parry", "check.reaction",
@@ -159,15 +159,15 @@ export function registerEffectConfigInjection() {
                 ...abilities.map(a => `system.control.${a}`),
                 "system.cs.base", "system.cs.value", "system.cs.current",
                 "system.ar.max",
-                // 【CSカレント】・【AR】そのものを変える(用途で対象に付ける持続「カット中」の上書き・2026-12-14)
+                // 【CSカレント】・【AR】そのものを変える(用途で対象に付ける持続「カット中」の上書き)
                 "system.combatSpeed.current", "system.actionRank.value",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.guard.parry",
-                // プレアクトで獲得する報酬点への修正(案3・2026-12-14)
+                // プレアクトで獲得する報酬点への修正
                 "system.bounty.preact",
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
                     .flatMap(([k]) => [`system.condition.dealt.${k}`, `system.condition.taken.${k}`]),
-                // 受けているBSの修正を変える(案12・2026-12-14): 数値の修正を持つBSと狼狽(メジャーへの修正)
+                // 受けているBSの修正を変える: 数値の修正を持つBSと狼狽(メジャーへの修正)
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.type === "numeric" || d.majorCheckPenalty)
                     .map(([k]) => `system.condition.${k}.modifier`),
                 "system.baseAttack.damageType",
@@ -187,9 +187,9 @@ export function registerEffectConfigInjection() {
                 "damage.vsNotWet", "damage.vsNotWet.physical", "damage.vsNotWet.mental", "damage.vsNotWet.social",
                 ...condKinds.map(k => `damage.replaceTag.${k}`),
                 ...condKinds.map(k => `damage.addTag.${k}`),
-                // 攻撃手段別ダメージ加算(2026-09-24)
+                // 攻撃手段別ダメージ加算
                 "damage.dealt.meleeAttack", "damage.dealt.rangedAttack",
-                // ［ダメージ軽減技能］の軽減量(2026-12-12)
+                // ［ダメージ軽減技能］の軽減量
                 "damage.reductionSkill", "damage.reductionSkill.physical", "damage.reductionSkill.mental",
                 "damage.reductionSkill.social", "damage.reductionSkill.<key>",
             ];
@@ -198,7 +198,7 @@ export function registerEffectConfigInjection() {
                 "ignore.all", "ignore.bs", "ignore.damage",
                 "ignore.damage.physical", "ignore.damage.mental", "ignore.damage.social",
                 ...bsKinds.map(k => `ignore.bs.${k}`),
-                // リアクションの判定でだけ無視する(案12・2026-12-14)
+                // リアクションの判定でだけ無視する
                 ...bsKinds.map(k => `ignore.bs.${k}.reaction`),
             ];
 
@@ -318,8 +318,7 @@ export function registerEffectConfigInjection() {
         if (anchor) anchor.after(group);
         else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(group);
 
-        // 持続時間タブに TNX の持続を注入する(15-1・2026-08-29 ユーザー裁定「そもそも持続時間タブが
-        // あるはずなので、そこにプルダウンを追加する。上書きでも良い」)。Foundry 標準のラウンド/秒は
+        // 持続時間タブに TNX の持続を注入する。Foundry 標準のラウンド/秒は
         // 本システムでは機能しない——TNX は持続を実時間で測らず、本システムは worldTime に一切
         // 触れないため実時間で減る経路が無い。動かない欄を残す意味が無いので隠して置き換える。
         // 失効の実処理は time-boundary.mjs(境界の購読)。
@@ -342,7 +341,7 @@ export function registerEffectConfigInjection() {
             durationTab.prepend(durationGroup);
         }
 
-        // 自動適用ゲート(2026-07-13 再設計): ネイティブ transfer を「効果を対象に自動適用」として使う。
+        // 自動適用ゲート: ネイティブ transfer を「効果を対象に自動適用」として使う。
         // 対象はキーが示すもの(キャラ値・アイテムのパラメータ・分類/識別キー該当アイテム)。
         // オンのとき=常時自動適用。オフのとき=使用時付与用ペイロード(用途の「適用される効果」でのみ付与)
         const transferInput = root.querySelector('[name="transfer"]');
@@ -356,7 +355,7 @@ export function registerEffectConfigInjection() {
             if (hint) hint.textContent = "オンなら効果がキーの示す対象へ常時自動で適用されます。";
         }
 
-        // AEの種類は作成時に決まり、シート上では変更しない設計(2026-09-24 修正)。
+        // AEの種類は作成時に決まり、シート上では変更しない設計。
         // 読み取り専用ラベルとして表示するのみで、name属性を持たないため送信時に type は含まれない。
         const isEnchmnt = isEnchantment(app.document) || app.document.getFlag?.(SYSTEM_ID, "applyToParent") === true;
         if (app.document?.parent?.documentName === "Item") {
@@ -384,7 +383,7 @@ export function registerEffectConfigInjection() {
             selfGroup.innerHTML = `<label>このアイテム自身に適用</label><div class="form-fields">
                 <input type="checkbox" name="flags.${SYSTEM_ID}.applyToSelf" ${self ? "checked" : ""}></div>`;
             parentGroup.after(selfGroup);
-            // 「対象を選択して適用」: 付与AEの適用先として同一アクター内のアウトフィットを選択(2026-09-24)
+            // 「対象を選択して適用」: 付与AEの適用先として同一アクター内のアウトフィットを選択
             const targetGroup = document.createElement("div");
             targetGroup.classList.add("form-group", "tnx-apply-target-field");
             const applyToTargetFlag = app.document.getFlag?.(SYSTEM_ID, "applyToTarget") === true;
@@ -408,9 +407,8 @@ export function registerEffectConfigInjection() {
 
         // 効果種別: 使用時付与でこの効果が果たす役割。通常効果(既定・値 "target")=カードの効果
         // セクションでチェック済みの対象へ付与/代償効果(値 "self")=同じ押下で同時に使用者へ付与。
-        // 旧名「付与先: 対象/自分」は宛先のふりをした挙動スイッチで v3 当初(2026-07-13)からの
-        // 命名不良だった(2026-08-30 是正。保存フラグ名 grantTarget は歴史的経緯で維持=データ無移行)。
-        // **自動適用とは直交**(2026-07-13 ユーザー指摘で是正: 用途の適用効果は自動適用オンの効果も
+        // 保存フラグ名は grantTarget のまま(データを移行しないため)。
+        // **自動適用とは直交**(用途の適用効果は自動適用オンの効果も
         // 選択できるため、transfer で出し分けると設定に到達できない)。
         // 用途の効果はアイテム由来のみなので、アイテム上の効果で常時表示する
         if (app.document?.parent?.documentName === "Item") {
@@ -440,11 +438,11 @@ export function registerEffectConfigInjection() {
                     </select>
                 </div>`;
             grantGroup.after(replacementGroup);
-            // ※適用タイミング(命中時/ダメージ時)は AE 側に持たせない(2026-07-18 ユーザー確定)——
+            // ※適用タイミング(命中時/ダメージ時)は AE 側に持たせない——
             //   攻撃用途の「適用される効果（ダメージ時）」リスト所属で決まる(usage.damageEffects)
         }
 
-        // 効果に持たせた使用不可(2026-12-07・ロードマップ 6-2)。付与AE(アウトフィット)はアイテムに
+        // 効果に持たせた使用不可。付与AE(アウトフィット)はアイテムに
         // 乗るため関係しない(種類は作成時に決まり切り替わらない)。
         // - アイテム上の効果(付与する側): 付与するときに使用不可にする技能を選ぶ印。選ぶのは付与されたとき
         //   (promptEffectSkillBlock・付与経路を問わない)。
@@ -482,7 +480,7 @@ export function registerEffectConfigInjection() {
                 }
             }
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-bounty-block-field", "報酬点を使用できない", "bountyBlock"));
-            // 対決不可へのリアクションの許可(2026-12-09・〈運命の輪Ⅱ〉〈コールディフェンス〉): 受けている
+            // 対決不可へのリアクションの許可(〈運命の輪Ⅱ〉〈コールディフェンス〉): 受けている
             // キャラクターは対決不可にもリアクションできる(技能の同名の欄と同じ意味。照合は effectsAllowUnopposable)
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-ignores-unopposable-field", "対決不可にもリアクション可", "ignoresUnopposable"));
             const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-stackable-field");
@@ -537,7 +535,7 @@ export function registerEffectConfigInjection() {
         transferInput?.addEventListener("change", syncModeFields);
         // typeInput は削除済み(種類は作成時固定)
 
-        // コンディション(BS)の効果値フィールドを詳細タブの**末尾**に注入する(フェーズ9-4)。
+        // コンディション(BS)の効果値フィールドを詳細タブの**末尾**に注入する。
         // - BS 種別ごとに <fieldset><legend>BS名</legend> で囲む(箇条書きの羅列を避ける)。
         // - 効果値が可変な BS のみ欄を出す(固定値=酩酊 / 効果値なし=恐慌・戦闘不能 は出さない)。
         // - 値は kind 別キー flags.tokyo-nova-axleration.conditions[<kind>] へ setFlag(condition に閉じる)。
@@ -607,7 +605,7 @@ export function registerEffectConfigInjection() {
         injectConditionFieldsets();
 
         // status 選択を群(BS/戦闘不能/肉体/精神/社会)へグループ化する。
-        // 描画後に option を動かすと <multi-select> が壊れる(2026-06-24 修正)。そこで Foundry の
+        // 描画後に option を動かすと <multi-select> が壊れる。そこで Foundry の
         // ファクトリ createMultiSelectInput で optgroup 構成済みの要素を作って置換する。
         // 失敗時は既定の選択欄にフォールバック(絶対に壊さない)。変更時は statuses を即永続化(再注入で欄即出)。
         const persist = (el) => async () => {
@@ -638,7 +636,7 @@ export function registerEffectConfigInjection() {
         syncModeFields();
     });
 
-    // コンディション(BS)のステータスを外したら、その kind の効果値フラグを後始末する(フェーズ9-4)。
+    // コンディション(BS)のステータスを外したら、その kind の効果値フラグを後始末する。
     // statuses から消えた kind の flags.tokyo-nova-axleration.conditions[<kind>] を削除する。
     // (AE 自体の削除時はフラグごと消えるため対象外。複数状態 AE から1つ外した場合などが対象。)
     Hooks.on("preUpdateActiveEffect", (effect, changes) => {
@@ -657,11 +655,11 @@ export function registerEffectConfigInjection() {
         }
     });
 
-    // 状態カスケード(フェーズ9-4): inflicts を持つ状態(負傷等)が付与されたら、指定の別状態を自動付与する。
+    // 状態カスケード: inflicts を持つ状態(負傷等)が付与されたら、指定の別状態を自動付与する。
     // 付与する別状態は **状態のみ(changes なし=コンディション)** で、ダメージ/カスケード由来は
     // hideFromList=true で AE 本体をリスト非表示(状態アイコンは出る・供給元が浮かない)。
     // inflicts 先の状態は inflicts を持たないため循環しない。生成は付与した本人(userId)のみが行う。
-    // 受けたシーンの刻印(17-2・神業の治癒): 状態(コンディション)は「どのアクトの何シーン目に受けたか」を
+    // 受けたシーンの刻印(神業の治癒): 状態(コンディション)は「どのアクトの何シーン目に受けたか」を
     // 持つ。《腹心》《人命救助》の「完全死亡・精神崩壊はそのシーンで受けたものしか」・《黄泉還り》の
     // 「そのシーン中に受けたダメージしか」を判定する材料。付与経路(ダメージ・カスケード・RL 任意付与・
     // 手動)を問わず生成時の一点で刻む。アクト外(actId 空)は番号だけになり、比較側は不明を通す

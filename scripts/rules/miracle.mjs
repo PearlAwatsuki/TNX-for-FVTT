@@ -1,6 +1,6 @@
 /**
- * @fileoverview 神業の純ロジック(フェーズ17-1・Foundry 非依存)。
- * 正本: Miracle_Rules.md「神業の位置づけ」「神業の構造」・Phase_17_Tasks_Detail「設計の中心 — 神業由来の印」。
+ * @fileoverview 神業の純ロジック(Foundry 非依存)。
+ * 正本: Miracle_Rules.md「神業の位置づけ」「神業の構造」。
  *
  * 神業はゴールデンルール「RL の絶対権限」のひとつ下に位置する強制力の強いルールであり、
  * 挙動は既存の用途の器で表現するが、その用途が神業のものであるという**印**を結果へ運ぶ。
@@ -29,7 +29,7 @@ export function miracleUseGate(system) {
 
 /**
  * 使用による消費の更新オブジェクト。消費済みを 1 増やす(実効最大値で頭打ち)。
- * 使用済みフラグは廃止(2026-09-05)——「使用済み」は残り(maxTotal − spent)から導ける。
+ * 使用済みフラグは持たない——「使用済み」は残り(maxTotal − spent)から導ける。
  * @param {object} system 神業アイテムの system
  * @returns {Record<string, number|boolean>} item.update 用の更新データ
  */
@@ -56,7 +56,7 @@ export function miracleIdentityMatches(a, b) {
 
 /**
  * 神業を1つ外すときの更新。**母数(uses.max)が2以上なら削除でなく母数-1**——同じ神業を
- * 多重に取得している状態から1つ外す操作だから(2026-07-18 uses 一本化)。
+ * 多重に取得している状態から1つ外す操作だから。
  * 母数が1以下ならアイテムごと削除する(null を返す)。
  *
  * 母数は式を書ける StringField なので土台の数値で判断し、保存は文字列に戻す。
@@ -78,7 +78,7 @@ export function miracleRemovalUpdate(system) {
  * 消費先が空の神業用途に「このアイテム自身の使用回数 ×1」を既定消費として補う(実行時のみ・保存しない)。
  * 「消費は消費先の設定からのみ」の一般原則はコンボ参加技能の遠隔消費を廃した文脈のもので、
  * 使用＝回数消費が定義に含まれる神業には当たらない(用途を作った途端に回数が減らなくなるのは
- * 「用途を前提条件にしない」設計判断0と食い違う)。
+ * 「用途を前提条件にしない」方針と食い違う)。
  * @param {object} usage 用途エントリ
  * @returns {object} 既定行を補った複製。設定済みなら引数そのもの
  */
@@ -87,7 +87,7 @@ export function withDefaultMiracleConsumption(usage) {
     return { ...usage, consumeTargets: [{ type: "item", itemId: "", resource: "uses", amount: 1 }] };
 }
 
-// ─── 他の神業への干渉(17-4・《ファイト！》《プリーズ！》) ────────────────────────────
+// ─── 他の神業への干渉(《ファイト！》《プリーズ！》) ────────────────────────────
 // 効果文「他のキャラクターの持つ神業の使用回数を、1回増やす。…すでに使用されているものでも…
 // アクトが終了した後に持ち越すことはできない」「《ファイト！》を《ファイト！》することはできない」／
 // 「他人…に、神業を使わせることができる。…相手の神業は使用済みにならない」(使い切ったものも可)
@@ -137,7 +137,7 @@ export function addUseEffectSource({ name, img = "" }) {
 
 /**
  * 神業由来の印の出どころ: 用途の親アイテムが miracle 型であること(専用フィールドは持たない)。
- * 他の神業として使ったとき(17-5)は、その神業(uuid と名前)を印に添える——カードの「効果」行と
+ * 他の神業として使ったときは、その神業(uuid と名前)を印に添える——カードの「効果」行と
  * 使用ログ(《突然変異》がコピーするのは解決後の神業)のため。source(ドキュメント)は載せない。
  * **神業書き換え技能で書き換えたとき**は、書き換えた技能(via)を `rewrite` として添える。効果の
  * 出どころが技能自身(kind="skill")のときは `asOther` を載せない——技能は神業ではなく、使用ログや
@@ -159,7 +159,7 @@ export function miracleOriginOf(item, asOther = null) {
 
 /**
  * カードのフラグ(またはそれに相当するオブジェクト)が神業由来の印を持つか。
- * 読み手はすべて本関数を通す(効き先＝軽減・リアクション・治療・打ち消しの各ゲートは 17-2/17-3)。
+ * 読み手はすべて本関数を通す(効き先＝軽減・リアクション・治療・打ち消しの各ゲート)。
  * @param {object|null|undefined} flags システムスコープのフラグ
  * @returns {boolean}
  */
@@ -169,7 +169,7 @@ export function isMiracleOrigin(flags) {
 
 /**
  * ダメージカードで、まだ防がれていない対象行の添字。表示(行が消える)と適用(残った対象だけ)の
- * 両方がこれを読む(防御タイプ「適用前に防ぐ」・17-2)。
+ * 両方がこれを読む(防御タイプ「適用前に防ぐ」)。
  * @param {{targets?: Array<{protectedBy?: object}>}} f ダメージカードのフラグ
  * @returns {number[]}
  */
@@ -178,7 +178,7 @@ export function unprotectedTargetIndices(f) {
 }
 
 /**
- * 「適用前に防ぐ」の計画(防御タイプ・17-2)。効果文: 《難攻不落》「社会ダメージを除く、ダメージをひとつ
+ * 「適用前に防ぐ」の計画(防御タイプ)。効果文: 《難攻不落》「社会ダメージを除く、ダメージをひとつ
  * 打ち消す。このダメージは1回の判定、もしくは1発の神業によって発生したものすべて」「ダメージを受けて
  * しまった後から治療することはできない」／《守護神》《友情》「選択したひとりのキャラクター以外に…
  * 被害をこうむるキャラクターがいる場合、そのキャラクターを助けることはできない」。
@@ -192,8 +192,7 @@ export function defencePreventPlan(f, usage, { rowIndex, by }) {
     if (f?.applied) return { ok: false, reason: "applied" };
     const cats = Array.isArray(usage?.defenceCategories) && usage.defenceCategories.length
         ? usage.defenceCategories : ["physical", "mental", "social"];
-    // **トループの壊滅もダメージである**(人数を削り切る)ため、防御神業で防げる(ユーザー裁定
-    // 2026-09-06)。系統の3値(肉体/精神/社会)には載らない値なので、系統照合では弾かない。
+    // **トループの壊滅もダメージである**(人数を削り切る)ため、防御神業で防げる。系統の3値(肉体/精神/社会)には載らない値なので、系統照合では弾かない。
     // Miracle_Rules「防御神業」の「何を防ぐかは使用者が選ぶ＝システムは機械的に判別しない」とも一致
     if (f?.category !== "troop" && !cats.includes(f?.category || "physical")) return { ok: false, reason: "category" };
     if (!(f?.targets ?? []).length) return { ok: false, reason: "noTargets" };
@@ -214,7 +213,7 @@ const IMMEDIATELY_APPLIED_CONTINUATIONS = Object.freeze([
 ]);
 
 /**
- * 打ち消し(判定を失敗させる)の可否(防御タイプ・17-2)。効果文《チャイ》「既に効果が適用された神業や
+ * 打ち消し(判定を失敗させる)の可否(防御タイプ)。効果文《チャイ》「既に効果が適用された神業や
  * 判定に対して、時間をさかのぼって打ち消すことはできない」。
  * @param {{recheck?: object, damageCards?: Array<{applied?: boolean}>}} arg
  *   recheck=結果カードの再判定スナップショット(継続の種類を持つ)・damageCards=その攻撃から出たダメージカード
@@ -241,7 +240,7 @@ export function negatedCheckMods(mods, { achievement, targetValue = null, by }) 
 }
 
 /**
- * 回避(防御タイプ・17-2・《脱出》)の計画。効果文「1回の判定や1発の神業によるあなた、もしくはあなたの
+ * 回避(防御タイプ・《脱出》)の計画。効果文「1回の判定や1発の神業によるあなた、もしくはあなたの
  * 操縦するヴィークルへの物理攻撃をかわす（その場合、位置は変わらない）」。回避は命中の段階の動作
  * (ダメージが決まった後は防御の領分)。ヴィークルへの攻撃は操縦者を対象にするため「自分の行」に含まれる。
  * @param {{category?: string, damageRolled?: boolean, targets?: Array}} f 攻撃カードのフラグ
@@ -259,7 +258,7 @@ export function evadePlan(f, { rowIndex, actorId, by, resolveActorId }) {
     return { ok: true, index: rowIndex, by };
 }
 
-// ─── 破壊(17-3・《天変地異》《突破》) ────────────────────────────────────────────
+// ─── 破壊(《天変地異》《突破》) ────────────────────────────────────────────
 
 /** Select undestroyed equipment; retain service immunity, ignore legacy category restrictions. */
 export function listDestroyableOutfits(target) {
@@ -273,7 +272,7 @@ export function listDestroyableOutfits(target) {
     return out;
 }
 
-// ─── 即死・社会戦(17-3)＝神業版のダメージカード ─────────────────────────────────
+// ─── 即死・社会戦＝神業版のダメージカード ─────────────────────────────────
 // 効果文《死の舞踏》「［完全死亡］させる…代わりに任意の肉体戦ダメージを与えても良い」《神の御言葉》「［精神崩壊］
 // …代わりに任意の精神戦ダメージ」《制裁》「任意の社会戦ダメージ…抹殺でもよい。トループならば全滅させてもよい」。
 // 「神業以外の効果で防がれることも治癒されることもない」＝軽減を一切通さず、付与した状態に神業由来の印を刻む。
@@ -307,7 +306,7 @@ export function buildMiracleDamageFlag({ by, category, targets, result }) {
 /**
  * 結果の表示(終端状態は系統の終端の名前・任意ダメージは値)。
  * **終端の呼び名は対象の型で変わる**——トループに起きるのは壊滅(人数 0)であって完全死亡ではない
- * (2026-09-06 是正。結果の選択ダイアログだけが壊滅と呼び、カードは完全死亡のままだった)。
+ * (結果の選択ダイアログだけが壊滅と呼び、カードは完全死亡のままだった)。
  * 対象の型が混ざるときは両方を並べる(どちらが起きるかは対象ごとに決まる)。型が解決できない対象
  * (null)は型なしとして数えない=系統の終端状態の名前になる。
  * @param {{kind: "terminal"|"chart", value?: number}} result
@@ -331,7 +330,7 @@ export function miracleResultLabel(result, category, targetTypes = []) {
 /**
  * 対象の型ごとに、神業版ダメージの適用で何が起こるか。
  * キャスト/ゲスト: 終端状態はその状態を直接付与・任意ダメージはチャートの値をそのまま(軽減なし)。
- * トループ: 終端状態は壊滅(人数 0・トループ壊滅は即死に含める=ユーザー裁定 2026-09-04)・任意ダメージは人数から引く。
+ * トループ: 終端状態は壊滅(人数 0・トループ壊滅は即死に含める=)・任意ダメージは人数から引く。
  * エキストラ: ダメージの概念が無い(宣言死)。
  * @param {{kind: "terminal"|"chart", value?: number}} result
  * @param {string} targetType アクターの type
@@ -374,7 +373,7 @@ export function buildMiracleCardData(item, { description = "", condition = "", r
         description: description ?? "",
         condition:   condition ?? "",
         // 解説の段(効果文＋条件)は**常に畳んだ状態でカードの最上部に置く**——神業は判定と違って
-        // 組み合わせが無く、効果文は「読みたいときに開くもの」で足りる(2026-09-05 ユーザー指示)。
+        // 組み合わせが無く、効果文は「読みたいときに開くもの」で足りる。
         // 使用の種類で開閉を変えない(開く条件を持たない)
         hasProse:    !!((description ?? "").trim() || (condition ?? "").trim()),
         remaining,
@@ -382,7 +381,7 @@ export function buildMiracleCardData(item, { description = "", condition = "", r
     };
 }
 
-// ─── 他の神業として使う神業(17-5・《万能道具》《突然変異》) ───────────────────────────
+// ─── 他の神業として使う神業(《万能道具》《突然変異》) ───────────────────────────
 // 効果文《万能道具》「取得している〈フォルム〉によって、異なるスタイルの神業と同等の効果が発生する」＋
 // 対応表(アイテム側に選択肢として設定・〈フォルム〉を選ぶときに効果を選んで固定)／《突然変異》「そのアクト中に使用された神業をコピーして使用する」
 // 「コピーする神業は、あなたが登場したシーンで使用されたものに限られる」「登場していれば、その神業の
@@ -393,7 +392,7 @@ export function buildMiracleCardData(item, { description = "", condition = "", r
  * 他の神業から写した文(効果文・経験点の取得条件)で、元の神業の名前を名乗る神業の名前に置き換える
  * (《ファイト！》→《万能道具》)。効果文《万能道具》「《万能道具》を『うまく使った』条件は、元となった
  * 神業と同じである」——その文を名乗るのは写し先の神業なので、文中の神業名も写し先のものにする
- * (ユーザー指示 2026-09-06)。**効果文にも同じ規則を当てる**(ユーザー指示 2026-09-07)。
+ *。**効果文にも同じ規則を当てる**。
  * 名前は 《》 で囲って書かれるが、囲みの内側だけを見れば囲みの有無どちらの書き方にも届く。
  * @param {string} html 写した文(HTML)
  * @param {string} fromName 元の神業の名前
@@ -426,9 +425,9 @@ function isRewriteConfigured(cfg) {
 
 /**
  * その神業をロールしたときに書き換えを申し出る技能を集める。
- * **対応する神業(targetKey)の指定は必須**(ユーザー指示 2026-09-07「『全ての神業』は必要ありません」)——
+ * **対応する神業(targetKey)の指定は必須**(「全ての神業」は選べない)——
  * 書き換え技能はどの神業を書き換えるかが決まっているため、未指定の技能は申し出ない。
- * 対応づけは**識別キー**で行う(ユーザー指示 2026-09-07)。特定の1件への結線ではなく「どの神業か」の
+ * 対応づけは**識別キー**で行う。特定の1件への結線ではなく「どの神業か」の
  * 照合であり、アクターが持つのは辞典の写しだから——写しの uuid は本体と別で、名前は変わりうる。
  * @param {Iterable<{id?: string, name?: string, type?: string, system?: object}>} items アクターの所持アイテム
  * @param {?{type?: string, name?: string, system?: object}} miracle ロールした神業
@@ -445,7 +444,7 @@ export function miracleRewriteCandidates(items, miracle) {
         if (!isRewriteConfigured(cfg)) continue;
         if (!cfg.targetKey || cfg.targetKey !== (miracle.system?.identificationKey ?? "")) continue;
         // 使用回数の制限が無い技能は常に使える(残回数ゲートは制限ありのときだけ)
-        // (制限が複数あれば、どの制限にも残りがあるとき——2026-12-12)
+        // (制限が複数あれば、どの制限にも残りがあるとき——)
         if (item.system?.uses?.isLimit === true && !((usesRemainingOf(item.system)?.remaining ?? 0) > 0)) continue;
         out.push(item);
     }
@@ -455,11 +454,11 @@ export function miracleRewriteCandidates(items, miracle) {
 /**
  * 書き換え技能から、印に添える情報と**効果文・取得条件の決め方**を組む。
  * モードは source=書き換え先の神業の文 / text=技能が持つ文 / keep=元の神業の文のまま。
- * **効果文は必ず書き換わる**(ユーザー指摘 2026-09-07「元の効果文のままというのはありえない」)——
+ * **効果文は必ず書き換わる**(元の効果文のままということはない)——
  * 効果そのものが差し替わる以上、元の神業の効果文を出せば起きないことを説明することになる。
  * 選べるのは取得条件だけ(ルールに「条件は変わらない」型があるため)。
  * **技能の解説は使わない**——技能の解説はその技能の説明であって、書き換えた後の神業の効果文ではない
- * (2026-09-07 ユーザー指摘)。書き換え後の文は技能の設定欄に書く。
+ *。書き換え後の文は技能の設定欄に書く。
  * @param {?{id?: string, name?: string, system?: object}} skill 書き換え技能
  * @returns {{itemId: string, name: string,
  *   descriptionMode: "source"|"text", descriptionText: string,
@@ -482,7 +481,7 @@ export function miracleRewriteVia(skill) {
 /**
  * 神業カードに出す効果文と経験点の取得条件の出どころ。効果が差し替わっても文まで差し替わるとは
  * 限らないため、**文は文で別に決める**(書き換えの設定)。書き換えを伴わない効果の参照・コピー
- * (《突然変異》)は従来どおりどちらも参照先の文。
+ * (《突然変異》)はどちらも参照先の文。
  * @param {?{via?: {descriptionMode?: string, descriptionText?: string, conditionMode?: string, conditionText?: string}}} asOther
  *   効果の出どころ(無ければ null)
  * @returns {{description: {from: "item"|"source"|"text", text: string},
@@ -504,7 +503,7 @@ export function miracleCardTextPlan(asOther) {
 }
 
 /**
- * 使用ログのうち、その人が「見聞きした」神業(同じ神業は1つに)。ユーザー裁定 2026-09-04:
+ * 使用ログのうち、その人が「見聞きした」神業(同じ神業は1つに)。
  * 基本は自分が登場している間に使われたもの(使用時の登場者に自分がいる)。同一シーンで登場前に
  * 使われた神業は、登場した時点でまだ効果が適用されていなければ「登場中に使用された」と見做す
  * (使用→登場→適用は可・使用→適用→登場は不可)。適用済みの行は適用時の登場者で判定する。
@@ -531,7 +530,7 @@ export function miracleLogCandidates(log, { actorId, sceneNumber, appearedNow = 
 /**
  * カードの効果が適用待ちか(適用ボタンを持つカード=神業版ダメージ・破壊・使用回数+1・要求)。
  * それ以外の神業カード(宣言・防ぐ/打ち消し/回避・治癒・入手・入れ替え・不可知)は投稿時に適用済みと見做す
- * (宣言の適用効果トレイはカードに適用状態を持たないため=Code 決定)。
+ * (宣言の適用効果トレイはカードに適用状態を持たないため)。
  * @param {object|null|undefined} flags システムスコープのフラグ
  * @returns {boolean}
  */
@@ -589,9 +588,9 @@ export function buildMiracleUseLogEntry({ sceneNumber, sceneId = "", actorId = "
     };
 }
 
-// ─── 《神出鬼没》(17-6): 宿主とカゲムシャのダメージ・状態を丸ごと入れ替える ────────────────
+// ─── 《神出鬼没》: 宿主とカゲムシャのダメージ・状態を丸ごと入れ替える ────────────────
 // 効果文「“宿主”が受けたあらゆるダメージや状況はカゲムシャが引き受けることになるし、その逆も発生する」。
-// 「いつから入れ替わっていたか」は引き受けるのが全部である以上不要(時点の入力を持たない・ユーザー指摘)。
+// 「いつから入れ替わっていたか」は引き受けるのが全部である以上不要(時点の入力を持たない)。
 
 /**
  * 両者の状態(conditionKind を持つ効果)を入れ替える計画。カスケードの子(addedFrom)は消すだけで

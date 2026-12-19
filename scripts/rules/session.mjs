@@ -1,11 +1,11 @@
 /**
- * @fileoverview セッション進行の純ロジック(フェーズ14-2・正本 Phase_14_Tasks_Detail.md)。
+ * @fileoverview セッション進行の純ロジック(正本 Scenario_Progress.md ほか)。
  *
  * アクト＝プレアクト→OP/リサーチ/クライマックス/ED→ポストアクト、シーン＝台本(アクトシート
  * flags.scenes)の行、の進行に関わる Foundry 非依存の計算をここに集める。実行状態の正本は
  * ワールド設定 `sessionState`(session-state.mjs)。**アクト中に「シーン外」状態は存在しない**
- * (2026-08-08 ユーザー確定)——シーンの切替は「現行終了→次開始」を一括で行い、sessionState の
- * sceneId は常に台本のどれかの行を指す。13 案1(カット進行終了の「シーンも終了」)は終了境界の
+ *——シーンの切替は「現行終了→次開始」を一括で行い、sessionState の
+ * sceneId は常に台本のどれかの行を指す。カット進行終了の「シーンも終了」は終了境界の
  * 発火だけを先行させるため、`sceneEnded` フラグで切替時の二重発火を防ぐ。
  */
 
@@ -18,7 +18,7 @@ export const PHASE_ORDER = Object.freeze(["opening", "research", "climax", "endi
 
 /**
  * 舞台エリア(セキュリティランク)の選択肢。台本のシーン行 `area` の値域。
- * TN への写像・危険値ペナルティの適用は登場判定(14-5)が担う。
+ * TN への写像・危険値ペナルティの適用は登場判定が担う。
  */
 export const SCENE_AREA_OPTIONS = Object.freeze([
     { value: "",          label: "未設定" },
@@ -30,8 +30,8 @@ export const SCENE_AREA_OPTIONS = Object.freeze([
 ]);
 
 /**
- * シーン行の種別(2026-08-09 ユーザー確定・14-8 巡回シーン)。
- * - `normal`: 通常シーン。台本で全て決めておく従来のシーン
+ * シーン行の種別。
+ * - `normal`: 通常シーン。台本で全て決めておくシーン
  * - `rotation`: 巡回シーン。**同じ行に何度でも入場**し、入場のたびにシーンプレイヤーが
  *   ハンドアウト順の未消化の先頭へ進む。エリア・登場判定は行に持たず、入場ダイアログで決める
  * - `event`: イベントシーン。起動条件を踏んだと RL が判断したときに割り込ませるシーン
@@ -45,19 +45,19 @@ export const SCENE_KIND_OPTIONS = Object.freeze([
 ]);
 
 /**
- * シーンプレイヤー欄の特殊値＝ルーラーシーン(2026-08-10 ユーザー裁定)。
+ * シーンプレイヤー欄の特殊値＝ルーラーシーン。
  *
- * 14-7 は「GM ユーザーを選ぶ＝ルーラーシーン」としていたが、**1つの選択で「誰が
- * シーンプレイヤーか」と「ルーラーシーンか」の2つを表していた**ため、RL がキャストを
- * 持ちハンドアウトの割り当てもある場合に、その RL のキャストを主役にできなかった
- * (必ずルーラーシーン扱いになる)。ルーラーシーンを独立した選択肢に切り出して含意を消す。
- * ユーザー参照は据え置き——ハンドアウトも巡回順もユーザー参照なので、ここだけキャスト参照を
+ * 「GM ユーザーを選ぶ＝ルーラーシーン」とすると、1つの選択で「誰が
+ * シーンプレイヤーか」と「ルーラーシーンか」の2つを表すことになり、RL がキャストを
+ * 持ちハンドアウトの割り当てもある場合に、その RL のキャストを主役にできない
+ * (必ずルーラーシーン扱いになる)。そのためルーラーシーンを独立した選択肢にして含意を消す。
+ * ユーザー参照のまま——ハンドアウトも巡回順もユーザー参照なので、ここだけキャスト参照を
  * 混ぜない(表示はキャスト名を主にする)。
  */
 export const SCENE_PLAYER_RULER = "@ruler";
 
 /**
- * シーン行を正規化する(旧形式の行に 14-2 追加フィールドの既定値を補う)。
+ * シーン行を正規化する(旧形式の行に追加フィールドの既定値を補う)。
  * 一括マイグレーションは行わず、読み出し時に吸収する(保存は編集時のみ)。
  * `player`(旧・キャスト名の自由文字列)は playerUserId 未設定時の表示フォールバックとして残す。
  * `stage` は複合値文字列 `"" | "scene:<SceneId>" | "subScene:<サブシーンid>"`(parseStageRef)。
@@ -77,27 +77,27 @@ export function normalizeSceneRow(row) {
         player:        r.player        ?? "",
         isMasterScene: r.isMasterScene ?? false,
         switchMessage: r.switchMessage ?? "",
-        // 巡回シーンはエリア・登場判定を**行に持たない**(2026-08-09 ユーザー確定)＝常に「未設定」
+        // 巡回シーンはエリア・登場判定を**行に持たない**＝常に「未設定」
         // 扱いで入場ダイアログが決める。読み出しでも伏せ、アクトシートで巡回にしたときは欄が隠れるので
-        // 初期値へ戻す(2026-12-06 ユーザー方針「非表示になる項目はリセット」・rules/scenario-hidden-fields.mjs)
+        // 初期値へ戻す(rules/scenario-hidden-fields.mjs)
         area:          isRotation ? "" : (r.area ?? ""),
         stage:         r.stage         ?? "",
         playerUserId:  r.playerUserId  ?? "",
-        // シーンプレイヤーの指定＝**ハンドアウト参照**(2026-08-10 ユーザー指摘)。シナリオの台本は
+        // シーンプレイヤーの指定＝**ハンドアウト参照**。シナリオの台本は
         // 「SCENE 2：シーンプレイヤー＝HO①」の形で書かれ、誰が担当するかはプレアクトで決まる。
         // 値は "" | "@ruler"(ルーラーシーン) | ハンドアウト行の id。
         // 旧 playerUserId(ユーザー参照)・旧 isMasterScene は読み替えのフォールバックとして残す
         playerHandoutId: r.playerHandoutId ?? "",
         kind,
-        // イベントシーンの起動条件(14-8・表示のみ。条件の自動判定はしない=RL が読んで判断する)
+        // イベントシーンの起動条件(表示のみ。条件の自動判定はしない=RL が読んで判断する)
         eventCondition: r.eventCondition ?? "",
         // 登場設定: エリア指定があれば area（自動）。エリア未設定では fixed=数値指定/none=登場不可/
-        // unset=未設定(シーン開始ダイアログで決める・14-8)。
+        // unset=未設定(シーン開始ダイアログで決める)。
         // appearanceSkills=シーン指定の使用技能(識別キー・複数可・候補の提示であって制限しない)
         appearanceMode:   sceneAppearanceMode(r),
         appearanceValue:  r.appearanceValue  ?? null,
         appearanceSkills: Array.isArray(r.appearanceSkills) ? r.appearanceSkills : [],
-        // 登場キャラクターの事前設定(14-8): シーン入場時に判定なしで登場させる面々
+        // 登場キャラクターの事前設定: シーン入場時に判定なしで登場させる面々
         // ({actorId, hideName}・hideName=名前を伏せて登場=卓には「？？？」)
         appearanceActors: normalizeAppearanceActors(r.appearanceActors),
     };
@@ -121,10 +121,10 @@ export function handoutSuitLabel(value) {
 
 /**
  * ハンドアウト行を正規化する(`actorId`＝キャスト参照の既定値を補う)。
- * アクト開始の自動設定(報酬点・CS)の対象は actorId が設定されたキャストのみ(2026-08-08 裁定)。
+ * アクト開始の自動設定(報酬点・CS)の対象は actorId が設定されたキャストのみ。
  * @param {object|null} row
  */
-// ハンドアウトのスタイル欄の特殊値(2026-08-09 裁定)。スタイル辞典キーと衝突しない @ 前置。
+// ハンドアウトのスタイル欄の特殊値。スタイル辞典キーと衝突しない @ 前置。
 // 共通=「共通ハンドアウト」・自由記述=タイトルを自由入力(自動表示なし)
 export const HANDOUT_STYLE_COMMON = "@common";
 export const HANDOUT_STYLE_FREE   = "@free";
@@ -149,7 +149,7 @@ export function handoutTitleSuffix(handout, label = "ハンドアウト") {
 }
 
 /**
- * ハンドアウトの表示名(名前形式=「①<スタイル名>用ハンドアウト」・番号は前置=2026-08-09 裁定)。
+ * ハンドアウトの表示名(名前形式=「①<スタイル名>用ハンドアウト」・番号は前置)。
  * 共通=「共通ハンドアウト」(番号なし)・自由記述=title(自由入力)。styleName は辞典解決済みの現在名。
  * @param {object} handout
  * @param {{number?: number, styleName?: string}} [options]
@@ -162,7 +162,7 @@ export function handoutDisplayTitle(handout, { number = 1, styleName = "", label
 }
 
 /**
- * シーンプレイヤー欄に出すハンドアウトのラベル(2026-08-10 ユーザー指定)。
+ * シーンプレイヤー欄に出すハンドアウトのラベル。
  * **「①スタイル名（キャスト名）」**・キャスト未設定なら「①スタイル名」。
  * ハンドアウト名そのもの(「①〈カブト〉用ハンドアウト」)は台本の欄には冗長なので使わない。
  * 自由記述ハンドアウトはスタイルを持たないので自由入力のタイトルを使う。
@@ -181,7 +181,7 @@ export function handoutPlayerLabel(handout, { number = 0, styleName = "", castNa
 }
 
 /**
- * シーン行のシーンプレイヤー指定を解く(2026-08-10)。ハンドアウト参照を正とし、
+ * シーン行のシーンプレイヤー指定を解く。ハンドアウト参照を正とし、
  * 旧データ(ユーザー参照・`isMasterScene`)は読み替えで吸収する(一括書き換えはしない)。
  * @param {?object} row 正規化済みシーン行
  * @param {Array<object>} [handouts] 正規化済みハンドアウト行
@@ -197,7 +197,7 @@ export function resolveScenePlayerRef(row, handouts = []) {
         const hit = (handouts ?? []).find(h => h?.id === ref) ?? null;
         return { ruler: false, handoutId: ref, userId: hit?.userId ?? "" };
     }
-    // 旧データ: 2026-08-10 以前の「ルーラーシーン」はユーザー欄の特殊値、さらに前は専用フラグ
+    // 旧データ: 「ルーラーシーン」はユーザー欄の特殊値、さらに古いデータは専用フラグ
     if (r.playerUserId === SCENE_PLAYER_RULER || r.isMasterScene) return ruler;
     return { ruler: false, handoutId: "", userId: r.playerUserId ?? "" };
 }
@@ -231,14 +231,14 @@ export function handoutNumberOf(handouts, handoutId) {
     return 0;
 }
 
-/** コネの指定方法(2026-08-13)。相手が PC か NPC か、辞典に無い相手かで入力手段が変わる。 */
+/** コネの指定方法。相手が PC か NPC か、辞典に無い相手かで入力手段が変わる。 */
 export const CONTACT_TYPES = Object.freeze([
     { value: "free", label: "自由記述" },
     { value: "pc",   label: "PC" },
     { value: "npc",  label: "NPC" },
 ]);
 
-/** コネの指定方法(不正・未指定は自由記述に落とす＝従来の挙動が既定)。 */
+/** コネの指定方法(不正・未指定は自由記述に落とす＝自由記述が既定)。 */
 export function contactType(row) {
     const t = row?.actConnectionType;
     return CONTACT_TYPES.some(o => o.value === t) ? t : "free";
@@ -247,18 +247,18 @@ export function contactType(row) {
 export function normalizeHandoutRow(row) {
     const r = row ?? {};
     // コネ＝アクトコネクション。相手は NPC とは限らないので**指定方法を3つ**持つ
-    // (2026-08-13 ユーザー指示): PC=ハンドアウトから選ぶ／NPC=辞典のコネ技能をドロップ／
+    //: PC=ハンドアウトから選ぶ／NPC=辞典のコネ技能をドロップ／
     // 自由記述=名前を打つ。**ハンドアウト由来のアクトコネは、ルール上の「キャスト間
-    // コネクション」とは別物**(2026-08-13 ユーザー指摘)——PC を指せるだけで、相互に張る
+    // コネクション」とは別物**——PC を指せるだけで、相互に張る
     // 仕組みではない。
     // 値の置き場はモードごとに分ける。選んでいないモードの欄は隠れるので、アクトシートの書き込みで
-    // 初期値へ戻す(2026-12-06 ユーザー方針「非表示になる項目はリセット」・rules/scenario-hidden-fields.mjs)。
+    // 初期値へ戻す(rules/scenario-hidden-fields.mjs)。
     // 参照(ハンドアウト id・アイテム uuid)で持つのは、相手のキャスト名や辞典アイテム名が
     // 後で変わっても追随させるため(名前をキャッシュしない既存規約)。
-    // 受け取りは HO 送信カードのボタン(handout-contact.mjs)＝アクト開始時の自動配布は廃止。
+    // 受け取りは HO 送信カードのボタン(handout-contact.mjs)＝アクト開始時の自動配布はしない。
     return {
         ...r,
-        // ハンドアウトはユーザーに付与されるもの(2026-08-09 裁定)＝参照は userId。
+        // ハンドアウトはユーザーに付与されるもの＝参照は userId。
         // 旧 actorId(キャスト直接参照)は読み替え用に残す(書き換えない)
         userId: r.userId ?? "",
         actorId: r.actorId ?? "",
@@ -272,8 +272,7 @@ export function normalizeHandoutRow(row) {
 }
 
 /**
- * アクト終了時、アクト限定技能の後始末を「削除する分」と「維持する分」に振り分ける(2026-08-13
- * ユーザー指示で無言の全削除から確認ダイアログへ)。**維持したものは isActLimited を落とす**
+ * アクト終了時、アクト限定技能の後始末を「削除する分」と「維持する分」に振り分ける(無言で全削除せず確認ダイアログで選ばせる)。**維持したものは isActLimited を落とす**
  * ——落とさないとアクトのたびに同じものを聞かれ続けるし、「わざわざ編集しなくても維持できる」
  * という要件がそこまで含むため。
  * @param {Array<{actorId:string, itemId:string}>} entries 対象のアクト限定技能
@@ -346,7 +345,7 @@ export function flattenScenes(scenes) {
 }
 
 /**
- * 台本順(フェイズ順→行順)の通し番号を行 id ごとに返す(14-8)。
+ * 台本順(フェイズ順→行順)の通し番号を行 id ごとに返す。
  * 巡回シーンを含むアクトでは上演中のシーン数が変動するため、台本の No. は手入力をやめて
  * この並び順から自動で振る(上演中の番号は実行状態のカウンタが別に持つ)。
  * @param {object|null} scenes
@@ -361,9 +360,9 @@ export function sceneSequenceNumbers(scenes) {
 }
 
 /**
- * 「次のシーンへ」の行き先(14-8)。**巡回シーンにいる間は同じ行**(再入場＝シーンプレイヤーだけ
+ * 「次のシーンへ」の行き先。**巡回シーンにいる間は同じ行**(再入場＝シーンプレイヤーだけ
  * 次の人へ進む)で、それ以外は台本順の次の行。
- * **実行済みのイベント行は読み飛ばす**(2026-08-09 ユーザー指示で是正)——もう一度入る意味が
+ * **実行済みのイベント行は読み飛ばす**——もう一度入る意味が
  * 無く、飛ばさないと消化済みのイベント群の中で送り先が無くなるため。
  * @param {object|null} scenes
  * @param {string} currentSceneId
@@ -386,7 +385,7 @@ export function nextSceneTarget(scenes, currentSceneId, doneEventIds = []) {
 }
 
 /**
- * 「次のシーンへ」を出してよいか(14-8・2026-08-09 ユーザー指示)。
+ * 「次のシーンへ」を出してよいか。
  * 巡回シーンは常に出す(巡回の継続)。**イベントシーンから未実行のイベントシーンへ送る形に
  * なるときだけ出さない**——起動条件を踏んでいないイベントへ順送りで滑り込ませないため。
  * 実行済みのイベントは読み飛ばした先で判定するので、消化しきった群の中でも送り先が残る。
@@ -407,14 +406,14 @@ export function canShowNextScene(scenes, currentSceneId, doneEventIds = []) {
     return !(current.kind === "event" && normalizeSceneRow(next.row).kind === "event");
 }
 
-// ─── 巡回シーン(14-8) ───────────────────────────────────────────────────────
+// ─── 巡回シーン ───────────────────────────────────────────────────────
 // 巡回＝「まだシーンプレイヤーをしていない人に回す」運用の表現。位置(インデックス)ではなく
 // **消化済みの記録**が正本なので、イベントシーンでシーンプレイヤーを務めた分だけ順番が飛ぶ。
 
 /**
- * 巡回順(ユーザー id の並び)をハンドアウトの並び順から作る(2026-08-09 ユーザー確定)。
+ * 巡回順(ユーザー id の並び)をハンドアウトの並び順から作る。
  * 共通ハンドアウトと対象ユーザー未設定の行は順から外す。同じユーザーは先に出た1件だけ。
- * **キャストを割り当てていないユーザーも外す**(2026-08-10 ユーザー裁定＝キャストが無ければ
+ * **キャストを割り当てていないユーザーも外す**(キャストが無ければ
  * シーンプレイヤーになれない＝そもそもアクトに参加していない)。GM かどうかは見ない——
  * RL がキャストを持ちハンドアウトの割り当てもあるなら、その人は巡回の正当な参加者。
  * @param {Array<object>} handouts 正規化済みハンドアウト行
@@ -436,11 +435,11 @@ export function rotationOrder(handouts, { hasCast = () => true } = {}) {
 }
 
 /**
- * シーンプレイヤーの消化記録を更新する(2026-08-10 ユーザー指示で是正)。
+ * シーンプレイヤーの消化記録を更新する。
  *
- * **リサーチのシーンだけを数える。** 以前は全フェイズで記帳し「フェイズが変わったら捨てる」
- * 形にしていたため、破棄が起きる前に読むシーン開始ダイアログがオープニングの記録を
- * 引きずり、リサーチ先頭の巡回シーンで無関係な人が「済」になっていた。
+ * **リサーチのシーンだけを数える。** 全フェイズで記帳して「フェイズが変わったら捨てる」
+ * 形にすると、破棄が起きる前に読むシーン開始ダイアログがオープニングの記録を
+ * 引きずり、リサーチ先頭の巡回シーンで無関係な人が「済」になるため。
  * 巡回シーンでは、入る前に全員が務め終えていれば記録をクリアして次の巡へ。
  * ルーラーシーン(userId が空)は務め手がいないので記帳しない。
  * @param {Array<string>} done 現在の消化記録
@@ -473,14 +472,14 @@ export function resolveRotationDefault(order, doneUserIds) {
     return { userId: list[0], done: [] };
 }
 
-// ─── イベントシーン(14-8) ───────────────────────────────────────────────────
+// ─── イベントシーン ───────────────────────────────────────────────────
 
 /**
- * 「イベントシーンを起動する」の候補(2026-08-09 ユーザー指示)。同じフェイズの未実行イベントのうち、
+ * 「イベントシーンを起動する」の候補。同じフェイズの未実行イベントのうち、
  *
  * 1. **現在地より前にあるもの** ——踏まれずに残ったイベントは、連続イベント群の末尾にいても、
- *    リサーチ末尾の巡回シーンにいても起動できなければならない（同日追加指示）
- * 2. **現在地の直後から続くイベント群**（次の巡回シーン・通常シーンの手前まで）——当初の
+ *    リサーチ末尾の巡回シーンにいても起動できなければならない
+ * 2. **現在地の直後から続くイベント群**（次の巡回シーン・通常シーンの手前まで）——
  *    「次の巡回シーン(もしくはクライマックスシーン)との間にあるイベントから一つ選ぶ」
  *
  * 並びは台本順。**先頭がダイアログの初期選択**になる（＝最も上にある未実行のイベント）。
@@ -525,7 +524,7 @@ export function areEventScenesDone(scenes, doneEventIds = [], phase = "research"
 }
 
 /**
- * シーン開始ダイアログの「舞台」候補を出すキャラクターの集合(2026-08-09 ユーザー指定)。
+ * シーン開始ダイアログの「舞台」候補を出すキャラクターの集合。
  * シーンプレイヤーのキャストと、そのシーンの登場キャラクター事前設定、および**それらの
  * いずれかとチームを組んでいる**キャラクター。
  * @param {{scenePlayerActorId?:string, appearanceActors?:Array, teams?:Array}} args
@@ -544,7 +543,7 @@ export function stageCandidateActorIds({ scenePlayerActorId = "", appearanceActo
 }
 
 /**
- * アクト開始の自動設定(2026-08-07 裁定・対象はハンドアウトの actorId キャスト)の update patch。
+ * アクト開始の自動設定(対象はハンドアウトの actorId キャスト)の update patch。
  * - 報酬点: `bountyBase` ← 外界点実効値・`bounty` ← 0(ポストアクトの清算を兼ねる)
  * - CS: シートの「プレアクト初期化」ボタンと同一計算(CSベース=floor((理性+感情+生命)÷2) を
  *   実効値から焼き込み・CS=新ベース＋現在のオーバーレイ)= tnx-character-sheet-base と共用
@@ -555,7 +554,7 @@ export function buildPreActInit(system) {
     const s = system ?? {};
     return {
         ...buildCombatSpeedInit(s),
-        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact・案3)。0未満にはしない
+        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact)。0未満にはしない
         "system.bountyBase": Math.max(0, (s.mundane?.total ?? 0) + (Number(s.bountyPreactMod) || 0)),
         "system.bounty":     0,
     };
@@ -563,7 +562,7 @@ export function buildPreActInit(system) {
 
 /**
  * CS 決定(プレアクト初期化)の update patch。シートの「プレアクト初期化」ボタンと
- * アクト開始トリガー(buildPreActInit)が共用する(計算の一本化・10-5 と同式)。
+ * アクト開始トリガー(buildPreActInit)が共用する(計算を一本化する)。
  * @param {object} system
  */
 export function buildCombatSpeedInit(system) {
@@ -581,8 +580,8 @@ export function buildCombatSpeedInit(system) {
 }
 
 /**
- * シーン切替(現行終了→次開始)で発火する境界イベント列(発火のみ・適用は15)。
- * `sceneEnded`=13 案1等で現行シーンの終了境界を発火済みなら終了イベントを重複発火しない。
+ * シーン切替(現行終了→次開始)で発火する境界イベント列(発火のみ・適用は別)。
+ * `sceneEnded`=カット進行終了の「シーンも終了」等で現行シーンの終了境界を発火済みなら終了イベントを重複発火しない。
  * @param {{fromSceneId:string, sceneEnded:boolean, toSceneId:string, toPhase:string}} args
  * @returns {Array<{hook:string, data:object}>}
  */
@@ -609,13 +608,13 @@ export function planActEndEvents({ sceneId, sceneEnded, actId }) {
     return events;
 }
 
-// ─── 舞台裏(14-6) ───────────────────────────────────────────────────────────
+// ─── 舞台裏 ───────────────────────────────────────────────────────────
 // 舞台裏はシーンの**終了処理の一部**(クリンナップ・プロセス相当)。「シーンを閉じる」で入り、
-// 非登場者を順に回す。**回しきるまで「次のシーンへ」は出さない**(2026-08-08 ユーザー指示)——
+// 非登場者を順に回す。**回しきるまで「次のシーンへ」は出さない**——
 // 舞台裏で何もしないことはできるので、回すこと自体は妨げず、送りの順序だけを守らせる。
 // 舞台裏があるのは**リサーチシーンのみ**。
 
-/** そのフェイズに舞台裏があるか(リサーチのみ・2026-08-08 ユーザー確定)。 */
+/** そのフェイズに舞台裏があるか(リサーチのみ)。 */
 export function hasBackstage(phase) {
     return phase === "research";
 }
@@ -631,7 +630,7 @@ export function backstageQueue(actors, extraActorIds = []) {
     const extra = new Set(extraActorIds ?? []);
     return (actors ?? [])
         // 行動不可(仮死/昏睡の治療後2シーン)は手番が回らない——その間は何もできないため
-        // (2026-08-29 ユーザー裁定)。RL の手動追加より優先する
+        //。RL の手動追加より優先する
         .filter(a => !a.incapable)
         .filter(a => !a.appearing || extra.has(a.id))
         .sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "ja"));
@@ -667,15 +666,15 @@ export function isBackstageFinished(backstage, queue) {
     return !bs.spotActorId && bs.started === true;
 }
 
-// ─── チャットカードの組み立て(14-3・送信元はシナリオコントロールパネル) ───
+// ─── チャットカードの組み立て(送信元はシナリオコントロールパネル) ───
 // 送信カードは4種とも判定要求カードの骨格(.tnx-card の header/body)を踏襲する
-// (2026-08-15・ハンドアウトカードに揃えた)。ここは**描画コンテキストを組む純関数だけ**を持ち、
+// (ハンドアウトカードに揃えた)。ここは**描画コンテキストを組む純関数だけ**を持ち、
 // HTML の組み立ては templates/chat/ の各テンプレートが行う。
 
 /**
- * シーン切替カードの描画コンテキストを組む(2026-08-15・素の見出し HTML から専用テンプレートへ)。
- * ルーラーシーン(14-7)=シーンプレイヤーはいない(ルーラーはプレイヤーではない)ため
- * 「ルーラーシーン」と**だけ**表示する(「シーンプレイヤー: なし」等にしない・2026-08-08 裁定)。
+ * シーン切替カードの描画コンテキストを組む(素の見出し HTML から専用テンプレートへ)。
+ * ルーラーシーン=シーンプレイヤーはいない(ルーラーはプレイヤーではない)ため
+ * 「ルーラーシーン」と**だけ**表示する(「シーンプレイヤー: なし」等にしない)。
  * 旧データの isMasterScene もルーラーシーンとして読み替える。
  * @param {object} scene シーン行(正規化済みでなくても可)
  * @param {{playerLabel?: string, rulerScene?: boolean, number?: ?number}} [opts]
@@ -684,7 +683,7 @@ export function isBackstageFinished(backstage, queue) {
  */
 export function buildSceneSwitchCardData(scene, { playerLabel = "", rulerScene = false, number = null } = {}) {
     const s = scene ?? {};
-    // 上演中のシーン番号は実行状態のカウンタ(14-8)。巡回シーンで同じ行に何度も入るため、
+    // 上演中のシーン番号は実行状態のカウンタ。巡回シーンで同じ行に何度も入るため、
     // 台本の行番号ではなく「何シーン目か」を出す
     const no = Number.isFinite(Number(number)) && number !== null ? number : (s.number || "??");
     const ruler = rulerScene === true || s.isMasterScene === true;
@@ -724,7 +723,7 @@ export function buildScenarioTextCardData(text) {
 }
 
 /**
- * ハンドアウト送信カードの描画コンテキストを組む(2026-08-12・素の HTML 組み立てから
+ * ハンドアウト送信カードの描画コンテキストを組む(素の HTML 組み立てから
  * 専用テンプレートへ移行)。空の欄は行ごと出さないよう真偽で畳んで渡す。
  * 見出し(表示名)・スタイル・コネの解決済み表示文字列は呼び出し側から受け取る
  * (純関数のため辞典解決・連番算出・コネの指定方法別の解決は行わない)。
@@ -739,7 +738,7 @@ export function buildHandoutCardData(handout, {
     const h = handout ?? {};
     return {
         title:       title || h.title || "ハンドアウト",
-        // コネは指定方法(PC/NPC/自由記述)ごとに解決済みの相手の名前(2026-08-13)。
+        // コネは指定方法(PC/NPC/自由記述)ごとに解決済みの相手の名前。
         // カード側が「コネ」の見出しを付けるので、ここは素の名前
         contactName: (contactName ?? "").trim(),
         suitLabel:   h.recommendedSuit ? handoutSuitLabel(h.recommendedSuit) : "",
@@ -751,7 +750,7 @@ export function buildHandoutCardData(handout, {
 }
 
 /**
- * 情報の内容(枝)が持つ**目標値の並び**を昇順で返す(2026-08-15 ユーザー裁定＝表示上は等価)。
+ * 情報の内容(枝)が持つ**目標値の並び**を昇順で返す(表示上は等価)。
  *
  * どの目標値で出る情報も**並列**であり上下関係は無い(低い目標値は達成値が届かないときの
  * 受け皿・高い目標値の方がむしろ通常想定)。したがって入口の目標値と段の目標値を区別せず、
@@ -807,17 +806,15 @@ export function infoSkillGroups(content) {
  *
  * - **目標値の送信**(mode="targets"・開示済みが 1 つも無いとき)＝「何がどの目標値で判るか」の
  *   提示。**項目名・使用技能・目標値だけを出し、本文は一切出さない**。目標値は技能行の後ろに
- *   横並びで置く(「〈社会：ストリート、警察〉目標値: 8, 12, 15」・2026-08-15 ユーザー指定)。
- *   ※2026-06-07 `a5a51a2` で開示済み送信と組み立てを共通化した際に本文が混ざっていた。
- *     初版(`04800da`)は技能と目標値だけを送っており、2026-08-15 にユーザー指摘で是正。
- * - **開示済みの送信**(mode="disclosed")＝開いている目標値の本文を「目標値｜本文」の行で出す
- *   (罫線の無い表・シナリオの紙面と同じ体裁。2026-08-15 ユーザー指定)。
+ *   横並びで置く(「〈社会：ストリート、警察〉目標値: 8, 12, 15」)。
+ * * - **開示済みの送信**(mode="disclosed")＝開いている目標値の本文を「目標値｜本文」の行で出す
+ *   (罫線の無い表・シナリオの紙面と同じ体裁)。
  *
  * 送れる中身が無ければ mode=null。**目標値に上下関係は無い**ので入口と段を区別せず 1 つの
  * 並びとして昇順に置く。
  *
  * 本文はリッチテキスト(ProseMirror の `<p>` を含む)なので**そのまま**返し、テンプレート側で
- * `{{{ }}}` として置く(旧実装は `<p>` で囲んでいたため空段落が挟まっていた・2026-08-15)。
+ * `{{{ }}}` として置く(`<p>` で囲むと空段落が挟まる)。
  * @param {object} item 情報項目(技能名は解決済み=withResolvedInfoSkillNames を通した後)
  * @returns {{title: string, mode: ("disclosed"|"targets"|null),
  *            blocks: Array<{skillLabel: string, tnList: string,
@@ -827,7 +824,7 @@ export function buildInfoCardData(item) {
     const contents = Array.isArray(item?.contents) ? item.contents : [];
     const title = String(item?.title ?? "").trim();
     // 1 つでも開示していれば開示済みの送信(開示の累積はトグル側が保つ)。未開示の残りは
-    // 「完全に未開示の時と同様」の目標値形式で下に併記する(2026-08-25 ユーザー指示＝開示が
+    // 「完全に未開示の時と同様」の目標値形式で下に併記する(開示が
     // 始まっても、残りを何の技能・目標値で抜けるかが表示から消えないようにする)
     const disclosed = contents.filter(c => c.isDisclosed || infoTiers(c).some(t => t.isDisclosed));
     if (disclosed.length > 0) {
@@ -871,11 +868,11 @@ export function infoTierTargets(tier) {
 }
 
 /**
- * 情報の内容が持つ段(追加で判明する内容)を**目標値の昇順**で返す(2026-08-12 裁定)。
+ * 情報の内容が持つ段(追加で判明する内容)を**目標値の昇順**で返す。
  *
  * 段は「同じ入口(＝内容の使用技能)のまま目標値が上がると情報が増える」ことの表現で、
  * 要求技能が違う場合は内容そのものを分ける(＝別の枝)。段の目標値は**達成値の絶対値**と
- * 比べる。2026-09-11: targets の各条件で入口の技能行と目標値を個別に指定できる。
+ * 比べる。targets の各条件で入口の技能行と目標値を個別に指定できる。
  *
  * 並べ替えは**読み出し時だけ**行い、保存順は書き換えない(操作のたびに保存データの並びが
  * 変わるのを避ける)。目標値が未入力の段は末尾に置く(入力するまで足した位置に留まる)。
@@ -889,7 +886,7 @@ export function infoTiers(content) {
     return [...tiers].sort((a, b) => lowest(a) - lowest(b));
 }
 
-/** 目標値の行ラベル(パネルの開示行)。値そのものを名前として出す(2026-08-15)。 */
+/** 目標値の行ラベル(パネルの開示行)。値そのものを名前として出す。 */
 export function infoValueLabel(tn) {
     return tn ? `目標値 ${tn}` : "（目標値未入力）";
 }
@@ -931,7 +928,7 @@ export function toggleInfoDisclosure(content, tierId = null, skillId = null) {
 }
 
 /**
- * 判定成功→自動開示(14-9・2026-08-16 裁定)。**達成値以下の目標値を持つ入口・段を全て開く**
+ * 判定成功→自動開示。**達成値以下の目標値を持つ入口・段を全て開く**
  * (抜いた目標値まで一括開示。挑んだ技能行に紐づく条件と旧形式の共通条件が対象)。
  * 開くだけで閉じない(開示は単調)。「段が開けば入口も開く」累積規約(toggleInfoDisclosure)を守る。
  * @param {object} content 情報の内容(枝)
@@ -958,7 +955,7 @@ export function discloseInfoByAchievement(content, { achievement, entryTn = null
 }
 
 /**
- * 開示適用の前後差分(KI-042/14-9)。**新たに開いた**入口・段だけを列挙する——自動公開カードと
+ * 開示適用の前後差分。**新たに開いた**入口・段だけを列挙する——自動公開カードと
  * 帰結行は実際に開示が増えたときだけ出す(再判定の単調適用で重複送信しない)ためのゲート。
  * @param {?object} before 適用前の内容(枝)
  * @param {?object} after 適用後の内容(枝)
@@ -977,8 +974,8 @@ export function newlyDisclosedInfo(before, after) {
 }
 
 /**
- * 判定成功の自動公開カード(14-9)。**今回新たに判明した分だけ**を目標値｜本文で出し、
- * 未開示の残り(項目全体)を目標値形式で下に併記する(2026-08-25 ユーザー指示)。
+ * 判定成功の自動公開カード。**今回新たに判明した分だけ**を目標値｜本文で出し、
+ * 未開示の残り(項目全体)を目標値形式で下に併記する。
  * 体裁は info-card.hbs(開示済みの送信と同じ意匠)。
  * @param {object} item 情報項目(開示適用**後**・技能名は解決済み)
  * @param {string} contentId 挑んだ内容(枝)の id
@@ -1000,8 +997,8 @@ export function buildInfoDiscloseCardData(item, contentId, newly) {
 }
 
 /**
- * 判定起動の指定行(14-9)。**起動ボタンは項目に1つ**(2026-08-16 裁定)で、応じ方は統合応答
- * ダイアログ(designation-response・2026-08-26 設計)が1回で選ばせる。ここは技能行を
+ * 判定起動の指定行。**起動ボタンは項目に1つ**で、応じ方は統合応答
+ * ダイアログ(designation-response)が1回で選ばせる。ここは技能行を
  * 「指定の行」(キー集合+目標値+束ね表記)へ整形するだけ。キーも表示名も無い行は挑み先が
  * 無いので落とす(識別キーの無い旧自由記述行は keys=[] のまま残す=直接オープン経路)。
  * @param {?object} item 情報項目(生データ=識別キーのまま)
@@ -1021,7 +1018,7 @@ export function infoDesignationRows(item, nameByKey) {
 }
 
 /**
- * HUD 情報プレートの目標値チップ(14-9・2026-08-17 装飾化)。項目内の全目標値(入口・段)を
+ * HUD 情報プレートの目標値チップ。項目内の全目標値(入口・段)を
  * 昇順で列挙し、開示済みかを付ける——開示が進むとチップが埋まっていく表現に使う。
  * 公開項目の目標値は卓に見える情報(公開状態3段階)なので、プレートに出してよい。
  * 技能行をまたぐ同じ目標値は1つに畳む(どこかで開いていれば開示扱い)。
@@ -1045,7 +1042,7 @@ export function hudInfoTnChips(item) {
 }
 
 /**
- * HUD の情報項目一覧の整形(14-9)。公開状態3段階の出し分け(2026-08-16 裁定):
+ * HUD の情報項目一覧の整形。公開状態3段階の出し分け:
  * PL には非公開の項目を**「非公開の情報」**として存在だけ見せる(技能・目標値・内容は伏せる)。
  * RL には実名を見せる(どれが伏さっているかの確認用。管理操作はパネル)。
  * @param {?Array<object>} items 情報項目
@@ -1065,7 +1062,7 @@ export function hudInfoItems(items, { isGM = false } = {}) {
 }
 
 /**
- * 情報項目の技能行が持つ識別キーの並び(2026-08-09 裁定＝**1 行＝技能の集合＋共通の目標値**。
+ * 情報項目の技能行が持つ識別キーの並び(**1 行＝技能の集合＋共通の目標値**。
  * 目標値の異なる技能は行そのものを足す)。旧形式(`identificationKey` 単体)は 1 件として読む。
  * 元データは書き換えない(読み出し時の正規化)。
  * @param {{identificationKeys?:Array<string>, identificationKey?:string}} row 技能行
@@ -1077,8 +1074,8 @@ export function infoSkillKeys(row) {
 }
 
 /**
- * 情報項目の技能行の表示名を解決する(14-7)。**指定技能の表示規則は全画面で 1 つ**
- * (`formatDesignatedSkills`・2026-08-15)なので、ここは識別キーの列をその規則に渡すだけ。
+ * 情報項目の技能行の表示名を解決する。**指定技能の表示規則は全画面で 1 つ**
+ * (`formatDesignatedSkills`)なので、ここは識別キーの列をその規則に渡すだけ。
  * 辞典から消えたキーは表示から落ち、解決できるキーが一つも無いときだけ旧い自由記述の name を
  * フォールバックにする。
  * @param {{identificationKeys?:Array<string>, identificationKey?:string, name?:string}} row 技能行
@@ -1107,10 +1104,10 @@ export function withResolvedInfoSkillNames(item, nameByKey) {
     };
 }
 
-// ─── アクト開始の検査・自動配布(14-7) ───────────────────────────────────────
+// ─── アクト開始の検査・自動配布 ───────────────────────────────────────
 
 /**
- * キー被りチェック(2026-08-08 ユーザー裁定=プレアクトに相談してずらすもの→重複があれば
+ * キー被りチェック(プレアクトに相談してずらすもの→重複があれば
  * アクト開始をブロック)。キャストごとのキースタイル識別キー集合から、2人以上が共有する
  * キーを列挙する。同一キャスト内の重複・空キーは数えない。
  * @param {Array<{name:string, keys:Array<string>}>} entries
@@ -1130,8 +1127,8 @@ export function findDuplicateKeys(entries) {
 }
 
 /**
- * キースタイルに対応する切り札(ニューロカード)を特定する(14-7・切り札の自動配布)。
- * **照合キー＝カード画像ファイル名(拡張子除く)＝スタイルの識別キー**(2026-08-08 ユーザー確定・
+ * キースタイルに対応する切り札(ニューロカード)を特定する(切り札の自動配布)。
+ * **照合キー＝カード画像ファイル名(拡張子除く)＝スタイルの識別キー**(
  * 完全同一)。画像パスはシステム同梱アセットへの参照でローカライズ不変・既存デッキにも存在する。
  * カード名のパースは使わない(ローカライズで壊れるため)。
  * @param {Array<{id:string, img:string}>} cards ニューロデッキのカード({id, 表面画像パス})
@@ -1148,7 +1145,7 @@ export function matchTrumpCard(cards, identificationKey) {
 }
 
 // ─── チーム(sessionState.teams・非破壊操作) ─────────────────────────────────
-// チームを組む宣言はいつでも可(非登場者同士も可)。免除ロジック(同時登場/退場)は 14-5。
+// チームを組む宣言はいつでも可(非登場者同士も可)。登場との関係は Appearance_Check「チームと登場の運用」。
 
 /** チームを追加した配列を返す。 */
 export function teamCreate(teams, { id, name = "" } = {}) {
@@ -1184,18 +1181,16 @@ export function teamOf(teams, actorId) {
     return (teams ?? []).find(t => (t.memberActorIds ?? []).includes(actorId)) ?? null;
 }
 
-// 旧 teamHasAppearing(チーム免除のゲート)は 2026-08-22 の「チームで登場」オミットで削除——
-// チーム経由の自動登場は行わず、登場の適用は RL の操作に一本化された
+// チーム経由の自動登場は行わず、登場の適用は RL の操作で行う
 
 /**
- * チームの退場連動(2026-08-23 ユーザー裁定＝ゲーム設定 teamLinkedExit・既定オフ)の退場対象を
+ * チームの退場連動(ゲーム設定 teamLinkedExit・既定オフ)の退場対象を
  * 解決する。連動が有効で対象がチームに居るとき、**登場中**のメンバー全員(操作対象を含む)を
- * 退場対象にする。登場は判定を振るか等の判断が多く自動化しない(2026-08-22 オミット)が、退場は
- * 純粋な記帳なので連動できる——という非対称が設計根拠(ユーザー)。
+ * 退場対象にする。登場は判定を振るか等の判断が多く自動化しない(オミット)が、退場は
+ * 純粋な記帳なので連動できる——という非対称が設計根拠。
  *
  * `others`(操作対象以外の巻き込まれるメンバー)は退場確認ダイアログの条件と表示に使う——
- * ダイアログは**連動が自分以外に及ぶときだけ**出す(2026-08-23 ユーザー裁定「確認ダイアログは
- * チーム退場時のみ」の機能的読み＝巻き込みの無い退場に確認は不要)。
+ * ダイアログは**連動が自分以外に及ぶときだけ**出す。
  * @param {Array<{id: string, name: string, memberActorIds: Array<string>}>} teams
  * @param {string} actorId 退場操作の対象
  * @param {{linked: boolean, isAppearing: (id: string) => boolean}} args
@@ -1213,7 +1208,7 @@ export function teamLinkedExitTargets(teams, actorId, { linked = false, isAppear
     };
 }
 
-// ─── シーン登場の記帳(経験点配布の「登場」自動入力の元・2026-08-30 ユーザー承認) ────────
+// ─── シーン登場の記帳(経験点配布の「登場」自動入力の元) ────────
 
 /**
  * キャストの登場を現在シーンの分として記帳する。「シーンに登場した」は1シーンにつき1点

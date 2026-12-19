@@ -1,8 +1,8 @@
 /**
- * @fileoverview ダメージ算出の純ロジック(Foundry 非依存・テスト対象。フェーズ12-3)。
+ * @fileoverview ダメージ算出の純ロジック(Foundry 非依存・テスト対象)。
  * 正本: Damage_Rules.md「ダメージ算出の共通構造」「算出の適用順序」。
  *
- * 順序(Damage_Rules「算出の適用順序」1〜6・2026-07-16 ユーザー裁定=KI-024):
+ * 順序(Damage_Rules「算出の適用順序」1〜6):
  *   攻撃側合計 = ダメージカード + 攻撃力 + ダメージ修正（攻撃側の加算=手順2〜3）
  *   → 恒久軽減 = 防御力・受け値を減算（手順4。防御側の減算も「ダメージ算出」の内）
  *   → スタン/説得なら 10 上限（＝**ダメージ算出の一番最後**・恒久軽減の後）
@@ -11,12 +11,11 @@
  *   チャート参照値 = min(最終ダメージ, 21)
  * - 攻撃力は物理のみ(精神・社会は攻撃力を持たない)。
  * - 防御力・受け値は AE を介さず直接引く。21 の頭打ちはチャート参照値のみ。
- * - スタン/説得の10上限は**恒久軽減を引いた後**(2026-07-16 裁定・KI-024 是正)。旧実装の
- *   「攻撃側合計を先に10上限→軽減」は防御力ぶんだけ過小になっていた(例: 合計18・防御5 →
- *   旧 5／正 10)。防御力が対象ごとに違うため、上限は対象ごとの算出に掛かる。
- * - 事後修正(modifyDamage)は「ダメージ算出後〜ダメージ適用前」＝10上限に含まれない
- *   (2026-07-16 ユーザー裁定。上限前に合算していた旧実装はバグ)。
- * ※「段」「参照段」は公式に無い Code の造語のため撤廃(2026-07-08 ユーザー指示)。UI 使用禁止。
+ * - スタン/説得の10上限は**恒久軽減を引いた後**。「攻撃側合計を先に10上限→軽減」だと
+ *   防御力ぶんだけ過小になる(例: 合計18・防御5 → 正 10／先に上限なら 5)。防御力が対象ごとに
+ *   違うため、上限は対象ごとの算出に掛かる。
+ * - 事後修正(modifyDamage)は「ダメージ算出後〜ダメージ適用前」＝10上限に含まれない。
+ * ※「段」「参照段」は公式の用語ではないため UI に使わない。
  */
 
 import { readFlag } from "../data/item/helpers.mjs";
@@ -24,8 +23,8 @@ import { readFlag } from "../data/item/helpers.mjs";
 /**
  * 種別ごとの防御力を集計する(戦闘タブの合計 combatDefenceTotal と同一・Foundry 非依存)。
  * 準備済み(または準備不要)の **armor/cyborg/vehicle** の defence(mode=value)を S/P/I 別に合算する。
- * 搭乗中(準備済み)ヴィークルの防御力も含む(2026-07-09 ユーザー確定)。戦闘タブと同じ値を
- * ダメージ算出でも使うため、装備防具から直接ではなくこの合計を用いる(2026-07-16 ユーザー指摘)。
+ * 搭乗中(準備済み)ヴィークルの防御力も含む。戦闘タブと同じ値を
+ * ダメージ算出でも使うため、装備防具から直接ではなくこの合計を用いる。
  * @param {Iterable<{type:string, system:object}>} items アクターのアイテム(配列/Collection)
  * @returns {{S:number, P:number, I:number}}
  */
@@ -45,7 +44,7 @@ export function aggregateDefence(items) {
 }
 
 /**
- * 防具の合計にキャラクターの防御力への加算(system.characterDefence・2026-12-13)を足す(純関数)。
+ * 防具の合計にキャラクターの防御力への加算(system.characterDefence)を足す(純関数)。
  * @param {{S:number,P:number,I:number}} defence aggregateDefence の結果
  * @param {{S?:number,P?:number,I?:number}|undefined} characterDefence アクターの system.characterDefence
  * @returns {{S:number,P:number,I:number}}
@@ -56,9 +55,9 @@ export function addCharacterDefence(defence, characterDefence) {
 }
 
 /**
- * 攻撃の修正(攻撃の記録の opposingMods・2026-12-13)を加えた、対象の防御力(純関数)。
+ * 攻撃の修正(攻撃の記録の opposingMods)を加えた、対象の防御力(純関数)。
  * ヴィークルの防御力だけの修正は、ヴィークルの防御力に足して最低0にする(ヴィークルが無ければ乗らない)。
- * 全体の修正は合計に足し、結果は最低0。修正が無ければ従来の防御力(防具の合計＋キャラクターの防御力)。
+ * 全体の修正は合計に足し、結果は最低0。修正が無ければ通常の防御力(防具の合計＋キャラクターの防御力)。
  * @param {Iterable<object>} items 防御力を出すアイテム(vehicleDefenceItems)
  * @param {{S?:number,P?:number,I?:number}|undefined} characterDefence アクターの system.characterDefence
  * @param {string} damageType
@@ -99,7 +98,7 @@ export function defenceForType(defence, damageType) {
  * @param {number} [p.mitigation] 恒久軽減の合計(防御力・受け値=手順4。10上限の**前**に引く)
  * @param {number} [p.postModifier] 事後修正の合計(modifyDamage・算出後〜適用前=10上限の後に乗る)
  * @param {number} [p.applyMitigation] 適用時の軽減の合計(手動の状況軽減・社会の報酬点=最後に引く)
- * @param {boolean} [p.stun]     スタン/説得(算出の一番最後=恒久軽減の後に10上限・2026-07-16 裁定)
+ * @param {boolean} [p.stun]     スタン/説得(算出の一番最後=恒久軽減の後に10上限)
  * @returns {{raw:number, calc:number, attack:number, final:number, stage:number, capped:boolean}}
  *   raw=攻撃側合計(カード+攻撃力+修正)、calc=恒久軽減＋10上限後(=算出の確定値)、
  *   attack=事後修正後、final=適用時軽減後(下限0)、stage=チャート参照値(min(final,21))、
@@ -108,7 +107,7 @@ export function defenceForType(defence, damageType) {
 export function computeDamage({ damageCard = 0, attackPower = 0, modifier = 0, mitigation = 0, postModifier = 0, applyMitigation = 0, stun = false }) {
     const raw = (Number(damageCard) || 0) + (Number(attackPower) || 0) + (Number(modifier) || 0);
     // 恒久軽減(防御力・受け値)は算出の内(手順4)。スタン/説得の10上限はその後=算出の一番最後
-    // (2026-07-16 ユーザー裁定・KI-024)。事後修正(算出後〜適用前)・適用時軽減はさらに後
+    //。事後修正(算出後〜適用前)・適用時軽減はさらに後
     const afterMitigation = Math.max(0, raw - (Number(mitigation) || 0));
     const capped = stun === true && afterMitigation > 10;
     const calc = capped ? 10 : afterMitigation;
@@ -119,11 +118,11 @@ export function computeDamage({ damageCard = 0, attackPower = 0, modifier = 0, m
 
 /**
  * 対象ごとのダメージ修正行を「全対象に共通する行」と「その対象だけの行」に分ける
- * (2026-09-01 ユーザー確定=複数対象は対象ごとに評価する)。
+ * (複数対象は対象ごとに評価する)。
  *
  * ダメージ修正は対象ごとに評価されるため、対象条件・`@target.*` の式・`damage.vs*` AE の
  * 有無で対象ごとに違う行が並ぶ。表示では**全対象で同じ行は共有台帳に1回だけ**出し、
- * 対象で異なる行だけ各対象の内訳に出す(単体対象・対象非依存の式では従来と同じ見た目になる)。
+ * 対象で異なる行だけ各対象の内訳に出す(単体対象・対象非依存の式では全体で1行に見える)。
  *
  * 行の同一性は「帰属名・注記・値」の組。AE の対象条件つき行は対象により**個数が変わる**ため、
  * 位置ではなく多重集合として突き合わせる(全対象に共通する個数分だけ共有へ取り出す)。

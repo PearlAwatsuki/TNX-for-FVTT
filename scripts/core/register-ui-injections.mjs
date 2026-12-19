@@ -1,7 +1,7 @@
 /**
  * @fileoverview 既存 UI への注入(プレイヤーリスト・チャットカードの右クリック・ディレクトリのボタン)。
  *
- * tnx.mjs の init フックから切り出したもの(2026-09-07)。**呼ぶ順序に意味がある**ため、
+ * tnx.mjs の init フックから切り出したもの。**呼ぶ順序に意味がある**ため、
  * tnx.mjs 側は元の並びのまま順に呼ぶ。ここで並びを変えないこと。
  */
 
@@ -45,11 +45,11 @@ export function registerUiInjections() {
         }]));
     });
 
-    // 判定・ダメージへの特殊処理の正規の置き場=チャットカードの右クリックメニュー(GM のみ表示・
-    // 2026-07-14 ユーザー確定)。用途フラグ(再判定を付与/ダメージを修正)のアイテムロールは
+    // 判定・ダメージへの特殊処理の正規の置き場=チャットカードの右クリックメニュー(GM のみ表示)。
+    // 用途フラグ(再判定を付与/ダメージを修正)のアイテムロールは
     // 同じ内部機能への例外的な外部アクセス(クリック待ち経由=メニュー不要)。
     // ※登録は init で行う: ChatLog のコンテキストメニューは ready 発火前のサイドバー描画時に
-    // 構築されるため、ready 内の登録では間に合わない(実機で項目が出ず 2026-07-14 修正)
+    // 構築されるため、ready 内の登録では間に合わない
     Hooks.on("getChatMessageContextOptions", (_app, options) => {
         const msgOf = (li) => {
             const el = li instanceof Element ? li : li[0];
@@ -88,14 +88,14 @@ export function registerUiInjections() {
             {
                 label: "対象を変更（手動）",
                 icon: '<i class="fas fa-people-arrows"></i>',
-                // 対象を外す・今ターゲットしているキャラクターを加える(6-4)。加えた対象はリアクション待ちから
+                // 対象を外す・今ターゲットしているキャラクターを加える。加えた対象はリアクション待ちから
                 visible: (li) => game.user.isGM && canEditAttackTargets(msgOf(li)?.getFlag(SYSTEM_ID, "attackCheck")),
                 onClick: (li) => editAttackTargets(msgOf(li)),
             },
             {
                 label: "この判定にリアクションを行う",
                 icon: '<i class="fas fa-shield-halved"></i>',
-                // 判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)。2026-12-12 ユーザー指示で1段に
+                // 判定へのリアクション(〈魔女の叫び〉〈黄金の精神〉など)。メニューは1段
                 // (資格を持つ組み合わせの一覧から選ぶ)。対決判定のカード(攻撃を含む)ではカードの「リアクション」と同じ
                 visible: (li) => canReactToCheck(msgOf(li)),
                 onClick: (li) => reactToCheck(msgOf(li)),
@@ -103,7 +103,7 @@ export function registerUiInjections() {
             {
                 label: "ダメージを修正（手動）",
                 icon: '<i class="fas fa-burst"></i>',
-                // 達成値の手動修正と同じ最終裁定ツール=適用済みでも制限しない(2026-07-14 ユーザー確定)
+                // 達成値の手動修正と同じ最終裁定ツール=適用済みでも制限しない
                 visible: (li) => canManageDamageResult(msgOf(li)),
                 onClick: async (li) => {
                     await manualEditDamage(msgOf(li));
@@ -113,7 +113,7 @@ export function registerUiInjections() {
                 label: "ダメージ算出ボタンを再表示",
                 icon: '<i class="fas fa-rotate-left"></i>',
                 // 攻撃カードの damageRolled を戻し「ダメージカードを出す」ボタンを復活させる=算出の
-                // やり直し(2026-07-14 ユーザー確定)。出済みのダメージカードは残る(整理は手動)。
+                // やり直し。出済みのダメージカードは残る(整理は手動)。
                 // タイミング系ゲート(再判定・事後修正)もリセット後は自然に再び開く
                 visible: (li) => {
                     if (!game.user.isGM) return false;
@@ -168,10 +168,10 @@ export function registerUiInjections() {
     });
 
     Hooks.on("preCreateActor", (actor, data, options, userId) => {
-        // guest はセッション履歴以外キャストとデータ的に同一(フェーズ11-3)のため、部位プリセットも流し込む
+        // guest はセッション履歴以外キャストとデータ的に同一のため、部位プリセットも流し込む
         if (data.type !== "cast" && data.type !== "guest") return;
 
-        // 部位スロット集合: 未設定なら全アクター共通プリセットを流し込む(フェーズ10)
+        // 部位スロット集合: 未設定なら全アクター共通プリセットを流し込む
         const hasPartSlots = Array.isArray(data.system?.partSlots) && data.system.partSlots.length > 0;
         if (!hasPartSlots) {
             const preset = getPartSlotPreset();

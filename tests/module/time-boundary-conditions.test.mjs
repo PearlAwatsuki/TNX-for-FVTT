@@ -21,7 +21,7 @@ const wound = (id, kind) => ({ id, statuses: [kind], flags: { [SCOPE]: { conditi
 
 const plan = (effects, boundary, opts) => planConditionRecovery(effects, boundary, opts);
 
-describe("planConditionRecovery()（BS の回復タイミング・15-4）", () => {
+describe("planConditionRecovery()（BS の回復タイミング）", () => {
     describe("本人のメインプロセスに紐づく回復", () => {
         it("恐慌は本人のメインプロセスの直前に回復する", () => {
             const e = [bs("a", "panic")];
@@ -85,7 +85,7 @@ describe("planConditionRecovery()（BS の回復タイミング・15-4）", () =
             expect(plan([bs("a", "weakness")], TNX_BOUNDARIES.cutEnd).removeIds).toEqual([]);
         });
 
-        // 気絶/失神は同じ境界で回復するが、それは**自分の回復条件**による(15-5)。
+        // 気絶/失神は同じ境界で回復するが、それは**自分の回復条件**による。
         // 全解除の対象はバッドステータスだけ、という切り分けは仮死で確かめる
         it("負傷と、その境界に回復条件を持たない戦闘不能は、BS の全解除では消えない", () => {
             const e = [wound("w", "phys-10"), bs("c", "coma")];
@@ -146,7 +146,7 @@ describe("actionRecoveryPrompt()（行動を支払って回復する BS の確�
     });
 });
 
-describe("戦闘不能の回復とアクト終了の後始末（15-5）", () => {
+describe("戦闘不能の回復とアクト終了の後始末", () => {
     it("気絶・失神はカット進行終了で回復する", () => {
         const e = [bs("a", "faint"), bs("b", "swoon")];
         expect(planConditionRecovery(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).toEqual(["a", "b"]);
@@ -185,7 +185,7 @@ describe("戦闘不能の回復とアクト終了の後始末（15-5）", () => 
     });
 });
 
-describe("仮死・昏睡の死亡判定（シーン終了＝退場・15-5）", () => {
+describe("仮死・昏睡の死亡判定（シーン終了＝退場）", () => {
     it("シーン終了までに治療されなければ完全死亡になる", () => {
         const out = planConditionRecovery([bs("a", "coma")], TNX_BOUNDARIES.exit);
         expect(out.removeIds).toEqual(["a"]);
@@ -207,7 +207,7 @@ describe("仮死・昏睡の死亡判定（シーン終了＝退場・15-5）", 
     });
 });
 
-describe("行動不可（仮死/昏睡の治療後2シーン・15-5）", () => {
+describe("行動不可（仮死/昏睡の治療後2シーン）", () => {
     const incapable = (id, from) => ({
         id, statuses: ["incapable"],
         flags: { [SCOPE]: { conditionKind: "incapable", conditions: { incapable: { freeFromScene: from } } } },
@@ -239,7 +239,7 @@ describe("行動不可（仮死/昏睡の治療後2シーン・15-5）", () => {
     });
 });
 
-describe("ポストアクトのロスト確認（15-5・Scenario_Progress）", () => {
+describe("ポストアクトのロスト確認（Scenario_Progress）", () => {
     const chr = (name, effects) => ({ name, effects });
 
     it("終端状態を持つキャラクターを、状態名つきで挙げる", () => {
@@ -264,7 +264,7 @@ describe("ポストアクトのロスト確認（15-5・Scenario_Progress）", (
     });
 });
 
-describe("邪毒の継続ダメージ（クリンナップごと・15-6）", () => {
+describe("邪毒の継続ダメージ（クリンナップごと）", () => {
     const poison = (id, magnitude) => ({
         id, statuses: ["poison"],
         flags: { [SCOPE]: { conditionKind: "poison", conditions: { poison: { magnitude } } } },
@@ -292,7 +292,7 @@ describe("邪毒の継続ダメージ（クリンナップごと・15-6）", () 
     });
 });
 
-describe("シーン番号の期限（行動不可・逮捕令状で共用・15-7）", () => {
+describe("シーン番号の期限（行動不可・逮捕令状で共用）", () => {
     const deadline = (id, kind, from) => ({
         id, statuses: [kind],
         flags: { [SCOPE]: { conditionKind: kind, conditions: { [kind]: { freeFromScene: from } } } },
@@ -309,7 +309,7 @@ describe("シーン番号の期限（行動不可・逮捕令状で共用・15-7
     });
 });
 
-describe("登場を塞ぐ状態（15-7）", () => {
+describe("登場を塞ぐ状態", () => {
     const arrest = (id, from) => ({
         id, statuses: ["soc-17"],
         flags: { [SCOPE]: { conditionKind: "soc-17", conditions: { "soc-17": { freeFromScene: from } } } },
@@ -334,7 +334,7 @@ describe("登場を塞ぐ状態（15-7）", () => {
     });
 });
 
-describe("社会ダメージの「次のシーン」効果の発火（15-7）", () => {
+describe("社会ダメージの「次のシーン」効果の発火", () => {
     const social = (id, kind, fired) => ({
         id, statuses: [kind],
         flags: { [SCOPE]: { conditionKind: kind, ...(fired ? { conditions: { [kind]: { sceneFired: true } } } : {}) } },

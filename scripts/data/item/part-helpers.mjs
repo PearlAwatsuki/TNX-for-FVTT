@@ -1,9 +1,9 @@
 /**
- * @fileoverview 部位占有の純粋関数(フェーズ10。Foundry 非依存)。
+ * @fileoverview 部位占有の純粋関数(Foundry 非依存)。
  *
  * キャストの部位スロット集合(partSlots)と、準備済みアウトフィットの part から、
  * 各実スロットの占有(used / count / free / over)を算出する。表示・強調はシート側。
- * 正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md「部位管理(フェーズ10)」。
+ * 正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md「部位管理」。
  *
  * ルール:
  * - 占有するのは身体部位(kind=bodyPart。解説参照 reference の実部位 refSubKind=bodyPart を含む)。
@@ -53,8 +53,8 @@ export function selectedPartRows(system) {
 
 /**
  * オプションの「その他特徴」キー → 表示ラベル。ホスト側の特徴で絞り込む(「武器(サイバーウェア)」等)。
- * isCyber は旧フラグ廃止(フェーズ16-1)後も**保存済み記述子の互換キー**として残し、照合は
- * 「分類集合にサイバーウェアを含むか」へ読み替える(matchesHostDescriptor)。変異器官は 10-2 で新造。
+ * isCyber は**保存済み記述子の互換キー**として残し、照合は
+ * 「分類集合にサイバーウェアを含むか」へ読み替える(matchesHostDescriptor)。
  */
 export const PART_HOST_FEATURE_LABELS = Object.freeze({
   isLaser:       "レーザー武器",
@@ -63,14 +63,13 @@ export const PART_HOST_FEATURE_LABELS = Object.freeze({
 });
 
 /**
- * ホスト候補がオプションの宣言したホスト記述子に一致するか(2026-07-23 統合)。
- * 装備先(parentItemId)候補の絞り込みと、アイテム名(hostKey)辞典プルダウンの絞り込みを**同一判定**で
- * 一本化する純関数(旧: 装備先=自身の大分類・アイテム名=記述子、という二本立ての絞りを統合)。
+ * ホスト候補がオプションの宣言したホスト記述子に一致するか。
+ * 装備先(parentItemId)候補の絞り込みと、アイテム名(hostKey)辞典プルダウンの絞り込みを**同一判定**で行う純関数。
  *
  * - hostKey(識別キー)があれば、そのキーのホストだけが対象(種別絞りは選択時の UI 用で、実照合はキー一本)。
  * - 種別指定は 大分類→小分類(+除外)→その他特徴 の順に絞る。照合は**分類集合**
  *   (outfitClassifications=主分類＋副分類・旧 isCyber の生データ包摂込み)を経由する
- *   (「複数の分類を持つアウトフィットは両方の分類として扱う」・フェーズ16-1)。
+ *   (「複数の分類を持つアウトフィットは両方の分類として扱う」)。
  * - 特徴キー isCyber(保存済み記述子の互換)は「分類集合にサイバーウェアを含むか」に読み替える。
  * - **自身の大分類では絞らない**ので、搭載兵器(武器)→ヴィークル のような大分類跨ぎが自然に通る。
  *
@@ -122,7 +121,7 @@ function slotNumSuffix(slots) {
 export function formatOptionLabel(row) {
   const num = slotNumSuffix(row?.slots);
 
-  // 特殊弾は大例外(2026-06-27 ユーザー確定): 大分類「武器」に畳まず「特殊弾」。
+  // 特殊弾は大例外: 大分類「武器」に畳まず「特殊弾」。
   // 装着先の武器名(ホスト名)があれば「特殊弾(スリング)」=「種別(ホスト名)」形式。
   // (一般のアイテム名オプションは名前だけ=下行。特殊弾だけ種別を前置する)
   if (row?.hostMinor === "specialAmmo") {
@@ -173,7 +172,7 @@ function rowDesignation(row) {
  * - partOptional(部位全体の任意) → 「任意(A、B…)」(連結は「、」)。その他行を含めば末尾「など」。素は「任意」
  * - and → 「A+B」 / or → 身体部位「A、もしくはB」・スロット持ちホスト「A／B」
  * - その他行を含む → 末尾「など」
- * - additions(フェーズ12・AE 追加行): and 追加=「(既存)+C」・or 追加=「(既存)、もしくはC」。
+ * - additions(AE 追加行): and 追加=「(既存)+C」・or 追加=「(既存)、もしくはC」。
  *   ラベルの解決(部位キー→現在ラベル)は呼び出し側で済ませて渡す。
  * @param {Array} part part 行配列
  * @param {string} [partRelation] "and" | "or"
@@ -203,7 +202,7 @@ export function formatPartDesignation(part, partRelation = "and", partOptional =
 
   if (rows.length ? rows.every(r => partIsOptional(r, partOptional)) : partOptional) {
     // 任意は部位全体に効く: 「任意(A、B…)」。その他を含めば「など」を内側末尾へ。素の任意は「任意」
-    // 全行が任意なら、行の必須／選択候補によらず従来の列挙表記を維持する。
+    // 全行が任意なら、行の必須／選択候補によらず列挙表記にする。
     if (!labels.length) return "任意";
     return `任意(${labels.join("、")}${hasOther ? "など" : ""})`;
   }
@@ -232,8 +231,8 @@ export function formatPartDesignation(part, partRelation = "and", partOptional =
 
 /**
  * 複数アウトフィットの部位表記を併記する(コンバイナ=両方の部位を占有)。
- * ルールブックの表記法則「部位：部位1+部位2」に従い「+」で連結(2026-07-02 修正・旧「、」)。
- * "-" は除外。partAdditions(AE 追加行・表示解決済み)を持つ system はそれも併記する(フェーズ12)。
+ * ルールブックの表記法則「部位：部位1+部位2」に従い「+」で連結する。
+ * "-" は除外。partAdditions(AE 追加行・表示解決済み)を持つ system はそれも併記する。
  * @param {Array<{part?:Array, partRelation?:string, partOptional?:boolean,
  *                partAdditions?:{and?:Array,or?:Array}}>} systems 各 system
  * @returns {string}
@@ -262,7 +261,7 @@ export function findPartKeyByLabel(slots, label) {
 }
 
 /**
- * 表示用に part 行のラベルを現在名へ解決した複製を返す(フェーズ12 / 2026-07-23 拡張)。
+ * 表示用に part 行のラベルを現在名へ解決した複製を返す。
  * 「保存する参照はキー・表示は逆引きした現在名」の原則——リネームに表示が追従する。
  * - 身体部位: `partKey` から現在ラベルへ差し替え(未解決は保存ラベルへフォールバック)。
  * - オプション: `hostKey`(識別キー)を `resolveHostName` で現在名へ解決し、行に `hostName`(表示用)を
@@ -289,7 +288,7 @@ export function resolvePartRowsForDisplay(rows, slots, resolveHostName = null) {
 }
 
 /**
- * AE 追加部位行(partAdded)を表示用 {and:[{label}], or:[{label}]} へ解決する(フェーズ12)。
+ * AE 追加部位行(partAdded)を表示用 {and:[{label}], or:[{label}]} へ解決する。
  * ラベルは部位キーから逆引き(未解決はキーをそのまま表示)。追加行が無ければ null。
  * @param {Array<PartAddedRow>} partAdded
  * @param {Array} slots 部位スロット集合
@@ -307,7 +306,7 @@ export function resolvePartAdditions(partAdded, slots) {
 
 /**
  * @typedef {Object} PartSlotDef キャストの部位スロット定義(cast.system.partSlots の1要素)
- * @property {string} [key] 部位キー(フェーズ12。AE・part 行・エイリアスからの安定参照)
+ * @property {string} [key] 部位キー(AE・part 行・エイリアスからの安定参照)
  * @property {string} value 部位ラベル
  * @property {number} count 実スロット数(occupiesOther 時は無視)
  * @property {boolean} [occupiesOther] 「指定部位を複数占有」エイリアス
@@ -327,13 +326,13 @@ export function resolvePartAdditions(partAdded, slots) {
  * @property {Array} part part 行配列
  * @property {string} [partRelation] "and" | "or"
  * @property {number} [partOrChoice] or 時に占有する行 index
- * @property {PartAddedRow[]} [partAdded] AE による追加部位行(フェーズ12)
+ * @property {PartAddedRow[]} [partAdded] AE による追加部位行
  * @property {string} [partAltChoice] or 追加行を選んだときの部位キー(空=base を占有)
  */
 
 /**
  * 部位占有を算出する。
- * 照合はキー優先・ラベル後方互換(フェーズ12): スロットの同一性トークンは key(無ければラベル)。
+ * 照合はキー優先・ラベル後方互換: スロットの同一性トークンは key(無ければラベル)。
  * アイテム part 行は partKey で引き、無ければラベルで引く(辞典・既存データはラベルのみ)。
  * AE 追加行(partAdded): and=常に追加占有 / or=partAltChoice で選ばれたとき base 行の代わりに占有。
  * @param {PartSlotDef[]} partSlots キャストの部位スロット集合(実効値=partSlotsEffective を渡す)
@@ -431,7 +430,7 @@ export function computePartOccupancy(partSlots = [], outfits = []) {
     } else {
       for (const row of selectedPartRows(outfit)) consumeRow(row);
     }
-    // and 追加行は択一の結果に関わらず常に占有する(フェーズ12・ユーザー確定)
+    // and 追加行は択一の結果に関わらず常に占有する
     for (const row of addedAnd) consumeAdded(row);
   }
 
@@ -452,7 +451,7 @@ export function computePartOccupancy(partSlots = [], outfits = []) {
 }
 
 /**
- * 実効部位スロット(partSlotsEffective)を合成する純粋関数(フェーズ12)。
+ * 実効部位スロット(partSlotsEffective)を合成する純粋関数。
  * base の partSlots に、AE デルタ(system.partSlot.<部位キー>)と負傷の partSlotMod を加算する。
  * - 照合はキー優先・ラベル後方互換(負傷レジストリの旧ラベル指定も引ける)。
  * - 未知の参照は**正のデルタのときだけ**新規実効スロットとして追加する(負は既存のみ=
@@ -507,7 +506,7 @@ export function buildEffectivePartSlots(baseSlots = [], aeDeltas = {}, woundMods
 /**
  * ホストスロット占有を算出する。準備済みホストの容量(スロット種別ごと)に、準備済みオプションの
  * 消費(parentItemId/parentSlotKind)を当てる。種別は IANUS の意識3種・タップの soft/hard を含む。
- * - **スロット 0 / 無スロットは「何も装備できない」ので拾わない**(2026-06-27 ユーザー確定)。
+ * - **スロット 0 / 無スロットは「何も装備できない」ので拾わない**。
  *   容量>0 のスロットを持つホストだけを候補にし、容量0の種別は出さない。
  * - 装備先が準備済みホスト一覧に無い/そのホストに使えるスロットが無いオプションは数えない(準備ゲート)。
  * kind→表示ラベルの解決は呼び出し側(SLOT_KINDS)に委ねる(本関数は Foundry 非依存を保つ)。
@@ -520,7 +519,7 @@ export function buildEffectivePartSlots(baseSlots = [], aeDeltas = {}, woundMods
  */
 export function computeHostOccupancy(hosts = [], options = []) {
   // ホスト: id -> { name, caps: Map<kind,容量> }。容量>0 の実スロットを積む。
-  // スロットなし/容量0のホストも登録する(便宜スロット「アイテム名」の受け皿になるため。2026-07-23)。
+  // スロットなし/容量0のホストも登録する(便宜スロット「アイテム名」の受け皿になるため。)。
   const hostMap = new Map();
   for (const h of (hosts ?? [])) {
     const id = String(h?.id ?? "").trim();

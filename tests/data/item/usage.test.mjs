@@ -3,7 +3,7 @@ import { MockStringField, MockSchemaField, MockArrayField, MockBooleanField } fr
 
 const { UsageTemplate } = await import("../../../scripts/data/item/common/usage.mjs");
 
-describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド）", () => {
+describe("UsageTemplate.defineSchema()（追加フィールド）", () => {
   const schema = UsageTemplate.defineSchema();
   const entry = schema.actions.element.fields;
 
@@ -12,7 +12,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
     expect(schema.actions.element).toBeInstanceOf(MockSchemaField);
   });
 
-  describe("消費先設定 consumeTargets（全消費は用途設定からのみ・自動スキャン全廃）", () => {
+  describe("消費先設定 consumeTargets（全消費は用途設定からのみ・自動スキャンなし）", () => {
     it("consumeTargets は ArrayField(SchemaField)", () => {
       expect(entry.consumeTargets).toBeInstanceOf(MockArrayField);
       expect(entry.consumeTargets.element).toBeInstanceOf(MockSchemaField);
@@ -26,7 +26,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
       expect(row.itemId.options.initial).toBe("");
       expect(row.resource).toBeInstanceOf(MockStringField);
       expect(row.resource.options.initial).toBe("uses");
-      // 消費数は式(2026-12-13)。負値=回復(リロードの表現)も書ける
+      // 消費数は式。負値=回復(リロードの表現)も書ける
       expect(row.amount).toBeInstanceOf(MockStringField);
       expect(row.amount.options.initial).toBe("1");
     });
@@ -48,7 +48,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
       ]);
     });
 
-    it("migrateData: 残弾の行(射撃の消費・リロードの負値消費)は残す(残弾は 2026-07-19 に別資源として再導入)", () => {
+    it("migrateData: 残弾の行(射撃の消費・リロードの負値消費)は残す(残弾は別資源)", () => {
       const src = UsageTemplate.migrateData({ actions: [{ _id: "a", type: "declaration", consumeTargets: [
         { type: "item", itemId: "", resource: "ammo", amount: -6 },
         { type: "item", itemId: "s1", resource: "uses", amount: 2 },
@@ -60,7 +60,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
     });
   });
 
-  describe("ヴィークル準備時 requiresVehicle（2026-07-18 一般化）", () => {
+  describe("ヴィークル準備時 requiresVehicle", () => {
     it("requiresVehicle は BooleanField で initial false", () => {
       expect(entry.requiresVehicle).toBeInstanceOf(MockBooleanField);
       expect(entry.requiresVehicle.options.initial).toBe(false);
@@ -98,7 +98,7 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
       expect(row.name).toBeInstanceOf(MockStringField);
     });
 
-    it("acquireActorRef（判定系モードの取得対象・2026-07-07=用途側で設定）は SchemaField{uuid, name}", () => {
+    it("acquireActorRef（判定系モードの取得対象・用途側で設定）は SchemaField{uuid, name}", () => {
       expect(entry.acquireActorRef).toBeInstanceOf(MockSchemaField);
       expect(entry.acquireActorRef.fields).toHaveProperty("uuid");
       expect(entry.acquireActorRef.fields).toHaveProperty("name");
@@ -106,8 +106,8 @@ describe("UsageTemplate.defineSchema()（フェーズ11-6 追加フィールド�
   });
 });
 
-describe("UsageTemplate.migrateData()（消費先設定・2026-07-17 親×1互換既定の全廃）", () => {
-  it("consumeTargets を持たない用途にも既定行を足さない（旧・親×1 明示化はユーザー指示で全廃）", () => {
+describe("UsageTemplate.migrateData()（消費先設定・親×1互換既定なし）", () => {
+  it("consumeTargets を持たない用途にも既定行を足さない（旧・親×1 の明示行は補わない）", () => {
     const source = UsageTemplate.migrateData({
       actions: [{ _id: "a1", type: "check" }, { _id: "a2", type: "declaration" }],
     });
@@ -123,10 +123,10 @@ describe("UsageTemplate.migrateData()（消費先設定・2026-07-17 親×1互�
   });
 });
 
-// ─── 防御タイプ(フェーズ17-2)の設定 ───────────────────────────────────────────────
-// 正本: Miracle_Rules「打ち消しの範囲」「防御神業」・Phase_17_Tasks_Detail 17-2。
+// ─── 防御タイプの設定 ───────────────────────────────────────────────
+// 正本: Miracle_Rules「打ち消しの範囲」「防御神業」。
 // 動作は4つ: 打ち消し(negate)/適用前に防ぐ(prevent)/回避(evade)/受けた後に消す(cure)。
-describe("UsageTemplate.defineSchema()（防御タイプの設定・17-2）", () => {
+describe("UsageTemplate.defineSchema()（防御タイプの設定）", () => {
   const entry = UsageTemplate.defineSchema().actions.element.fields;
 
   it("negateMiracle は UUID 配列・空配列はすべての神業", () => {
@@ -162,8 +162,8 @@ describe("UsageTemplate.defineSchema()（防御タイプの設定・17-2）", ()
   });
 });
 
-// ─── 即死・社会戦タイプ(フェーズ17-3)の設定 ────────────────────────────────────
-describe("UsageTemplate.defineSchema()（即死・社会戦タイプの設定・17-3）", () => {
+// ─── 即死・社会戦タイプの設定 ────────────────────────────────────
+describe("UsageTemplate.defineSchema()（即死・社会戦タイプの設定）", () => {
   const entry = UsageTemplate.defineSchema().actions.element.fields;
 
   it("killCategory は StringField・既定 physical（即死の系統: 肉体/精神）", () => {
@@ -183,7 +183,7 @@ describe("UsageTemplate.defineSchema()（即死・社会戦タイプの設定・
   });
 });
 
-describe("破壊タイプ（17-3・神業専用）: 破壊できるアウトフィットの分類", () => {
+describe("破壊タイプ（神業専用）: 破壊できるアウトフィットの分類", () => {
   const entry = UsageTemplate.defineSchema().actions.element.fields;
 
   it("destroyableCategories は ArrayField(StringField)（大分類キー・小分類キーの混在＝repairableCategories と同じキー空間）", () => {

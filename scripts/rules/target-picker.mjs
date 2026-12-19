@@ -1,5 +1,5 @@
 /**
- * @fileoverview 対象選択リストの純ロジック(2026-07-21 ユーザー指示)。
+ * @fileoverview 対象選択リストの純ロジック。
  *
  * 判定要求・報酬点の配布・RL 任意ダメージ付与・RL 任意の状態/効果付与の4つで、
  * 対象の選び方を**同じ形式**に統一する。リストへの追加は「選択したアクター」「ターゲットした
@@ -63,7 +63,7 @@ export function moveTarget(list, from, to) {
 
 /**
  * 判定要求カードの対象行(`{actorId, actorName}`)へ写す。
- * 判定要求はアクター登録方式(2026-07-19)で actorId を持つため、uuid から ID を取り出す。
+ * 判定要求はアクター登録方式で actorId を持つため、uuid から ID を取り出す。
  * @param {?Array<{uuid:string,name:string}>} list
  */
 export function toCheckRequestTargets(list) {

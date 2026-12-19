@@ -1,5 +1,5 @@
                 <div class="tab outfits" data-group="primary" data-tab="outfits">
-                    {{!-- 攻撃・パリーに使う武器と防御力(2026-11-28 改修)。どれも装備の状態から決まる値で、選ぶ候補はこの一覧の
+                    {{!-- 攻撃・パリーに使う武器と防御力。どれも装備の状態から決まる値で、選ぶ候補はこの一覧の
                          準備済みの武器・全身義体。未選択＝生身。防御力は準備済みの防具・義体と搭乗中ヴィークルの合計。
                          サイドバーの CS・AR と同じ作り: 攻撃は左の縦線から左寄せ、パリーは右の縦線から右寄せの鏡写し、防御力は中央。
                          武器名は銘の下線の端で折り返し、2行分の欄の下揃え。未設定の値は暗い「—」 --}}
@@ -39,7 +39,7 @@
                     {{/if}}
                     <div class="tnx-section-header">
                         <h3>所有アウトフィット</h3>
-                        {{!-- 追加は閲覧モードでも出す(編集できる人だけ・2026-11-30 ユーザー裁定) --}}
+                        {{!-- 追加は閲覧モードでも出す(編集できる人だけ) --}}
                         {{#if isEditable}}
                         <a class="item-control item-create" data-action="addOutfit" title="アウトフィットを追加">
                             <i class="fas fa-plus"></i> 追加
@@ -63,18 +63,18 @@
                             {{#each group.items as |row|}}
                             <div class="outfit-row{{#if row.isNested}} outfit-row--option{{#if row.isLastOption}} outfit-row--last-option{{/if}}{{/if}}" data-item-id="{{row._id}}">
                                 <div class="outfit-row-main">
-                                    {{!-- ゲージ持ちの行は名前とゲージの二段(2026-08-31 ユーザー提案=見切れの構造的解消) --}}
+                                    {{!-- ゲージ持ちの行は名前とゲージの二段(見切れの構造的解消) --}}
                                     <span class="outfit-col--name{{#if row.slotGauges.length}} outfit-col--name-tiered{{/if}}"><span class="outfit-name-line"><a class="squeeze-text check-trigger {{row.brokenClass}}" data-action="startSkillCheck" data-item-id="{{row._id}}">{{row.displayName}}</a>{{#if row.housingAreaRank}}<span class="outfit-area-badge outfit-area-badge--{{row.housingAreaRank.key}}" title="住宅エリア：{{row.housingAreaRank.label}}">{{row.housingAreaRank.label}}</span>{{/if}}</span>{{#if row.slotGauges.length}}<span class="outfit-gauge-line">{{#each row.slotGauges}}<span class="outfit-slot-gauge outfit-slot-gauge--{{this.kind}}{{#if this.over}} is-over{{/if}}">{{#each this.pips}}<i class="tnx-pip{{#if this.on}} on{{/if}}{{#if this.over}} over{{/if}}"></i>{{/each}}<b class="tnx-pip-count">{{this.used}}/{{this.capacity}}</b></span>{{/each}}</span>{{/if}}</span>
                                     {{#each row.colValues as |col|}}
                                     <span class="outfit-col--{{col.key}}"><span class="squeeze-text">{{col.value}}</span></span>
                                     {{/each}}
                                     <span class="outfit-col--flags">
-                                        {{!-- サービス/バックグラウンドは必ず準備・携帯=携帯/準備トグルを出さない(2026-07-18) --}}
+                                        {{!-- サービス/バックグラウンドは必ず準備・携帯=携帯/準備トグルを出さない --}}
                                         {{#unless row.hidePrepareToggles}}
                                         {{#unless row.isResidence}}
                                         <button type="button" class="outfit-flag-btn{{#if row.system.isCarrying}} active{{/if}}" data-action="toggleOutfitFlag" data-flag="isCarrying" title="携帯中"><i class="fa-solid fa-suitcase"></i></button>
                                         {{/unless}}
-                                        {{!-- 部位「-」は準備できない=準備トグルを出さない(準備不要で常時適用・2026-07-09) --}}
+                                        {{!-- 部位「-」は準備できない=準備トグルを出さない(準備不要で常時適用) --}}
                                         {{#unless row.system.isPartless}}
                                         <button type="button" class="outfit-flag-btn{{#if row.system.isPreparedEffective}} active{{/if}}" data-action="toggleOutfitFlag" data-flag="isPrepared" title="準備済み" {{#if row.prepareToggleDisabled}}disabled{{/if}}><i class="fa-solid fa-shield-halved"></i></button>
                                         {{/unless}}

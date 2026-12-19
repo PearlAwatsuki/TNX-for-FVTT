@@ -9,7 +9,7 @@ const board = {
 const p = (x, y) => ({ x: 200 + x * 600, y: 100 + y * 400 });
 const stages = (...points) => measureAreaPath(board, points).stages;
 
-describe("エリア盤面：ユーザー指定の段階と距離", () => {
+describe("エリア盤面：指定した段階と距離", () => {
     it("長方形の中を大きく動いても無料、境界を微小量越えれば1", () => {
         expect(stages(p(0.01, 0.01), p(0.99, 0.99))).toBe(0);
         expect(stages(p(0.999, 0.5), p(1.001, 0.5))).toBe(1);

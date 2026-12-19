@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// 攻撃に使ったスタイル技能のスタイルで、受けるダメージを変えるキー(2026-12-13 計画 タスク7)
+// 攻撃に使ったスタイル技能のスタイルで、受けるダメージを変えるキー
 const { parseEffectTargetKey, damageTakenChangeMatches, skillStyleKeys } = await import("../../../scripts/data/item/helpers.mjs");
 
 describe("damage.fromStyleSkill.<スタイル>", () => {

@@ -8,25 +8,25 @@
  *   presentAccessCard - アクセスカード提示（既存）
  *   checkResult    - PL → GM: 判定結果を送信し要求カード(checkRequest)を更新する
  *   treatmentApply - PL → GM: 治療/回復の状態除去を委譲する（対象の所有権がない場合）
- *   (messagePatch は 2026-11-27 にソケットから外し、要求者を Foundry が保証する User フラグの
- *    依頼(authority-request.mjs)へ移した。ソケットでは受け付けない＝送信者を偽った書換えの入口を塞ぐ)
- *   cutAdvance     - PL → GM: カット進行の「手番終了」を委譲する（フェーズ13-4。
- *                    メインターンの手番プレイヤーは Combat ドキュメントのフラグを更新
+ *   (messagePatch はソケットでは受け付けず、要求者を Foundry が保証する User フラグの
+ *    依頼(authority-request.mjs)で受ける＝送信者を偽った書換えの入口を塞ぐ)
+ *   cutAdvance     - PL → GM: カット進行の「手番終了」を委譲する
+ *                    （メインターンの手番プレイヤーは Combat ドキュメントのフラグを更新
  *                    できないため、GM クライアントが advanceCut を代行する）
- *   commitActionRank - PL → GM: メジャーアクションの AR の消費の記録(arCommitted)を委譲する（2026-11-27。
- *                    プロセス終了時に本人へ AR−1＋CSカレント0）
+ *   commitActionRank - PL → GM: メジャーアクションの AR の消費の記録(arCommitted)を委譲する
+ *                    （プロセス終了時に本人へ AR−1＋CSカレント0）
  *   sessionSceneCard - PL → GM: 切り札のシーン消費化に伴う「現在のシーンカード」の記録を
- *                    委譲する（フェーズ14-2。実行状態=ワールド設定は GM しか書けない）
+ *                    委譲する（実行状態=ワールド設定は GM しか書けない）
  *   sessionTeam    - PL → GM: チーム宣言（結成・参加・離脱）を委譲する
- *                    （フェーズ14-5。宣言はいつでも可＝プレイヤーも行うため）
- *   teamExit       - PL → GM: 手動退場（チームの退場連動込み）を委譲する（2026-08-23。
- *                    連動時はチームメイトのアクターを更新するため activeGM が代行）
- *   infoDisclose   - PL → GM: 情報収集判定の自動開示を委譲する（フェーズ14-9。開示の正本＝
+ *                    （宣言はいつでも可＝プレイヤーも行うため）
+ *   teamExit       - PL → GM: 手動退場（チームの退場連動込み）を委譲する
+ *                    （連動時はチームメイトのアクターを更新するため activeGM が代行）
+ *   infoDisclose   - PL → GM: 情報収集判定の自動開示を委譲する（開示の正本＝
  *                    アクトジャーナルのフラグは GM しか書けないため）
  *   passHandCard   - PL → GM: 手札から手札へのカード受け渡しを委譲する（手札は本人+GM のみ
  *                    OWNER のため、非所有者は相手の手札にカードを作成できない）
  *
- * **受理条件**(2026-09-07): ソケットは接続中の任意のクライアントが任意のペイロードを投げられる。
+ * **受理条件**: ソケットは接続中の任意のクライアントが任意のペイロードを投げられる。
  * アクターを書き換える委譲は `_authorizeDelegation` を通してから実処理へ入る。委譲は
  * 「**対象**の所有権が無い」から起きるので対象側は検証条件にできない——検証するのは
  * **行為者側**(修理する人・治療する人・宣言した人)を要求者が操作できるか、である。
@@ -210,8 +210,8 @@ export class TnxSocketHandler {
         });
 
         // FS 支援判定: 支援判定は結果確定で自動適用する(メジャー記帳＋成功なら対象へ支援 AE(進行 +1)を
-        // 付与。AR−1＋CS0 はイニシアチブ終了時に一般則で適用・2026-07-26/08-05)。手動ボタンではなく機械的な
-        // 帰結のため(2026-07-24 ユーザー確定)。他の checkRequest では no-op。
+        // 付与。AR−1＋CS0 はイニシアチブ終了時に一般則で適用)。手動ボタンではなく機械的な
+        // 帰結のため。他の checkRequest では no-op。
         if (flags.focusSystemKind === "support") {
             const { autoApplyFocusSupport } = await import("../focus-system/result.mjs");
             await autoApplyFocusSupport(message, actorId);
@@ -221,7 +221,7 @@ export class TnxSocketHandler {
     /**
      * 判定結果を GM へ送信するヘルパー（PL 側から呼ぶ）。
      * GM 自身が判定した場合、socket.emit は自クライアントに届かないため直接処理する
-     * (未処理だと要求カードにボタンが残り再判定できてしまう=2026-07-08 修正)。
+     * (未処理だと要求カードにボタンが残り再判定できてしまう)。
      *
      * @param {string} messageId  対象 ChatMessage ID
      * @param {string} actorId    判定を行ったキャスト Actor ID
@@ -240,7 +240,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── treatmentApply（フェーズ12・治療） ───────────────────────────────────
+    // ─── treatmentApply（治療） ───────────────────────────────────
 
     /** 治療成功による状態除去を GM クライアントが代行する(複数 GM 接続時は activeGM のみ)。 */
     static async _onTreatmentApply(data) {
@@ -248,7 +248,7 @@ export class TnxSocketHandler {
         await applyTreatmentDelegated(data);
     }
 
-    // ─── miracleSwap（17-6・《神出鬼没》） ────────────────────────────────────────
+    // ─── miracleSwap（《神出鬼没》） ────────────────────────────────────────
 
     /** 宿主との状態の入れ替えを GM クライアントが代行する(複数 GM 接続時は activeGM のみ)。 */
     static async _onMiracleSwap(data) {
@@ -272,7 +272,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── repairApply（フェーズ12・修理・2026-07-18） ──────────────────────────────
+    // ─── repairApply（修理） ──────────────────────────────
 
     /** 修理成功による故障解除を GM クライアントが代行する(複数 GM 接続時は activeGM のみ)。 */
     static async _onRepairApply(data) {
@@ -290,7 +290,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── modificationApply（16-4・改造） ───────────────────────────────────────
+    // ─── modificationApply（改造） ───────────────────────────────────────
 
     /** 改造成功による改造行の適用を GM クライアントが代行する(複数 GM 接続時は activeGM のみ)。 */
     static async _onModificationApply(data) {
@@ -308,7 +308,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── cutAdvance（カット進行の手番終了委譲・フェーズ13-4） ─────────────────────
+    // ─── cutAdvance（カット進行の手番終了委譲） ─────────────────────
 
     /**
      * プレイヤーの「次へ」(スポット送り)/「手番終了」を GM クライアントが代行する
@@ -335,7 +335,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── 割り込み(挿入メイン)の委譲・フェーズ13-5 ─────────────────────────────────
+    // ─── 割り込み(挿入メイン)の委譲 ─────────────────────────────────
     // combatant/combat のフラグ更新は GM 権限が要るため、非 GM は GM(activeGM)へ委譲する。
 
     /** 割り込み許可の付与を GM が代行する。要求者が付与元アクターの所有者であることを検証する。 */
@@ -396,7 +396,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── commitActionRank（AR の消費の決定の委譲・2026-11-27） ────────────────
+    // ─── commitActionRank（AR の消費の決定の委譲） ────────────────
     // arCommitted は combat フラグのため GM 権限が要る。メジャーアクションを行った非 GM は activeGM へ
     // 委譲し、GM が本人の combatant を現プロセスの arCommitted に積む(プロセス終了時に AR−1＋CSカレント0)。
 
@@ -419,7 +419,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── sessionSceneCard（切り札→現在のシーンカード記録の委譲・フェーズ14-2） ────
+    // ─── sessionSceneCard（切り札→現在のシーンカード記録の委譲） ────
     // 切り札のシーン消費化はプレイヤークライアントで起きるが、実行状態(ワールド設定
     // sessionState)は GM しか書けないため、activeGM が記録を代行する。
 
@@ -437,10 +437,10 @@ export class TnxSocketHandler {
         await markAppearanceCheckUsed(data.actorId, data.sceneId);
     }
 
-    // ─── sessionTeam（チーム宣言の委譲・フェーズ14-5） ────────────────────────
+    // ─── sessionTeam（チーム宣言の委譲） ────────────────────────
     // チームを組む宣言はいつでも可(プレイヤーも行う)が、実行状態(ワールド設定)は GM しか
     // 書けないため activeGM が代行する。join/leave は要求者が対象アクターの所有者である
-    // ことを検証する。旧「チームで登場/退場」op は 2026-08-22 のオミットで廃止。
+    // ことを検証する。
 
     /** チーム宣言(結成・参加・離脱)を GM クライアントが代行する。 */
     static async _onSessionTeam(data) {
@@ -465,7 +465,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── teamExit（手動退場の委譲・2026-08-23 チームの退場連動） ───────────────
+    // ─── teamExit（手動退場の委譲・チームの退場連動） ───────────────
     // PL のトークン削除起点の退場は、連動時にチームメイトのアクター(登場フラグ)を更新する
     // 必要があるため activeGM が代行する。要求者が対象アクターの所有者であることを検証し、
     // 連動対象(チームメンバー)は GM 側で再解決する(クライアントの主張を信用しない)。
@@ -488,7 +488,7 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── infoDisclose（情報収集判定の自動開示の委譲・フェーズ14-9） ────────────
+    // ─── infoDisclose（情報収集判定の自動開示の委譲） ────────────
     // 開示の正本(アクトジャーナルのフラグ)は GM しか書けないため activeGM が代行する。
     // 開示は開くだけで閉じない(単調・冪等)ため、検証は要求者の存在確認に留める。
 
@@ -509,11 +509,11 @@ export class TnxSocketHandler {
         });
     }
 
-    // ─── messagePatch（メッセージ更新の汎用委譲・2026-07-16 一本化） ──────────────
+    // ─── messagePatch（メッセージ更新の汎用委譲） ──────────────
 
     /** メッセージ更新を RL クライアントが代行する(自スコープの flags と content=カード本文、
-     *  および whisper=リアクションカードの公開切替(シークレット解除・2026-07-18)のみ受理。
-     *  再判定の置き換え着地は本文の差し替えを含む=2026-07-14)。依頼は User フラグ経由のみ。 */
+     *  および whisper=リアクションカードの公開切替(シークレット解除)のみ受理。
+     *  再判定の置き換え着地は本文の差し替えを含む)。依頼は User フラグ経由のみ。 */
     static async commitMessagePatch(data) {
         const message = game.messages.get(data?.messageId);
         if (!message || !data?.patch) throw new Error("更新先のチャットが見つかりません。");
@@ -526,12 +526,10 @@ export class TnxSocketHandler {
     }
 
     /**
-     * ChatMessage の自スコープフラグ/本文を更新する**唯一の経路**(2026-07-16 一本化)。
-     * GM か作者は直接 update・それ以外は RL へ依頼して結果を待つ(2026-11-27: 依頼が届かなかったことを
+     * ChatMessage の自スコープフラグ/本文を更新する**唯一の経路**。
+     * GM か作者は直接 update・それ以外は RL へ依頼して結果を待つ(依頼が届かなかったことを
      * 黙って捨てない)。依頼できなかったときは通知して false を返し、呼び出し側の処理は続ける
-     * (HEAD までのソケット委譲と同じく、カードの記帳が後続の操作を止めない)。従来は攻撃カード・
-     * ダメージカード・リアクションカード・事後修正・効果適用済み・BSドロー結果がそれぞれ
-     * 「isGM/isAuthor で update / emit」を複製していた。
+     * (カードの記帳が後続の操作を止めない)。
      * @param {ChatMessage} message 更新するメッセージ
      * @param {object} patch 更新パス(生パス。flags.<scope>.* か content のみ)
      * @param {string|null} [flagPrefix] 省略形: patch のキーを flags.<scope>.<flagPrefix>.<キー> に展開する

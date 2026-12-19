@@ -1,5 +1,5 @@
 /**
- * カバーリングを攻撃のカードのボタンから起動する(2026-12-12 計画 タスク11)。
+ * カバーリングを攻撃のカードのボタンから起動する。
  * 「カバーリング」はダメージカードを出す前なら常に出し、誰でも押せる。押した人が操作しているキャラクターの
  * カバーリング用途で、カバーされていない全対象(そのキャラクター自身を除く)から選んだ対象をカバーする。
  * 命中かどうかは問わない。アイテムからカバーリング用途を使ったときは、ボタンから使うよう知らせる。
@@ -143,7 +143,7 @@ describe("カバーの判定の完了", () => {
         const { patch } = table({ messages: [message] });
         await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetIndex: 0, skillIds: ["s1"] }, { success: true }, { coverer });
         expect(patch).toHaveBeenCalled();
-        // カバーの判定に組み合わせた技能も残す(条件 covering.self・案9)
+        // カバーの判定に組み合わせた技能も残す(条件 covering.self)
         expect(patch.mock.calls[0][1].targets[0].coveredBy).toEqual({ uuid: "Actor.me", name: "me", skillIds: ["s1"] });
     });
     it("判定の間に対象が命中でなくなっていれば、カバーしない", async () => {

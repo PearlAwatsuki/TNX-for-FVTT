@@ -9,7 +9,7 @@ const R = (over = {}) => ({
   reactorName: "R", isSelf: false, ...over,
 });
 
-describe("resolveTargetDefense()（複数リアクション併存の防御合成・2026-07-18）", () => {
+describe("resolveTargetDefense()（複数リアクション併存の防御合成）", () => {
   it("成立した攻撃が達成値0でも不成立のパリーは同値勝利を得ない", () => {
     const defend = suitMismatch => resolveTargetDefense(0, { selfDecision: "reacted", reactions: [
       { mode: "parry", achievement: 0, established: !suitMismatch, suitMismatch, parryGuard: 4 },
@@ -120,7 +120,7 @@ describe("resolveTargetDefense()（複数リアクション併存の防御合成
   });
 });
 
-describe("resolveOpenReactions()（対象のない対決判定へのリアクションの最高値解決・2026-07-18）", () => {
+describe("resolveOpenReactions()（対象のない対決判定へのリアクションの最高値解決）", () => {
   it("リアクション0件= 失敗しない・結果なし", () => {
     expect(resolveOpenReactions(10, [])).toEqual({ failed: false, effective: null });
   });

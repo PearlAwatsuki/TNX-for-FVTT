@@ -1,10 +1,10 @@
 /**
- * @fileoverview アクトシートの判定要求・報酬点プリセット(フェーズ12-5・2026-07-20)。
+ * @fileoverview アクトシートの判定要求・報酬点プリセット。
  *
  * シナリオに記載のある判定要求・前金を事前に書いておき、卓では選ぶだけで起動できるようにする。
  * 保存先はアクトシート(JournalEntry)の flags(既存のアクトシートと同じ持ち方)。
  *
- * **対象アクターはプリセットに含めない**(2026-07-20 ユーザー確定)——卓の状況で変わるため
+ * **対象アクターはプリセットに含めない**——卓の状況で変わるため
  * 起動時に選ぶ。
  */
 
@@ -43,7 +43,7 @@ export function presetLabel(preset, index, kindLabel) {
 }
 
 /**
- * 判定要求プリセットの指定技能キー列(2026-08-12・複数指定に対応)。
+ * 判定要求プリセットの指定技能キー列(複数指定に対応)。
  * 旧形式(単数 `identificationKey`)は 1 件として読む——**一括書き換えはしない**ので、
  * 技能を足し引きした行から順に配列で保存される(情報項目の使用技能と同じ読み替え方式)。
  * @param {?object} preset
@@ -79,7 +79,7 @@ export function bountyPresetToForm(preset) {
     };
 }
 
-/** 判定要求プリセットの新規行(指定技能は複数可・2026-08-12)。 */
+/** 判定要求プリセットの新規行(指定技能は複数可)。 */
 export function newCheckRequestPreset() {
     return {
         id: randomID(),
@@ -98,21 +98,21 @@ export function newBountyPreset() {
 }
 
 /**
- * シナリオテキストの新規行(2026-08-09 にテキストタブから RL プリセットへ合流)。
+ * シナリオテキストの新規行(にテキストタブから RL プリセットへ合流)。
  * 名前欄は他のプリセットの `label` と同じ役割だが、既存データのキー名 `title` を保つ。
  */
 export function newScenarioTextPreset() {
     return { id: randomID(), title: "", content: "" };
 }
 
-/** ダメージの決め方(固定/カード算出・2026-07-24)。不正・未指定は固定に落とす。 */
+/** ダメージの決め方(固定/カード算出)。不正・未指定は固定に落とす。 */
 const DAMAGE_MODES = ["fixed", "card"];
 const resolveDamageMode = (mode) => (DAMAGE_MODES.includes(mode) ? mode : "fixed");
 
 /**
  * ダメージ付与プリセット → 付与フォームの値。**対象アクターは含めない**。
  * `mode`(固定/カード)も保存・再現する——カード系ギミックを丸ごと保存できるようにするため
- * (2026-07-24。既存プリセットは無印＝固定扱いで後方互換)。
+ * (既存プリセットは無印＝固定扱いで後方互換)。
  * @param {object} preset
  */
 export function damagePresetToForm(preset) {
@@ -133,7 +133,7 @@ export function newDamageGrantPreset() {
 /**
  * 効果付与プリセットの新規行。
  *
- * 効果は**実体をプリセットに持つ**(2026-07-21 設計確定)。参照ではなく実体にするのは、
+ * 効果は**実体をプリセットに持つ**。参照ではなく実体にするのは、
  * アクトのページを持ち出せば効果も付いてくる・供給元の削除で孤児が出ない、の2点による。
  * 中身は標準の効果シートで組む(`effect-authoring.mjs`)。
  */

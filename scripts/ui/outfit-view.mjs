@@ -1,10 +1,9 @@
 /**
- * @fileoverview アウトフィットの閲覧表示ビルダー(フェーズ16-2 で共通化)。
+ * @fileoverview アウトフィットの閲覧表示ビルダー。
  *
  * ルルブ表記順のサマリ({label, value} 行=「購／隠／攻／受…」の略号行)を組み立てる。
- * 元は TokyoNovaOutfitSheet._prepareView 内のローカル実装だったが、辞典ブラウザの
- * アウトフィットカードとアクターシートのアイテム・ツールチップが同じ行を必要とする
- * ため、単体関数へ切り出した(シート・ブラウザ・ツールチップの3読者が共用)。
+ * 辞典ブラウザのアウトフィットカードとアクターシートのアイテム・ツールチップが
+ * 同じ行を必要とするため、単体関数にしてある(シート・ブラウザ・ツールチップの3読者が共用)。
  *
  * 表示は AE 込み実効値(total)を優先して読む(表示は全箇所実効値の規約)。辞典アイテム
  * (AE 未適用)では total が無く base がそのまま出る=辞典の素値表示になる。
@@ -43,7 +42,7 @@ export function formatWeaponRangeLabel(range) {
 /**
  * 隠匿値の表示文字列。
  *
- * 「制御値」(2026-09-07 ユーザー裁定): 隠匿値はキャラクターの制御値**そのもの**になる。ただし
+ * 「制御値」: 隠匿値はキャラクターの制御値**そのもの**になる。ただし
  * **どの**制御値かは、知覚判定で相手が使用したスートで決まるため、アイテム単体では確定しない
  * ——静的な表示では「解説参照」と同じくラベルで示す。
  *
@@ -111,14 +110,14 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
     else if (system.buy.mode === "value") buy = `${num(system.buy.total ?? system.buy.value)}／${expLabel}`;
     else buy = `-／${expLabel}`;
 
-    // 隠匿値／危険値(住宅オプション・住宅アクセサリは危険値なし=隠匿値のみ・2026-07-09)
+    // 隠匿値／危険値(住宅オプション・住宅アクセサリは危険値なし=隠匿値のみ)
     const hideVal = hideLabel(system.hide, system.isDisguisedHide);
     const penaltyVal = mvOpt(system.appearancePenalty);
     const noPenaltyCategory = system.minorCategory === "housingOption" || system.minorCategory === "housingAccessory";
     const hideFull = noPenaltyCategory ? `${hideVal}` : `${hideVal}／${penaltyVal}`;
 
     const hack = mv(system.hack);
-    // 部位表記: 部位キーの逆引きで現在ラベルへ解決し、AE 追加行(partAdded)も併記する(フェーズ12)
+    // 部位表記: 部位キーの逆引きで現在ラベルへ解決し、AE 追加行(partAdded)も併記する
     const part = formatPartDesignation(
         resolvePartRowsForDisplay(system.part, partSlotsCtx, resolveHostName),
         system.partRelation, system.partOptional,
@@ -137,9 +136,9 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
         return fmtNum(slot.count.total ?? slot.count.value);
     };
 
-    // 型ごとに概要の項目と順序が異なる(2026-06-12〜13 ユーザー確定)
-    // width: 各行のセル幅。ルルブ実紙面の配置を型ごとに固定で踏襲する(2026-08-31 提供
-    // p34/62/88/91/120/126/129/145/171/241)——"full"=1行1セル(防(S／P／I)等の複合値と
+    // 型ごとに概要の項目と順序が異なる
+    // width: 各行のセル幅。ルルブ実紙面の配置を型ごとに固定で踏襲する
+    // (p34/62/88/91/120/126/129/145/171/241)——"full"=1行1セル(防(S／P／I)等の複合値と
     // 単独行)、"third"=1/3幅3連(タップのソ|ハ|CS・最小単位の購|隠|電制)、省略=1/2幅ペア。
     // スラッシュ区切りの複合値を途中で割らないための配置(幅不足の実測昇格は表示側 fit が担う)
     const rows = [];
@@ -191,7 +190,7 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
             push("サ", mvOpt(system.cycle), "full");
             push("ソ", countOf("software"), "third");
             push("ハ", countOf("hardware"), "third");
-            // ゴースト時読み飛ばしフラグONのCS修正は原作の括弧書き「CS：（-20）」を再現(2026-07-02)
+            // ゴースト時読み飛ばしフラグONのCS修正は原作の括弧書き「CS：（-20）」を再現
             const csLabel = mvOpt(system.combatSpeedMod);
             push("CS", (system.combatSpeedModGhostIgnore && csLabel !== "-") ? `（${csLabel}）` : csLabel, "third");
             push("電制", hack); push("部位", part);
@@ -232,7 +231,7 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
             push("購", buy, "third"); push("隠", hideFull, "third");
             push("電制", hack, "third"); push("部位", part, "full");
     }
-    // 式神装備: タイプを「部位」の1つ前に挿入する(10-2)。実効フラグで判定(フェーズ12)。
+    // 式神装備: タイプを「部位」の1つ前に挿入する。実効フラグで判定。
     // タイプ・部位とも単独行(ルルブ p241=STYLE SECTION の式神カードの配置)
     if (readFlag(system, "isShiki")) {
         const typeRow = { label: "タイプ", value: SHIKI_TYPES[system.shikiType] ?? "-", full: true };

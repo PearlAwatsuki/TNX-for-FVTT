@@ -12,7 +12,7 @@ const matchesKey = (item, key) => item.system.identificationKey === key
     || (item.system.isSubstitute && (item.system.substituteTarget ?? []).includes(key));
 
 /**
- * リアクションする本人が受けている効果のどれかが、対決不可へのリアクションを許しているか(2026-12-09)。
+ * リアクションする本人が受けている効果のどれかが、対決不可へのリアクションを許しているか。
  * 〈運命の輪Ⅱ〉〈コールディフェンス〉のように、他のキャラクターがリアクションの直前に使い、その判定を
  * 対決不可にも行えるようにする効果(効果の印 ignoresUnopposable・持続は「次の1回の判定まで」)。
  * 無効化・抑止された効果は数えない(純関数)。
@@ -30,9 +30,9 @@ export function effectsAllowUnopposable(effects) {
 /**
  * 選んだ手段で資格を問うリアクションの種類(純関数)。
  * - "reaction": 対決欄のドッジ・パリー以外の手段。ドッジかパリーの行があれば(物理攻撃)、物理攻撃への
- *   リアクションを加える(2026-12-12 ユーザー指示=物理攻撃へのリアクションも「リアクション」一つに統一)
+ *   リアクションを加える(物理攻撃へのリアクションも「リアクション」一つに統一)
  * - "open": 対決欄のすべての手段(物理攻撃なら物理攻撃へのリアクションも)
- * - "check": 攻撃以外の判定へのリアクション(対決でない判定へのリアクション・2026-12-12)
+ * - "check": 攻撃以外の判定へのリアクション(対決でない判定へのリアクション)
  * - それ以外: その手段だけ
  */
 export function reactionMethodsFor(mode, rows = []) {
@@ -48,7 +48,7 @@ export function reactionMethodsFor(mode, rows = []) {
  * 実際の参加技能だけを使う最終検証。候補の探索も必ずこの関数で検算する。
  * allowsUnopposable = 本人が受けている効果が対決不可へのリアクションを許している(effectsAllowUnopposable)
  * hasVehicle・operateSkillKey = 準備済みのヴィークルと、その操縦技能の識別キー。ドッジ・移動妨害・離脱妨害への
- * リアクションは、一般技能の「ヴィークル準備時」の印で使える技能が切り替わる(usableInVehicleState・2026-12-12)
+ * リアクションは、一般技能の「ヴィークル準備時」の印で使える技能が切り替わる(usableInVehicleState)
  */
 export function resolveReactionQualification({ base, participants = [], usage, mode, rows = [], hasVehicle = false,
     operateSkillKey = "", allowsUnopposable = false }) {
@@ -64,7 +64,7 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     if (conflict) return fail(timingConflictMessage(conflict));
     if (mode !== "other" && usage?.type !== "reaction") return fail("リアクション用途を選択してください。");
     // 対決不可へのリアクション: 用途か、参加した技能のどれかか、受けている効果が許していればよい
-    // (2026-12-05 技能の許可へ・2026-12-09 効果の許可を追加)
+    // (技能の許可へ)
     if (confrontationHasCannot(rows) && !allowsUnopposable && !usage?.ignoresUnopposable
         && !skills.some(s => s.system.ignoresUnopposable === true))
         return fail("この判定は対決不可です。");
@@ -96,9 +96,9 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     const named = (mode === "reaction" || mode === "open")
         && confrontationSkillRows(rows).some(r => !r.asterisk && skills.some(s => matchesKey(s, r.key)));
     const methods = reactionMethodsFor(mode, rows);
-    // ※は従来どおり指定技能による入口。統合ボタンの無印技能も独立の対決条件。
+    // ※は指定技能による入口。統合ボタンの無印技能も独立の対決条件。
     // 資格はベースの技能(アクションかどうかを問わない)と、組み合わせた非アクションのスタイル技能から得る。
-    // 一般技能は、ヴィークルの状態でその手段に使えるものだけ(2026-12-12)
+    // 一般技能は、ヴィークルの状態でその手段に使えるものだけ
     const vehicle = { prepared: hasVehicle, operateSkillKey };
     const qualifies = (skill, method) => qualifiesForReaction(skill.system, method) && usableInVehicleState(skill, method, vehicle);
     const qualifiedMethods = methods.filter(method => qualifies(base, method)
@@ -195,7 +195,7 @@ const comboMethods = skill => (skill.system.comboSkill ?? []).map(r => r?.value)
 const usedAlone = skill => (skill.system.comboSkill ?? []).some(r => r?.value === "single");
 
 /**
- * リアクションの入口で選べる手段(純関数・2026-12-12 ユーザー指示)。入口は「リアクション」一つで、
+ * リアクションの入口で選べる手段(純関数)。入口は「リアクション」一つで、
  * 一覧に「ドッジ：」「パリー：」の印を付けた組み合わせを並べる。
  * - "attack"(攻撃・対決の対象として)・"open"(対象の無い対決): 対決欄にドッジ・パリーがあればそれぞれと、
  *   「リアクション」(それ以外の手段。物理攻撃なら物理攻撃へのリアクション)
@@ -211,7 +211,7 @@ export function reactionModesFor(scope, rows = []) {
 export const SYNTHETIC_REACTION_USAGE = Object.freeze({ _id: null, type: "reaction", skillRefs: [], confrontation: [] });
 
 /**
- * リアクションに使える技能の組み合わせの一覧(純関数・2026-12-12 ユーザー指示「一覧には組み合わせを出すべき」)。
+ * リアクションに使える技能の組み合わせの一覧(純関数)。
  * 手段ごとに、レベル1以上の各技能をベースにして、合法な組み合わせを探す。
  * - 技能の用途: リアクション用途(判定)があればそれ、無ければ保存しない用途(用途を持たない技能でもよい)。
  *   用途のベースは effectiveBaseSkillId(非アクション技能の用途はベースに別の技能を指せる)。

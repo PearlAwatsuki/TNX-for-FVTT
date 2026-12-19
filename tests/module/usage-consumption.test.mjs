@@ -8,11 +8,11 @@ const { consumeKeyTargetName, resolveConsumeRows, resolveConsumeRowsForActor, bu
 const skill = (id, { isLimit = true, max = 3, spent = 1, name = "技能" } = {}) => ({
   id, type: "styleSkill", name, system: { uses: { isLimit, max, spent } },
 });
-// 神業も汎用 uses に一本化(2026-07-18)
+// 神業も汎用 uses
 const miracle = (id, { isLimit = true, max = 2, spent = 1, name = "神業" } = {}) => ({
   id, type: "miracle", name, system: { uses: { isLimit, max, spent } },
 });
-// 射撃武器は使用回数と残弾の**2つの資源**を同時に持ちうる(2026-07-19 ユーザー裁定)。
+// 射撃武器は使用回数と残弾の**2つの資源**を同時に持ちうる。
 // 残弾は uses と同型: 装弾数=ammo.max・撃った数=ammo.spent
 const weapon = (id, {
   uses = { isLimit: false, max: 0, spent: 0 },
@@ -61,7 +61,7 @@ describe("付与AEによる実効装弾数", () => {
   });
 });
 
-describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）", () => {
+describe("resolveConsumeRows()（消費先設定の解決）", () => {
   it("item/self/uses(制限あり): kind uses・残量 = max - spent・itemId は親", () => {
     const [row] = resolveConsumeRows(
       [{ type: "item", itemId: "", resource: "uses", amount: 1 }],
@@ -73,7 +73,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
     expect(row.itemId).toBe("p1");
   });
 
-  it("item/self/uses: 最大値が式なら実効値 maxTotal から残量を出す(2026-08-09「レベル回」)", () => {
+  it("item/self/uses: 最大値が式なら実効値 maxTotal から残量を出す", () => {
     const levelTimes = {
       id: "p1", type: "styleSkill", name: "技能",
       system: { uses: { isLimit: true, max: "@item.self.system.levelTotal", maxTotal: 3, spent: 1 } },
@@ -160,7 +160,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
     expect(rows[0].key).not.toBe(rows[1].key);
   });
 
-  it("item/itemId/quantity: kind quantity・残量=現在個数・最大=常備化個数(2026-07-19 追加)", () => {
+  it("item/itemId/quantity: kind quantity・残量=現在個数・最大=常備化個数", () => {
     const items = {
       c1: { id: "c1", type: "general", name: "手榴弾", system: { isConsumption: true, quantity: { value: 2, max: 3 } } },
     };
@@ -192,7 +192,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
     expect(plan).toEqual([{ actorId: "actor1", itemId: "w1", kind: "ammo", amount: 1 }]);
   });
 
-  it("消費数はロックしない(2026-07-18): 未設定のみ 1・0/負値(=使用回数の回復)はそのまま", () => {
+  it("消費数はロックしない: 未設定のみ 1・0/負値(=使用回数の回復)はそのまま", () => {
     const rows = resolveConsumeRows(
       [
         { type: "item", itemId: "", resource: "uses" },              // 未設定 → 1
@@ -216,7 +216,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
     void applyConsumptionPlan; // 適用側の 0..max クランプは実機検証(game 依存)
   });
 
-  describe("actionRank（AR の消費・2026-07-12＝パリー専用自動化の置換）", () => {
+  describe("actionRank（AR の消費・パリー専用自動化の置換）", () => {
     it("カット進行中: kind ar・払える量は今の AR から終了時に決まっている分を引いた残り・itemId はセンチネル @ar", () => {
       const [row] = resolveConsumeRows(
         [{ type: "actionRank", amount: 1 }],
@@ -231,7 +231,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
       expect(row.label).toBe("AR");
     });
 
-    it("カット進行外: 消費不可＝残量 0 扱いで原則ブロック（AR を消費する能力は進行外では使えない・2026-07-12 ユーザー訂正）", () => {
+    it("カット進行外: 消費不可＝残量 0 扱いで原則ブロック（AR を消費する能力は進行外では使えない）", () => {
       const [row] = resolveConsumeRows(
         [{ type: "actionRank", amount: 1 }],
         { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 3, maxTotal: 3, inCombat: false } },
@@ -271,7 +271,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
       expect(plan).toEqual([{ actorId: "actor1", itemId: "@ar", kind: "ar", amount: 1, index: 0 }]);
     });
 
-    it("AR を0未満にはできない: 2の消費は AR が2あれば払える・終了時に決まっている分があれば足りない（2026-11-27）", () => {
+    it("AR を0未満にはできない: 2の消費は AR が2あれば払える・終了時に決まっている分があれば足りない", () => {
       const resolve = pending => resolveConsumeRows(
         [{ type: "actionRank", amount: 2 }],
         { parentItem: skill("p1"), getItem: () => null, actionRank: { value: 2, maxTotal: 3, inCombat: true, pending } },
@@ -290,7 +290,7 @@ describe("resolveConsumeRows()（消費先設定の解決・2026-07-18 再編）
     });
   });
 
-  describe("bounty（報酬点の消費・2026-09-23）", () => {
+  describe("bounty（報酬点の消費）", () => {
     it("kind bounty・残量 = bountyBase + bounty・itemId はセンチネル @bounty", () => {
       const [row] = resolveConsumeRows(
         [{ type: "bounty", amount: 2 }],
@@ -390,7 +390,7 @@ describe("buildConsumptionPlan()（消費プランの構築）", () => {
   });
 });
 
-describe("deriveConsumeTargets()（自動入力の消費行導出・2026-07-18 item/resource へ）", () => {
+describe("deriveConsumeTargets()（自動入力の消費行導出・item/resource へ）", () => {
   it("isLimit つき参加技能×1 のみ導出する（親は itemId 空=このアイテム自身）", () => {
     const skills = [
       skill("parent1", { isLimit: true }),
@@ -405,7 +405,7 @@ describe("deriveConsumeTargets()（自動入力の消費行導出・2026-07-18 i
     ]);
   });
 
-  it("制限つきが1つも無ければ空（旧・親×1 既定はユーザー指示で全廃）", () => {
+  it("制限つきが1つも無ければ空（親×1 の既定行は補わない）", () => {
     expect(deriveConsumeTargets("p", [skill("p", { isLimit: false }), skill("a", { isLimit: false })]))
       .toEqual([]);
   });
@@ -445,7 +445,7 @@ describe("matchSharedItem()（分身→本体の同一能力照合・Troops.md �
   });
 });
 
-describe("使用武器の残弾(攻撃に使う武器・2026-12-09)", () => {
+describe("使用武器の残弾(攻撃に使う武器)", () => {
   const plain = weapon("w1", { name: "コンシール", ammo: { isLimit: true, max: 2, spent: 0 } });
   const fa = { ...weapon("w2", { name: "AKR48", ammo: { isLimit: true, max: 1, spent: 0 } }), system: { ...weapon("w2").system, ammo: { isLimit: true, max: 1, spent: 0 }, isFullAuto: true } };
   const free = weapon("w3", { name: "自動給弾", ammo: { isLimit: false, max: 0, spent: 0 } });
@@ -457,7 +457,7 @@ describe("使用武器の残弾(攻撃に使う武器・2026-12-09)", () => {
       "@weaponsQty": "使用武器（個数）" });
   });
 
-  it("使用武器（個数）: 使用武器のうち消費アイテムのものだけが、個数の行になる(2026-12-13)", () => {
+  it("使用武器（個数）: 使用武器のうち消費アイテムのものだけが、個数の行になる", () => {
     const knife = { id: "w4", type: "weapon", name: "投げナイフ", system: { isConsumption: true, quantity: { value: 2, max: 3 }, ammo: { isLimit: false } } };
     const rows = resolveConsumeRows([{ type: "item", itemId: "@weaponsQty", resource: "quantity", amount: 1 }],
       { parentItem: skill("p1"), getItem: () => null, attackWeapons: [knife, plain] });

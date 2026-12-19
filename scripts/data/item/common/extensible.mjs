@@ -4,8 +4,8 @@
  * 使用 Item type: weapon / ianus / tron / tap / vehicle / residence
  * SystemDataModel.mixin() の引数として各 Item DataModel に合成して使う。
  *
- * フェーズ6-2 で旧 slot[]({label, value, optionId[]})からプール方式に再設計
- * (2026-06-12 ユーザー確定)。ルールの正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md
+ * スロットはプール方式(旧 slot[]({label, value, optionId[]})は使わない)。
+ * ルールの正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md
  *
  * - 装備される側のスロットに名前は基本的にない(一律「スロット」= kind: normal)。
  *   例外は IANUS の意識スロット 3 種(表層意識/深層意識/無意識)と、
@@ -20,8 +20,8 @@ import { SystemDataModel } from "../../abstract.mjs";
 import { modeValueField } from "../helpers.mjs";
 
 /**
- * スロット種別(2026-06-12 ユーザー確定)。
- * outfitName(アイテム名)は**便宜スロット**(2026-07-23 ユーザー確定): スロットを持たないホストへ
+ * スロット種別。
+ * outfitName(アイテム名)は**便宜スロット**: スロットを持たないホストへ
  * 名前指定で装備するオプション用に「アイテム名スロットが1つある」扱いにする仮想種別。ホストの
  * slots[] には保存されず(SLOT_PRESETS にも入れない)、オプション側 parentSlotKind としてのみ現れ、
  * 占有計算 computeHostOccupancy が容量1で扱う(=対象1つにつき1個の制限が占有で自動的に効く)。

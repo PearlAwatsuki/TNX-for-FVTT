@@ -1,7 +1,7 @@
 /**
- * @fileoverview TokyoNovaGuestSheet - ゲスト Actor シート(フェーズ11-3)
+ * @fileoverview TokyoNovaGuestSheet - ゲスト Actor シート
  *
- * ゲストはセッション履歴以外データ的にキャストと同一(2026-07-03 確定)のため、
+ * ゲストはセッション履歴以外データ的にキャストと同一のため、
  * 共通基底(TnxCharacterSheetBase)をそのまま用いる。差異は——
  * - EXP・セッション履歴を持たない(SHEET_FEATURES.exp=false・専用シェルに履歴タブなし)
  * - それ以外(報酬点・ライフパス・部位管理・戦闘タブ・ゴースト・判定起動)はキャストと同機能
@@ -23,6 +23,6 @@ export class TokyoNovaGuestSheet extends TnxCharacterSheetBase {
         },
     };
 
-    /** ゲストは EXP・セッション履歴・ライフパスなし(2026-07-03 再訂正)。部位管理はキャスト同様に持つ */
+    /** ゲストは EXP・セッション履歴・ライフパスなし(再訂正)。部位管理はキャスト同様に持つ */
     static SHEET_FEATURES = { exp: false, history: false, lifePath: false, parts: true };
 }

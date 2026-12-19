@@ -67,14 +67,14 @@ function buildRemovalPlan(patient, effects) {
         const kind = getConditionKinds(e)[0];
         const def = CONDITION_KINDS[kind];
         // 表示は名前の書式規約に従う(戦闘不能のタグ＝［］・BS/負傷などの名前＝「」)。
-        // **負傷(ダメージ)を［］でくくらない**——戦闘不能と読み違えるため(2026-09-07 ユーザー指示)
+        // **負傷(ダメージ)を［］でくくらない**——戦闘不能と読み違えるため
         if (kind) conditionLabels.push(conditionDisplayName(kind, { quote: true }));
         else effectLabels.push(`「${e.name}」`);
         if (def?.type === "wound") {
             addWoundRange(e);
         } else if (def?.group === "incapacitation") {
-            // 戦闘不能=元となる負傷(ダメージ)ごと治療する(2026-07-13 ユーザー確定。戦闘不能は
-            // ダメージそのもの=2026-07-09 裁定・医療の治療と同じ扱い)。孤立(手動付与)は単体除去
+            // 戦闘不能=元となる負傷(ダメージ)ごと治療する(戦闘不能は
+            // ダメージそのもの=医療の治療と同じ扱い)。孤立(手動付与)は単体除去
             const woundId = e.flags?.[SYSTEM_ID]?.woundSource || "";
             const wound = woundId ? patient.effects.get(woundId) : null;
             if (wound) addWoundRange(wound);
@@ -170,7 +170,7 @@ async function promptRecoverySelection(patient, candidates) {
 }
 
 /** 回復対象(1体)を解決する: ターゲット中のキャラクター(先頭)・いなければ自分(し忘れの自動解決・
- *  2026-07-19 ユーザー裁定=対象欄の値では分岐・ブロックしない)。
+ *  対象欄の値では分岐・ブロックしない)。
  *  複数ターゲット時は先頭の1体(回復は1体対象・数の自動化はしない)。 */
 function resolveRecoveryPatient(actor) {
     return resolveTargetedOrSelf(actor);
@@ -195,12 +195,11 @@ async function applyRecoveryRemoval(patient, removeIds, actorUuid = null) {
 }
 
 /**
- * 治療用途を使用する(アイテムロールから・2026-07-17 タイプ化)。実行形式は用途の設定
+ * 治療用途を使用する(アイテムロールから・タイプ化)。実行形式は用途の設定
  * (executionForm): 宣言=即時除去/判定=判定へ(完了継続で除去)。
  * 治療メニュー(状態クリック)起点は prebound 文脈(患者・クリック状態が確定済み)で呼ばれ、
- * 対象解決と回復対象の選択をスキップする(2026-07-18 一本化。範囲照合は入口=startTreatment が
- * ダメージインスタンスの kind 集合で済ませている——負傷行クリックにタグ範囲の用途が合致する
- * 組み合わせがあるため、ここでクリック状態単体の範囲を再検査しない)。
+ * 対象解決と回復対象の選択をスキップする(除去する範囲は入口=startTreatment が
+ * ダメージインスタンスへ展開済み)。
  * @param {Item} item 治療タイプの用途を持つアイテム
  * @param {object} usage type="treatment" の用途エントリ
  * @param {?{patientUuid:string, effectId:string}} [prebound] 治療メニュー起点の確定済み文脈
@@ -211,7 +210,7 @@ export async function useRecovery(item, usage, prebound = null, { asOther = null
 
     let patient;
     let selected;
-    // 神業の治癒(17-2): 用途の親が神業なら印のゲートを通れる。受けたシーンの比較は上演中のシーン
+    // 神業の治癒: 用途の親が神業なら印のゲートを通れる。受けたシーンの比較は上演中のシーン
     const byMiracle = item.type === "miracle";
     const currentScene = currentSceneRef();
     if (prebound) {
@@ -237,28 +236,28 @@ export async function useRecovery(item, usage, prebound = null, { asOther = null
     }
     const plan = buildRemovalPlan(patient, selected);
 
-    // 宣言形(判定なし・実行形式は用途の設定=2026-07-17): 消費(使用時に確定・適用)→即除去
+    // 宣言形(判定なし・実行形式は用途の設定=): 消費(使用時に確定・適用)→即除去
     if (executionFormOf(usage) !== "check") {
         const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
         const usesPlan = await promptConsumption(actor, rows, { name: item.name });
         if (usesPlan === null) return;
         await applyConsumptionPlan(usesPlan);
         if (!await applyRecoveryRemoval(patient, plan.removeIds, actor.uuid)) return;
-        // 回復したことは、**その使用を表しているカードの帰結行**として出す(2026-09-07 ユーザー指示)——
-        // 帰結だけの短いカードを別に出さない。神業の治癒(17-2)は神業カード(神業の使用を卓に提示する・
-        // 使用ログの記帳点・17-5)、それ以外は他の宣言用途と同じアイテムの解説カード
+        // 回復したことは、**その使用を表しているカードの帰結行**として出す——
+        // 帰結だけの短いカードを別に出さない。神業の治癒は神業カード(神業の使用を卓に提示する・
+        // 使用ログの記帳点)、それ以外は他の宣言用途と同じアイテムの解説カード
         const outcome = recoveryOutcome(patient.name, plan);
         if (item.type === "miracle") {
             await postMiracleCard(item, { asOther, outcome });
         } else {
             await item.postDescriptionCard({ outcome });
         }
-        return true; // 発動した(神業の要求カードが使用済みを記録する・17-4)
+        return true; // 発動した(神業の要求カードが使用済みを記録する)
     }
 
     // 判定(check): 共通前段(不備検知・参加技能・報酬点・消費・適用効果・目標値)で解決して通常の
-    // 判定フローへ(2026-07-16 一本化。従来この経路だけ適用効果・再判定可能・報酬点ブロックを
-    // 読み落としていた)。目標値は発動タブの設定に一本化(2026-07-13)——解説参照/その他の式には
+    // 判定フローへ(適用効果・再判定可能・報酬点ブロックもここで読む)。
+    // 目標値は発動タブの設定が正——解説参照/その他の式には
     // 選択した状態の @condition.magnitude/@condition.woundValue を注入する
     const base = await buildUsageCheckContext(actor, item, usage, {
         targetValueExtra: { condition: { magnitude: plan.magnitude, woundValue: plan.woundValue } },
@@ -283,7 +282,7 @@ export async function useRecovery(item, usage, prebound = null, { asOther = null
 /**
  * 回復判定の完了継続(TnxCheckFlow._execute から)。成功で除去・失敗はそのまま。
  * 目標値なし(成否 null)は達成値の報告のみで除去せず、適用は卓裁定(結果カードから判断)。
- * 回復したことは**判定結果カードの帰結行**として刻む(2026-09-07 ユーザー指示・別カードを出さない)。
+ * 回復したことは**判定結果カードの帰結行**として刻む(別カードを出さない)。
  * 失敗は結果カード自身が「失敗」と示すため、帰結行は刻まない。
  * @param {{patientUuid:string, removeIds:string[], conditionLabel:string, effectLabel:string}} ctx
  * @param {object} result 判定結果
@@ -297,7 +296,7 @@ export async function resolveRecoveryFromCheck(ctx, result, { messageId = null }
 
     if (!await applyRecoveryRemoval(patient, ctx.removeIds, ctx.actorUuid)) return;
     const message = messageId ? game.messages.get(messageId) : null;
-    // 旧いカードの再判定スナップショットは label 1本(状態のみ)——そのまま状態の名前として読む
+    // 古いカードの再判定スナップショットは label 1本(状態のみ)——そのまま状態の名前として読む
     const outcome = recoveryOutcome(patient.name, {
         conditionLabel: ctx.conditionLabel ?? ctx.label ?? "", effectLabel: ctx.effectLabel ?? "",
     });

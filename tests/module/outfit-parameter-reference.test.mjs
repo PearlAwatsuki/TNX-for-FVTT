@@ -94,7 +94,7 @@ describe("解説参照と自由分類の表示", () => {
     expect(groupOutfitEntries(items).flatMap(g => g.minors.flatMap(m => m.entries))).toEqual(items);
     expect(JSON.stringify(buildOutfitCard(items[1]))).toContain("独自大分類／独自小分類");
   });
-  it("辞典カードは企業を持つ(名前の上に出す・2026-12-10)", () => {
+  it("辞典カードは企業を持つ(名前の上に出す)", () => {
     expect(buildOutfitCard({ name: "x", type: "weapon", system: { buy: { mode: "none" }, company: "千早" } }).company).toBe("千早");
     expect(buildOutfitCard({ name: "x", type: "weapon", system: { buy: { mode: "none" } } }).company).toBe("");
   });

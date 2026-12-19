@@ -1,12 +1,12 @@
 /**
- * @fileoverview CharacterBaseDataModel - キャラクター級 Actor の共通基底(フェーズ11-3 共通基底化)
+ * @fileoverview CharacterBaseDataModel - キャラクター級 Actor の共通基底
  *
  * 使用 template: biography + attributes + actorBase
  * cast / guest が共有するフィールド(partSlots・報酬点・生身・weaponRefs・
  * handMaxSizeMod・outfitMod 等)と派生値パイプライン(prepareDerivedData・AE 適用・
  * アウトフィット集計・CS/AR 実効値)を持つ。
  * cast 固有＝セッション履歴クラスタ(ownerUserId / syncWithOwner / history / exp)と lifePath は
- * cast.mjs が追加する(ゲストが持たないのはこの2群のみ＝2026-07-03 確定・同日再訂正)。
+ * cast.mjs が追加する(ゲストが持たないのはこの2群のみ)。
  */
 
 import { SYSTEM_ID } from "../../../constants.mjs";
@@ -28,7 +28,7 @@ import { parsePlainNumber, evaluateFormulaSync, buildFormulaData } from "../../.
 export const ABILITY_KEYS = ["reason", "passion", "life", "mundane"];
 
 export class CharacterBaseDataModel extends SystemDataModel.mixin(
-  // UsageTemplate: 技能の組み合わせ(アクター内用途=system.actions・2026-11-29)。用途の形はアイテムの用途と同じ
+  // UsageTemplate: 技能の組み合わせ(アクター内用途=system.actions)。用途の形はアイテムの用途と同じ
   BiographyTemplate, AttributesTemplate, ActorBaseTemplate, UsageTemplate
 ) {
   /** 基礎ランクを保持し、ID剥奪が有効な間だけ実効ランクを変更する。 */
@@ -43,9 +43,9 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const fields = foundry.data.fields;
     return {
       ...super.defineSchema(),
-      // 部位スロット集合(フェーズ10)。ゲーム設定のプリセットを新規キャストへ流し込む。
+      // 部位スロット集合。ゲーム設定のプリセットを新規キャストへ流し込む。
       // 占有計算の母数。value=部位ラベル、count=保有スロット数。キャスト側で追加/削除可。
-      // key=部位キー(フェーズ12): AE(system.partSlot.<キー>)・アイテム part 行(partKey)・
+      // key=部位キー: AE(system.partSlot.<キー>)・アイテム part 行(partKey)・
       //   エイリアス(targetKey)からの安定参照。表示は常にラベルへ逆引きする。
       //   既存データへの付与は migratePartSlotKeys(ready 一回)が行う。
       // occupiesOther=「指定部位を複数占有」エイリアス(両手持ち=片手持ち×2 等)。
@@ -63,7 +63,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         })
       ),
       isGhost:    new fields.BooleanField({ initial: false }),
-      // 宿主(17-6・カゲムシャ): スタイル説明「カゲムシャはアクトごとに“宿主”を決定する。これは RL が決定する。
+      // 宿主(カゲムシャ): スタイル説明「カゲムシャはアクトごとに“宿主”を決定する。これは RL が決定する。
       // もし適切なゲストがいない場合、キャストから選択してもよい」。キャラクターの関係(アクト中の状態)なので
       // 神業やスタイルではなくアクターに置く(カゲムシャのスタイルを持つキャスト/ゲスト)。RL がシートで設定し、
       // アクト終了の境界で消える。name は削除済みアクターのフォールバック表示のみ(表示はライブ解決)。
@@ -74,10 +74,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       }),
       bounty:     new fields.NumberField({ initial: 0, integer: true }),
       bountyBase: new fields.NumberField({ initial: 0, integer: true }),
-      // 生身のデータ(フェーズ9定義・フェーズ10-6で正式化/2026-07-02 裁定)。生身はアイテムとして
+      // 生身のデータ。生身はアイテムとして
       // 用意しない(部位「-」=準備不可のため)——攻撃力 I+0・受け値 0 をアクターのデータとして保持する。
-      // 全身義体・生身変更装備(isFleshChange)はこの生身を「書き換える」(正本 Outfits.md「生身の変更」)。
-      // 防御 0 は防具・義体なしの合計 0 で自然に表現される(baseDefence は将来の種別別素値用に残置)。
+      // 全身義体・生身変更装備(isFleshChange)はこの生身を「書き換える」(正本 Outfits.md「全身義体・生身変更装備による生身の変更」)。
+      // 防御 0 は防具・義体なしの合計 0 で自然に表現される(baseDefence は種別ごとの素の防御値で、既定は 0)。
       baseAttack: new fields.SchemaField({
         damageType: new fields.StringField({
           required: true,
@@ -98,17 +98,17 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         mod:   new fields.NumberField({ initial: 0 }),
       }),
       appearanceModifier: new fields.NumberField({ initial: 0, integer: true }),
-      // 戦闘タブの「攻撃で使用」「パリーで使用」(フェーズ10-6・2026-07-02 裁定)。
+      // 戦闘タブの「攻撃で使用」「パリーで使用」。
       // 攻撃用とパリー用で別々に、準備済みの武器/全身義体/生身変更装備を選べる。
       // 空文字=未変更の生身(baseAttack/baseGuard)が既定。
-      // **attackItemId は攻撃の使用武器の一本目**(2026-07-13 ユーザー確定・旧「表示のみ」を上書き):
+      // **attackItemId は攻撃の使用武器の一本目**:
       // 攻撃フロー・用途シートの表示・射程「武器」の解決が読む(attack-weapons.mjs)。
       // 用途の weaponRefs は2本目以降の追加分(複数武器合算能力)。
       weaponRefs: new fields.SchemaField({
         attackItemId: new fields.StringField({ initial: "" }),
         parryItemId:  new fields.StringField({ initial: "" }),
       }),
-      // 手札上限への AE 修正(KI-020・層③)。手札上限の権威は User flag にあるが User は
+      // 手札上限への AE 修正(層③)。手札上限の権威は User flag にあるが User は
       // DataModel/AE を持てないため、所有 cast の AE がここに着地し(ADD)、
       // resolveEffectiveHandMaxSize が所有ユーザーの cast から合算する。
       handMaxSizeMod: new fields.NumberField({ initial: 0, integer: true }),
@@ -125,14 +125,12 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
 
   /**
    * @override
-   * 能力値・制御値の最終実効値(total / totalControl)を派生計算で一本化する。
-   * これまでシート表示・判定・mundane 算出が各自で同じ式を再計算しており(うち判定は
-   * 実在しない system.equipped フィルタでスタイル基本値が欠落していた、KI-021)、
-   * ここを単一の真実とする。各消費箇所は system.<key>.total / .totalControl を読む。
+   * 能力値・制御値の最終実効値(total / totalControl)を派生計算で求める。
+   * シート表示・判定・mundane 算出は同じ式を再計算せず、ここを単一の真実とする。各消費箇所は system.<key>.total / .totalControl を読む。
    *
-   * outfitMod / appearanceModifier はフックでの DB 書き戻し(syncing)をやめ、ここで
-   * 携帯中アウトフィットから都度算出する(B-2)。能力値 total が outfitMod を読むため先に計算する。
-   * 値バフ(AE)は _applyEffectBuffs が total へ直接適用する(フェーズ9-3 v2、effectMod 着地は廃止)。
+   * outfitMod / appearanceModifier は DB に書き戻さず、ここで
+   * 携帯中アウトフィットから都度算出する。能力値 total が outfitMod を読むため先に計算する。
+   * 値バフ(AE)は _applyEffectBuffs が total へ直接適用する。
    */
   prepareDerivedData() {
     super.prepareDerivedData?.();
@@ -142,17 +140,17 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const styleItems = this.parent?.items?.filter(i => i.type === "style") ?? [];
     this._prepareAbilityTotals(styleItems);
     // バフ(ActiveEffect)を total へ直接適用 → コンディション(衰弱・酩酊)の全制御値減 → 0clamp
-    // 生身のダメージ種別の実効値(2026-07-13): 既定=素値。上書き AE はこの後の適用パスで乗る
+    // 生身のダメージ種別の実効値: 既定=素値。上書き AE はこの後の適用パスで乗る
     if (this.baseAttack) this.baseAttack.damageTypeTotal = this.baseAttack.damageType || "I";
-    // 部位スロットの AE デルタ(フェーズ12・system.partSlot.<部位キー>)。適用パスが積む
+    // 部位スロットの AE デルタ(system.partSlot.<部位キー>)。適用パスが積む
     this.partSlotDeltas = {};
-    // キャラクターの防御力への加算(2026-12-13・system.characterDefence.<S|P|I>)。適用パスが積む
+    // キャラクターの防御力への加算(system.characterDefence.<S|P|I>)。適用パスが積む
     this.characterDefence = { S: 0, P: 0, I: 0 };
-    // プレアクトで獲得する報酬点への修正(案3・2026-12-14・system.bounty.preact)。適用パスが積む
+    // プレアクトで獲得する報酬点への修正(system.bounty.preact)。適用パスが積む
     this.bountyPreactMod = 0;
-    // 使用回数の最大値(式可・2026-08-09)をアクター文脈で確定してから AE を乗せる。**順序が意味を持つ**:
-    // 式は AE 適用前の値を読む(「レベル回」は AE でレベルが上がっても増えない=ユーザー裁定)。
-    // AE(system.uses.max)は下の適用パスで実効値 uses.maxTotal へ着地する(KI-038)
+    // 使用回数の最大値(式可)をアクター文脈で確定してから AE を乗せる。**順序が意味を持つ**:
+    // 式は AE 適用前の値を読む(「レベル回」は AE でレベルが上がっても増えない)。
+    // AE(system.uses.max)は下の適用パスで実効値 uses.maxTotal へ着地する
     computeUsesMaxTotalForActor(this.parent);
     this._applyEffectBuffs();
     this._applyConditionControlPenalty();
@@ -161,8 +159,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       this[key].totalControl = Math.max(0, this[key].totalControl);
       this[key].totalControlReaction = Math.max(0, this[key].totalControlReaction ?? this[key].totalControl);
     }
-    // 実効部位スロット(フェーズ12): base + AE デルタ + 負傷 partSlotMod。占有計算・装備先候補が読む。
-    // 負傷合成は従来シート側で行っていたものをここへ一本化した(base の partSlots は編集用に不変)。
+    // 実効部位スロット: base + AE デルタ + 負傷 partSlotMod。占有計算・装備先候補が読む。
+    // 負傷の合成もここで行う(base の partSlots は編集用に不変)。
     // 無視ゲート済み(effectIgnored)の負傷の partSlotMod は効かない=getEffectiveConditions 経由。
     this.partSlotsEffective = buildEffectivePartSlots(
       this.partSlots, this.partSlotDeltas, gatherPartSlotMods(getEffectiveConditions(this.parent)));
@@ -170,10 +168,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.combatSpeed.inCombat     = isActorInStartedCombat(this.parent);
     this.combatSpeed.displayTotal = resolveCombatSpeedDisplayTotal(this.combatSpeed, this.combatSpeed.inCombat);
     // AR 実効付与値の 0clamp(AE(ar.max)適用後に確定)。表示はカット進行中のみ現在AR・
-    // それ以外は「なし」(付与型のためカット進行外は値を持たない・2026-07-03 裁定)——
+    // それ以外は「なし」(付与型のためカット進行外は値を持たない)——
     // 表示分岐はテンプレート側(inCombat)で行う。
     this.actionRank.maxTotal = Math.max(0, this.actionRank.maxTotal);
-    // 【AR】を −1 する効果の後も0未満にしない(AR に0未満の値は無い・2026-12-14)
+    // 【AR】を −1 する効果の後も0未満にしない(AR に0未満の値は無い)
     this.actionRank.value = Math.max(0, Number(this.actionRank.value) || 0);
     this.actionRank.inCombat = this.combatSpeed.inCombat;
     // 使用回数の最大値の 0clamp・整数化(AE の減算/乗算で負値・端数が生じうる)
@@ -183,7 +181,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
   /**
    * 能力値・制御値の実効値(total / totalControl)を書き込む(AE 適用前の base 合計)。
    * 既定はキャスト式: growth + Σ(スタイル基本値×レベル) + mod + outfitMod。
-   * トループは「スタイル基本値＋トループレベル」式でオーバーライドする(troop.mjs・2026-07-03 確定)。
+   * トループは「スタイル基本値＋トループレベル」式でオーバーライドする(troop.mjs)。
    */
   _prepareAbilityTotals(styleItems) {
     const outfitMod = this.outfitMod ?? {};
@@ -202,7 +200,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
   }
 
   /**
-   * コンディション(BS)による全制御値の減少を totalControl に適用する(フェーズ9-4)。
+   * コンディション(BS)による全制御値の減少を totalControl に適用する。
    * 衰弱・酩酊。アクター自身＋全所有アイテムの effects から condition を読む。0clamp は呼び出し側。
    */
   _applyConditionControlPenalty() {
@@ -212,7 +210,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // 衰弱(数字なし)=対応1能力値のみ、衰弱(-数字)・酩酊=全制御値。
     const conditions = getEffectiveConditions(actor).filter(c => !c.effectIgnored);
     const { all, byAbility } = gatherConditionControlPenalty(conditions);
-    // リアクションの判定での制御値(ignore.bs.<種別>.reaction で無視するBSを除く・案12)。判定フローが読む
+    // リアクションの判定での制御値(ignore.bs.<種別>.reaction で無視するBSを除く)。判定フローが読む
     const reactionPenalty = gatherConditionControlPenalty(
       getEffectiveConditions(actor, { reaction: true }).filter(c => !c.effectIgnored));
     for (const key of ABILITY_KEYS) {
@@ -224,14 +222,14 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
   }
 
   /**
-   * 値バフ(ActiveEffect)を v2 キー文法で解決して**実効値 total へ直接適用**する(フェーズ9-3 v2)。
+   * 値バフ(ActiveEffect)を v2 キー文法で解決して**実効値 total へ直接適用**する。
    * 対象スコープ: ability/control(キャラ値)・self(素のパラメータキー=効果が乗るアイテム自身)。
    *   category/skill(アイテム狙い)は物理転送が担い、ここでは適用しない。条件 [path op value] も評価する。
    * モード(ADD/OVERRIDE/MULTIPLY 等)は effect.apply でネイティブ処理し、priority 順に適用。
    *
    * - **判定バフ(check./controlCheck.)・ダメージ対象バフ(damage.vs*)は実行時に評価する別系統**の
    *   ためここでは扱わない(対象が見えないため値バフとして焼き込めない)。
-   * - アクター自身＋全所有アイテムの effects を走査。**自動適用ゲート**(2026-07-13 再設計):
+   * - アクター自身＋全所有アイテムの effects を走査。**自動適用ゲート**:
    *   「効果を対象に自動適用」オフのアイテム上の効果=使用時付与用ペイロードは収集しない
    *   (effectAutoApplies)。「準備先(親アイテム)に適用」の効果は準備先への転送コピーが担うため
    *   供給元自身は適用しない。アイテム/能力値の base→total は既に算出済みで、ここで total を
@@ -242,7 +240,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
     const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree"]);
-    // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え・2026-07-13)。
+    // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
     const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal"]);
     const isStringScope = (parsed) => parsed.scope === "baseAttackType" || STRING_OVERRIDE_PATHS.has(parsed.path ?? "");
@@ -271,8 +269,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
 
     // 適用先へ展開(条件評価込み)。値はまだ評価しない(bearer を持ち回る)
     const apps = [];
-    const nameApps = [];     // 名前装飾(フェーズ12・キー name)
-    const partAddApps = [];  // 部位行の追加(フェーズ12・system.part.<部位キー>)
+    const nameApps = [];     // 名前装飾(キー name)
+    const partAddApps = [];  // 部位行の追加(system.part.<部位キー>)
     for (const { effect, change, parsed, bearer } of entries) {
       const identity  = effect.flags?.[SYSTEM_ID]?.effectId || effect.id;
       const stackable = effect.flags?.[SYSTEM_ID]?.stackable === true;
@@ -299,14 +297,14 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       }
     }
 
-    // 値の式参照(2026-07-10): change.value がリテラル数値でなく式(@system.*・@item.<識別キー>.*・
+    // 値の式参照: change.value がリテラル数値でなく式(@system.*・@item.<識別キー>.*・
     // 相対 @item.self/@item.parent)なら評価する。式値はリテラル値の AE 適用後の total を参照するため
-    // 「リテラル先→式後」の2フェーズで適用する(式値どうしは相互参照しない=ユーザー確定・順不同で確定)。
+    // 「リテラル先→式後」の2フェーズで適用する(式値どうしは相互参照しない・順不同で確定)。
     const literalApps = [];
     const formulaApps = [];
     const stringApps = [];
     for (const app of apps) {
-      // 特性フラグ(フェーズ12): 着地が <フラグ>Total ならオン/オフの上書き。値は真偽として解釈し、
+      // 特性フラグ: 着地が <フラグ>Total ならオン/オフの上書き。値は真偽として解釈し、
       // モード不問で常に上書き(数値評価・式は通さない)。解釈不能な値は無視
       if (!app.isString && AE_FLAG_TOTAL_PATHS.has(app.totalPath)) {
         const b = parseBooleanFlagValue(app.change.value);
@@ -353,19 +351,19 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         ((a.change.priority ?? getModeNum(a.change) * 10) - (b.change.priority ?? getModeNum(b.change) * 10)));
       for (const app of finalApps) {
         const { change, doc, totalPath, value } = app;
-        // 特性フラグ(フェーズ12)は真偽値を直接代入(実効フィールドはスキーマ外・常に上書き)
+        // 特性フラグは真偽値を直接代入(実効フィールドはスキーマ外・常に上書き)
         if (app.isBoolean) {
           foundry.utils.setProperty(doc, `system.${totalPath}`, value === true);
           continue;
         }
         // 文字列の上書き(ダメージ種別等)は effect.apply を経由せず直接代入する:
         // 実効フィールドはスキーマ外のためコアの型キャストに乗らず、モードも常に上書き
-        // (加算は意味を成さない)ため(2026-07-13・「AE が効かない」報告への対処)
+        // (加算は意味を成さない)ため(「AE が効かない」報告への対処)
         if (app.isString) {
           foundry.utils.setProperty(doc, `system.${totalPath}`, String(value));
           continue;
         }
-        // 数値の適用(2026-09-19): 実効フィールドはスキーマ外のため、V14対応では
+        // 数値の適用: 実効フィールドはスキーマ外のため、V14対応では
         // app.effect.apply を呼び出して適用します。
         const mappedChange = { ...change, key: `system.${totalPath}`, value: String(value) };
         if (change.type !== undefined) mappedChange.type = change.type;
@@ -374,7 +372,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     };
 
     // 上限・下限(方式「下げる」「上げる」)は、数字の値・式の値の両方の段の後にまとめて効かせる
-    // (数字の上限の後に式の加算が来て上限を越えないように・2026-12-13)
+    // (数字の上限の後に式の加算が来て上限を越えないように)
     const isClamp = (app) => { const m = getModeNum(app.change); return m === 3 || m === 4; };
     const clampApps = [...literalApps, ...formulaApps].filter(isClamp);
     // フェーズ1: リテラル値を適用(base→total を確定)
@@ -393,7 +391,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const byPriority = (a, b) =>
       ((a.change.priority ?? getModeNum(a.change) * 10) - (b.change.priority ?? getModeNum(b.change) * 10));
 
-    // 部位行の追加(フェーズ12): 値=and/or[:消費数](数省略=1)。非 stackable は
+    // 部位行の追加: 値=and/or[:消費数](数省略=1)。非 stackable は
     // (アイテム, 部位キー, 関係, identity)ごとに1回。実効 part(partAdded)へ積む(base 不変)
     const seenPartAdd = new Set();
     for (const app of partAddApps.sort(byPriority)) {
@@ -413,7 +411,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       app.doc.system.partAdded.push({ key: app.selector, relation, slots, source: app.effect.name });
     }
 
-    // 名前装飾(フェーズ12): priority 順に順次適用。値の {} は現在の名前(直前の結果)に置換、
+    // 名前装飾: priority 順に順次適用。値の {} は現在の名前(直前の結果)に置換、
     // 含まなければそのまま上書き。非 stackable は (アイテム, identity)ごとに1回(先勝ち)。
     // in-memory のみ=シートの名前入力欄は _source.name を編集するため焼き込まれない
     const seenName = new Set();
@@ -439,18 +437,18 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       case "ability": return [{ doc: actor, totalPath: `${parsed.path}.total` }];
       case "control": return [{ doc: actor, totalPath: `${parsed.path}.totalControl` }];
       case "cs": {
-        // CS 3層(フェーズ10-5)。仮想名前空間 system.cs.* → combatSpeed の実効値へ。
+        // CS 3層。仮想名前空間 system.cs.* → combatSpeed の実効値へ。
         // cs.current(CSカレントへのバフ=セットアップ起動のバフ)だけは currentTotal でなく
         // currentBuff へ蓄積する。CSカレントは決定時(セットアップ末)に current へ焼き込んで凍結し、
-        // 以後 AE を毎回足さない(メジャー後0/待機1 が AE で変更されない=2026-07-21 ユーザー確定)。
+        // 以後 AE を毎回足さない(メジャー後0/待機1 が AE で変更されない)。
         const map = { base: "combatSpeed.baseTotal", value: "combatSpeed.valueTotal", current: "combatSpeed.currentBuff" };
         return map[parsed.path] ? [{ doc: actor, totalPath: map[parsed.path] }] : [];
       }
       case "ar":
-        // AR(フェーズ11)。仮想名前空間 system.ar.max → 実効付与値へ。
+        // AR。仮想名前空間 system.ar.max → 実効付与値へ。
         return [{ doc: actor, totalPath: "actionRank.maxTotal" }];
       case "partSlot": {
-        // 部位スロット増減(フェーズ12)。仮想名前空間 system.partSlot.<部位キー> →
+        // 部位スロット増減。仮想名前空間 system.partSlot.<部位キー> →
         // 非スキーマの partSlotDeltas.<キー> へネイティブのモードで効かせ、
         // prepareDerivedData 末尾の buildEffectivePartSlots が base と合成する。
         this.partSlotDeltas ??= {};
@@ -458,21 +456,21 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         return [{ doc: actor, totalPath: `partSlotDeltas.${parsed.selector}` }];
       }
       case "characterDefence":
-        // キャラクターの防御力への加算(2026-12-13)。防具の合計に足す(rules/damage.mjs addCharacterDefence)
+        // キャラクターの防御力への加算。防具の合計に足す(rules/damage.mjs addCharacterDefence)
         this.characterDefence ??= { S: 0, P: 0, I: 0 };
         return [{ doc: actor, totalPath: `characterDefence.${parsed.selector}` }];
       case "bountyPreact":
-        // プレアクトで獲得する報酬点への修正(案3・2026-12-14)。rules/session.mjs buildPreActInit が【外界】に足す
+        // プレアクトで獲得する報酬点への修正。rules/session.mjs buildPreActInit が【外界】に足す
         this.bountyPreactMod ??= 0;
         return [{ doc: actor, totalPath: "bountyPreactMod" }];
       case "baseAttackType":
-        // 生身のダメージ種別上書き(2026-07-13)。実効フィールドへ(素値は不変)
+        // 生身のダメージ種別上書き。実効フィールドへ(素値は不変)
         return [{ doc: actor, totalPath: "baseAttack.damageTypeTotal" }];
       case "self":
-        // 素のパラメータキー(2026-07-13 再設計): 効果が乗るアイテム自身。転送/付与コピーもこの
+        // 素のパラメータキー: 効果が乗るアイテム自身。転送/付与コピーもこの
         // スコープで着地する(コピーは対象アイテム上にあるため bearer=対象)
         if (bearer?.documentName === "Item") return [itemApp(bearer)];
-        // キャラクターに付いた効果で【CSカレント】・【AR】を変える(2026-12-14・ユーザー確定):
+        // キャラクターに付いた効果で【CSカレント】・【AR】を変える:
         // 用途の「適用される効果」で対象に付ける持続「カット中」の上書き AE。実データのキーで書き、
         // CSカレントは実効値 currentTotal へ、AR は現在の AR へ着地する(効果がある間、保存値より優先)
         if (bearer === actor) {
@@ -480,10 +478,9 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
           return actorPath ? [{ doc: actor, totalPath: actorPath }] : [];
         }
         return [];
-      // 識別キー/分類狙いは**乗り先の種別で経路が分かれる**(2026-09-02 ユーザー確定):
+      // 識別キー/分類狙いは**乗り先の種別で経路が分かれる**:
       // - モノ(アウトフィット)=**物理転送**(materializeItemTransfers・素のパラメータキーに
       //   書き換えた実体コピー)が担う。ここで遠隔適用すると転送コピーと二重になるため触らない
-      //   (2026-07-13 ユーザー確定のエンチャント経路をそのまま維持)
       // - キャラクターの一部を表すアイテム(技能・神業)=転送せず**ここで遠隔適用**する。
       //   技能のレベルは「キャラクターが持つ技能のレベル」であってモノの性能ではないため、
       //   効果はキャラクター側に置いたまま実効値(levelTotal 等)へ届かせる
@@ -504,8 +501,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
 
   /**
    * 携帯中アウトフィットから outfitMod(制御値修正・CS修正)・appearanceModifier(危険値合計)を
-   * 派生算出する(B-2)。派生値は永続化せず prepareDerivedData で都度算出するため、
-   * 旧来のフック書き戻し(updateCastOutfitMods / updateCastAppearanceModifier)は撤去した。
+   * 派生算出する。派生値は永続化せず prepareDerivedData で都度算出する。
    * 能力値の reason/passion/life/mundane への outfitMod は常に 0(現行ルール上、
    * アウトフィットは制御値・CS のみ修正する)。
    */
@@ -524,9 +520,9 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
   }
 
   /**
-   * オプションの**実効準備フラグ** isPreparedEffective を派生算出する(課題2・2026-07-23)。
+   * オプションの**実効準備フラグ** isPreparedEffective を派生算出する。
    * ルール: オプションは装備先(親アイテム parentItemId)が準備済みでなければ準備できない
-   * (Outfits.md「装備対象のスロット数がなければ装備できない/対象を準備している時に限り準備可能」)。
+   * (Outfits.md「オプションの準備ゲート」)。
    * = 保存 isPrepared かつ 装備先が存在し準備済み。非オプションは isPrepared と同値。
    * トグルのゲート/連動解除(シート側)に加え、AE・削除など非トグル経路でも状態が古くならないための
    * 派生の安全網。占有計算・入れ子表示・戦闘の使用可否はこの実効値を読む。
@@ -547,10 +543,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
   }
 
   /**
-   * CS 3層の実効値を派生算出する(フェーズ10-5・正本 Combat_Flow.md「実装表現の原則」)。
+   * CS 3層の実効値を派生算出する(正本 Combat_Flow.md「実装表現の原則」)。
    * base/value は「決定値(保存)＋修正値(AE ライブ)」で実効値 baseTotal/valueTotal を都度組み立てる
    * (AE(system.cs.base|value)は _applyEffectBuffs が実効値へ直接効かせる)。
-   * **CSカレントは「一度計算して凍結」モデル**(2026-07-21 ユーザー確定): currentTotal は保存 current の
+   * **CSカレントは「一度計算して凍結」モデル**: currentTotal は保存 current の
    * みで、AE を毎回足さない。cs.current の AE は currentBuff へ蓄積し、決定時(セットアップ末)に
    * `current ← valueTotal + currentBuff` として焼き込む。これによりメジャー後0/待機1 が AE で
    * 変更されず、CS を変える効果は次セットアップの再決定まで CSカレントに出ない。

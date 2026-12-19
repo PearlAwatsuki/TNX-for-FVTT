@@ -3,9 +3,9 @@ import "../setup.mjs";
 
 const { executionFormOf } = await import("../../scripts/rules/usage-types.mjs");
 
-// アイテムロール(activateItemCheck)の候補は**用途を種別で絞らない**(2026-07-19 ユーザー指示
-// 「宣言用途を勝手に除外しないでください」)。旧 usableUsagesOf(フラグ無し宣言を除外)は廃止した
-// ——宣言用途しか持たないアウトフィットがロールできず解説カードに落ちていたため。
+// アイテムロール(activateItemCheck)の候補は**用途を種別で絞らない**
+// (フラグ無し宣言も除外しない。除外すると、宣言用途しか持たないアウトフィットがロールできず
+// 解説カードに落ちる)。
 // ここでは、候補に入った各用途が activateItemCheck の分岐で実行経路を持つこと(=到達不能な
 // 用途が生まれないこと)を、分岐の判別に使う executionFormOf の側から確認する。
 
@@ -27,15 +27,15 @@ describe("executionFormOf()（用途の実行形式＝アイテムロールの�
         expect(executionFormOf({ type: "treatment", executionForm: "declaration" })).toBe("declaration");
     });
 
-    it("NPC取得も用途の executionForm に持つ(2026-12-06 タイプへ再分離)", () => {
+    it("NPC取得も用途の executionForm に持つ", () => {
         expect(executionFormOf({ type: "npcAcquire" })).toBe("check");
         expect(executionFormOf({ type: "npcAcquire", executionForm: "declaration" })).toBe("declaration");
     });
 });
 
-// ─── 神業専用の用途タイプ(フェーズ17-2・2026-09-03 ユーザー提案) ───────────────────────
+// ─── 神業専用の用途タイプ ───────────────────────
 // 「神業アイテムにしか表示されず、神業アイテムではこれ以外表示されない用途」。
-// 正本: Phase_17_Tasks_Detail 設計判断1(宣言・即死・防御・社会戦・破壊の5種)。
+// 宣言・即死・防御・社会戦・破壊の5種。
 const { USAGE_TYPE_DEFS, isMiracleType, usageTypeLabelsFor, defaultUsageTypeFor }
     = await import("../../scripts/rules/usage-types.mjs");
 
@@ -90,7 +90,7 @@ describe("神業書き換え技能の用途タイプ（独自効果型の用途�
         expect(defaultUsageTypeFor("styleSkill", { miracleOwnEffect: true })).toBe("miracleDeclaration");
     });
 
-    it("参照型・未設定のスタイル技能は従来どおり（神業の5種を出さない）", () => {
+    it("参照型・未設定のスタイル技能は神業の5種を出さない", () => {
         const labels = usageTypeLabelsFor("styleSkill", { miracleOwnEffect: false });
         for (const k of MIRACLE_KEYS) expect(labels).not.toHaveProperty(k);
         expect(labels.check).toBe("判定");

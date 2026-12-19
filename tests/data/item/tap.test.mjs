@@ -43,7 +43,7 @@ describe("TapDataModel.defineSchema()", () => {
     expect(schema.cycle.fields.value.options.initial).toBe(0);
   });
 
-  describe("KI-007: combatSpeedMod の綴り確認", () => {
+  describe("combatSpeedMod の綴り確認", () => {
     it("schema.combatSpeedMod(正しい綴り)が {mode,value} の SchemaField で存在する", () => {
       expect(schema.combatSpeedMod).toBeInstanceOf(MockSchemaField);
       expect(schema.combatSpeedMod.fields.mode).toBeInstanceOf(MockStringField);
@@ -57,7 +57,7 @@ describe("TapDataModel.defineSchema()", () => {
     });
   });
 
-  describe("combatSpeedModGhostIgnore（ゴースト時は適用しない・フェーズ10-5）", () => {
+  describe("combatSpeedModGhostIgnore（ゴースト時は適用しない）", () => {
     it("BooleanField で initial が false（OFF=準備起点・ゴースト無関係のフラット既定）", () => {
       expect(schema.combatSpeedModGhostIgnore).toBeInstanceOf(MockBooleanField);
       expect(schema.combatSpeedModGhostIgnore.options.initial).toBe(false);
@@ -69,7 +69,7 @@ describe("TapDataModel.defineSchema()", () => {
   });
 });
 
-describe("TapDataModel identificationKey (フェーズ6-0)", () => {
+describe("TapDataModel identificationKey", () => {
   const schema = TapDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -78,7 +78,7 @@ describe("TapDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("TapDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("TapDataModel usage template", () => {
   const schema = TapDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

@@ -213,7 +213,7 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     expect(r.mandatoryItemIds).toContain("i3"); // B 自身
   });
 
-  it("ignoreComboKeys の指定技能は seed 連鎖の必須へ引き込まない(単体参加・2026-07-10)", () => {
+  it("ignoreComboKeys の指定技能は seed 連鎖の必須へ引き込まない(単体参加)", () => {
     // 用途の「無視する指定技能」に cyber を設定 → B(技能:電脳)を足しても電脳は自動追加されない
     const root = item("i1", "A", [{ value: "skillName", name: "assault" }]);
     const assault = item("i2", "assault", [{ value: "none" }]);
@@ -225,7 +225,7 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     expect(r.mandatoryItemIds).toContain("i2");      // 起点(用途の親)側の連鎖には適用しない
   });
 
-  it("ignoreComboKeys でアクションの指定技能を無視すると、ベース入れ替えも起きない(2026-07-10)", () => {
+  it("ignoreComboKeys でアクションの指定技能を無視すると、ベース入れ替えも起きない", () => {
     // 〈技能AⅡ〉系の本命ケース: 親の指定技能(assault=アクション)がベースのまま、
     // 技能:射撃(shooting=アクション) の B を単体参加させる(射撃は入らない=アクション重複しない)
     const root = item("i1", "A", [{ value: "skillName", name: "assault" }]);
@@ -238,7 +238,7 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     expect(r.mandatoryItemIds).toContain("i3");      // B は単体参加
   });
 
-  it("技能が持つ無視する指定技能も効く: 起点か組み合わせた技能のどれかが持てばよい(2026-12-06)", () => {
+  it("技能が持つ無視する指定技能も効く: 起点か組み合わせた技能のどれかが持てばよい", () => {
     // 〈ガンフー〉(技能:射撃・無視:白兵) に 技能:白兵 の B を足しても、白兵は入らない
     const shooting = item("i2", "shooting", [{ value: "none" }], { isAction: true });
     const melee = item("i4", "melee", [{ value: "none" }], { isAction: true });
@@ -255,7 +255,7 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     const fromSeed = resolveUsageSkills(root, [root, melee, angel, c, shooting], ["i6", "i7"]);
     expect(fromSeed.mandatoryItemIds).not.toContain("i2");
     expect(fromSeed.mandatoryItemIds).toEqual(expect.arrayContaining(["i4", "i6", "i7"]));
-    // どちらも持たなければ従来どおり指定技能を連れてくる
+    // どちらも持たなければ指定技能を連れてくる
     const plain = resolveUsageSkills(root, [root, melee, c, shooting], ["i7"]);
     expect(plain.mandatoryItemIds).toContain("i2");
   });
@@ -274,7 +274,7 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     expect(r.baseLocked).toBe(true);
   });
 
-  it("ベース技能を seed に含めると、その技能自身の連鎖の必須参加技能も補完される(2026-07-18)", () => {
+  it("ベース技能を seed に含めると、その技能自身の連鎖の必須参加技能も補完される", () => {
     // 親(起点)は連鎖なし。ベース技能 B(技能:電脳) を seed にすると 電脳 が必須コンボへ入る
     // (ベース技能をそのシートで直接編集したときと同じ組み合わせ参加の自動解決)
     const root = item("i1", "A", [{ value: "none" }]);
@@ -285,7 +285,7 @@ describe("resolveUsageSkills() (actor アイテム橋渡し)", () => {
     expect(r.mandatoryItemIds).toContain("i3"); // 電脳(cyber)＝B の連鎖の必須
   });
 
-  it("ベース技能の連鎖にアクション技能があれば、そのアクションがベースになる(2026-07-18)", () => {
+  it("ベース技能の連鎖にアクション技能があれば、そのアクションがベースになる", () => {
     const root = item("i1", "A", [{ value: "none" }]);
     const b = item("i2", "B", [{ value: "skillName", name: "assault" }]);      // B は白兵(アクション)基盤
     const assaultAction = item("i3", "assault", [{ value: "none" }], { isAction: true });

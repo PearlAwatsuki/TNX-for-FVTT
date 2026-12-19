@@ -27,8 +27,6 @@
  *     };
  *   }
  * }
- *
- * 設計方針: llm-wiki/02_System/Design_Review_Entries.md B-0「論点3: 共通 template の継承戦略」参照
  */
 
 export class SystemDataModel extends foundry.abstract.TypeDataModel {

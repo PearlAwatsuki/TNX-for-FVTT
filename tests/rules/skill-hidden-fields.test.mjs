@@ -4,7 +4,7 @@ import { hiddenStyleSkillFields, hiddenGeneralSkillFields } from "../../scripts/
 vi.mock("../../scripts/app/tnx-usage-sheet.mjs", () => ({ TnxUsageSheet: class {}, USAGE_TYPES: {} }));
 vi.mock("../../scripts/flow/item-activation.mjs", () => ({ activateItemCheck: vi.fn() }));
 
-// 値やフラグの切り替えで非表示になる項目はリセットする(ユーザー指示 2026-12-01)
+// 値やフラグの切り替えで非表示になる項目はリセットする
 
 const base = (patch = {}) => ({
     styleSkillCategory: "special", unique: "none", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "physical",
@@ -19,18 +19,18 @@ describe("非表示になる項目の表", () => {
     it("全部のスイッチがオンなら、選択で出し分ける欄のほかは何も隠れない", () => {
         expect(paths(base())).toEqual(["miracleRewrite", "npcAcquisition", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
     });
-    it("攻撃の資格を切ると攻撃方法だけが隠れ、判定のダメージ修正は残る(2026-12-12)", () => {
+    it("攻撃の資格を切ると攻撃方法だけが隠れ、判定のダメージ修正は残る", () => {
         const hidden = paths(base({ dealsDamage: false }));
         expect(hidden).toContain("attackMethod");
         for (const field of ["damageType", "canStun", "damageBonusCategories", "damageBonusSelf", "damageBonusSelfStackable",
             "damageBonusSelfCondition"]) expect(hidden).not.toContain(field);
     });
-    it("ダメージ種別とスタンは攻撃方法によらず隠れない(判定の修正・2026-12-12)", () => {
+    it("ダメージ種別とスタンは攻撃方法によらず隠れない(判定の修正)", () => {
         const hidden = paths(base({ attackMethod: "mental" }));
         expect(hidden).not.toContain("damageType");
         expect(hidden).not.toContain("canStun");
     });
-    it("値を使うときに入力する技能は、式・重複可・対象条件を初期値へ戻す(2026-12-12)", () => {
+    it("値を使うときに入力する技能は、式・重複可・対象条件を初期値へ戻す", () => {
         const entries = hiddenStyleSkillFields(base({ damageBonusManual: true }));
         const byPath = Object.fromEntries(entries.map(e => [e.path, e]));
         for (const field of ["damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition"]) expect(byPath).toHaveProperty(field);
@@ -66,12 +66,12 @@ describe("非表示になる項目の表", () => {
         expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false } })))
             .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key", "levelRef.fromDictionary"]));
     });
-    it("取得アイテムは常に出し、武器使用義務は取得アイテムが無いときだけ隠れる(2026-12-09)", () => {
+    it("取得アイテムは常に出し、武器使用義務は取得アイテムが無いときだけ隠れる", () => {
         expect(paths(base({ autoAcquireItems: [] }))).toContain("weaponUseMandatory");
         expect(paths(base({ autoAcquireItems: [] }))).not.toContain("autoAcquireItems");
         expect(paths(base())).not.toContain("weaponUseMandatory");
     });
-    it("リアクション・カバーを切ると資格だけが隠れ、判定のリアクション・購入の修正は残る(2026-12-12)", () => {
+    it("リアクション・カバーを切ると資格だけが隠れ、判定のリアクション・購入の修正は残る", () => {
         const reactsOff = paths(base({ reacts: false }));
         expect(reactsOff).toContain("actionQualifications");
         for (const field of ["reactionFailsCheck", "reactionMultiTarget", "ignoresUnopposable", "damageReductionCategories",
@@ -81,7 +81,7 @@ describe("非表示になる項目の表", () => {
         expect(paths(base({ purchases: false }))).not.toContain("acquisitionModification");
         expect(paths(base({ covers: false }))).not.toContain("actionQualifications");
     });
-    it("スタイル技能はヴィークル準備時で切り替えないので、印は空へ戻す(2026-12-12)", () => {
+    it("スタイル技能はヴィークル準備時で切り替えないので、印は空へ戻す", () => {
         const hidden = hiddenStyleSkillFields(base({ moves: true, vehicleActions: ["move"] }));
         expect(hidden.find(e => e.path === "vehicleActions")).toEqual({ path: "vehicleActions", value: [] });
         expect(paths(base())).not.toContain("vehicleActions");
@@ -99,7 +99,7 @@ describe("一般技能: 行動(攻撃)と一般技能固有の項目", () => {
             maxLevel: "none", grantsInterrupt: false, damageBonusSelfCondition: { kind: "style" } });
         expect(hidden).toEqual([...ONOMASTIC, "attackMethod"]);
     });
-    it("ヴィークル準備時の印は、その行動の資格があるものだけを残す(2026-12-12)", () => {
+    it("ヴィークル準備時の印は、その行動の資格があるものだけを残す", () => {
         const g = patch => hiddenGeneralSkillFields({ generalSkillCategory: "initialSkill", dealsDamage: true, covers: true,
             damageBonusSelfCondition: { kind: "style" }, reacts: true, actionQualifications: ["dodge", "parry"], moves: true,
             escapes: false, vehicleActions: ["move", "escape", "dodge"], ...patch }).find(e => e.path === "vehicleActions");
@@ -152,7 +152,7 @@ describe("スタイル技能シートの更新に、非表示になる項目の�
         damageBonusSelfCondition: { kind: "none", mode: "exclude", key: "" }, miracleRewrite: { effect: "" },
         maxLevelOther: "", targetValueOther: "", excludeFromCount: false });
 
-    it("攻撃の資格を切ると、攻撃方法だけを初期値へ戻す(ダメージの修正は判定の側なので残す・2026-12-12)", () => {
+    it("攻撃の資格を切ると、攻撃方法だけを初期値へ戻す(ダメージの修正は判定の側なので残す)", () => {
         const out = sheetFor(source())._withHiddenResets({
             "system.dealsDamage": false, "system.damageBonusSelf": "3", "system.damageBonusCategories.physical": false });
         expect(out).toEqual({ "system.dealsDamage": false, "system.damageBonusSelf": "3",

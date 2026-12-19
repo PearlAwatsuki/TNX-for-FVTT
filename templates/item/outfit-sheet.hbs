@@ -3,7 +3,7 @@
     <header class="sheet-header outfit-header">
         <img class="profile-img" src="{{item.img}}" data-edit="img" data-action="editImage" title="{{item.name}}"/>
         <div class="header-fields">
-            {{!-- 企業(2026-12-10): 名前の上。編集では幅いっぱいの入力欄 --}}
+            {{!-- 企業: 名前の上。編集では幅いっぱいの入力欄 --}}
             {{#if isEditMode}}
             <div class="outfit-company">
                 <label for="company-{{item._id}}">企業</label>
@@ -12,7 +12,7 @@
             {{else if system.company}}
             <div class="outfit-company"><span class="outfit-company__value">{{system.company}}</span></div>
             {{/if}}
-            {{!-- フリガナ(2026-12-10): 名前の上。辞典ブラウザのあいうえお順の読みに使う --}}
+            {{!-- フリガナ: 名前の上。辞典ブラウザのあいうえお順の読みに使う --}}
             {{#if isEditMode}}
             <input class="furigana-input" name="system.furigana" type="text" value="{{system.furigana}}" placeholder="フリガナ" />
             {{else if system.furigana}}
@@ -51,7 +51,7 @@
                     {{#if (eq system.minorCategory "other")}}
                     <input type="text" name="system.minorCategoryOther" value="{{system.minorCategoryOther}}" aria-label="小分類（その他）" placeholder="小分類を入力">
                     {{/if}}
-                    {{!-- 複数分類(フェーズ16-1): チェックで副分類行を展開。状態は副分類の有無から導出 --}}
+                    {{!-- 複数分類: チェックで副分類行を展開。状態は副分類の有無から導出 --}}
                     <label class="outfit-category-multi-toggle" data-tooltip="複数の分類を持つアウトフィット">
                         <input type="checkbox" data-additional-category-toggle {{checked hasAdditionalCategories}}>
                     </label>
@@ -86,7 +86,7 @@
             {{/each}}
             {{/if}}
             {{#if isExtraOutfit}}
-            {{!-- エキストラの二重表現(11-6・Troops.md): このアウトフィットが場に出るときの
+            {{!-- エキストラの二重表現(Troops.md): このアウトフィットが場に出るときの
                  共有エキストラアクター。NPC取得(エキストラモード)で取得と同時に場に出る --}}
             <div class="outfit-extra-actor">
                 <span class="outfit-extra-actor__label">
@@ -124,7 +124,7 @@
         {{!-- 説明タブ --}}
         <div class="tab description" data-group="primary" data-tab="description">
             <div class="style-skill-display">
-                {{!-- 辞典カードと同じルルブ配置(6分割=1/2・1/3・全幅)で並べる(2026-08-31) --}}
+                {{!-- 辞典カードと同じルルブ配置(6分割=1/2・1/3・全幅)で並べる --}}
                 <div class="style-skill-display-grid style-skill-display-grid--outfit">
                     {{#each view.summary as |row|}}
                         <div class="{{#if row.full}}full-width-row{{/if}}{{#if row.third}}third-width-cell{{/if}}">
@@ -135,7 +135,7 @@
                 </div>
             </div>
 
-            {{!-- 改造(16-4): 専用修正フィールドの記録。実効値は上の略号行に合流済み --}}
+            {{!-- 改造: 専用修正フィールドの記録。実効値は上の略号行に合流済み --}}
             {{#if view.modifications.length}}
             <fieldset class="tnx-fieldset outfit-modifications">
                 <legend>改造</legend>
@@ -168,7 +168,7 @@
                 <fieldset class="tnx-fieldset">
                     <legend>特性</legend>
                     <div class="outfit-flags">
-                        {{!-- 旧「サイバーウェア」フラグは廃止(フェーズ16-1)。副分類サイバーウェアで表す --}}
+                        {{!-- サイバーウェアはフラグでなく副分類サイバーウェアで表す --}}
                         <label class="outfit-flag">
                             <input type="checkbox" name="system.isConsumption" {{checked system.isConsumption}}>
                             <span>消費アイテム</span>
@@ -177,7 +177,7 @@
                             <input type="checkbox" name="system.isMutantOrgan" {{checked system.isMutantOrgan}}>
                             <span>変異器官</span>
                         </label>
-                        {{!-- 武器区分(2026-07-17): 運用判別は分類でなくこのフラグ(搭載兵器・生体装備にも
+                        {{!-- 武器区分: 運用判別は分類でなくこのフラグ(搭載兵器・生体装備にも
                              区分があるため全アウトフィットで設定可)。分類変更時は分類の既定で敷き直される --}}
                         <label class="outfit-flag">
                             <input type="checkbox" name="system.isMeleeWeapon" {{checked system.isMeleeWeapon}}>
@@ -284,7 +284,7 @@
                                 </div>
                             </div>
                         </div>
-                        {{!-- 攻撃修正(旧 attack.mod)は AE 着地点 attack.effectMod へ移行し UI から削除(フェーズ9-3) --}}
+                        {{!-- 攻撃修正は AE 着地点 attack.effectMod で与える(入力欄は置かない) --}}
                         {{#if hasGuard}}
                         <div class="form-group">
                             <label>受け値</label>
@@ -370,7 +370,7 @@
                     </div>
                 </fieldset>
                 {{#if isWeapon}}
-                {{!-- 判定修正・ダメージ修正(2026-12-13): この武器で攻撃・パリーするとき、その判定・攻撃のダメージに加わる。
+                {{!-- 判定修正・ダメージ修正: この武器で攻撃・パリーするとき、その判定・攻撃のダメージに加わる。
                      技能の「判定」の欄と同じ言葉・同じ並び --}}
                 <fieldset class="tnx-fieldset">
                     <legend>この武器を使用した判定・攻撃への修正</legend>
@@ -477,7 +477,7 @@
                                         </div>
                                     {{/if}}
                                 </div>
-                                {{!-- 2行目: ゴースト時読み飛ばしフラグ(2026-07-02 裁定) --}}
+                                {{!-- 2行目: ゴースト時読み飛ばしフラグ --}}
                                 <div class="checkbox-row">
                                     <label><input type="checkbox" name="system.combatSpeedModGhostIgnore" {{checked system.combatSpeedModGhostIgnore}}>ゴースト時は適用しない</label>
                                 </div>
@@ -851,7 +851,7 @@
                             </div>
                         </div>
 
-                        {{!-- 危険値: 住宅施設・住宅オプション・住宅アクセサリは危険値を持たないため非表示(2026-07-09) --}}
+                        {{!-- 危険値: 住宅施設・住宅オプション・住宅アクセサリは危険値を持たないため非表示 --}}
                         {{#unless hidesAppearancePenalty}}
                         <div class="form-group">
                             <label>危険値</label>
@@ -896,7 +896,7 @@
                         </div>
                         {{/if}}
 
-                        {{!-- 部位は独立 fieldset へ分離(下記「部位」legend。フェーズ10) --}}
+                        {{!-- 部位は独立した fieldset に置く(下記「部位」legend) --}}
 
                         {{!-- 専用(array-row・1行目に＋、2行目以降にゴミ箱削除) --}}
                         <div class="form-group align-start">
@@ -925,8 +925,7 @@
                             </div>
                         </div>
 
-                        {{!-- 派生データ(詳細設定・使用回数の上)。インポートボックスへのドロップで関連付ける
-                             (旧「派生データを持つ」スイッチは 2026-12-09 廃止。派生データがあれば派生元) --}}
+                        {{!-- 派生データ(詳細設定・使用回数の上)。インポートボックスへのドロップで関連付ける。派生データがあれば派生元になる --}}
                         <div class="form-group align-start">
                             <label>派生データ</label>
                             <div class="style-acquire-list">
@@ -980,7 +979,7 @@
                     </div>
                 </fieldset>
 
-                {{!-- 部位(独立 legend・行=ブロックカード・D&D 消費 UI 参考。フェーズ10) --}}
+                {{!-- 部位(独立 legend・行=ブロックカード・D&D 消費 UI 参考) --}}
                 <fieldset class="tnx-fieldset tnx-part-fieldset">
                     <legend>
                         部位

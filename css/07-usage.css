@@ -1,13 +1,13 @@
 /**
  * 判定要求ダイアログ・判定要求/送信カード・用途シート
  *
- * css/tnx2.css(11,788 行)を役割で分けたもの(2026-09-07)。**読み込み順に意味がある**ため
+ * スタイルシートは役割で css/ の複数のファイルに分けてある。**読み込み順に意味がある**ため
  * ファイル名に連番を付け、system.json の styles も同じ順に並べる。後ろのファイルほど
  * 後勝ちする——順序を変えると見た目が変わる。
  */
 
 /* ============================================================
-   Phase 8-5: RL 判定要求ダイアログ (.tnx-rl-request)
+   RL 判定要求ダイアログ (.tnx-rl-request)
    ============================================================ */
 
 .tnx-rl-request .rl-request-body {
@@ -91,8 +91,8 @@
 }
 
 /* 行のレイアウトは行自身が持つ(読み取り専用の対象行=チェックボックスを伴わない行でも
-   アイコンと名前が横並びになるように。2026-07-21 是正: 従来は .rl-check-label 側だけに
-   flex があり、素の行では縦積みになっていた) */
+   アイコンと名前が横並びになるように。.rl-check-label 側だけに flex を持たせると、
+   素の行では縦積みになる) */
 .tnx-rl-request .rl-player-row {
     display: flex;
     align-items: center;
@@ -239,7 +239,7 @@
 }
 
 /* FS判定の行内アクション(進行値に加算ボタン／適用済み表示)は、名前・達成値の下に全幅で回す
-   (右寄せの status セルへ詰めると重なるため・13-7・2026-07-26)。 */
+   (右寄せの status セルへ詰めると重なるため)。 */
 .tnx-card .tnx-fs-row-action,
 .tnx-check-result .tnx-fs-row-action,
 .tnx-check-request .tnx-fs-row-action {
@@ -261,7 +261,7 @@
 .tnx-check-result .tnx-card__text > :last-child,
 .tnx-check-request .cr-req-prose > :last-child { margin-bottom: 0; }
 
-/* ─── 神業カード(17-1) ────────────────────────────────────────────────────────
+/* ─── 神業カード ────────────────────────────────────────────────────────
    タグ＝「神業」・タイトル＝神業名(ふりがなはルビ)。効果文の下に条件(経験点の取得条件)と
    残り使用回数。条件と回数は効果文と罫線で切る。ルビは名前と同色(辞典カードと同じ規約) */
 .tnx-miracle-card .tnx-card__title rt,
@@ -286,7 +286,7 @@
     letter-spacing: 0.05em;
 }
 
-/* ─── ハンドアウト送信カード(2026-08-12) ───────────────────────────────────────
+/* ─── ハンドアウト送信カード ───────────────────────────────────────
    担当・スタイル・コネ・推奨スートの4行。ラベルは幅を揃えて値の頭を通す */
 .tnx-handout-card .tnx-card__field-label,
 .tnx-handout-card .cr-calc-label,
@@ -314,7 +314,7 @@
     display: none;
 }
 
-/* ─── シーン切替カード(2026-08-15) ─────────────────────────────────────────────
+/* ─── シーン切替カード ─────────────────────────────────────────────
    タグ＝上演中のシーン番号(SCENE n)・タイトル＝シーン名。
    切替メッセージ(台本の長文)はシーンプレイヤーの行と罫線で切る——行が無いカードでは
    上に何も無いので罫線を引かない */
@@ -325,7 +325,7 @@
     border-top: 1px solid var(--tnx2-border, #444);
 }
 
-/* ─── 情報項目の送信カード(2026-08-15) ───────────────────────────────────────
+/* ─── 情報項目の送信カード ───────────────────────────────────────
    枝(調査の入口)ごとのブロック。2つ目以降は罫線で切る
    (トレーラー/シナリオテキストの .tnx-text-card は共通部品だけで足りるので差分なし) */
 .tnx-info-card .ic-block {
@@ -435,7 +435,7 @@
 .tnx-check-request .cr-inline-fumble { color: #f28b82; font-weight: 700; }
 
 /* ============================================================
-   Phase 8-6: 用途シート (.tnx-usage-sheet)
+   用途シート (.tnx-usage-sheet)
    ============================================================ */
 
 /* ── ウィンドウ本体 ── */
@@ -484,7 +484,7 @@
     border-bottom-color: var(--tnx2-accent);
 }
 
-/* 種別バッジ/タグは全廃(2026-07-18 ユーザー指示: 長いタイプ名が用途名を圧迫する。
+/* 種別バッジ/タグは出さない(長いタイプ名が用途名を圧迫する。
    タイプは空名時の実効名「タイプ名（親アイテム名）」で判別する) */
 
 /* ── タブ ── */
@@ -540,7 +540,7 @@
     margin: 0;
 }
 
-/* 技能シート設定タブ(2026-12-01 再構成)。まとまりの中の各項目を縦に区切って並べる。
+/* 技能シート設定タブ。まとまりの中の各項目を縦に区切って並べる。
    スイッチ(skill-switch__head)はオフなら1行、オンで中身(skill-switch__body)をすぐ下に
    左の縦線つきで展開する(スイッチと中身が隣り合う) */
 .skill-switch,
@@ -577,7 +577,7 @@
     padding-top: 8px;
 }
 /* 技能シート設定タブのチェックは、スイッチ・中身(重複可など)・フラグの並び・記載の「固定」まで
-   同じ文字の大きさとボックスとの間隔にそろえる(2026-12-05) */
+   同じ文字の大きさとボックスとの間隔にそろえる */
 .skill-switch .usage-toggle-inline,
 .skill-row .usage-toggle-inline,
 .tokyo-nova.sheet.item .form-group .skill-traits-flags .outfit-flag,
@@ -618,7 +618,7 @@
     margin-bottom: 6px;
 }
 
-/* 技能の役割チェック(skillRoles・2026-07-09。特性セクション内) */
+/* 技能の役割チェック(skillRoles・特性セクション内) */
 .skill-roles-block {
     margin-top: 8px;
     padding-top: 8px;
@@ -644,7 +644,7 @@
     cursor: pointer;
 }
 
-/* 発動タブの設定項目は2カラムグリッドで密度を上げる(縦積みで見辛い問題の改善・2026-07-09)。
+/* 発動タブの設定項目は2カラムグリッドで密度を上げる(縦積みで見辛い問題の改善)。
    非表示(display:none)のサブ項目はグリッドから外れて詰まる */
 .usage-form-grid {
     display: grid;
@@ -691,7 +691,7 @@
     margin-bottom: 12px;
 }
 
-/* 判定ボーナス/ダメージ修正の行(式＋供給元・2026-07-10)。式を全幅・供給元は控えめに右へ。 */
+/* 判定ボーナス/ダメージ修正の行(式＋供給元)。式を全幅・供給元は控えめに右へ。 */
 .usage-bonus-rows {
     display: flex;
     flex-direction: column;
@@ -727,7 +727,7 @@
 .usage-bonus-source:focus { border-color: var(--tnx2-accent); outline: none; }
 .usage-bonus-add { margin-bottom: 4px; }
 
-/* ダメージ修正の対象条件(2026-09-01): 行/自身の修正値の下に付くセレクト列。
+/* ダメージ修正の対象条件: 行/自身の修正値の下に付くセレクト列。
    ラベルは行の幅を分け合い、セレクトが残りを等分する。直上の式行に従属するので
    左を字下げして密着させ、次の式行との間だけ空ける(所属が目で分かる) */
 .usage-bonus-cond-row {
@@ -756,7 +756,7 @@
 .usage-bonus-cond-row .usage-cond-mode { flex: 0 0 7em; }
 .usage-bonus-cond-row .usage-cond-key  { flex: 1 1 auto; }
 
-/* 判定・ダメージの構成(式)の表示(2026-07-10): 用途シートで達成値/ダメージの組み立てを示す。 */
+/* 判定・ダメージの構成(式)の表示: 用途シートで達成値/ダメージの組み立てを示す。 */
 .usage-formula-line {
     margin: 8px 0 0;
     padding: 6px 8px;
@@ -843,7 +843,7 @@
     border-color: var(--tnx2-accent);
     font-weight: 700;
 }
-/* 上書きのフラグの切り替え(2026-11-28)。つながり=技能から導出・切れたつながり(is-on)=用途の値 */
+/* 上書きのフラグの切り替え。つながり=技能から導出・切れたつながり(is-on)=用途の値 */
 /* 導出中は控えめ・上書き中(ルールからの逸脱)だけ強調色。入力不可の欄は導出中の値と分かるよう薄くする */
 .tnx-usage-sheet .usage-override-toggle {
     flex-shrink: 0;
@@ -873,7 +873,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     flex-direction: row;
     align-items: center;
     /* トグル同士の間隔。基底 .usage-form-row の gap(3px)のままだとチェックボックスと
-       ラベルの間隔(6px)より狭く、どのラベルがどのチェックか読めない(2026-07-11 修正) */
+       ラベルの間隔(6px)より狭く、どのラベルがどのチェックか読めない */
     gap: 20px;
     margin-top: 4px;
     padding-top: 8px;
@@ -952,7 +952,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     color: #f28b82;
 }
 
-/* ── 用途シート: 消費先設定(11-6・D&D Consumption 踏襲) ── */
+/* ── 用途シート: 消費先設定(D&D Consumption 踏襲) ── */
 .usage-consume-section {
     margin-top: 12px;
     padding-top: 10px;
@@ -997,7 +997,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     padding: 0;
     font-size: 1.1em;
 }
-/* 消費数セル(消費ブロックのグリッドセル・2026-07-18 是正): 「消費数」ラベル + コンパクトなスピナーを
+/* 消費数セル(消費ブロックのグリッドセル): 「消費数」ラベル + コンパクトなスピナーを
    1つのグリッドセル(他 select と同じ 1fr)に収め、resource セルの隣(グリッド内)に整列させる。
    セル幅内に収まるよう入力欄は縮小可(min-width:0)にする */
 .tnx-usage-sheet .usage-consume-amount {
@@ -1012,7 +1012,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     color: var(--tnx2-text-secondary);
     white-space: nowrap;
 }
-/* スピナーはセルいっぱいに伸ばさずコンパクト固定幅・右寄せ(2026-07-18: セル右端=select の右端に揃える)。
+/* スピナーはセルいっぱいに伸ばさずコンパクト固定幅・右寄せ(セル右端=select の右端に揃える)。
    ラベル「消費数」は左端に置き、間を margin-left:auto で空ける */
 .tnx-usage-sheet .usage-consume-amount .number-input-spinner {
     flex: 0 0 auto;
@@ -1036,7 +1036,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     font-size: 1.1em;
 }
 
-/* ── 用途シート: NPC取得の取得アイテム欄(11-6) ── */
+/* ── 用途シート: NPC取得の取得アイテム欄 ── */
 .usage-acquire-section {
     margin-top: 12px;
     padding-top: 10px;
@@ -1055,7 +1055,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     color: #f28b82;
 }
 
-/* ── トループ級: 所有者(取得元)欄(11-6) ── */
+/* ── トループ級: 所有者(取得元)欄 ── */
 .troop-owner-dropzone {
     flex: 1;
     min-width: 0;
@@ -1084,7 +1084,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     white-space: nowrap;
 }
 
-/* ── アウトフィット: エキストラアクター参照欄(11-6・小分類エキストラ) ── */
+/* ── アウトフィット: エキストラアクター参照欄(小分類エキストラ) ── */
 .outfit-extra-actor {
     display: flex;
     align-items: center;
@@ -1110,13 +1110,13 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     color: var(--tnx2-text-muted);
 }
 
-/* キャスト経験点内訳: 所有トループ級の小計行(11-6) */
+/* キャスト経験点内訳: 所有トループ級の小計行 */
 .exp-troop-subtotal {
     font-size: 0.82em;
     color: var(--tnx2-text-muted);
 }
 
-/* ── 攻撃カード(12-2): 状態領域(リアクションボタン群/成否表示のライブ置換) ── */
+/* ── 攻撃カード: 状態領域(リアクションボタン群/成否表示のライブ置換) ── */
 .tnx-attack-status {
     padding: 8px 12px 10px;
     border-top: 1px solid var(--tnx2-border-subtle);
@@ -1141,7 +1141,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     padding: 0;
 }
 
-/* ── 攻撃カードの目標リスト(複数対象一括・D&D 風・2026-07-15) ── */
+/* ── 攻撃カードの目標リスト(複数対象一括・D&D 風) ── */
 .tnx-attack-targets {
     display: flex;
     flex-direction: column;
@@ -1165,13 +1165,13 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     flex: 0 0 auto;
     opacity: 0.8;
 }
-/* 効果とダメージの対象にするチェック(2026-12-12 計画 タスク8) */
+/* 効果とダメージの対象にするチェック */
 .tnx-attack-target__include {
     flex: 0 0 auto;
     margin: 0;
     cursor: pointer;
 }
-/* 名前は行の残りを使い、入りきらなければ末尾を省略する(1行に詰め込まない・2026-09-06 ユーザー指示) */
+/* 名前は行の残りを使い、入りきらなければ末尾を省略する(1行に詰め込まない) */
 .tnx-attack-target__name {
     flex: 1 1 auto;
     min-width: 0;
@@ -1195,7 +1195,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     color: var(--tnx2-text-accent);
 }
 
-/* 対象行クリック=リアクションの入口(2026-07-18 大改修) */
+/* 対象行クリック=リアクションの入口 */
 .tnx-attack-clickable {
     cursor: pointer;
     border-radius: 3px;
@@ -1204,7 +1204,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     background: rgb(255 255 255 / 6%);
 }
 
-/* 併存リアクションのサブ行(2026-07-18): 手段（リアクター名）と達成値/不成立を対象行の下に列挙 */
+/* 併存リアクションのサブ行: 手段（リアクター名）と達成値/不成立を対象行の下に列挙 */
 .tnx-attack-target-sub {
     display: flex;
     align-items: baseline;
@@ -1222,7 +1222,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     flex: 0 0 auto;
 }
 
-/* ── 個別リアクションカード(複数対象一括・2026-07-15): 状態領域の余白を他カードに合わせる。
+/* ── 個別リアクションカード(複数対象一括): 状態領域の余白を他カードに合わせる。
    解決後は目標値/差分を tnx-card__section へ足し成否は tnx-card__result フルバナー(check-result と同型)、
    未解決の注記/ボタンはカード内側余白のラッパへ入れる ── */
 .tnx-reaction-actions {
@@ -1243,7 +1243,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     margin-bottom: 3px;
 }
 
-/* ── 用途の適用効果ブロック=効果セクション(トレイ・結果カード共通・2026-08-30 再設計) ──
+/* ── 用途の適用効果ブロック=効果セクション(トレイ・結果カード共通) ──
    「効果」見出しで開閉する折りたたみ。初期=展開・適用で .collapsed(クライアントローカル)。
    カード内側の余白に合わせる */
 .tnx-usage-effect-block {
@@ -1309,7 +1309,7 @@ div.tnx-effect-target-row {
     color: var(--tnx2-text-secondary);
 }
 
-/* ── ダメージ算出ダイアログ(12-3) ── */
+/* ── ダメージ算出ダイアログ ── */
 .tnx-damage-summary {
     font-size: 0.9em;
     color: var(--tnx2-text-secondary);
@@ -1385,7 +1385,7 @@ div.tnx-effect-target-row {
     display: none;
 }
 
-/* 別のダメージとして適用: 展開式の追加導線(2026-07-16) */
+/* 別のダメージとして適用: 展開式の追加導線 */
 .tnx-damage-altapply {
     border-top: 1px dashed var(--tnx2-border-subtle);
     padding-top: 6px;
@@ -1412,7 +1412,7 @@ div.tnx-effect-target-row {
     color: var(--tnx2-text-secondary);
     font-size: 0.9em;
 }
-/* 対象ごとの軽減内訳(名前を繰り返さない小注記・2026-07-16 はみ出し回避)。tnx-card__result-note は white-space:nowrap の
+/* 対象ごとの軽減内訳(名前を繰り返さない小注記・はみ出し回避)。tnx-card__result-note は white-space:nowrap の
    ため使わず、必ず折り返す独自クラスにする(nowrap の下では overflow-wrap が効かない=はみ出し切れの原因) */
 .tnx-damage-sub {
     padding-left: 10px;
@@ -1553,7 +1553,7 @@ div.tnx-effect-target-row {
     padding: 5px 8px;
 }
 
-/* ── ダイアログ本文を器で包んだときの行間（2026-08-09 ユーザー指摘） ──
+/* ── ダイアログ本文を器で包んだときの行間 ──
    DialogV2(v13) の `.dialog-content.standard-form` は **直下の子** に gap: 16px を与える。
    TNX のダイアログは CSS スコープ用の器（div / form）で本文を包むことが多く、その場合
    .form-group は器の子になるため gap を受け取れず、行が隙間なく密着していた。
@@ -1569,8 +1569,8 @@ div.tnx-effect-target-row {
 }
 
 /* ── 用途ピッカー（D&D スタイル縦ボタン） ──
-   DialogV2(v13) のボタンは footer.form-footer に描画される(.dialog-buttons は V1 の残骸で
-   セレクタが効かず横並びになっていた=2026-07-08 ユーザー指摘で修正) */
+   DialogV2(v13) のボタンは footer.form-footer に描画される(V1 の .dialog-buttons を
+   セレクタにしても効かず、横並びになる) */
 .tnx-usage-picker .form-footer {
     flex-direction: column;
     gap: 4px;
@@ -1581,7 +1581,7 @@ div.tnx-effect-target-row {
     width: 100%;
     justify-content: center;
     /* 左右 36px はアイコン(absolute left:12px)の領域確保。長い用途名が折り返しても
-       行箱がアイコンに重ならない(KI-031)。対称にして中央寄せの見た目を保つ */
+       行箱がアイコンに重ならない。対称にして中央寄せの見た目を保つ */
     padding: 8px 36px;
     font-size: 0.95em;
     background: var(--tnx2-bg-3);
@@ -1605,7 +1605,7 @@ div.tnx-effect-target-row {
     font-size: 0.82em;
 }
 
-/* ── 選択肢ボタンのダイアログ（2026-12-12 ユーザー指示・リアクションの組み合わせの一覧） ──
+/* ── 選択肢ボタンのダイアログ（リアクションの組み合わせの一覧） ──
    用途ピッカーと同じ縦並びのボタン。「ドッジ：」などの印は普通の大きさ、技能の組み合わせ(本文)は
    三回り小さくし、なるべく全体が見えるようにする。はみ出す分は末尾を…で省略し、全体はツールチップで出す */
 .tnx-choice-dialog .tnx-choice-body {
@@ -1655,7 +1655,7 @@ div.tnx-effect-target-row {
     font-size: 0.78em;
 }
 
-/* イベントシーンの起動ダイアログ（14-8・「起動せず実行済みにする」が横並びだと2行に折れる） */
+/* イベントシーンの起動ダイアログ（「起動せず実行済みにする」が横並びだと2行に折れる） */
 .tnx-event-dialog .form-footer {
     flex-direction: column;
     gap: 4px;
@@ -1672,7 +1672,7 @@ div.tnx-effect-target-row {
     font-size: 0.85em;
 }
 
-/* カット進行終了ダイアログ（案1・3択は縦積み＝長いラベルが横並びで潰れないように・13-6） */
+/* カット進行終了ダイアログ（3択は縦積み＝長いラベルが横並びで潰れないように） */
 .tnx-scene-end-dialog .form-footer {
     flex-direction: column;
     gap: 4px;

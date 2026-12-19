@@ -1,10 +1,10 @@
 /**
- * @fileoverview 使用回数(uses)の最大値の解決(2026-08-09 ユーザー要望「最大『レベル』回」)。
+ * @fileoverview 使用回数(uses)の最大値の解決。
  *
  * `uses.max` は**数値も式も受ける StringField**(用途の checkBonusSelf / damageBonusSelf と同じ流儀)。
  * 実効値は派生フィールド `uses.maxTotal`(number)で、消費・表示はすべてこちらを読む。
  *
- * 評価の順序境界(2026-08-09 ユーザー裁定): 式が参照する値は **ActiveEffect 適用前**の実効値。
+ * 評価の順序境界: 式が参照する値は **ActiveEffect 適用前**の実効値。
  * 「レベル回」の使用回数は、AE でレベルが上がっても増えない——これはルールとしての正解であり、
  * 実装順序の都合ではない。技術的にも、AE 適用前に maxTotal を確定させることで
  * AE(`system.uses.max` → `uses.maxTotal`)の追加/上書き/乗算のモード意味論をそのまま活かせる
@@ -31,7 +31,7 @@ export function resolveUsesMax(raw, evaluate) {
 }
 
 /**
- * `uses.max` の NumberField → StringField 移行(2026-08-09)。source を破壊的に書き換える。
+ * `uses.max` の NumberField → StringField 移行。source を破壊的に書き換える。
  * @param {object} source DataModel の生ソース
  */
 export function migrateUsesMaxToString(source) {
@@ -69,7 +69,7 @@ export function usesTypeOf(system) {
  * 母数を**機械維持する書き手**(神業の多重取得 ±1・スタイルレベル連動)が使う「土台」の数値。
  * 保存値が数値ならその値(AE で膨らんだ実効値を保存へ焼き込まないため)、式なら実効値。
  * ※式の入ったアイテムでこれを土台に書き戻すと式は数値に置き換わる——神業の母数は連動フックが
- *   機械維持する領分であり、そこに式を入れる運用は想定しない(2026-08-09 ユーザー了承)。
+ *   機械維持する領分であり、そこに式を入れる運用は想定しない。
  * @param {object|null|undefined} system アイテムの system
  * @returns {number}
  */
@@ -98,15 +98,15 @@ export function computeUsesMaxTotal(system, actor = null) {
     // 期間の実効値(〈ハヤブサⅢ〉の「〈ハヤブサ〉の使用回数制限を1カットに1回に変更する」)。
     // 設定の期間から作り直し、上書きの効果はこの後の適用パスで乗る(設定の期間は変えない)
     system.uses.typeTotal = system.uses.type ?? "";
-    // 追加の制限(2026-12-12)。AE の着地先は第1の制限だけなので、ここで確定した値がそのまま実効値
+    // 追加の制限。AE の着地先は第1の制限だけなので、ここで確定した値がそのまま実効値
     for (const row of (Array.isArray(system.uses.extraLimits) ? system.uses.extraLimits : [])) {
         if (row) row.maxTotal = resolveUsesMax(row.max, evaluate);
     }
 }
 
-// ─── 複数の制限(2026-12-12 ユーザー指示) ─────────────────────────────────────────
+// ─── 複数の制限 ─────────────────────────────────────────
 //
-// 「1シーンに1回、1アクトに［レベル＋1］回」のように期間の違う制限を複数持つ。第1の制限は従来どおり
+// 「1シーンに1回、1アクトに［レベル＋1］回」のように期間の違う制限を複数持つ。第1の制限は
 // `uses.type`/`uses.max`/`uses.spent`(式の参照 `@skill.<key>.uses.*`・AE の着地先 `uses.maxTotal` は
 // こちら)、2つ目以降は `uses.extraLimits` の行(`{type, max, spent}`)。
 // **使用は全ての制限で共有する**——1回使うと、どの制限の消費済みも1つ増える。残りは制限ごとの
@@ -216,7 +216,7 @@ export function usesResetUpdate(system, rankOf, boundaryRank) {
 }
 
 /**
- * 用途が単独で持つ使用回数(2026-12-13)を、期間の境界で戻した用途の配列(戻すものが無ければ null)。
+ * 用途が単独で持つ使用回数を、期間の境界で戻した用途の配列(戻すものが無ければ null)。
  * 用途の `uses` は `{type, max, spent}`(max が空なら制限なし)。
  * @param {Array<object>|null|undefined} actions 用途の配列
  * @param {(type: string) => number} rankOf 期間の深さ
@@ -261,7 +261,7 @@ export function clampUsesMaxTotalForActor(actor) {
 }
 
 /**
- * 使用回数の欄のスキーマ(スタイル技能・アウトフィット共通)。第1の制限＋追加の制限(2026-12-12)。
+ * 使用回数の欄のスキーマ(スタイル技能・アウトフィット共通)。第1の制限＋追加の制限。
  * @param {typeof foundry.data.fields} fields
  * @returns {foundry.data.fields.SchemaField}
  */

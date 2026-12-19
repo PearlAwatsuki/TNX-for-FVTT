@@ -11,7 +11,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const mkEffect = (id, name) => ({ id, name, toObject: () => ({ _id: id, name, disabled: true, transfer: true }) });
 const mkEffects = (effs) => ({ get: (id) => effs.find(e => e.id === id) ?? null });
 
-describe("resolveUsageEffectData()（用途effects→付与用AEデータ・2026-07-10）", () => {
+describe("resolveUsageEffectData()（用途effects→付与用AEデータ）", () => {
   const parentItem = { id: "parent1", effects: mkEffects([mkEffect("e_par", "毒")]) };
   const weapon = { id: "wep1", effects: mkEffects([mkEffect("e_wep", "呪い")]) };
   const actor = { items: { get: (id) => (id === "wep1" ? weapon : null) } };
@@ -46,7 +46,7 @@ describe("resolveUsageEffectData()（用途effects→付与用AEデータ・2026
   });
 });
 
-describe("適用タイミング（用途のリスト所属で決定・2026-07-18 確定設計）", () => {
+describe("適用タイミング（用途のリスト所属で決定）", () => {
   const mk = (id, name) => ({ id, name, toObject: () => ({ _id: id, name, disabled: true, transfer: true }) });
   const parent = { id: "p", effects: { get: (id) => (id === "e1" ? mk("e1", "毒") : mk("e2", "呪い")) } };
 
@@ -58,7 +58,7 @@ describe("適用タイミング（用途のリスト所属で決定・2026-07-18
     expect(out.map(e => [e.name, e.timing])).toEqual([["毒", "hit"], ["呪い", "damage"]]);
   });
 
-  it("AE 側の grantTiming フラグは読まない（撤去済み・効果側にタイミング概念は無い）", () => {
+  it("AE 側の grantTiming フラグは読まない（効果側にタイミング概念は無い）", () => {
     const flagged = {
       id: "e3", name: "旧設定つき",
       flags: { "tokyo-nova-axleration": { grantTiming: "damage" } },
@@ -70,7 +70,7 @@ describe("適用タイミング（用途のリスト所属で決定・2026-07-18
   });
 });
 
-describe("splitEffectsByTiming()（ペイロードの二股・2026-07-18）", () => {
+describe("splitEffectsByTiming()（ペイロードの二股）", () => {
   it("timing='hit' と 'damage' を分ける・timing 無し（旧カード互換）は damage", () => {
     const { hit, damage } = splitEffectsByTiming([
       { name: "a", timing: "hit" },
@@ -87,10 +87,10 @@ describe("splitEffectsByTiming()（ペイロードの二股・2026-07-18）", ()
   });
 });
 
-describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-07-18 是正）", () => {
+describe("prepareUsageEffectPayload()（timing のペイロード伝搬）", () => {
   const mkEffect = (id, name) => ({ id, name, toObject: () => ({ _id: id, name, disabled: true, transfer: true }) });
 
-  it("対象向けエントリにリスト所属の timing が載る（欠落すると二股が全て一括扱いになる＝実機報告バグ）", async () => {
+  it("対象向けエントリにリスト所属の timing が載る（欠落すると二股が全て一括扱いになる）", async () => {
     const parent = { id: "p", effects: { get: (id) =>
       (id === "e1" ? mkEffect("e1", "毒") : mkEffect("e2", "呪い")) } };
     const payload = await prepareUsageEffectPayload(null, parent,
@@ -99,14 +99,14 @@ describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-0
     expect(payload.effects.map(e => e.timing)).toEqual(["hit", "damage"]);
   });
 
-  // 効果セクション再設計(2026-08-30 ユーザー確定): 代償効果もペイロードで運び、解決時の
+  // 効果セクション再設計: 代償効果もペイロードで運び、解決時の
   // 即時自動付与はしない(自動付与はどこにも無い)。適用済み状態もカードに持たせない。
   const mkSelfEffect = (id, name) => ({ id, name,
     flags: { "tokyo-nova-axleration": { grantTarget: "self" } },
     toObject: () => ({ _id: id, name, disabled: true, transfer: true,
       flags: { "tokyo-nova-axleration": { grantTarget: "self" } } }) });
 
-  it("代償効果(grantTarget='self')は self=true でペイロードに載る（即時付与しない・2026-08-30）", async () => {
+  it("代償効果(grantTarget='self')は self=true でペイロードに載る（即時付与しない）", async () => {
     const parent = { id: "p", effects: { get: (id) =>
       (id === "e1" ? mkEffect("e1", "毒") : mkSelfEffect("e3", "代償")) } };
     const payload = await prepareUsageEffectPayload(null, parent,
@@ -118,7 +118,7 @@ describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-0
     expect(payload.selfApplied).toBeUndefined();
   });
 
-  it("使用者の uuid を sourceActorUuid で運ぶ（代償の適用先・2026-08-30）", async () => {
+  it("使用者の uuid を sourceActorUuid で運ぶ（代償の適用先）", async () => {
     const parent = { id: "p", effects: { get: () => mkEffect("e1", "毒") } };
     const actor = { uuid: "Actor.abc", items: { get: () => null } };
     const payload = await prepareUsageEffectPayload(actor, parent,
@@ -127,7 +127,7 @@ describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-0
     expect(payload.sourceActorUuid).toBe("Actor.abc");
   });
 
-  it("技能の「ウェットの対象には効果がない」は、その技能の効果のエントリにだけ載る（2026-12-07）", async () => {
+  it("技能の「ウェットの対象には効果がない」は、その技能の効果のエントリにだけ載る", async () => {
     const parent = { id: "p", effects: { get: () => mkEffect("e1", "毒") } };
     const skill = { id: "s", type: "styleSkill", system: { noEffectVsWet: true },
       effects: { get: () => mkEffect("e2", "酸") } };
@@ -148,7 +148,7 @@ describe("prepareUsageEffectPayload()（timing のペイロード伝搬・2026-0
   });
 });
 
-describe("includedEffectTargetRefs()（効果の適用先＝チェックの付いた対象＋カバー付け替え・2026-12-12 計画 タスク8）", () => {
+describe("includedEffectTargetRefs()（効果の適用先＝チェックの付いた対象＋カバー付け替え）", () => {
   it("対決判定ではチェックの付いた対象を返す（既定=失敗した対象だけ外れる）", () => {
     const refs = includedEffectTargetRefs([
       { uuid: "a", name: "A", state: "hit" },
@@ -160,7 +160,7 @@ describe("includedEffectTargetRefs()（効果の適用先＝チェックの付�
     expect(refs.map(r => r.uuid)).toEqual(["a", "c", "d"]);
   });
 
-  it("カバー宣言済みの対象はカバーした側へ付け替える（効果もダメージもカバー側＝2026-07-18 裁定）", () => {
+  it("カバー宣言済みの対象はカバーした側へ付け替える（効果もダメージもカバー側）", () => {
     const refs = includedEffectTargetRefs([
       { uuid: "a", name: "A", state: "hit", coveredBy: { uuid: "x", name: "X" } },
     ], { opposed: true });
@@ -181,7 +181,7 @@ describe("includedEffectTargetRefs()（効果の適用先＝チェックの付�
   });
 });
 
-describe("効果の適用欄の対象行（2026-12-12 計画 タスク8）", () => {
+describe("効果の適用欄の対象行", () => {
   const SYSTEM_ID = "tokyo-nova-axleration";
   const render = async flags => {
     const d = new JSDOM('<div class="tnx-card"></div>');
@@ -227,23 +227,23 @@ describe("効果の適用欄の対象行（2026-12-12 計画 タスク8）", () 
   });
 });
 
-describe("attackCardEffectMode()（対決判定カードでの効果ブロックの出し分け・KI-028 是正）", () => {
-  it("攻撃（isAttack 省略含む）は 'attack'（ボタンはダメージカードへ一本化）", () => {
+describe("attackCardEffectMode()（対決判定カードでの効果ブロックの出し分け）", () => {
+  it("攻撃（isAttack 省略含む）は 'attack'（ボタンはダメージカードに出る）", () => {
     expect(attackCardEffectMode({ isAttack: true, targets: [{ state: "hit" }] })).toBe("attack");
     expect(attackCardEffectMode({ targets: [{ state: "pending" }] })).toBe("attack");
   });
 
-  it("非攻撃対決: 未解決対象が残っていても 'button'(2026-12-12 計画 タスク9)", () => {
+  it("非攻撃対決: 未解決対象が残っていても 'button'", () => {
     expect(attackCardEffectMode({ isAttack: false, state: "active", targets: [{ state: "hit" }, { state: "pending" }] })).toBe("button");
     expect(attackCardEffectMode({ isAttack: false, state: "active", targets: [{ state: "hit" }, { state: "miss" }] })).toBe("button");
   });
 
-  it("非攻撃対決（対象なし=オープン・旧形式）: 未解決でも 'button'(2026-12-12 計画 タスク9)", () => {
+  it("非攻撃対決（対象なし=オープン・旧形式）: 未解決でも 'button'", () => {
     expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReaction: { resolved: false } })).toBe("button");
     expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReaction: { resolved: true } })).toBe("button");
   });
 
-  it("非攻撃対決（オープン・2026-07-18 任意・複数化）: 終端が無い（ライブ成否）ため常に 'button'（押す時機は卓判断）", () => {
+  it("非攻撃対決（オープン・任意・複数化）: 終端が無い（ライブ成否）ため常に 'button'（押す時機は卓判断）", () => {
     expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReactions: [] })).toBe("button");
     expect(attackCardEffectMode({ isAttack: false, state: "open", targets: [], openReactions: [{ established: true }] })).toBe("button");
   });
@@ -255,9 +255,9 @@ describe("attackCardEffectMode()（対決判定カードでの効果ブロック
   });
 });
 
-// 15-3 が依存する既存挙動の固定（新規実装ではなく回帰ガード）。持続の器はアイテム側の定義に
+// 持続の引き継ぎの固定（回帰ガード）。持続の器はアイテム側の定義に
 // 置き、失効はアクターに乗ったコピー側で起こる——コピーが持続を落とすとこの分担が崩れる。
-describe("buildGrantedEffectDataFrom()（付与コピーは TNX の持続を引き継ぐ・15-3 の前提）", () => {
+describe("buildGrantedEffectDataFrom()（付与コピーは TNX の持続を引き継ぐ）", () => {
   it("供給元に載せた持続がコピーへ引き継がれる", () => {
     const source = { name: "毒", flags: { "tokyo-nova-axleration": { tnxDuration: "scene" } } };
     const out = buildGrantedEffectDataFrom(source, "Item.x.ActiveEffect.y");

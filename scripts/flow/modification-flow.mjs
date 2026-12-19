@@ -1,17 +1,17 @@
 /**
- * @fileoverview 改造フロー(16-4・正本 Purchase_and_Modification.md「改造判定」)。修理フローと同型。
+ * @fileoverview 改造フロー(正本 Purchase_and_Modification.md「改造判定」)。修理フローと同型。
  *
  * 〈製作〉等との組み合わせを持つ改造タイプ用途で、対象アウトフィットの1項目を＋［レベル］改造する。
- * - 項目選択は**判定前**(2026-08-31 ユーザー裁定): 対象選択→項目選択→判定→成功で適用。
+ * - 項目選択は**判定前**: 対象選択→項目選択→判定→成功で適用。
  * - ＋［レベル］の［レベル］=当該改造技能(用途の親アイテム)のレベル実効値。
- * - 改造の重複規約(2026-08-31 verbatim): 1つのアウトフィットの1つの項目への改造は技能を問わず
+ * - 改造の重複規約: 1つのアウトフィットの1つの項目への改造は技能を問わず
  *   1回だけ。別々の項目へは同じ改造技能で重複可。項目選択で改造済みを不能表示＋適用時二重ガード。
  * - 「ー」「解説参照」の項目は不可。用途の目標値式が購入値(@outfit.buy)を参照する場合、
  *   購入値「ー」のアウトフィットは対象にできない。
  * - 住宅施設: 登場判定目標値は±二択・セキュリティは電脳/アナログ一括。
  * - ドラッグ特殊: パラメータ修正でなく、所持ドラッグを［レベル］個まで選択して各ドラッグの
- *   用途タイミングを一時的にマイナーアクションへ上書き(2026-08-31 ユーザー提案・
- *   実装=drugTiming の改造行を各ドラッグに記録し、タイミング読者が実効解決)。
+ *   用途タイミングを一時的にマイナーアクションへ上書き(実装=drugTiming の改造行を
+ *   各ドラッグに記録し、タイミング読者が実効解決)。
  * - 組み合わせ技能の適否(対応分類の一致)はシステムで制限しない(一般則・卓の裁量)。
  */
 
@@ -129,9 +129,9 @@ async function promptDrugSelection(target, level) {
         ui.notifications.warn(`「${target.name}」はドラッグを所持していません。`);
         return null;
     }
-    // 中止の判定は ListSelectionDialog が担う。従来ここは `picked === null` で中止を見ていたが、
-    // DialogV2 はコールバックの戻り値が無いと action 文字列("cancel")を返すため、キャンセルが
-    // 中止と判定されず「最大 N 個」の警告つきで開き直る恐れがあった(2026-09-07)
+    // 中止の判定は ListSelectionDialog が担う。DialogV2 はコールバックの戻り値が無いと
+    // action 文字列("cancel")を返すため、`picked === null` では中止を判定できない
+    // (キャンセルが「最大 N 個」の警告つきで開き直る)
     return await ListSelectionDialog.prompt({
         title:       `マイナーアクション化するドラッグの選択（最大 ${level} 個）`,
         confirmIcon: "fas fa-wrench",
@@ -170,7 +170,7 @@ export async function useModification(item, usage) {
     const outfit = await promptOutfitSelection(target, usage);
     if (!outfit) return;
 
-    // 項目選択は判定前(2026-08-31 裁定)
+    // 項目選択は判定前
     const pick = await promptModificationParamSelection(outfit, level);
     if (!pick) return;
 
@@ -206,7 +206,7 @@ export async function useModification(item, usage) {
 /**
  * 改造判定の完了継続(TnxCheckFlow._execute / 再判定 rerun から)。成功で改造行を適用する。
  * 目標値なし(成否 null)は達成値の報告のみ(適用は卓裁定=手動)。
- * 改造したことは**判定結果カードの帰結行**として刻む(2026-09-07 ユーザー指示・別カードを出さない)。
+ * 改造したことは**判定結果カードの帰結行**として刻む(別カードを出さない)。
  * 失敗は結果カード自身が「失敗」と示すため、帰結行は刻まない。
  * @param {{messageId?: ?string}} [args] messageId=帰結行を刻む判定結果カード
  */

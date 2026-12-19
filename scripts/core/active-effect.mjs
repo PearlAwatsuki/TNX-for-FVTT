@@ -5,7 +5,7 @@
  * legacyTransferral=false)。カスタムキー(check.* / system.category.* 等)は実在しないパスへ
  * 向くため、ネイティブの applyActiveEffects がアクターへ適用しても無害なゴミになる。
  *
- * ただし名前装飾(フェーズ12・キー `name`)だけは例外: `name` はドキュメントの実在フィールドで、
+ * ただし名前装飾(キー `name`)だけは例外: `name` はドキュメントの実在フィールドで、
  * 自動適用オン(transfer:true)のアイテム効果がネイティブ適用パスでアクターに乗ると **actor.name を
  * 破壊**する(アイテム名の装飾は _applyEffectBuffs が bearer アイテムへ直接行うため、ネイティブ側の
  * アクター適用は不要かつ有害)。そこで **Actor への `name` 変更だけ** apply を無効化する。
@@ -90,7 +90,7 @@ export class TokyoNovaActiveEffect extends ActiveEffect {
     return super.shouldApplyChange(change, options);
   }
 
-  /** @override — Actor ドキュメントへの `name` 変更(名前装飾)はネイティブ適用しない(フェーズ12)。 */
+  /** @override — Actor ドキュメントへの `name` 変更(名前装飾)はネイティブ適用しない。 */
   apply(document, change) {
     if (isEnchantment(this) && (document?.documentName !== "Item" || !OUTFIT_TYPES.has(document.type))) return {};
     if (document instanceof Actor && change?.key === "name") return {};

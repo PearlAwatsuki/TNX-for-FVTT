@@ -30,7 +30,7 @@ export function unpostedMitigation(actor, messageId, index, cardMods = null) {
 
 /**
  * 対象行の未記帳の報酬点軽減を、払ったキャラクターを問わず探す(支払い元は押した人が操作している
- * キャラクター=対象とは限らない・2026-12-12)。candidates を先に見て、次にワールドのアクターを見る。
+ * キャラクター=対象とは限らない)。candidates を先に見て、次にワールドのアクターを見る。
  * @returns {{actor:Actor, id:string, receipt:object}|null}
  */
 export function findUnpostedMitigation(messageId, index, cardMods = null, candidates = []) {
@@ -42,7 +42,7 @@ export function findUnpostedMitigation(messageId, index, cardMods = null, candid
 }
 
 /** 社会ダメージの対象行が報酬点軽減を受け付ける状態か(資格は確定時点で判定する)。
- *  リアクションの成立では出し分けない(2026-12-12 計画 タスク9)。 */
+ *  リアクションの成立では出し分けない。 */
 function mitigationOpen(roll, target, index) {
     return roll?.category === "social" && !roll.applied && !!target && !target.protectedBy
         && roll.applicationRows?.[index]?.status !== "done";
@@ -69,7 +69,7 @@ export function settleBounty(data, user) {
             eligible = !!original && !recheckBlockReason(original);
         }
         if (mitigation) {
-            // 支払うのは押した人が操作しているキャラクター=対象とは限らない(2026-12-12)
+            // 支払うのは押した人が操作しているキャラクター=対象とは限らない
             const roll = game.messages.get(mitigation.messageId)?.getFlag(SYSTEM_ID, "damageRoll");
             const target = roll?.targets?.[mitigation.index];
             if (!target || target.uuid !== mitigation.targetUuid) throw new Error("軽減対象が変更されました。");
@@ -92,7 +92,7 @@ export function settleBounty(data, user) {
 
 /**
  * 支払い済みの報酬点軽減を社会ダメージのカードへ記帳する(RL か作者が実行。作者でない所有者は依頼)。
- * 金額は依頼者の申告でなく、払った Actor(payerUuid・旧依頼は対象)の領収記録から読む。
+ * 金額は依頼者の申告でなく、払った Actor(payerUuid・無ければ対象)の領収記録から読む。
  * 同じ決済IDの再記帳は何もしない。
  */
 export function postMitigationLedger({ messageId, index, targetUuid, paymentId, payerUuid = null }, user) {

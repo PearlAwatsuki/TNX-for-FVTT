@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 攻撃する側から、相手のパリーの受け値・ドッジ・防御力を変える欄(2026-12-13 計画 タスク10)
+// 攻撃する側から、相手のパリーの受け値・ドッジ・防御力を変える欄
 const { resolveUsageSettings } = await import("../../scripts/rules/usage-skill-sync.mjs");
 const { opposingParryGuard, opposingDodgeSources } = await import("../../scripts/rules/opposing-mods.mjs");
 const { defenceAgainstAttack } = await import("../../scripts/rules/damage.mjs");

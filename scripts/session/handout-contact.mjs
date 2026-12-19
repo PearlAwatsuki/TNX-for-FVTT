@@ -1,15 +1,15 @@
 /**
- * @fileoverview ハンドアウトのアクトコネクション受け取り(2026-08-12 ユーザー指示)。
+ * @fileoverview ハンドアウトのアクトコネクション受け取り。
  *
  * HO 送信カードの最下部のボタンを押すと、**その HO の対象ユーザーのプレイヤーキャラクター**に
  * 「コネ：<相手の名前>」の一般技能を作る。プレイヤーキャラクターが未設定なら、HO の指定スタイルを
  * 持つキャストを新規作成し、対象ユーザーのプレイヤーキャラクターに登録してからコネを入れる
- * ——自動作成の目的は「アクトコネがインポートされたアクターを用意すること」(ユーザー明言)。
+ * ——自動作成の目的は「アクトコネがインポートされたアクターを用意すること」。
  *
- * **押せる人は絞らない**(2026-08-12 裁定)。他ユーザーが押すのは正規の手順ではないだけで、
+ * **押せる人は絞らない**。他ユーザーが押すのは正規の手順ではないだけで、
  * ブロックする必要はない——権限が足りなければ Foundry 側が弾くので、その理由を警告に出す。
  *
- * アクト開始時の自動配布(旧 `_grantActConnections`)は本ボタンに置き換えて廃止した。
+ * アクト開始時の自動配布は行わず、本ボタンで受け取る。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -21,7 +21,7 @@ import { calcSkillInsertSort } from "../core/identification.mjs";
 const FLAG = "handoutContact";
 
 /**
- * ハンドアウトのコネ指定を、カードに載せる形へ解決する(2026-08-13)。
+ * ハンドアウトのコネ指定を、カードに載せる形へ解決する。
  * PC=相手のハンドアウトの担当キャストの現在名／NPC=辞典アイテムの現在名＋uuid／自由記述=入力値。
  * **名前は解決の時点で引き直す**(参照で保存し、キャッシュしない既存規約)。
  * @param {object} handout 正規化済みハンドアウト行
@@ -47,7 +47,7 @@ export function resolveHandoutContact(handout, handouts = []) {
 
 /**
  * 生成するコネ技能のデータ。固有名詞技能・アクション技能・報酬点使用可能に加えて、
- * **初期取得の社会・コネ**かつ**アクト限定**(2026-08-12 ユーザー指定)。
+ * **初期取得の社会・コネ**かつ**アクト限定**。
  * 識別キーは**名前と無関係な一意 ID**にする——名前から作るとコネ名の変更や重複で壊れるため。
  * `contact_` の接頭だけは付ける(コネ小分類の判定がこのプレフィックスに依存している)。
  * アクトを越えて残したいときはユーザーがキーを付け直す運用。
@@ -125,8 +125,8 @@ export async function grantHandoutContact(message) {
         if (!actor) return;
     }
 
-    // NPC は辞典のコネ技能を**そのまま複製**し、PC・自由記述は名前から**組み立てる**
-    // (2026-08-13)。どちらもアクト限定は立てる(ユーザー指示「全て『アクト限定』を立てる」)
+    // NPC は辞典のコネ技能を**そのまま複製**し、PC・自由記述は名前から**組み立てる**。
+    // どちらもアクト限定は立てる
     let data;
     if (flag.type === "npc") {
         const doc = flag.itemUuid ? await fromUuid(flag.itemUuid).catch(() => null) : null;
@@ -145,7 +145,7 @@ export async function grantHandoutContact(message) {
     const name = data.name;
     if (!actor.items.some(i => i.type === "generalSkill" && i.name === name)) {
         // シートの一般技能リストは item.sort で並ぶ。sort を振らないと末尾に付いて正規順を
-        // 無視するため、ドロップ・＋ボタンと同じ挿入位置の計算に揃える(2026-08-13 是正)
+        // 無視するため、ドロップ・＋ボタンと同じ挿入位置の計算に揃える
         data.sort = calcSkillInsertSort(
             actor.items.filter(i => i.type === "generalSkill"), data.system?.identificationKey ?? "");
         try {
@@ -164,7 +164,7 @@ export async function grantHandoutContact(message) {
 /**
  * 対象ユーザーのキャストを新規作成し、プレイヤーキャラクターに登録する。
  * 指定スタイルがあれば辞典から取り込む(共通・自由記述はスタイルを指さないので入れない)。
- * **キースタイルには設定しない**(2026-08-12 裁定)。
+ * **キースタイルには設定しない**。
  * @param {User} user 対象ユーザー
  * @param {string} styleKey HO の指定スタイル(スタイル辞典の識別キー・`@common`/`@free` は無指定)
  * @returns {Promise<?Actor>} 作成したキャスト(失敗時 null)
@@ -204,7 +204,7 @@ async function loadStyleItem(styleKey) {
     if (!styleKey || styleKey === HANDOUT_STYLE_COMMON || styleKey === HANDOUT_STYLE_FREE) return null;
     const pack = game.packs?.get(STYLE_PACK);
     if (!pack) return null;
-    // 列挙は getIndex・単品は getDocument(キャッシュ優先・KI-026 の孤児化を起こさない)
+    // 列挙は getIndex・単品は getDocument(キャッシュ優先・孤児化を起こさない)
     const index = await pack.getIndex({ fields: ["system.identificationKey"] });
     const hit = [...index].find(e => e.system?.identificationKey === styleKey);
     return hit ? await pack.getDocument(hit._id).catch(() => null) : null;

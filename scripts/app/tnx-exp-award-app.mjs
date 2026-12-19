@@ -1,12 +1,12 @@
 /**
- * @fileoverview 経験点配布アプリ(フェーズ14-7・2026-08-08 ユーザー裁定＝半自動)。
+ * @fileoverview 経験点配布アプリ(半自動)。
  *
  * アクト終了(シナリオコントロールパネル)の確定後に開く。RL がプレイヤーごとのチェック項目と
  * 数値カウント(神業・登場シーン=手入力)を入れると合計を自動計算し、確定で各ユーザーの
  * **履歴(User flag)へ行を自動追加**する(`exp.total` は既存の履歴集計に乗る)。RL 自身の分
  * (会場手配＋PL合計÷min(3, PL人数)[切り捨て])も同時に記帳する。
  *
- * 取得条件の判定そのもの(良い RP だったか等)は主観を含むため自動化しない(§4.2)——
+ * 取得条件の判定そのもの(良い RP だったか等)は主観を含むため自動化しない——
  * 集計と記帳だけを引き受ける。純ロジックは rules/exp-award.mjs。
  */
 
@@ -30,7 +30,7 @@ export function collectExpAutoFill() {
     const counts = getSessionState().appearanceCounts ?? {};
     const result = {};
     for (const user of game.users.filter(u => !u.isGM)) {
-        // 割当キャラクター(cast 型のみ)を読む——履歴の castUuid と同じ紐づけ(2026-08-09 裁定)
+        // 割当キャラクター(cast 型のみ)を読む——履歴の castUuid と同じ紐づけ
         const cast = user.character?.type === "cast" ? user.character : null;
         result[user.id] = {
             miracleCount: cast ? sumMiracleSpent(cast.items.contents) : 0,
@@ -52,8 +52,7 @@ export class TnxExpAwardApp extends HandlebarsApplicationMixin(ApplicationV2) {
      * @param {{actName: string, onFinish: ?Function, autoFill: ?object}} awardContext
      *   アクト名(履歴のタイトルに使う)と、閉じた後に走らせる後続処理。**ポストアクトで
      *   経験点配布の後に来るもの**(アクト限定技能の後始末)をここに渡す——確定・キャンセル・✕の
-     *   どれで閉じても最後に一度だけ走る(2026-08-13 ユーザー指示「コネ維持のダイアログは
-     *   経験点配布後に」)。autoFill は「全て自動で入力する」の元データ(collectExpAutoFill の
+     *   どれで閉じても最後に一度だけ走る。autoFill は「全て自動で入力する」の元データ(collectExpAutoFill の
      *   返り値・endAct 前の採取値)
      */
     constructor(awardContext = {}, options = {}) {
@@ -150,10 +149,10 @@ export class TnxExpAwardApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     /**
-     * 全 PL 行を自動値で埋める(2026-08-30 ユーザー承認)。チェックは8種全て ON——よほど
-     * 厳密に裁定しない限り、取得条件は全て満たされたものとして配布するのがほとんど(ユーザー
-     * 言明)。神業・登場はアクト終了前に採取した実測値。押すたびに自動値で上書きし、RL の
-     * 個別修正はその後に行う。記帳は従来どおり「確定」まで行われない。
+     * 全 PL 行を自動値で埋める。チェックは8種全て ON——よほど
+     * 厳密に裁定しない限り、取得条件は全て満たされたものとして配布するのがほとんど。
+     * 神業・登場はアクト終了前に採取した実測値。押すたびに自動値で上書きし、RL の
+     * 個別修正はその後に行う。記帳は「確定」まで行われない。
      */
     static async _onAutoFillAll(_event, _target) {
         for (const userId of this.rows.keys()) {
@@ -187,8 +186,8 @@ export class TnxExpAwardApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const entry = {
                 id: foundry.utils.randomID(),
                 date, title: this.actName || "アクト", exp: total, rl, players,
-                // このアクトに連れて行ったキャスト(=ユーザーの割当キャラクター・cast 型のみ。
-                // 2026-08-09 裁定)。キャストシートの履歴はこれで絞る
+                // このアクトに連れて行ったキャスト(=ユーザーの割当キャラクター・cast 型のみ)。
+                // キャストシートの履歴はこれで絞る
                 castUuid: user.character?.type === "cast" ? user.character.uuid : "",
             };
             await saveUserFlagHistory(user, historyAdd(getUserFlagData(user).history, entry));

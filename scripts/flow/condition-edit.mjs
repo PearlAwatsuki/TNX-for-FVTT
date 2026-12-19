@@ -1,5 +1,5 @@
 /**
- * @fileoverview コンディション(BS)の効果値をダイアログで任意編集する(2026-07-15 ユーザー確定)。
+ * @fileoverview コンディション(BS)の効果値をダイアログで任意編集する。
  *
  * カードを引く等の操作を経ずに、強度・対象能力値・対象・対象武器を手で決められる。主用途は
  * 「再判定で結果が確定した後、消えるはずでなかった BS を同じ効果で与え直す」こと。効果設定シート
@@ -59,7 +59,7 @@ export async function openConditionEditDialog(actor, effect, kind) {
         position: { width: 360 },
         // 器は div にする。DialogV2 は本文を自前の <form> の中に描くため、ここで <form> を
         // 使うと入れ子フォームとしてパーサに落とされ、**クラスごと消える**＝
-        // `.tnx-select-dialog`(ラベルを全幅で上に置く意匠)が一度も効いていなかった
+        // `.tnx-select-dialog`(ラベルを全幅で上に置く意匠)が効かなくなる
         content: `<div class="tnx-select-dialog">${groups.join("")}</div>`,
         buttons: [
             {

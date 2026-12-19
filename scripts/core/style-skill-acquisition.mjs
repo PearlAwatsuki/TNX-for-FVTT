@@ -1,14 +1,13 @@
 /**
- * @fileoverview スタイル技能の自動取得(フェーズ10-2)。
+ * @fileoverview スタイル技能の自動取得。
  *
  * スタイル技能をアクターに作成(インポート/ドロップ)した時、styleSkill.autoAcquireItems で
  * 指定された武器アイテムを UUID から複製生成する。
- * ※旧 autoAcquireActors(トループ取得)は 2026-07-08 廃止——取得対象は NPC取得用途側で設定する。
+ * ※トループの取得対象は NPC取得用途側で設定する。
  *
  * 重複防止: 由来武器（fromStyleSkillKey 付き）のうち、識別キーの**プレフィックス（区切り「_」まで）**が
- * 一致する同種を既に取得済みなら生成しない（専用フラグは設けない・2026-06-27 確定）。
+ * 一致する同種を既に取得済みなら生成しない（専用フラグは設けない）。
  * 例: `elementalPowers_melee` と `elementalPowers_ranged` は同種（prefix=`elementalPowers`）。
- * 正本: llm-wiki/01_Wiki/Phases/Phase_10_Tasks_Detail.md「スタイル技能の自動取得」。
  *
  * プレフィックス照合・重複判定は Foundry 非依存の純粋関数（テスト対象）。フック側のみ Foundry に依存。
  */
@@ -41,7 +40,7 @@ export function hasDuplicateStyleWeapon(newKey, existing) {
 }
 
 /**
- * レベル自動参照(10-3)の解決。参照先の識別キーに一致する同アクター内スタイル技能のレベルを返す。
+ * レベル自動参照の解決。参照先の識別キーに一致する同アクター内スタイル技能のレベルを返す。
  * 一致が無ければ null(呼び出し側は上書きしない＝この技能自身のレベルを保つ)。Foundry 非依存。
  * @param {string} key 参照先の識別キー
  * @param {Array<{identificationKey?:string, level?:number}>} siblings 同アクターの他スタイル技能(自分を除く)
@@ -56,7 +55,7 @@ export function resolveLevelRef(key, siblings) {
 
 /**
  * スタイル技能を**スタイル単位でグループ化**し、各スタイル群の秘技/奥義の取得数(個数)と上限を付す
- * (10-3・表示のみ・非強制)。秘技/奥義の取得数はキャラ全体でなく**スタイルごとに上限が決まる**
+ * (表示のみ・非強制)。秘技/奥義の取得数はキャラ全体でなく**スタイルごとに上限が決まる**
  * (秘技＝スタイルレベル×2／奥義＝スタイルレベル)。取得数に含まない(excludeFromCount)・レベル自動参照
  * (levelRefEnabled＝実体が同一技能)のブロックは二重計上を避けて除外する。
  * スタイルに紐付かない技能(ワークス技能・style 未一致)は末尾「その他」群へ(上限なし)。Foundry 非依存。
@@ -127,7 +126,6 @@ async function promptSelectWeapon(skillName, candidates) {
  * styleSkill がアクターに作成された時の自動取得（Foundry 依存）。autoAcquireItems を UUID から
  * 複製生成し、由来マーク（fromStyleSkillKey）を付ける。同種（プレフィックス一致）の既取得はスキップ。
  * **取得候補が複数のときはダイアログで選択**させる（1つなら自動取得）。
- * ※旧 autoAcquireActors は廃止済み(2026-07-08)。
  * @param {Actor} actor 取得先アクター
  * @param {Item} styleSkillItem 作成された styleSkill アイテム
  */

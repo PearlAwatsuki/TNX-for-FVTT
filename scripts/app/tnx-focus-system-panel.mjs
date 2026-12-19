@@ -1,5 +1,5 @@
 /**
- * @fileoverview FS判定パネル(フェーズ12-5・2026-07-20 確定)。
+ * @fileoverview FS判定パネル。
  *
  * シーンコントロールから開く。**全員に表示**し(プレイヤーが進行状況を参照できるようにする)、
  * 編集は RL のみ・PL は閲覧のみ。進行中の FS が無いときは「進行中のFS判定はありません」。
@@ -68,9 +68,9 @@ export class TnxFocusSystemPanel extends HandlebarsApplicationMixin(ApplicationV
             const cutLimit = Number(fs.defeatCondition?.cutLimit) || 0;
             const progress = clampGauge(fs.progress, fs.targetProgress);
             const cut      = clampGauge(fs.cut, cutLimit);
-            // カット表示はカウントダウン(2026-07-24 ユーザー確定): 現在値＝cutLimit − 経過カット数。
+            // カット表示はカウントダウン: 現在値＝cutLimit − 経過カット数。
             // 内部データ(fs.cut)は経過カット(カウントアップ・トラッカーの round と同じ向き)のまま持ち、
-            // 表示だけ減算にして「リミット」感を出す。0 で敗北ライン(敗北確定は RL 操作＝ルール17)。
+            // 表示だけ減算にして「リミット」感を出す。0 で敗北ライン(敗北確定は RL の操作)。
             const cutCurrent = Math.max(0, cutLimit - cut);
             return {
                 ...fs,
@@ -95,8 +95,8 @@ export class TnxFocusSystemPanel extends HandlebarsApplicationMixin(ApplicationV
 
     static async _onProgressUp(_event, target)   { await this.constructor._bump.call(this, target, "progress", 1); }
     static async _onProgressDown(_event, target) { await this.constructor._bump.call(this, target, "progress", -1); }
-    // カット表示はカウントダウン(cutLimit − 経過)。+/− は**表示(残りカット)**に合わせる(2026-08-06
-    // ユーザー指摘＝＋で表示が減るのは直感と逆)。＋＝残りを増やす＝経過 cut を −1／−＝残りを減らす＝cut +1。
+    // カット表示はカウントダウン(cutLimit − 経過)。+/− は**表示(残りカット)**に合わせる
+    // (＋で表示が減るのは直感と逆)。＋＝残りを増やす＝経過 cut を −1／−＝残りを減らす＝cut +1。
     static async _onCutUp(_event, target)        { await this.constructor._bump.call(this, target, "cut", -1); }
     static async _onCutDown(_event, target)      { await this.constructor._bump.call(this, target, "cut", 1); }
 

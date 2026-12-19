@@ -1,10 +1,9 @@
 /**
- * @fileoverview 完了継続レジストリが唯一の正本であることの回帰テスト(2026-09-07)。
+ * @fileoverview 完了継続レジストリが唯一の正本であることの回帰テスト。
  *
- * 経緯: 2026-07-16 に「継続の種別リストが 3 箇所に複製され、追加漏れでカバーが再判定に
- * 引き継がれない」問題を受けて CONTINUATIONS 表が作られたが、**初回適用は _execute 内の
- * 10 個の分岐のまま残り**、「新しい継続種別はこの表と _execute の両方に追加する」という
- * 約束をコメントだけが担っていた。約束はコメントでは守らせられない。
+ * 継続の種別リストが複数箇所に複製されると、追加漏れでカバーが再判定に引き継がれない。
+ * 「新しい継続種別はこの表と _execute の両方に追加する」という約束はコメントでは守らせられないため、
+ * 初回適用も _execute 内の分岐ではなく CONTINUATIONS 表を回して行うことをテストで固定する。
  *
  * TnxCheckFlow は ApplicationV2 や Foundry グローバルに依存するモジュール群を静的 import する
  * ため vitest では読み込めない。usage-list-wiring.test.mjs と同じくソーステキストで検証する。
@@ -17,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const src = readFileSync(join(root, "scripts/flow/tnx-check-flow.mjs"), "utf8");
-// 表は 2026-09-07 に check-continuations.mjs へ移設した(フローの状態を一切参照しないため)
+// 表は check-continuations.mjs にある(フローの状態を一切参照しないため)
 const registry = readFileSync(join(root, "scripts/flow/check-continuations.mjs"), "utf8");
 
 /** 表のキーを宣言順で返す。 */
@@ -31,12 +30,12 @@ describe("完了継続は CONTINUATIONS が唯一の正本", () => {
                      "npcAcquire", "movement"]) {
       expect(keys).toContain(k);
     }
-    // 判定のカードから達成値を修正する技能を使う継続は廃止(2026-12-13)
+    // 判定のカードから達成値を修正する技能を使う継続は持たない
     expect(keys).not.toContain("checkModify");
   });
 
   it("_execute は種別ごとの分岐を持たない(表を回して適用する)", () => {
-    // 旧実装の形。1 つでも残っていたら、表と _execute の二重管理に戻っている
+    // 種別ごとの分岐が 1 つでもあれば、表と _execute の二重管理になる
     expect(src).not.toMatch(/if \(!ctx\.recheckMessageId && ctx\.\w+\)/);
     expect(src).toContain("for (const [key, cont] of Object.entries(CONTINUATIONS))");
     expect(src).toContain('await runContinuations("beforeSync");');

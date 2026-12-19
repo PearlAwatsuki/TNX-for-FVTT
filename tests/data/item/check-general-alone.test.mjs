@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// 一般技能だけで、組み合わせない判定のキー(2026-12-13 計画 タスク9)
+// 一般技能だけで、組み合わせない判定のキー
 const { parseEffectTargetKey, checkChangeMatches } = await import("../../../scripts/data/item/helpers.mjs");
 const { checkCriteria } = await import("../../../scripts/rules/next-check-expiry.mjs");
 

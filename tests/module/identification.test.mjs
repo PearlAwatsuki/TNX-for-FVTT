@@ -11,7 +11,7 @@ const actor = {
   ],
 };
 
-describe("findItemByIdentificationKey()（識別キーで所持アイテムを逆引き・2026-07-10）", () => {
+describe("findItemByIdentificationKey()（識別キーで所持アイテムを逆引き）", () => {
   it("識別キー一致のアイテムを返す", () => {
     expect(findItemByIdentificationKey(actor, "operate_car")?.name).toBe("〈操縦：カー〉");
   });
@@ -27,7 +27,7 @@ describe("findItemByIdentificationKey()（識別キーで所持アイテムを�
   });
 });
 
-describe("resolveItemNameByKey()（識別キー→現在のアイテム名・生キーは表示しない・2026-07-10）", () => {
+describe("resolveItemNameByKey()（識別キー→現在のアイテム名・生キーは表示しない）", () => {
   it("逆引きしたアイテムの現在名を返す", () => {
     expect(resolveItemNameByKey(actor, "operate_car")).toBe("〈操縦：カー〉");
   });
@@ -44,7 +44,7 @@ describe("resolveItemNameByKey()（識別キー→現在のアイテム名・生
   });
 });
 
-describe("styleSortPosition()（スタイルの正規ソート順・2026-08-12 指示）", () => {
+describe("styleSortPosition()（スタイルの正規ソート順）", () => {
   it("正規順のリストは 33 スタイル・重複なし", () => {
     expect(STYLE_SORT_KEYS).toHaveLength(33);
     expect(new Set(STYLE_SORT_KEYS).size).toBe(33);
@@ -76,7 +76,7 @@ describe("styleSortPosition()（スタイルの正規ソート順・2026-08-12 �
   });
 });
 
-describe("calcSkillInsertSort()（一般技能を正規順の位置に挿し込む sort・2026-08-13 シート外へ切り出し）", () => {
+describe("calcSkillInsertSort()（一般技能を正規順の位置に挿し込む sort）", () => {
   // GENERAL_SKILL_SORT_PREFIXES: medicine(0) … society(16) contact(17)
   const skill = (key, sort) => ({ sort, system: { identificationKey: key } });
 

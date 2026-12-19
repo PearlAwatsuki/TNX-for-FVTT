@@ -1,10 +1,10 @@
 /**
- * @fileoverview FS判定エディタ(2026-07-21 → 2026-09-07 統合)。
+ * @fileoverview FS判定エディタ。
  *
  * 判定シートの編集 UI を担う。**表示用コンテキストの組み立て(buildFocusSystemEditorContext)**、
  * **フォームからの読み取り(readFocusSystemForm)**、**DOM の配線(bindFocusSystemEditor)**の 3 つは
  * 同じ UI の三面で、利用者(FS判定シート・FS開始アプリ)はどちらも 3 つを揃えて使うため 1 ファイルに
- * まとめた(従来は form / editor に分かれていた)。
+ * まとめている。
  */
 
 import { loadGroupedGeneralSkillChoices, loadSkillEntries, SKILL_PACKS } from "../dictionary/skill-dictionary.mjs";
@@ -62,7 +62,7 @@ export async function buildFocusSystemEditorContext(data, { editable = true } = 
         supportChoices: support.choices,
         rows: (fs.rows ?? []).map((r, index) => {
             const source = r.progressMod?.source ?? "none";
-            // 進行判定の技能も複数(2026-07-21)
+            // 進行判定の技能も複数
             const skills = skillChipList(skillGroups, nameOf, r.skillKeys);
             return {
                 ...r,
@@ -117,8 +117,8 @@ export function readFocusSystemForm(root) {
 
     return {
         restriction: val(root, "restriction").trim(),
-        // 敗北条件はカット数か内容のどちらかだけが出る(隠れたほうは初期値へ戻す・2026-12-06 ユーザー方針
-        // 「非表示になる項目はリセット」。初期値は defaultFocusSystemData)
+        // 敗北条件はカット数か内容のどちらかだけが出る(隠れたほうは初期値へ戻す。
+        // 非表示になる項目は初期値へリセットする。初期値は defaultFocusSystemData)
         defeatCondition: {
             type:     defeatType,
             text:     defeatType === "cut" ? "" : val(root, "defeatText").trim(),

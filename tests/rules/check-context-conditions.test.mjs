@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 修正の行の条件に、この判定・この攻撃のことを書けるようにする(案9・2026-12-14)
+// 修正の行の条件に、この判定・この攻撃のことを書けるようにする
 const { checkContextConditionsMet, gatherCheckBonusSources, gatherDamageDealtSources, gatherDamageTakenSources,
     gatherParryGuardSources } = await import("../../scripts/data/item/helpers.mjs");
 

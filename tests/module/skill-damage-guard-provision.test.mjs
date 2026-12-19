@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Flow._context = null; });
 
-describe("一般技能も行動(攻撃・パリーの受け値)を用途へ供給する(2026-12-01)", () => {
+describe("一般技能も行動(攻撃・パリーの受け値)を用途へ供給する", () => {
     const general = (extra = {}) => ({ ...skill(extra), type: "generalSkill" });
     it("組み合わせた一般技能のダメージ修正を、攻撃の用途へ供給する", () => {
         const result = resolveUsageSettings(usage({ type: "socialAttack" }), base, () => general());
@@ -57,7 +57,7 @@ describe("攻撃を行う系統とダメージ修正を提供する系統", () =
         expect(local).toEqual(before);
         expect(styleSkillAttackType(s.system)).toBe("socialAttack");
     });
-    it("未設定は全系統を維持、全チェックオフは供給なし、攻撃の資格が無くても供給する(2026-12-12)", () => {
+    it("未設定は全系統を維持、全チェックオフは供給なし、攻撃の資格が無くても供給する", () => {
         expect(resolveUsageSettings(usage(), base, () => skill()).contributions.damageBonuses).toHaveLength(1);
         expect(resolveUsageSettings(usage(), base, () => skill({ damageBonusCategories: categories([]) })).contributions.damageBonuses).toEqual([]);
         expect(resolveUsageSettings(usage(), base, () => skill({ dealsDamage: false })).contributions.damageBonuses).toHaveLength(1);
@@ -151,7 +151,7 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         expect(resolveUsageSettings(usage({ type: "reaction" }), base, () => skill()).effective)
             .toMatchObject({ reactionFailsCheck: false, reactionMultiTarget: false });
     });
-    it("リアクション用途では、ダメージ修正を正負反転した軽減行として供給する(2026-12-12)", () => {
+    it("リアクション用途では、ダメージ修正を正負反転した軽減行として供給する", () => {
         const s = skill({ damageBonusSelf: "-3", damageBonusSelfStackable: true, damageBonusCategories: categories(["physical"]) });
         const result = resolveUsageSettings(usage({ type: "reaction" }), base, () => s);
         expect(result.contributions.damageReductions).toEqual([expect.objectContaining({
@@ -199,7 +199,7 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
     });
 });
 
-describe("ダメージのカードから使う判定・宣言へのダメージ修正の供給(2026-12-12)", () => {
+describe("ダメージのカードから使う判定・宣言へのダメージ修正の供給", () => {
     const parent = { id: "p", name: "Parent", type: "styleSkill", system: { identificationKey: "parent", suits: { spade: true },
         damageBonusSelf: "1", unique: "damageReduction" } };
     it("判定用途では修正行になり、本体と組み合わせの2技能で2行。系統と属性を持つ", () => {

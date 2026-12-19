@@ -1,10 +1,9 @@
 /**
  * @fileoverview 一覧選択ダイアログの行組み立て(buildSelectionRowsHtml)のテスト。
  *
- * 経緯: TargetSelectionDialog は `<select>` を出すため「名前＋分類を並べ、選べないものを
- * 理由つきでグレーアウトする」形に合わなかった。合わないからと各フローがその場に DialogV2 を
- * 書いた結果、同じ行の組み立てが 4 箇所へ複製され、`tnx-uses-dialog`(使用回数由来)という
- * 無関係なクラス名まで一緒に運ばれていた。抽象が狭いなら広げる、が ListSelectionDialog。
+ * TargetSelectionDialog は `<select>` を出すため「名前＋分類を並べ、選べないものを
+ * 理由つきでグレーアウトする」形に合わない。その形は ListSelectionDialog が担い、行の組み立ては
+ * 各フローに複製せずここへ集約する。
  *
  * ダイアログの表示そのものは Foundry の DialogV2 が要るためテストしない。行の組み立てだけを
  * 純粋な関数として切り出して対象にする。
@@ -84,7 +83,7 @@ describe("buildSelectionRowsHtml()", () => {
   });
 });
 
-describe("buildChoiceButtonsHtml()（リアクションの組み合わせの一覧・2026-12-12）", () => {
+describe("buildChoiceButtonsHtml()（リアクションの組み合わせの一覧）", () => {
   const html = buildChoiceButtonsHtml([
     { label: "", options: [{ value: "0", prefix: "ドッジ：", body: "〈電脳〉+〈ドミネート〉" }, { value: "1", body: "〈自我〉+〈元力⑨：生物〉" }] },
     { label: "技能の組み合わせ", options: [{ value: "2", prefix: "パリー：", body: "受け流し", tooltip: "パリー：受け流し（〈白兵〉+〈自動防御〉）" }] },

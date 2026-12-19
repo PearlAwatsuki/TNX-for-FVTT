@@ -5,7 +5,7 @@
             <h1 class="charname">
                 {{#if isEditMode}}
                     {{#if onomastic.active}}
-                        {{!-- 固有名詞技能: 区分ラベルは自動確定・入力は固有名詞部分のみ(2026-08-26)。
+                        {{!-- 固有名詞技能: 区分ラベルは自動確定・入力は固有名詞部分のみ。
                              name 属性を持たせない(合成保存はシート側リスナー) --}}
                         <div class="onomastic-name">
                             <span class="onomastic-name__prefix">{{onomastic.prefix}}</span>
@@ -15,7 +15,7 @@
                         <input name="name" type="text" value="{{sourceName}}" placeholder="一般技能名"/>
                     {{/if}}
                 {{else}}
-                    {{!-- 閲覧も編集と同じ部品(input)で描画=エンジン差による文字位置ズレを構造的に排除(2026-08-26) --}}
+                    {{!-- 閲覧も編集と同じ部品(input)で描画=エンジン差による文字位置ズレを構造的に排除 --}}
                     <input type="text" class="charname-view-input" value="{{tnxDecoratedName item}}" readonly tabindex="-1"/>
                 {{/if}}
             </h1>
@@ -54,7 +54,7 @@
         </div>
 
         <div class="tab setting" data-group="primary" data-tab="setting">
-            {{!-- 設定タブの構成(2026-12-01・スタイル技能と同じ並び): 分類 → 解説(読むだけ) → 組み合わせ →
+            {{!-- 設定タブの構成(スタイル技能と同じ並び): 分類 → 解説(読むだけ) → 組み合わせ →
                  行動 → 判定(修正) → 取得 → 識別キー。一般技能には記載の項目(タイミング等)が無いので記載のまとまりは無い --}}
             <div class="settings-grid">
                 <fieldset class="tnx-fieldset">
@@ -129,13 +129,13 @@
 
                 {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs"}}
 
-                {{!-- 判定: 参加した判定に与える修正(2026-12-12 行動の資格から切り離した) --}}
+                {{!-- 判定: 参加した判定に与える修正(行動の資格から切り離した) --}}
                 <fieldset class="tnx-fieldset">
                     <legend>判定</legend>
                     {{> "systems/tokyo-nova-axleration/templates/item/parts/skill-check-effects.hbs"}}
                 </fieldset>
 
-                {{!-- 取得: アクト限定(14-7)=アクトコネクション等の印。アクト終了時に自動削除される所持の扱い --}}
+                {{!-- 取得: アクト限定=アクトコネクション等の印。アクト終了時に自動削除される所持の扱い --}}
                 <fieldset class="tnx-fieldset">
                     <legend>取得</legend>
                     <div class="skill-traits-flags">

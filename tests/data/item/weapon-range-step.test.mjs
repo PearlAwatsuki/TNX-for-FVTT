@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// 射程を段階で足すキー(2026-12-13 計画 タスク33・ロングボウ「射程に＋1段階する（最大で中）」)
+// 射程を段階で足すキー(ロングボウ「射程に＋1段階する（最大で中）」)
 const { effectiveWeaponRange, resolveItemTotalPath, computeItemEffectiveValues } = await import("../../../scripts/data/item/helpers.mjs");
 const { resolveAttackRangeSpan } = await import("../../../scripts/rules/attack-weapons.mjs");
 

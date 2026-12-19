@@ -24,7 +24,7 @@ beforeEach(() => {
     app.parts = { tabs: { insertAdjacentHTML: vi.fn() }, grid: { insertAdjacentHTML: vi.fn() }, footer: { insertAdjacentHTML: vi.fn() } };
 });
 
-describe("Sceneのグリッド設定へ統合", () => {
+describe("Sceneのグリッド設定", () => {
     it("グリッド本文のfieldsetに追加し、タブ・フッター・保存ボタンを増やさない", async () => {
         await app._renderHTML({}, {});
         expect(app.parts.grid.insertAdjacentHTML).toHaveBeenCalledWith("beforeend", template);

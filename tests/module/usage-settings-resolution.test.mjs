@@ -61,7 +61,7 @@ describe("usage definitions, local settings and effective settings", () => {
         input.allowRecheck = true;
         expect(resolveUsageSettings(input, a).effective.allowRecheck).toBe(true);
     });
-    it("ヴィークル準備時は、参加した技能の行動ごとの印から移動・離脱の用途にだけ導く(2026-12-12)", () => {
+    it("ヴィークル準備時は、参加した技能の行動ごとの印から移動・離脱の用途にだけ導く", () => {
         const a = skill("a"), b = skill("b", { moves: true, vehicleActions: ["move"] });
         const move = usage({ type: "move", requiresVehicle: false });
         expect(resolveUsageSettings(move, a, () => b).effective.requiresVehicle).toBe(true);

@@ -4,7 +4,6 @@
  * 使用 Actor type: cast / guest / troop
  * SystemDataModel.mixin() の引数として各 Actor DataModel に合成して使う。
  *
- * 準拠データ: template.json > Actor.templates.attributes
  */
 
 import { SystemDataModel } from "../../abstract.mjs";
@@ -26,14 +25,14 @@ export class AttributesTemplate extends SystemDataModel {
       combatSpeed: combatSpeedField(),
       actionRank:  actionRankField(),
       // フォーカスシステム(FS判定)関連の実値。progressBonus＝次に行う進行判定の獲得進行値への加算
-      // (2026-08-05)。素値は常に0で、支援判定成功で対象へ付与される支援 AE がネイティブ適用で加算する
+      //。素値は常に0で、支援判定成功で対象へ付与される支援 AE がネイティブ適用で加算する
       // (change: system.focus.progressBonus +1)。進行判定時に読み取って加算し、その AE を除去して消費する。
       // アクター上の素の system.* 効果はカスタム適用パス(_applyEffectBuffs の self 分岐)では空返しのため、
-      // ネイティブ適用のみが効く=二重加算なし。カット終了での自動失効はフェーズ15。
+      // ネイティブ適用のみが効く=二重加算なし。
       focus: new fields.SchemaField({
         progressBonus: new fields.NumberField({ initial: 0, integer: true }),
       }),
-      // ダメージ系は max の初期値が 21(template.json 準拠)のため damageField() は使わず直接定義
+      // ダメージ系は max の初期値が 21 のため damageField() は使わず直接定義
       physicalDamage: new fields.SchemaField({
         value: new fields.NumberField({ initial: 0 }),
         min:   new fields.NumberField({ initial: 0 }),
@@ -54,7 +53,7 @@ export class AttributesTemplate extends SystemDataModel {
 
   /**
    * @override
-   * CS 3層・AR の素の実効値(フェーズ10-5 / 11)。決定値＋freeMod のみのフォールバックで、
+   * CS 3層・AR の素の実効値。決定値＋freeMod のみのフォールバックで、
    * initiative 式(@system.combatSpeed.valueTotal)が cast 以外(guest/troop)でも解決できるよう
    * 共通側に置く。cast は CastDataModel._prepareCombatSpeedTotals がアウトフィット修正・
    * ゴースト読み飛ばし込みで上書きし、AR も AE(ar.max)適用後に 0clamp し直す。
@@ -63,7 +62,7 @@ export class AttributesTemplate extends SystemDataModel {
     super.prepareDerivedData?.();
     const inCombat = isActorInStartedCombat(this.parent);
     // AR は付与型(Combat_Flow.md「アクションランク」): 基準の入力欄を持たず、定数＋修正で派生する。
-    // カット進行外は AR の値を持たない(表示「なし」・2026-07-03 裁定)——表示分岐はテンプレート側。
+    // カット進行外は AR の値を持たない(表示「なし」)——表示分岐はテンプレート側。
     const ar = this.actionRank;
     if (ar) {
       ar.grantBase = ACTION_RANK_GRANT; // シート表示用(定数の単一ソース)

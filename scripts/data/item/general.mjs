@@ -4,7 +4,6 @@
  * 使用 template: base + outfitBase + usage
  * 固有フィールド: identificationKey
  *
- * 準拠データ: template.json > Item.general
  */
 
 import { SystemDataModel } from "../abstract.mjs";
@@ -19,7 +18,7 @@ export class GeneralDataModel extends SystemDataModel.mixin(BaseTemplate, Outfit
     return {
       ...super.defineSchema(),
       identificationKey: new fields.StringField({ initial: "" }),
-      // エキストラアクター参照(フェーズ11-6・Troops.md「エキストラの二重表現」)。
+      // エキストラアクター参照(Troops.md「エキストラの二重表現」)。
       // 小分類「エキストラ」(minorCategory="extra")のアウトフィットが「場に出るときの
       // エキストラアクター」を指す——アイテム側=所有・管理、アクター側=舞台上の挙動。
       // 共有アクター前提(システムは複製しない)。UI は小分類エキストラのときのみ表示。

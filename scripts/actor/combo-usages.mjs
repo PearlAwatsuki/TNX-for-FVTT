@@ -1,9 +1,9 @@
 /**
- * @fileoverview 技能の組み合わせ(アクター内用途・2026-11-29)の作成・編集・複製・削除。
+ * @fileoverview 技能の組み合わせ(アクター内用途)の作成・編集・複製・削除。
  *
  * アクターを親とする用途(actor.system.actions)。保存先はアクター自身、作成は技能タブ先頭の
- * 組み合わせの一覧の見出し、ゲスト・トループも同じ構成(2026-11-28 ユーザー裁定)。作れるのは判定を
- * 行うタイプだけ(宣言は作れない=組み合わせは判定でしか使えない・同日ユーザー裁定)。
+ * 組み合わせの一覧の見出し、ゲスト・トループも同じ構成。作れるのは判定を
+ * 行うタイプだけ(宣言は作れない=組み合わせは判定でしか使えない)。
  * 起動は唯一の起動関数 activateItemCheck に、ベース技能をアイテムとして用途 id を渡す(一覧のチップ)。
  */
 
@@ -13,7 +13,7 @@ import { TnxUsageSheet } from "../app/tnx-usage-sheet.mjs";
 
 /**
  * 技能の組み合わせで作れるタイプ(キー → ラベル)。判定を行うタイプ(宣言・神業専用は作れない)。
- * リアクションも作れる(2026-11-30 ユーザー指示)。タイミングがリアクションの組み合わせは、
+ * リアクションも作れる。タイミングがリアクションの組み合わせは、
  * リアクションのボタンを押したときの技能選択ダイアログから選ぶ(attack-flow の selectReactionSkill)。
  * @returns {Record<string, string>}
  */
@@ -55,7 +55,7 @@ export async function createComboUsage(actor) {
         checkBonuses: [],
         damageBonuses: [],
         confrontation: defaultConfrontationForType(type),
-        // ヴィークル準備時は、参加した技能の行動ごとの印から導く(2026-12-12)
+        // ヴィークル準備時は、参加した技能の行動ごとの印から導く
         requiresVehicle: false,
         consumeTargets: [],
         ...(USAGE_TYPE_DEFS[type]?.selectableForm ? { executionForm: "check" } : {}),
@@ -78,7 +78,7 @@ export async function duplicateComboUsage(actor, usageId) {
         const index = actions.findIndex(u => u._id === usageId);
         if (index < 0) return null;
         const source = actions[index];
-        // 用途の使用回数の消費済みは複製に持ち越さない(2026-12-13)
+        // 用途の使用回数の消費済みは複製に持ち越さない
         const copy = { ...foundry.utils.deepClone(source), _id: foundry.utils.randomID(),
             ...(source.uses ? { uses: { ...foundry.utils.deepClone(source.uses), spent: 0 } } : {}),
             name: `${usageDisplayName(source, usageParentName(actor, source))}(コピー)` };

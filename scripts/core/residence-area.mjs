@@ -2,11 +2,10 @@
  * @fileoverview 住宅施設と住宅エリアの解決(住宅施設の実効値・シーンの舞台候補)。
  *
  * 住宅施設(residence)は基本値(登場判定目標値・電脳/アナログセキュリティ)を持ち、組み合わせた
- * 住宅エリア(housingArea)が修正値とセキュリティ・ランクを供給する(フェーズ6-4 の分担)。
+ * 住宅エリア(housingArea)が修正値とセキュリティ・ランクを供給する。
  * 実効値＝住宅施設の実効値(AE 込み)＋住宅エリアの修正値。
  *
- * 14-8 で、シーンの「舞台」に住宅施設を選べるようになったため、シートに閉じていた解決を
- * ここへ切り出してシーン開始ダイアログと共用する(住宅施設は登場判定目標値とエリアを
+ * シーンの「舞台」に住宅施設を選べるため、この解決をシートとシーン開始ダイアログで共用する(住宅施設は登場判定目標値とエリアを
  * そもそも持っているので、舞台にしたシーンはその2つをそのまま読み取って適用する)。
  */
 
@@ -41,7 +40,7 @@ export async function resolveHousingAreaMods(sys) {
 /**
  * 住宅施設の実効値(登場判定目標値・電脳/アナログセキュリティ)。
  * 素値ではなく **AE の着地先(`…Total`)を優先**して読み、住宅エリアの修正値を足す
- * (「表示は AE 込み実効値・編集入力は base のまま」の規約。KI-039 の是正で一本化)。
+ * (「表示は AE 込み実効値・編集入力は base のまま」の規約)。
  * 住宅エリアが未設定・解決できない場合は修正 0・`hasArea=false`。
  * @param {object} sys 住宅施設の system(派生済み)
  * @returns {Promise<{appearanceTarget:number, cyberSecurity:number, analogSecurity:number,
@@ -60,7 +59,7 @@ export async function residenceEffectiveValues(sys) {
 }
 
 /**
- * 住宅施設を舞台にしたときの登場判定パラメータ(14-8)。
+ * 住宅施設を舞台にしたときの登場判定パラメータ。
  * エリアは住宅エリアのセキュリティ・ランク(`none` はシーンのエリア未設定と同じ空文字)。
  * @param {object} sys 住宅施設の system(派生済み)
  * @returns {Promise<{targetValue:number, area:string}>}
@@ -75,7 +74,7 @@ export async function residenceStageParams(sys) {
 
 /**
  * シーン開始ダイアログの「舞台」候補＝対象キャラクターが**所持している住宅施設**
- * (2026-08-09 ユーザー確定)。所持していれば足りるので、購入判定での入手などで絞り込まない。
+ *。所持していれば足りるので、購入判定での入手などで絞り込まない。
  * 並びは対象キャラクターの並び→所持順。
  * @param {Array<string>} actorIds 候補を出すキャラクター(stageCandidateActorIds の結果)
  * @returns {Promise<Array<{value:string, label:string, actorId:string, area:string,

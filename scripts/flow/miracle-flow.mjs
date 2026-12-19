@@ -1,13 +1,13 @@
 /**
- * @fileoverview 神業の使用フロー(フェーズ17-1・Foundry 依存側)。純ロジックは rules/miracle.mjs。
+ * @fileoverview 神業の使用フロー(Foundry 依存側)。純ロジックは rules/miracle.mjs。
  *
  * 神業はゴールデンルール「RL の絶対権限」のひとつ下に位置する強制力の強いルール(Miracle_Rules
  * 「神業の位置づけ」)。挙動は既存の用途の器で表現し、用途は前提条件にしない——**用途が0件でも
  * 機能する**(ロール→残回数ゲート→使用回数の消費→神業カード)。固有の挙動(打ち消し・防御・
- * ダメージ等)は用途のフラグで乗る(17-2 以降)。
+ * ダメージ等)は用途のフラグで乗る。
  *
  * 神業由来の印(miracleOriginOf)は神業カードのフラグ `miracle` に刻む。読み手は isMiracleOrigin。
- * 起動は唯一の起動関数 `activateItemCheck` からのみ(旧 _onUseMiracle は撤去)。
+ * 起動は唯一の起動関数 `activateItemCheck` からのみ。
  */
 
 import {
@@ -41,7 +41,7 @@ import { requestAuthority } from "../core/authority-request.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
 
-// ─── 即死・社会戦(17-3)＝神業版のダメージカード ─────────────────────────────────
+// ─── 即死・社会戦＝神業版のダメージカード ─────────────────────────────────
 // 効果文《死の舞踏》「［完全死亡］させる…代わりに任意の肉体戦ダメージを与えても良い」《神の御言葉》「［精神崩壊］
 // …任意の精神戦ダメージ」《制裁》「任意の社会戦ダメージ…好きなものを選ぶ…抹殺でもよい」《暴露》「RL が任意に
 // 決定する。判断に迷った場合は山札から2枚めくってカードの数字を合計し、社会戦ダメージチャートを参照」。
@@ -100,7 +100,7 @@ async function promptMiracleDamageResult(item, usage, category, targets = []) {
 }
 
 /**
- * 即死・社会戦タイプの使用(17-3): 対象解決→消費→結果の選択→神業版のダメージカード。
+ * 即死・社会戦タイプの使用: 対象解決→消費→結果の選択→神業版のダメージカード。
  * @param {Actor} actor
  * @param {Item} item 神業
  * @param {object} usage 即死/社会戦タイプの用途(既定消費は起動関数で補われている)
@@ -150,15 +150,14 @@ export async function handleNegateMiracleDamageClick(message) {
     await applyDamagePatch(message, { targets, negatedBy: ns.by });
 }
 
-// ─── 破壊(17-3・《天変地異》《突破》) ────────────────────────────────────────────
-// 効果文「アウトフィットをひとつ［破壊］」。アウトフィットの破壊のみ(トループ壊滅は即死に含める=
-// ユーザー裁定 2026-09-04)。使用→対象解決→未破壊のアウトフィットから1つ選ぶ→神業カードに結果行と
+// ─── 破壊(《天変地異》《突破》) ────────────────────────────────────────────
+// 効果文「アウトフィットをひとつ［破壊］」。アウトフィットの破壊のみ(トループ壊滅は即死に含める)。使用→対象解決→未破壊のアウトフィットから1つ選ぶ→神業カードに結果行と
 // 適用ボタン(誰でも)→isDestroyed を立てる。キャスト・ゲストへの直接ダメージは無い。
 // 候補は用途の destroyableCategories(分類ホワイトリスト・空欄不可/初期値=サービス以外の全大分類)
-// で絞る(2026-09-06 ユーザー確定)——神業ごとに壊せる範囲が違う(《天変地異》「住居やヴィークルなど」)。
+// で絞る——神業ごとに壊せる範囲が違う(《天変地異》「住居やヴィークルなど」)。
 
 /**
- * 破壊タイプの使用(17-3)。
+ * 破壊タイプの使用。
  * @param {Actor} actor
  * @param {Item} item 神業
  * @param {object} usage 破壊タイプの用途
@@ -190,8 +189,8 @@ export async function useMiracleDestroy(actor, item, usage, { asOther = null } =
 /**
  * 神業の対象解決(全タイプ共通の前段)。用途の「対象」欄が空でも、**ターゲットされていればそれを
  * 対象にする**——神業は効果文で対象が決まっている(「他人に」「トループを」等)ので、欄の設定を
- * 理由にターゲットを無視しない(2026-09-06 ユーザー裁定)。この規約は破壊・干渉だけでなく即死・
- * 社会戦にも効く(欄が空の即死用途がターゲット済みのトループを壊滅させられなかった=KI-052)。
+ * 理由にターゲットを無視しない。この規約は破壊・干渉だけでなく即死・
+ * 社会戦にも効く(欄が空の即死用途がターゲット済みのトループを壊滅させられなかった)。
  * @param {Actor} actor 使用者
  * @param {object} usage 用途
  * @returns {Promise<?Array<{uuid: string, name: string}>>} 中止なら null(通知済み)
@@ -220,7 +219,7 @@ async function resolveSingleTarget(actor, usage) {
 }
 
 /**
- * 神業カードの適用(破壊・使用回数+1)を RL に依頼する。ボタンは誰でも押せる(2026-12-12)が、対象の
+ * 神業カードの適用(破壊・使用回数+1)を RL に依頼する。ボタンは誰でも押せるが、対象の
  * アクターへの書き込みは持ち主か RL しかできない。
  */
 async function delegateMiracleCard(message, part) {
@@ -243,7 +242,7 @@ export async function applyDelegatedMiracleCard(data, _user) {
     throw new Error("適用の内容が不正です。");
 }
 
-// ─── 宣言の効果(17-6): 《神出鬼没》《タイムリー》《買収》《不可知》 ─────────────────────
+// ─── 宣言の効果: 《神出鬼没》《タイムリー》《買収》《不可知》 ─────────────────────
 // 《神出鬼没》「“宿主”が受けたあらゆるダメージや状況はカゲムシャが引き受けることになるし、その逆も発生する」
 // 《タイムリー》「《タイムリー》で得たアウトフィットは［常備化］できない」《買収》「（入手品は）［常備化］できない」
 // 《不可知》「完全に姿を消して、即座に好きな行動をひとつとれる。カット進行中の場合、この行動はアクションランクを
@@ -317,8 +316,7 @@ export async function useMiracleAcquire(actor, item, usage, { uuid, asOther = nu
  * 印は次の判定の実行で消費され、攻撃カードのリアクション不可・ダメージの状態への神業由来の印に効く。
  * 割り込みは既存の挿入メイン(サスペンド／レジューム)を consumesAr=偽で自分に許可する=誰かのメイン
  * プロセスの途中(命中判定の直後・リアクション解決の直前など)にも差し込め、AR を消費しない
- * (ゆえに CSカレント 0 の記帳も無い=一般則 AR−1⟺CS0。追加行動の割り込みと同じ扱い・
- * ユーザー言語化 2026-09-04「完全な割り込みです」「CSカレントが0になるのはARが消費されるからです」)。
+ * (ゆえに CSカレント 0 の記帳も無い=一般則 AR−1⟺CS0。追加行動の割り込みと同じ扱い)。
  * @returns {Promise<boolean>} 発動したか
  */
 export async function useMiracleInsensible(actor, item, usage, { asOther = null } = {}) {
@@ -333,7 +331,7 @@ export async function useMiracleInsensible(actor, item, usage, { asOther = null 
     return true;
 }
 
-// ─── 他の神業への干渉(17-4・《ファイト！》《プリーズ！》) ─────────────────────────────
+// ─── 他の神業への干渉(《ファイト！》《プリーズ！》) ─────────────────────────────
 // 効果文《ファイト！》「他のキャラクターの持つ神業の使用回数を、1回増やす。…すでに使用されているものでも…
 // アクトが終了した後に持ち越すことはできない」「《ファイト！》を《ファイト！》することはできない」／
 // 《プリーズ！》「他人(キャストでもゲストでもよい)に、神業を使わせることができる。…相手の神業は使用済みに
@@ -377,7 +375,7 @@ export async function useMiracleInterference(actor, item, usage, { asOther = nul
     return true;
 }
 
-// ─── 効果の参照(17-5・《万能道具》《神意》)と見聞きした神業のコピー(《突然変異》) ─────────
+// ─── 効果の参照(《万能道具》《神意》)と見聞きした神業のコピー(《突然変異》) ─────────
 // 効果文《万能道具》「取得している〈フォルム〉によって、異なるスタイルの神業と同等の効果が発生する」＋対応表／
 // 《突然変異》「そのアクト中に使用された神業をコピーして使用する…あなたが登場したシーンで使用されたものに
 // 限られる…効果が適用される前であっても、コピーすることは可能」。選び方はアイテム側の設定(asOther)、
@@ -407,13 +405,13 @@ async function collectMiracleRefs(item, uuids) {
 
 /**
  * 効果の参照(アイテム側の設定)を**実体として写す**。選んだ神業の用途一式と経験点の取得条件を
- * この神業へコピーする(2026-09-06 ユーザー承認の方針A)。
+ * この神業へコピーする(方針A)。
  *
  * 実行時に別アイテムを解決する形(間接参照)をやめた理由: 万能道具は万能道具であって
  * 「他の神業として使う」ものではなく、アイテムとしての同一性(名前・ふりがな・効果文・識別キー・
  * 使用回数)は自分のものを保つべきだから。写すのは**振る舞い(用途)と経験点の取得条件**だけで、
  * 用途タブを開けば実際に動くものがそこに見える。**条件の文中の神業名は写し先の名前に置き換える**
- * (2026-09-06 ユーザー指示)——文を名乗るのは写し先の神業だから。
+ *——文を名乗るのは写し先の神業だから。
  * 参照先を後から直しても写し済みのキャラクターには追随しない(スタイル・技能の写しと同じ)。
  * @param {Item} miracle 効果の参照を持つ神業(アクター所有)
  * @returns {Promise<boolean>} 写したか
@@ -430,7 +428,7 @@ export async function applyAsOtherEffectCopy(miracle) {
 /**
  * 参照先から写す内容(用途一式と経験点の取得条件)を組む。**選択と同じ update にまとめる**ため、
  * 更新そのものは呼び出し側が行う——文書の作成フックの中で更新を2回に分けると、後の更新が
- * 作成中の値に負けて落ちることがある(2026-09-06 実機で確認)。
+ * 作成中の値に負けて落ちることがある(実機で確認)。
  * @param {Item} miracle 写し先の神業(条件の文中の神業名と警告に使う)
  * @param {string} uuid 参照先の神業の uuid
  * @returns {Promise<?object>} update に渡す差分。参照先が見つからなければ null
@@ -454,7 +452,7 @@ export async function asOtherCopyUpdate(miracle, uuid) {
 /**
  * このアクトで見聞きした神業のコピー(《突然変異》・宣言の効果)。自分が登場したシーンに使われた
  * ものが候補(1つなら自動・0なら警告して中止)。**コピーであって「その神業として使う」ではない**
- * (2026-09-06 ユーザー訂正)ため、アイテム側の設定ではなく宣言の効果として置く。
+ * ため、アイテム側の設定ではなく宣言の効果として置く。
  * @returns {Promise<?{uuid: string, name: string, source: Item}>} 中止なら null
  */
 export async function resolveMiracleCopyFromLog(actor, item) {
@@ -473,13 +471,13 @@ export async function resolveMiracleCopyFromLog(actor, item) {
 // ─── 神業書き換え技能(神業と同じタイミングで使い、その1回の効果を書き換えるスタイル技能) ─────
 // 正本: Miracle_Rules「神業書き換え技能」。効果の出どころ(別の神業と同じ／この技能の用途)と
 // 経験点の取得条件(元のまま／書き換える)の2軸で4種類を表す。
-// **申し出るのは神業をロールした時点**(ユーザー確定 2026-09-06): 対応する技能を使用回数を残して
+// **申し出るのは神業をロールした時点**: 対応する技能を使用回数を残して
 // 持っていれば「書き換えるか」を尋ね、選べばその技能が使用され、**その1回の使用に限り**効果が
-// 書き換わる。実行は効果の差し替えレール(asOther・17-5 と同じ)——名前・使用回数・神業由来の印は
+// 書き換わる。実行は効果の差し替えレール(asOther と同じ)——名前・使用回数・神業由来の印は
 // 元の神業のまま。アイテムには何も書き込まない(《万能道具》の「実体を写す」方針Aとは別物)。
 
 /**
- * 書き換えるかを尋ねる(候補は縦積みのボタン)。重ねがけは不可(選べるのは1つ・ユーザー裁定)。
+ * 書き換えるかを尋ねる(候補は縦積みのボタン)。重ねがけは不可(選べるのは1つ)。
  * @param {Item} miracle ロールした神業
  * @param {Array<Item>} candidates 書き換えを申し出る技能
  * @returns {Promise<?string>} 選んだ技能の id ／ ""=書き換えずに使用 ／ null=神業の使用ごと中止
@@ -534,7 +532,7 @@ export async function resolveMiracleRewrite(actor, miracle, { free = false } = {
         kind = "miracle";
     }
     // 技能の使用(使用回数の消費)。回数制限を持たない技能は消費しない
-    // (制限が複数あれば全ての制限で1つ消費する——2026-12-12)
+    // (制限が複数あれば全ての制限で1つ消費する——)
     if (skill.system?.uses?.isLimit === true) await skill.update(usesSpendUpdate(skill.system, 1));
     return { uuid: source.uuid, name: source.name, source, kind, via: miracleRewriteVia(skill) };
 }
@@ -559,7 +557,7 @@ async function applyMiracleAddUse(message) {
 
 /**
  * 神業を使わせる(神業カードのボタン・誰でも): 押した人が操作しているキャラクターの神業を唯一の起動関数で
- * miracleFree 文脈つきで起動する(残回数ゲートも消費も無い・2026-12-12)。発動したらカードに使用を記録する。
+ * miracleFree 文脈つきで起動する(残回数ゲートも消費も無い)。発動したらカードに使用を記録する。
  */
 async function handleMiracleRequestClick(message, miracleId) {
     const mf = message.getFlag(SYSTEM_ID, "miracle");
@@ -591,7 +589,7 @@ async function applyMiracleDestroy(message) {
     await TnxSocketHandler.applyMessagePatch(message, { [`flags.${SYSTEM_ID}.miracle.destroy.applied`]: true });
 }
 
-// ─── 打ち消し(防御タイプ・17-2) ────────────────────────────────────────────────
+// ─── 打ち消し(防御タイプ) ────────────────────────────────────────────────
 // 正本: Miracle_Rules「打ち消しの範囲」= 判定に対しては失敗させる／宣言に対しては効果の適用を
 // キャンセルする。いずれも適用前に限る(遡及不可)。発動はクリック待ち(kind=negate)で、発動点は
 // 結果カード/攻撃カードの達成値・宣言カードの効果トレイ見出し・神業カードの見出し。
@@ -628,7 +626,7 @@ async function negateLimitOk(state, target) {
 }
 
 /**
- * 神業が他のカードへ与えた変更を戻す(打ち消し・防御を打ち消されたとき・2026-09-06)。
+ * 神業が他のカードへ与えた変更を戻す(打ち消し・防御を打ち消されたとき)。
  * undo は {messageId, patch} の並びで、patch は**その神業が触る前の値**(フラグのパス→値)。
  * @param {object} mf 打ち消された神業カードのフラグ
  */
@@ -642,7 +640,7 @@ async function revertMiracleUndo(mf) {
 
 /**
  * これから変える場所の**今の値**を控える。打ち消しは何段でも重なる——打ち消しを打ち消し、
- * それをさらに打ち消す…と続けられる(2026-09-06 ユーザー指摘「打消し系の神業がある限り無限に可能」)。
+ * それをさらに打ち消す…と続けられる。
  * 各段が「自分が変えるものの現在値」を持てば、上の段を打ち消すたびに1段ずつ戻り、
  * 打ち消した事実(それぞれの神業カード)は卓に残ったままになる。
  * @param {{messageId: string, patch: object}[]} steps 参照する手順(キーだけ使う)
@@ -662,7 +660,7 @@ async function captureCurrentValues(steps) {
     return out;
 }
 
-/** 打ち消しの確定: モード解除と消費(待ち受け開始時に確定したプラン)、発動した神業のカード(17-5 の記帳点)。 */
+/** 打ち消しの確定: モード解除と消費(待ち受け開始時に確定したプラン)、発動した神業のカード(記帳点)。 */
 async function commitNegate(state, undo = null) {
     if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
     TnxCheckFlow.cancelAchievementAction();
@@ -766,7 +764,7 @@ export async function handleNegateTrayClick(message) {
 
 /**
  * 神業カードの見出しクリック(打ち消し待ち中): その神業を打ち消す。効果文・条件
- * (・17-3 で載る適用ボタン)が消え、枠(タグと名前)だけ残る。
+ * (適用ボタン)が消え、枠(タグと名前)だけ残る。
  * @param {ChatMessage} message
  */
 export async function handleNegateMiracleCardClick(message) {
@@ -786,12 +784,12 @@ export async function handleNegateMiracleCardClick(message) {
     ];
     await commitNegate(ns.state, undo);
     // 打ち消し・防御そのものを打ち消したときは、その神業が他のカードへ与えた変更を戻す
-    // (2026-09-06 ユーザー指摘「撃ち消しや防御はそれ自体を打ち消すこともできます」)
+    //
     await revertMiracleUndo(mf);
     await TnxSocketHandler.applyMessagePatch(message, { [`flags.${SYSTEM_ID}.miracle.negatedBy`]: ns.by });
 }
 
-// ─── 回避(防御タイプ・17-2・《脱出》) ─────────────────────────────────────────
+// ─── 回避(防御タイプ・《脱出》) ─────────────────────────────────────────
 // 効果文「あなた、もしくはあなたの操縦するヴィークルへの物理攻撃をかわす（その場合、位置は
 // 変わらない）」。回避は命中の段階の動作で、発動点は攻撃カードの自分の対象行(名前)。
 // ヴィークルへの攻撃は操縦者を対象にするため「自分の行」に含まれる。同乗者は同乗を持たないため手動。
@@ -827,7 +825,7 @@ export async function handleAttackEvadeClick(message, rowIndex) {
     }
     if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
     TnxCheckFlow.cancelAchievementAction();
-    await postMiracleCard(skill, { asOther: state.asOther }); // 発動した神業を卓に提示(17-5 の記帳点)
+    await postMiracleCard(skill, { asOther: state.asOther }); // 発動した神業を卓に提示(使用ログの記帳点)
     await applyAttackTargetPatch(message, plan.index, {
         state: "miss", resolution: "miracleEvade", reactionAchievement: null, diff: null, parryGuard: 0, evadedBy: by,
     });
@@ -848,7 +846,7 @@ export function renderMiracleCard(message, html) {
     if (!card) return;
     if (mf.negatedBy) {
         // 効果は消えるが、**消えたことを明示する**——黙って中身が消えると打ち消されたのか
-        // 分からない(2026-09-06 ユーザー指摘)。効果文の畳みと残り回数は読めるまま残す
+        // 分からない。効果文の畳みと残り回数は読めるまま残す
         html.querySelector(".tnx-usage-effect-area")?.remove();
         for (const sel of [".mc-destroy", ".mc-interfere", ".mc-effect", ".mc-as-other", ".mc-rewrite"]) card.querySelector(sel)?.remove();
         card.classList.add("tnx-miracle-card--negated");
@@ -870,7 +868,7 @@ export function renderMiracleCard(message, html) {
             + '<span class="tnx-card__field-label">書き換え</span>'
             + `<span class="tnx-card__field-value">${esc(formatSkillName(mf.rewrite.name))}</span></div>`));
     }
-    // 効果の参照/コピー(17-5): 見出しは元の神業、本文の先頭に「効果 《参照先》」
+    // 効果の参照/コピー: 見出しは元の神業、本文の先頭に「効果 《参照先》」
     if (mf.asOther?.name && !card.querySelector(".mc-as-other")) {
         const esc = foundry.utils.escapeHTML;
         const body = card.querySelector(".tnx-card__body") ?? card;
@@ -882,7 +880,7 @@ export function renderMiracleCard(message, html) {
         head.classList.add("tnx-recheck-target");
         head.addEventListener("click", () => handleNegateMiracleCardClick(message));
     }
-    // 破壊(17-3): 結果行「破壊: 対象のアウトフィット」と適用ボタン(誰でも)。適用後はボタンを消す
+    // 破壊: 結果行「破壊: 対象のアウトフィット」と適用ボタン(誰でも)。適用後はボタンを消す
     const d = mf.destroy;
     if (d && !card.querySelector(".mc-destroy")) {
         const esc = foundry.utils.escapeHTML;
@@ -896,7 +894,7 @@ export function renderMiracleCard(message, html) {
         }
         body.appendChild(wrap);
     }
-    // 使用回数+1(17-4・《ファイト！》): 結果行「使用回数+1: 対象の《神業》」と適用ボタン(誰でも)
+    // 使用回数+1(《ファイト！》): 結果行「使用回数+1: 対象の《神業》」と適用ボタン(誰でも)
     const a = mf.addUse;
     if (a && !card.querySelector(".mc-interfere")) {
         const esc = foundry.utils.escapeHTML;
@@ -909,7 +907,7 @@ export function renderMiracleCard(message, html) {
         }
         body.appendChild(wrap);
     }
-    // 神業を使わせる(17-4・《プリーズ！》): お願いの段=対象と、その神業ごとのボタン(誰でも)。
+    // 神業を使わせる(《プリーズ！》): お願いの段=対象と、その神業ごとのボタン(誰でも)。
     // 使ったら「使用: 《神業》」に置き換わりボタンは消える(1回のお願い=1回の使用)
     const r = mf.request;
     if (r && !card.querySelector(".mc-interfere")) {
@@ -961,7 +959,7 @@ function chatButton(icon, label, onClick) {
 
 /**
  * 神業カードを投稿する。効果文と条件はここでエンリッチし、描画データは純関数で組む。
- * 神業は用途の「適用される効果」を持たない(2026-09-07 ユーザー指示)ため、効果トレイの器は付けない。
+ * 神業は用途の「適用される効果」を持たないため、効果トレイの器は付けない。
  * @param {Item} item 神業アイテム
  * @param {{outcome?: ?{icon:string, text:string}}} [opts]
  *   outcome=この神業の効果として実際に起きたことの帰結行(治癒した状態など)
@@ -969,8 +967,8 @@ function chatButton(icon, label, onClick) {
  */
 export async function postMiracleCard(item, { destroy = null, addUse = null, request = null, swap = null, acquire = null, insensible = false, asOther = null, undo = null, outcome = null } = {}) {
     const TE = foundry.applications.ux.TextEditor;
-    // 解説の段(効果文と条件)は**常に畳んだ状態でカードの最上部**に置く(2026-09-05 ユーザー指示)。
-    // 他の神業として使う(17-5)ときは参照先の文を出す(条件も参照先と同じ)。
+    // 解説の段(効果文と条件)は**常に畳んだ状態でカードの最上部**に置く。
+    // 他の神業として使うときは参照先の文を出す(条件も参照先と同じ)。
     // 神業書き換え技能は効果文・条件それぞれの出どころが設定で決まる(miracleCardTextPlan)——
     // 効果だけ差し替えて文は元の神業のまま、も表せる。参照先の文を出すときは、文中の神業名を
     // 名乗る神業の名前に置き換える(方針A と同じ理由=文を名乗るのはこの神業)
@@ -981,7 +979,7 @@ export async function postMiracleCard(item, { destroy = null, addUse = null, req
         const host = plan.from === "item" ? item : textHost;
         const raw = host.system?.[field] ?? "";
         // 他の神業から写した文は、文中の神業名を**名乗る神業**の名前に置き換える(方針A と同じ規則を
-        // 効果文にも当てる・2026-09-07 ユーザー指示)。書き換えでもコピー(《突然変異》)でも同じ
+        // 効果文にも当てる)。書き換えでもコピー(《突然変異》)でも同じ
         return {
             raw: (plan.from === "source" && host !== item)
                 ? renameMiracleInText(raw, host.name, item.name) : raw,
@@ -1005,17 +1003,17 @@ export async function postMiracleCard(item, { destroy = null, addUse = null, req
         flags: {
             "core.canPopout": true,
             [SYSTEM_ID]: {
-                // destroy(17-3): 破壊の結果(対象と選んだアウトフィット)／addUse・request(17-4): 干渉の結果。
+                // destroy: 破壊の結果(対象と選んだアウトフィット)／addUse・request: 干渉の結果。
                 // 描画フックが結果行と適用/使用ボタンを足す
                 miracle: {
                     ...miracleOriginOf(item, asOther),
                     ...(destroy ? { destroy } : {}), ...(addUse ? { addUse } : {}), ...(request ? { request } : {}),
                     ...(swap ? { swap } : {}), ...(acquire ? { acquire } : {}), ...(insensible ? { insensible: true } : {}),
-                    // undo(2026-09-06): この神業が**他のカードへ与えた変更を戻す手順**。
+                    // undo: この神業が**他のカードへ与えた変更を戻す手順**。
                     // 打ち消し・防御はそれ自体を打ち消せるので、打ち消されたらここを逆に当てる
                     ...(undo?.length ? { undo } : {}),
                 },
-                // 帰結行(2026-09-07): この神業の効果として実際に起きたこと(治癒した状態など)。
+                // 帰結行: この神業の効果として実際に起きたこと(治癒した状態など)。
                 // 帰結だけの短いカードを別に出さず、神業カードの中で分かるようにする
                 ...(outcome ? { cardOutcome: outcome } : {}),
             },
@@ -1026,7 +1024,7 @@ export async function postMiracleCard(item, { destroy = null, addUse = null, req
 /**
  * 用途を持たない神業の使用(既定挙動)。残回数ゲート→消費→神業カード。
  * @param {Item} item 神業アイテム
- * @param {{free?: boolean}} [opts] free=《プリーズ！》で使わされる(ゲートも消費も無い・17-4)
+ * @param {{free?: boolean}} [opts] free=《プリーズ！》で使わされる(ゲートも消費も無い)
  * @returns {Promise<boolean>} 使用したら true(残り無しで中止なら false)
  */
 export async function useMiracleWithoutUsage(item, { free = false, asOther = null } = {}) {

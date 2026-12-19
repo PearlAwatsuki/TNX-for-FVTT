@@ -1,5 +1,5 @@
 /**
- * @fileoverview アウトフィットタブの行データ組み立て(2026-09-07 シート基底から移設)。
+ * @fileoverview アウトフィットタブの行データ組み立て。
  *
  * 大分類ごとのグループ構成・1 行分の表示データ・列の値(単体/コンバイン合成)・部位占有パネルを
  * 作る。いずれもアクターのアイテムを読んで表示用の素データへ整形するだけで、シートの状態
@@ -99,7 +99,7 @@ export function optionConsumption(sys) {
     return Number.isFinite(n) ? Math.max(0, n) : 1;
 }
 
-/** 1 列分の表示値を計算する。表示は AE 込み実効値(total)。編集入力は base のまま(フェーズ9-3)。 */
+/** 1 列分の表示値を計算する。表示は AE 込み実効値(total)。編集入力は base のまま。 */
 export function computeColValue(key, sys, effectiveValues, partCtx = null) {
     // {mode,value,effectMod} の実効値。mode=value 以外は null
     const mvT = (f) => f?.mode === "reference" ? "解説参照" : f?.mode === "control" ? "制御値" : f?.mode === "value" ? (f.total ?? f.value) : null;
@@ -163,7 +163,7 @@ export function computeColValue(key, sys, effectiveValues, partCtx = null) {
             return `${label("cyberSecurity", cyber)}／${label("analogSecurity", analog)}`;
         }
         case "part": {
-            // 部位キーの逆引き＋AE 追加行の併記(フェーズ12)
+            // 部位キーの逆引き＋AE 追加行の併記
             const slots = partCtx?.slots ?? [];
             return formatPartDesignation(
                 resolvePartRowsForDisplay(sys.part, slots, partCtx?.resolveHostName), sys.partRelation, sys.partOptional,
@@ -194,8 +194,7 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
     const chosenSys = (paramKey) => (params[paramKey] === "2" ? s2sys : s1sys);
 
     // {mode,value,effectMod} の実効値。_computeColValue と同じ規約
-    // (表示は AE 込み実効値・編集入力は base のまま)。以前はここだけ素値 .value を読んでおり、
-    // コンバイン行にだけ AE が乗らなかった(KI-039 と同種・attack だけ先に是正済みだった)
+    // (表示は AE 込み実効値・編集入力は base のまま)。素値 .value を読むとコンバイン行に AE が乗らない
     const mvT = (f) => f?.mode === "reference" ? "解説参照" : f?.mode === "control" ? "制御値" : f?.mode === "value" ? (f.total ?? f.value) : null;
     const num = (v) => (Number.isFinite(v) ? v : 0);
     const slotVal = (sys, kind) => {
@@ -214,7 +213,7 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
         }
         case "attack": {
             const s = chosenSys("attack");
-            // 表示は実効値(AE 込み・2026-07-13)
+            // 表示は実効値(AE 込み)
             return (s.attack?.damageTypeTotal || s.attack?.damageType) ? attackLabel(s.attack) : "-";
         }
         case "guard": {
@@ -273,7 +272,7 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
             return total > 0 ? String(total) : "-";
         }
         case "part": {
-            // 部位キーの逆引き＋AE 追加行の併記(フェーズ12)
+            // 部位キーの逆引き＋AE 追加行の併記
             const slots = partCtx?.slots ?? [];
             const resolved = (sys) => ({
                 part: resolvePartRowsForDisplay(sys.part, slots, partCtx?.resolveHostName),
@@ -315,8 +314,8 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
     }
 
     // 住宅施設の実効値（AE 込み＋住宅エリアの修正）＋エリア（セキュリティ・ランク）の
-    // バッジ表示用ラベル(10-4)。住宅エリアが未設定でも実効値は出す（KI-039 の是正＝
-    // 以前は住宅エリアが無いと素値へフォールバックし、AE が表示に乗らなかった）
+    // バッジ表示用ラベル。住宅エリアが未設定でも実効値は出す（素値へフォールバックすると
+    // AE が表示に乗らない）
     let effectiveValues = null;
     let housingAreaRank = null;
     if (item.type === "residence") {
@@ -329,7 +328,7 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
     }
 
     // 列値を事前計算（コンバイン見た目元は merged 値、それ以外は通常値）
-    // 入れ子オプション(実効準備済み)は移動先=ホストのグループの列で計算する(2026-07-23 是正)。
+    // 入れ子オプション(実効準備済み)は移動先=ホストのグループの列で計算する。
     // 元の大分類の列(搭載兵器なら攻/受/射…)ではなく、装備先の表(ヴィークル)の列に合わせる。
     const hostGroupKey = (sys.isOption && sys.parentItemId && sys.isPreparedEffective)
         ? displayGroupKey(actor.items.get(sys.parentItemId)?.system?.majorCategory)
@@ -337,8 +336,8 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
     const gk = hostGroupKey ?? displayGroupKey(sys.majorCategory);
     const cfg = OUTFIT_GROUP_CONFIG.find(c => c.key === gk)
         ?? OUTFIT_GROUP_CONFIG.at(-1);
-    // 部位列の表示文脈(フェーズ12): 部位キーの逆引き用スロット集合(AE 追加込みの実効)＋
-    // オプションのアイテム名(hostKey)→現在名の解決子(所持品の識別キー逆引き・2026-07-23)
+    // 部位列の表示文脈: 部位キーの逆引き用スロット集合(AE 追加込みの実効)＋
+    // オプションのアイテム名(hostKey)→現在名の解決子(所持品の識別キー逆引き)
     const partCtx = {
         slots: actor.system.partSlotsEffective ?? actor.system.partSlots ?? [],
         resolveHostName: (key) => resolveItemNameByKey(actor, key),
@@ -350,14 +349,14 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
             : computeColValue(col.key, sys, effectiveValues, partCtx),
     }));
 
-    // 故障/破壊(2026-07-18): 表示クラス(破壊=グレー+取消線 優先・故障=赤+取消線)と、
+    // 故障/破壊: 表示クラス(破壊=グレー+取消線 優先・故障=赤+取消線)と、
     // サービス/バックグラウンドの携帯/準備トグル非表示フラグ。実効値(sys=派生済み system)で判定。
     const isMalfunctioning = isOutfitMalfunctioning(sys);
     const isDestroyed = isOutfitDestroyed(sys);
     const brokenClass = isDestroyed ? "outfit-name--destroyed"
         : (isMalfunctioning ? "outfit-name--malfunction" : "");
 
-    // 準備トグルの無効化(課題2): 携帯していない、またはオプションで装備先(親)が未準備のとき無効。
+    // 準備トグルの無効化: 携帯していない、またはオプションで装備先(親)が未準備のとき無効。
     const optionHostPrepared = isOption ? !!actor.items.get(sys.parentItemId)?.system?.isPrepared : true;
     const prepareToggleDisabled = !sys.isCarrying || (isOption && !optionHostPrepared);
 
@@ -375,7 +374,7 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
         isDestroyed,
         brokenClass,
         prepareToggleDisabled,
-        // サービス/バックグラウンドは必ず準備・携帯(未準備にできない)=携帯/準備トグルを出さない(2026-07-18)
+        // サービス/バックグラウンドは必ず準備・携帯(未準備にできない)=携帯/準備トグルを出さない
         hidePrepareToggles: sys.minorCategory === "background",
         colValues,
         // 展開パネルの解説はエンリッチ済みで渡す(16-x: @UUID コンテンツリンク等の解決)
@@ -406,7 +405,7 @@ export async function prepareOutfitGroups(actor) {
 
     // 入れ子(ホスト配下)にするのは「実効準備済み(装備対象=親も準備済み)のオプション」だけ。
     // 装備先が未準備/自身が未準備(携帯のみ)は装着されていないので、配下から外して独立行で表示する
-    // (isPreparedEffective=保存 isPrepared かつ親準備済み・課題2/2026-07-23)。
+    // (isPreparedEffective=保存 isPrepared かつ親準備済み)。
     const isNestedOption = (sys) => sys.isOption && sys.parentItemId && sys.isPreparedEffective;
 
     // スロットゲージ(種別ごと)用: ホストの種別→容量マップ(cap>0 のみ)
@@ -414,7 +413,7 @@ export async function prepareOutfitGroups(actor) {
         const m = new Map();
         for (const s of (Array.isArray(sys.slots) ? sys.slots : [])) {
             if (s?.count?.mode !== "value") continue;
-            // 実効値(改造・AE 込み)を読む(表示は全箇所実効値・16-4是正)
+            // 実効値(改造・AE 込み)を読む(表示は全箇所実効値)
             const cap = Number(s.count.total ?? s.count.value) || 0;
             if (cap > 0) m.set(s.kind, (m.get(s.kind) ?? 0) + cap);
         }
@@ -480,7 +479,7 @@ export async function prepareOutfitGroups(actor) {
                 rows.push(row);
             }
             // ホスト配下の準備済みオプションを視覚的入れ子で続ける(最終行フラグで接続線の枝端を制御)。
-            // どのスロットに載るかは入れ子(ホスト直下)で自明のため、スロット名タグは出さない(2026-07-23 ユーザー確定)。
+            // どのスロットに載るかは入れ子(ホスト直下)で自明のため、スロット名タグは出さない。
             opts.forEach((opt, i) => {
                 const optRow = rowsById.get(opt.id);
                 if (!optRow) return;
@@ -494,7 +493,7 @@ export async function prepareOutfitGroups(actor) {
 }
 
 /**
- * 部位占有を算出する(フェーズ10)。純粋関数に委ね、シートはアクターのデータを最小形へ整形して渡す。
+ * 部位占有を算出する。純粋関数に委ね、シートはアクターのデータを最小形へ整形して渡す。
  * - ①身体部位: キャストの部位スロット集合 vs 準備済みアウトフィットの部位(computePartOccupancy)。
  * - ②③ホストスロット: 準備済みホスト(スロット保有/スロットなし)の容量 vs 準備済みオプションの
  *   消費(parentItemId/parentSlotKind。computeHostOccupancy)。身体部位と同列に並べるチップとして返す。
@@ -502,9 +501,9 @@ export async function prepareOutfitGroups(actor) {
  *           hostChips:Array, hasHostChips:boolean}}
  */
 export function preparePartOccupancy(actor) {
-    // 実効部位スロット(フェーズ12): AE(system.partSlot.<キー>)＋負傷 partSlotMod 込みの
+    // 実効部位スロット: AE(system.partSlot.<キー>)＋負傷 partSlotMod 込みの
     // partSlotsEffective を派生(character-base)から読む。base の partSlots は編集用に不変。
-    // (負傷合成は旧シート内実装を派生へ一本化した・2026-07-09→フェーズ12)
+    // (負傷の合成も派生で行う)
     const partSlots = actor.system.partSlotsEffective ?? actor.system.partSlots ?? [];
     const outfitItems = actor.items.filter(i => OUTFIT_ITEM_TYPES.has(i.type));
 
@@ -516,7 +515,7 @@ export function preparePartOccupancy(actor) {
         partRelation: i.system.partRelation,
         partOrChoice: i.system.partOrChoice,
         partOptional: i.system.partOptional,
-        partAdded:    i.system.partAdded,       // AE による追加部位行(フェーズ12)
+        partAdded:    i.system.partAdded,       // AE による追加部位行
         partAltChoice: i.system.partAltChoice,  // or 追加行を選んだ装備先(部位キー)
     }));
     const { slots, unlisted } = computePartOccupancy(partSlots, outfits);
@@ -528,7 +527,7 @@ export function preparePartOccupancy(actor) {
         name: i.name,
         slots: (Array.isArray(i.system.slots) ? i.system.slots : []).map(s => ({
             kind:  s?.kind,
-            // 実効値(改造・AE 込み)を読む(表示は全箇所実効値・16-4是正=改造がインジケータに反映)
+            // 実効値(改造・AE 込み)を読む(表示は全箇所実効値=改造がインジケータに反映される)
             count: s?.count?.mode === "value" ? (Number(s.count.total ?? s.count.value) || 0) : 0,
         })),
     }));
@@ -546,7 +545,7 @@ export function preparePartOccupancy(actor) {
     //   IANUS は単一準備で常に一意のため IANUS(IANUS) のような重複表記を出さない。
     const hostRows = computeHostOccupancy(hostCandidates, hostOptions).map((r) => {
         const sys = actor.items.get(r.hostId)?.system;
-        // 便宜スロット「アイテム名」はスロット名＝ホスト名(アイテムごとに変わる。2026-07-23)。
+        // 便宜スロット「アイテム名」はスロット名＝ホスト名(アイテムごとに変わる。)。
         const slotName = (r.kind === OUTFIT_NAME_SLOT_KIND)
             ? r.hostName
             : (r.kind && r.kind !== "normal")

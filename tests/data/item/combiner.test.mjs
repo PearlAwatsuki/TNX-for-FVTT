@@ -26,7 +26,7 @@ describe("CombinerDataModel.defineSchema()", () => {
     });
   });
 
-  describe("combine フィールドの構造が正しい(フェーズ6-4)", () => {
+  describe("combine フィールドの構造が正しい", () => {
     it("schema.combine は SchemaField で source1/source2/appearance を持つ", () => {
       expect(schema.combine).toBeInstanceOf(MockSchemaField);
       expect(schema.combine.fields.source1).toBeInstanceOf(MockStringField);
@@ -43,7 +43,7 @@ describe("CombinerDataModel.defineSchema()", () => {
       expect(schema).not.toHaveProperty("combinedOutfitID");
     });
 
-    it("combine.params は SchemaField でパラメータ選択フィールドを持つ(フェーズ6-4)", () => {
+    it("combine.params は SchemaField でパラメータ選択フィールドを持つ", () => {
       expect(schema.combine.fields.params).toBeInstanceOf(MockSchemaField);
       const p = schema.combine.fields.params.fields;
       expect(p.appearancePenalty).toBeInstanceOf(MockStringField);
@@ -66,7 +66,7 @@ describe("CombinerDataModel.defineSchema()", () => {
   });
 });
 
-describe("CombinerDataModel identificationKey (フェーズ6-0)", () => {
+describe("CombinerDataModel identificationKey", () => {
   const schema = CombinerDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -75,7 +75,7 @@ describe("CombinerDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("CombinerDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("CombinerDataModel usage template", () => {
   const schema = CombinerDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

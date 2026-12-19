@@ -48,7 +48,7 @@ describe("選択済みの手段と技能構成の資格", () => {
             expect(checkChangeMatches("check.socialReaction", criteria)).toBe(false);
         }
     });
-    it("精神攻撃への「リアクション」に、物理攻撃・攻撃以外の判定へのリアクションの資格は使えない(2026-12-12)", () => {
+    it("精神攻撃への「リアクション」に、物理攻撃・攻撃以外の判定へのリアクションの資格は使えない", () => {
         const options = { mode: "reaction", rows: [row("mentalReaction")] };
         expect(resolve(skill("p", ["physicalReaction"]), [], options).ok).toBe(false);
         expect(resolve(skill("c", ["checkReaction"]), [], options).ok).toBe(false);
@@ -185,7 +185,7 @@ describe("選択済みの手段と技能構成の資格", () => {
     it.each(["mentalReaction", "socialReaction", "escapeBlockReaction"])("%s は統合入口から実行できる", method => {
         expect(resolve(skill("a", [method]), [], { mode: "reaction", rows: [row(method)] }).ok).toBe(true);
     });
-    it("移動妨害・ドッジは、一般技能のヴィークル準備時の印で使える技能が切り替わる(2026-12-12)", () => {
+    it("移動妨害・ドッジは、一般技能のヴィークル準備時の印で使える技能が切り替わる", () => {
         const run = skill("run", ["moveBlockReaction"]);
         const pilot = skill("pilot", ["moveBlockReaction"], { vehicleActions: ["moveBlockReaction"] });
         const options = { mode: "moveBlockReaction", rows: [row("moveBlockReaction")] };
@@ -278,7 +278,7 @@ describe("旧用途の移行", () => {
         // 旧タイプ(手段)を持つ差分は旧データなので取り出す
         expect(migrateReactionUsages({ actions: [{ type: "dodge" }] }).actionQualifications).toEqual(["dodge"]);
     });
-    it("非アクション技能の旧汎用用途は資格を与えない(以前と同じ)", () => {
+    it("非アクション技能の旧汎用用途は資格を与えない(技能の判定用途と同じ扱い)", () => {
         const src = { isAction: false, actions: [{ type: "reaction" }] };
         expect(migrateReactionUsages(src).actionQualifications).toEqual([]);
     });
@@ -300,7 +300,7 @@ describe("旧用途の移行", () => {
     });
 });
 
-describe("無視する指定技能を技能が持つ(2026-12-06)", () => {
+describe("無視する指定技能を技能が持つ", () => {
     // ベース〈回避〉に、技能:白兵 のスタイル技能 X を組み合わせる。白兵(アクション)は所持していない
     const dodgeBase = skill("evasion", ["dodge"]);
     const x = skill("x", [], { isAction: false, comboSkill: [row("skillName", "melee")] }, "styleSkill");
@@ -316,7 +316,7 @@ describe("無視する指定技能を技能が持つ(2026-12-06)", () => {
     });
 });
 
-describe("リアクションの一覧(組み合わせ・2026-12-12 ユーザー指示)", () => {
+describe("リアクションの一覧(組み合わせ)", () => {
     const reactTiming = [{ value: "action", actionName: "reaction", processName: "blank", timingOther: "" }];
     const style = (id, qualifications, extra = {}) => skill(id, qualifications,
         { isAction: false, actions: [], timing: reactTiming, ...extra }, "styleSkill");
@@ -394,7 +394,7 @@ describe("リアクションの一覧(組み合わせ・2026-12-12 ユーザー�
     });
 });
 
-describe("AE による行動資格のオン/オフ(2026-12-12 ユーザー指示・〈獣の巣〉〈剣圧〉)", () => {
+describe("AE による行動資格のオン/オフ(〈獣の巣〉〈剣圧〉)", () => {
     // 技能の派生データと同じ手順: 素の資格から資格フラグを導き、実効値(…Total)を作る
     const prepared = (qualifications, extra = {}) => {
         const system = { identificationKey: "will", isAction: true, level: 1, suits: { spade: true },

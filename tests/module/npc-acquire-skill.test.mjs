@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// NPC取得の取得先を技能へ(2026-12-06・4-1。ユーザー裁定「Aで良い」)。
-// 行動は NPC取得タイプで使う側が選び(同日の再分離)、技能・組み合わせの取得先だけ技能から導く
+// NPC取得の取得先は技能から導く。
+// 行動は NPC取得タイプで使う側が選び、技能・組み合わせの取得先だけ技能から導く
 const { npcAcquireProviders, isExtraOutfit } = await import("../../scripts/rules/npc-acquisition.mjs");
 const { resolveUsageSettings } = await import("../../scripts/rules/usage-skill-sync.mjs");
 const { deriveUsageParameters } = await import("../../scripts/rules/usage-parameters.mjs");

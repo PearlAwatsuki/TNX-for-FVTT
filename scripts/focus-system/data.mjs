@@ -1,9 +1,8 @@
 /**
- * @fileoverview FS判定シートのデータ(2026-07-21 是正)。
+ * @fileoverview FS判定シートのデータ。
  *
  * FS判定シートは**JournalEntry のシート**であり、データは flags に置く——アクトシートと
- * 同じ持ち方(`Journal.registerSheet` ＋ flags)。当初 JournalEntryPage のサブタイプとして
- * 実装したのは Code の誤りで、ユーザーは一貫して「ジャーナルエントリーのタイプ」と述べていた。
+ * 同じ持ち方(`Journal.registerSheet` ＋ flags)。
  * JournalEntry はサブタイプを持てない(`hasTypeData` が false)ため、DataModel ではなく
  * flags ＋ ここでの正規化で表す。
  *
@@ -58,7 +57,7 @@ function normalizeKeys(keys) {
  */
 function normalizeRow(row) {
     const mod = row?.progressMod ?? {};
-    // 進行判定の技能は複数持てる(2026-07-21)。旧・単数 skillKey は配列へ読み替える
+    // 進行判定の技能は複数持てる。旧・単数 skillKey は配列へ読み替える
     const skillKeys = row?.skillKeys
         ? normalizeKeys(row.skillKeys)
         : normalizeKeys([row?.skillKey]);
@@ -79,8 +78,7 @@ function normalizeRow(row) {
 /**
  * ジャーナルの flags から FS判定の設定を読む(正規化済み・元は書き換えない)。
  *
- * 支援判定の技能は**配列**で持つ(2026-07-21)。当初 Code が単数の文字列にしていたが、
- * 現物のシートの「支援判定」欄は自由記入で複数書けるうえ、単数と決めた根拠は無かった。
+ * 支援判定の技能は**配列**で持つ(現物のシートの「支援判定」欄は自由記入で複数書ける)。
  * 旧データ(単数 `supportSkillKey`)は配列へ読み替える。
  *
  * @param {?{flags?:object}} doc JournalEntry(または同じ形のもの)

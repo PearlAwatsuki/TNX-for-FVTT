@@ -1,13 +1,13 @@
 /**
- * @fileoverview 辞典ブラウザのデータ層(フェーズ16-2)。
+ * @fileoverview 辞典ブラウザのデータ層。
  *
  * タブ定義・パック index の読み込み・絞り込みの純ロジックを持つ。UI(アプリ本体)は
- * tnx-dictionary-browser.mjs。タブ構成は 2026-08-31 ユーザー明示の8種
+ * tnx-dictionary-browser.mjs。タブ構成は8種
  * (スタイル技能/アウトフィット/一般技能/スタイル/神業/オーガニゼーション/ライフパス/NPC)。
- * ドロー表はブラウザに入れない(2026-08-31 裁定=埋め込み参照・メカニクス参照の性格)。
- * サンプルPC辞典(sample-casts)もブラウザには載せない(2026-08-31 ユーザー指示)。
+ * ドロー表はブラウザに入れない(埋め込み参照・メカニクス参照の性格)。
+ * サンプルPC辞典(sample-casts)もブラウザには載せない。
  *
- * 読み込みは getIndex(fields) のみ(getDocuments 禁止=KI-026 の孤児化回避)。
+ * 読み込みは getIndex(fields) のみ(getDocuments 禁止=孤児化の回避)。
  * index は migrateData を通らない生データのため、分類照合は outfitClassifications
  * (旧 isCyber 包摂込み)を経由する。
  */
@@ -18,7 +18,7 @@ import { OUTFIT_CATEGORIES, getMajorCategoryLabel, getMinorCategoryLabel, outfit
 import { skillSortPosition } from "../core/identification.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
 
-/** アウトフィットの絞り込み「その他」の選択肢(2026-12-10 ユーザー指示・この順) */
+/** アウトフィットの絞り込み「その他」の選択肢(この順) */
 export const OUTFIT_OTHER_OPTIONS = Object.freeze([
     { value: "shiki", label: "式神装備" },
     { value: "biotech", label: "生体装備" },
@@ -31,7 +31,7 @@ export const MIRACLE_PACK = "tokyo-nova-axleration.miracles";
 /** NPC 辞典パックの完全名 */
 export const NPC_PACK = "tokyo-nova-axleration.npc";
 
-/** NPC タブに出すアクター型 → 表示ラベル。キャストは辞典に載せない(2026-08-31 ユーザー指摘)。 */
+/** NPC タブに出すアクター型 → 表示ラベル。キャストは辞典に載せない。 */
 export const NPC_TYPE_LABELS = Object.freeze({
     guest: "ゲスト",
     troop: "トループ",
@@ -46,11 +46,11 @@ export const LIFE_PATH_TYPE_LABELS = Object.freeze({
 });
 
 /**
- * タブ定義(2026-08-31 ユーザー明示の8種・この順)。
+ * タブ定義(8種・この順)。
  * packs は {packName: ソース表示ラベル}(ソース列=どの辞典由来か)。
  */
 export const BROWSER_TABS = Object.freeze([
-    // ワークス専用技能はスタイル技能タブに含める(2026-08-31 ユーザー指摘=ワークス技能の
+    // ワークス専用技能はスタイル技能タブに含める(ワークス技能の
     // チェックと所属組織で絞り込む)。一般技能タブは一般技能辞典のみ
     { key: "styleSkill",   label: "スタイル技能",       icon: "fa-solid fa-star",
       packs: { [SKILL_PACKS.style]: SKILL_PACK_LABELS[SKILL_PACKS.style],
@@ -87,7 +87,7 @@ export async function loadTabEntries(tab) {
             const fields = tab.key === "npc" ? ["sort"] : ["system", "sort"];
             const index = await pack.getIndex({ fields });
             for (const d of index) {
-                // NPC タブ: キャストは辞典に載せない(2026-08-31 ユーザー指摘)
+                // NPC タブ: キャストは辞典に載せない
                 if (tab.key === "npc" && !NPC_TYPE_LABELS[d.type]) continue;
                 out.push({
                     uuid: d.uuid,
@@ -135,7 +135,7 @@ const JA_COLLATOR = new Intl.Collator("ja");
 const READING_BRACKETS = /[〈〉《》「」『』【】〔〕（）()［］[\]]/g;
 
 /**
- * あいうえお順の並べ替えキー(純関数・2026-12-10 ユーザー指示=辞典ブラウザをあいうえお順に)。
+ * あいうえお順の並べ替えキー(純関数・辞典ブラウザをあいうえお順に)。
  * 読みはフリガナ(公式のルビ)があればそれ、無ければ名前。全角化し、括弧類を外し、
  * カタカナをひらがなへ寄せる。漢字の名前でフリガナが無いものは読みが分からないため、
  * かなの後ろに漢字の順で並ぶ(読みを推測して書き込むことはしない)。
@@ -149,10 +149,10 @@ export function readingKey(entry) {
 }
 
 /**
- * タブごとの並び順(純関数・2026-08-31 ユーザー指摘=登録されている順序を守る):
+ * タブごとの並び順(純関数・登録されている順序を守る):
  * - 一般技能: 正規ソート順(識別キー基準・skillSortPosition=キャスト技能リストと同じ規則)→名前
  * - スタイル・神業: 辞典の登録順(document sort)→名前
- * - それ以外: あいうえお順(readingKey・2026-12-10)→名前
+ * - それ以外: あいうえお順(readingKey)→名前
  * @param {string} tabKey
  * @param {Array<object>} entries
  * @returns {Array<object>}
@@ -185,7 +185,7 @@ export function buildFilterGroups(tabKey, { styleNames = {}, orgNames = {} } = {
     const opts = (record) => Object.entries(record).map(([value, label]) => ({ value, label }));
     switch (tabKey) {
         case "styleSkill":
-            // ワークス技能チェック＋所属組織(2026-08-31 ユーザー指摘)
+            // ワークス技能チェック＋所属組織
             return [
                 { key: "style", label: "スタイル", options: opts(styleNames) },
                 { key: "category", label: "カテゴリ",
@@ -199,10 +199,10 @@ export function buildFilterGroups(tabKey, { styleNames = {}, orgNames = {} } = {
             const minors = { key: "minor", label: "小分類",
                 options: Object.values(OUTFIT_CATEGORIES).flatMap((major) =>
                     Object.entries(major.minors).map(([k, v]) => ({ value: k, label: v.label }))) };
-            // ワークス専用装備チェック＋所属組織(専用 exclusive の組織参照・2026-08-31 ユーザー指摘)
+            // ワークス専用装備チェック＋所属組織(専用 exclusive の組織参照)
             const works = { key: "works", label: "ワークス", options: [{ value: "works", label: "ワークス専用装備" }] };
             const orgs = { key: "organization", label: "所属組織", options: opts(orgNames) };
-            // その他(2026-12-10 ユーザー指示): 式神装備(isShiki)・生体装備(小分類 biotech)
+            // その他: 式神装備(isShiki)・生体装備(小分類 biotech)
             const other = { key: "other", label: "その他", options: OUTFIT_OTHER_OPTIONS };
             return [majors, minors, works, orgs, other];
         }
@@ -280,7 +280,7 @@ export function entryGroupValues(tabKey, groupKey, entry) {
  * @param {Array<object>} entries
  * @param {{search?: string, checks?: Record<string, string[]>, excludes?: Record<string, string[]>, buyMin?: ?number, buyMax?: ?number}} state
  *   checks: グループキー → 「含む」の値の配列(グループ内はどれかに当たれば残す。空/未定義=そのグループでは絞らない)
- *   excludes: グループキー → 「除く」の値の配列(1つでも当たれば外す・2026-12-10)
+ *   excludes: グループキー → 「除く」の値の配列(1つでも当たれば外す)
  *   buyMin/buyMax: アウトフィットの購入値レンジ(null=未指定。指定時、購入値が数値でないものは除外)
  * @returns {Array<object>}
  */
@@ -321,7 +321,7 @@ export function filterEntries(tabKey, entries, state = {}) {
  * アウトフィットの大分類→小分類の見出しグループへ整列する(純関数)。
  * 分類順は OUTFIT_CATEGORIES の樹の順・グループ内は名前順(入力順を保持)。
  * 分類は**主分類**で束ねる(置き場所の権威。副分類は絞り込みでのみ効く)。
- * 式神装備(isShiki)は分類に関わらず末尾の「式神装備」にまとめる(2026-12-10 ユーザー指示)。
+ * 式神装備(isShiki)は分類に関わらず末尾の「式神装備」にまとめる。
  * @param {Array<object>} entries
  * @returns {Array<{majorKey: string, majorLabel: string, minors: Array<{minorKey: string, minorLabel: string, entries: Array<object>}>}>}
  */
@@ -358,7 +358,7 @@ export function groupOutfitEntries(entries) {
  * スタイル技能をスタイル別の見出しグループへ整列する(純関数)。
  * - スタイル技能: styleNames(スタイル辞典の並び)の順でグループ化。
  * - ワークス技能(special.works.value): スタイル群の後ろに**所属組織別**でグループ化
- *   (ワークス専用技能はワークスごとの掲載=2026-08-31 の絞り込み追加と同じ軸)。
+ *   (ワークス専用技能はワークスごとの掲載)。
  * - どちらにも該当しない/不明は末尾「その他」。
  * @param {Array<object>} entries
  * @param {Record<string, string>} styleNames スタイル識別キー → 名前

@@ -1,7 +1,7 @@
-{{!-- 辞典ブラウザ(フェーズ16-2)。左=縦タブ(2026-08-31 ユーザー明示の8種)・
+{{!-- 辞典ブラウザ。左=縦タブ(8種)・
      中=検索＋グループ化チェックボックスの絞り込み(D&D 踏襲)・右=種別別の結果表示。 --}}
 <div class="tnx-dict{{#if pickerMode}} tnx-dict--picker{{/if}}">
-    {{!-- 選択モード(技能起点の購入・16-3 追補)ではアウトフィット固定のためタブレールを出さない --}}
+    {{!-- 選択モード(技能起点の購入)ではアウトフィット固定のためタブレールを出さない --}}
     {{#unless pickerMode}}
     <nav class="tnx-dict__tabs">
         {{#each tabs}}
@@ -74,7 +74,7 @@
                     <div class="tnx-dict__card-slot{{#if this.tall}} tnx-dict__card-slot--tall{{/if}}" data-uuid="{{this.uuid}}" data-doc-name="{{this.docName}}"
                          data-dict-drag draggable="true">
                         {{> "systems/tokyo-nova-axleration/templates/app/dictionary-card.hbs" card=this.card}}
-                        {{!-- 購入(16-3): 不能化(購入値/プレアクト時は常備化経験点も)はレンダー後の共通グレーアウトが判定 --}}
+                        {{!-- 購入: 不能化(購入値/プレアクト時は常備化経験点も)はレンダー後の共通グレーアウトが判定 --}}
                         <button type="button" class="tnx-dict__buy-btn" data-action="dictPurchase"
                                 data-buy-mode="{{this.buyMode}}" data-preserve-mode="{{this.preserveMode}}" data-buy-value="{{this.buyValue}}">
                             <i class="fas fa-cart-shopping"></i> 購入

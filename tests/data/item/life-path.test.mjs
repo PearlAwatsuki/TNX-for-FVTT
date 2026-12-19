@@ -36,7 +36,7 @@ describe("LifePathDataModel.defineSchema()", () => {
     });
   });
 
-  describe("lifePathType の choices (フェーズ6-0)", () => {
+  describe("lifePathType の choices", () => {
     it("choices は origin / experience / encounter の 3 種のみ", () => {
       expect(schema.lifePathType.options.choices).toEqual({
         origin:     "出自",
@@ -59,7 +59,7 @@ describe("LifePathDataModel.defineSchema()", () => {
   });
 });
 
-describe("LifePathDataModel identificationKey (フェーズ6-0)", () => {
+describe("LifePathDataModel identificationKey", () => {
   const schema = LifePathDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {

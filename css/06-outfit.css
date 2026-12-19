@@ -1,7 +1,7 @@
 /**
  * アウトフィットシートとキャストシートのアウトフィットタブ
  *
- * css/tnx2.css(11,788 行)を役割で分けたもの(2026-09-07)。**読み込み順に意味がある**ため
+ * スタイルシートは役割で css/ の複数のファイルに分けてある。**読み込み順に意味がある**ため
  * ファイル名に連番を付け、system.json の styles も同じ順に並べる。後ろのファイルほど
  * 後勝ちする——順序を変えると見た目が変わる。
  */
@@ -10,7 +10,7 @@
    35. アイテムシート: アウトフィット
    ================================================================ */
 
-/* ヘッダーの企業行(2026-12-10): 名前の上。入力欄は行の幅いっぱい・文字は本文と同じ大きさ */
+/* ヘッダーの企業行: 名前の上。入力欄は行の幅いっぱい・文字は本文と同じ大きさ */
 .tokyo-nova.sheet.item.outfit .outfit-company {
     display: flex;
     gap: 8px;
@@ -51,14 +51,14 @@
     font-size: 0.9em;
 }
 
-/* 固定分類の disabled プルダウン(2026-08-31): 2行目以降と構造を揃えるための表示。
+/* 固定分類の disabled プルダウン: 2行目以降と構造を揃えるための表示。
    意匠は既存の disabled select 規約(opacity 0.5・not-allowed)に従う */
 .tokyo-nova.sheet.item.outfit .outfit-category select:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
 
-/* 複数分類(フェーズ16-1): 1行目右端のチェックボックスと副分類行の追加/削除ボタン。
+/* 複数分類: 1行目右端のチェックボックスと副分類行の追加/削除ボタン。
    右端要素は同幅で縦に揃える(チェック⇔ボタンが行違いで並ぶため) */
 .tokyo-nova.sheet.item.outfit .outfit-category-multi-toggle {
     /* チェックボックスの実寸(min-content)が基準幅を押し広げないよう、実寸に合わせた同幅で
@@ -425,7 +425,7 @@
     background: var(--tnx2-bg-hover);
 }
 
-/* 故障/破壊(2026-07-18): 故障=名前を赤+取消線・破壊=名前をグレーアウト+取消線。ロール不可 */
+/* 故障/破壊: 故障=名前を赤+取消線・破壊=名前をグレーアウト+取消線。ロール不可 */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-col--name a.outfit-name--malfunction {
     color: var(--tnx2-danger, #e74c3c);
     text-decoration: line-through;
@@ -519,7 +519,7 @@
     vertical-align: middle;
 }
 
-/* ゲージ持ちの行は名前とゲージの二段(2026-08-31 ユーザー提案=見切れの構造的解消)。
+/* ゲージ持ちの行は名前とゲージの二段(見切れの構造的解消)。
    ゲージ行は折り返し可=容量がどれだけ増えても列内に収まる(見切れ禁止の一般則) */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-col--name-tiered {
     display: flex;
@@ -583,7 +583,7 @@
     --c: #e0a94f; /* アイテム名(便宜スロット・スロットなしホストへの名前指定)=琥珀 */
 }
 
-/* タイミングごとの使用技能・アウトフィット(技能タブの末尾・2026-11-28 タブ再編で戦闘タブから移設) */
+/* タイミングごとの使用技能・アウトフィット(技能タブの末尾) */
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timings {
     display: flex;
     flex-direction: column;
@@ -604,7 +604,7 @@
     gap: 6px;
     margin-top: 5px;
 }
-/* タイミングの札(2026-11-28 改修): 神業・技能名と同じボタンの仲間。左端に太い帯、右下の角を落とす */
+/* タイミングの札: 神業・技能名と同じボタンの仲間。左端に太い帯、右下の角を落とす */
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-chip {
     font-size: 0.85em;
     font-weight: 700;
@@ -622,12 +622,12 @@
     border-left-color: var(--tnx2-accent);
     background: var(--tnx2-bg-hover);
 }
-/* 操縦移動の合成アクション(2026-07-09): 再表示チップと区別してアクセント境界にする。 */
+/* 操縦移動の合成アクション: 再表示チップと区別してアクセント境界にする。 */
 .tokyo-nova.sheet.actor .tab[data-tab="abilities"] .combat-timing-chip--move {
     border-color: var(--tnx2-accent);
     color: var(--tnx2-text-accent);
 }
-/* 住宅エリアのセキュリティ・ランクバッジ(10-4)。ランク名の色で色分け・なしはミュート。 */
+/* 住宅エリアのセキュリティ・ランクバッジ。ランク名の色で色分け・なしはミュート。 */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-area-badge--red {
     --c: #ff5a5a;
 }
@@ -814,7 +814,7 @@
     cursor: not-allowed;
 }
 
-/* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力(2026-11-28 改修)。サイドバーの CS・AR と同じ作り:
+/* アウトフィットタブ先頭: 攻撃・パリーに使う武器と防御力。サイドバーの CS・AR と同じ作り:
    攻撃は左の縦線から左寄せ、パリーは右の縦線から右寄せの鏡写し、防御力は中央。銘は下線＋止めの刻み＋短い斜線の網掛け。
    左右の縦線は下の見出しと表の左右の端に揃う。武器名は銘の下線の端で折り返し、2行分の欄の下揃え */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .loadout {

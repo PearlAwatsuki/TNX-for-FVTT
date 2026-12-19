@@ -169,7 +169,7 @@ export function ghostCanInteract(actor) {
     // ドローン遠隔操縦（所有ベース）: 盤面にドローントークンがあれば干渉可能。
     const drone = droneVehicle(actor);
     if (drone && vehicleToken(drone)) return true;
-    // crew経由の遠隔操縦（従来の互換パス）も維持。
+    // crew経由の遠隔操縦（互換パス）も維持。
     const r = crewVehicle(actor);
     return !!(r && r.member.operationMode === "remote" && vehicleToken(r.vehicle));
 }

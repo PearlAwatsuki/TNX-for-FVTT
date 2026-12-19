@@ -1,8 +1,8 @@
 /**
  * @fileoverview TokyoNovaCastSheet - キャスト Actor シート
  *
- * フェーズ11-2 で共通部品化: 共通機能(コンテキスト準備・技能/アウトフィット/戦闘/部位・判定起動・
- * ドラッグ&ドロップ・コンテキストメニュー・編集モード・CS/AR 等)は TnxCharacterSheetBase に移した。
+ * 共通機能(コンテキスト準備・技能/アウトフィット/戦闘/部位・判定起動・
+ * ドラッグ&ドロップ・コンテキストメニュー・編集モード・CS/AR 等)は TnxCharacterSheetBase が持つ。
  * 本クラスに残るのは cast 固有＝EXP 系(updateCastExp・コスト計算)と
  * セッション履歴(TnxHistoryMixin・レコードシート同期)のみ。
  */
@@ -42,7 +42,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
 
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
-        // 履歴は**このキャストで出たセッションだけ**を出す(2026-08-15 ユーザー指示)。同期中の
+        // 履歴は**このキャストで出たセッションだけ**を出す。同期中の
         // キャストには User flag の履歴が丸ごと配られる(他キャストのセッションも入る)ため絞る。
         // 同期していないキャストは絞らない——由来分離(performUnsyncSeparation)で他キャスト由来が
         // 除かれており、system.history が元々そのキャスト固有だから(絞ると既存の自分の行まで消える)
@@ -51,7 +51,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
             this.actor.system.history,
             linkedToUser ? this.actor.uuid : "",
         );
-        // 所有トループ級の消費小計(11-6): 経験点内訳の表示用(算入自体は updateCastExp)
+        // 所有トループ級の消費小計: 経験点内訳の表示用(算入自体は updateCastExp)
         context.ownedTroopExp = await TokyoNovaCastSheet._sumOwnedTroopsCost(this.actor);
         return context;
     }
@@ -98,11 +98,11 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
 
     // ─── 経験点計算(静的) ────────────────────────────────────────────────────
 
-    /** アクターごとの EXP 再計算の合流状態(KI-008・2026-07-19): actor.uuid → {rerun, promise} */
+    /** アクターごとの EXP 再計算の合流状態: actor.uuid → {rerun, promise} */
     static _expRecalcStates = new Map();
 
     /**
-     * EXP 再計算の入口(KI-008 是正・2026-07-19 ユーザー承認)。アイテム変動フックから 1 変動ごとに
+     * EXP 再計算の入口。アイテム変動フックから 1 変動ごとに
      * 呼ばれるため、一括インポート等では同一アクターへの呼び出しが並列に走り、同内容の
      * actor.update が同時に飛んでいた。同一アクターの再計算を 1 本に合流する——実行中に来た
      * 呼び出しは「完了後にもう 1 回」へ畳む(計算は毎回の全量再計算のため、最後の 1 回が
@@ -154,9 +154,9 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
 
         const totalItemCost = await this._sumActorItemsCost(actor);
 
-        // 所有トループ級の合算(11-6・Troops.md「所有トループの経験点」): トループ級キャラクターの
+        // 所有トループ級の合算(Troops.md「所有トループの経験点」): トループ級キャラクターの
         // 消費経験点は**取得元キャストの消費経験点として計上**する(所有者参照が計上の前提。
-        // User でなくアクター経由=2026-07-04 確定)。分身は対象外
+        // User でなくアクター経由)。分身は対象外
         const ownedTroopCost = await this._sumOwnedTroopsCost(actor);
 
         const realSpent  = totalAbilityCost + totalItemCost + ownedTroopCost;
@@ -179,7 +179,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
         if (actor.system.exp.total !== newTotal
                 || actor.system.exp.value !== newValue
                 || actor.system.exp.spent !== newActorSpent) {
-            // 総経験点を超えた瞬間に一度だけ知らせる(KI-040)。超過そのものは止めない——
+            // 総経験点を超えた瞬間に一度だけ知らせる。超過そのものは止めない——
             // 前借り・後払いは卓が決めることで、システムが止める筋合いはない。
             // 判定は書き込み前の残量で行う(更新後は newValue になるため)。既に超過している
             // 状態からのさらなる消費では出さない=繰り返し警告しない
@@ -198,7 +198,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
 
     /**
      * アクターの所持アイテムの経験点コスト合計(住宅エリア修正込み)。
-     * キャスト本体と所有トループ級(11-6)で共用する。
+     * キャスト本体と所有トループ級で共用する。
      */
     static async _sumActorItemsCost(actor) {
         let total = 0;
@@ -220,7 +220,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
     }
 
     /**
-     * 所有トループ級(トループ/エニグマ)の消費経験点合計(11-6・Troops.md「所有トループの経験点」)。
+     * 所有トループ級(トループ/エニグマ)の消費経験点合計(Troops.md「所有トループの経験点」)。
      * 対象=スタイル技能の取得と成長・アウトフィットの取得・一般技能の成長(初期習得=Lv1 は既存規約で無償)。
      * トループレベルは取得技能側で計上済みのため対象外。**分身は計上しない**(本体データのコピーのため)。
      * 能力値成長のコストは無い(トループは能力値を成長させられない=スタイル基本値+レベルで決定)。
@@ -282,7 +282,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
         // アウトフィット: 常備化経験点を集計する
         // isCheckAcquired（購入判定による入手）は経験点不要
         // isPre-play（プレアクト購入）も経験点不要(正本 Outfits.md「true だと所持した際の
-        // 経験点消費がなくなる」2026-06-13 確定。16-3 是正=フラグ新設以来ここが未読だった)
+        // 経験点消費がなくなる」)
         // 消費アイテムは preserveExp.value × 常備化個数(quantity.max)
         if (OUTFIT_ITEM_TYPES.has(item.type)) {
             if (system.isCheckAcquired) return 0;

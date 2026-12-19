@@ -1,18 +1,18 @@
 /**
- * @fileoverview NPC取得用途の実行フロー(フェーズ11-6・正本 Troops.md「NPC取得」)。
+ * @fileoverview NPC取得用途の実行フロー(正本 Troops.md「NPC取得」)。
  *
  * D&D 5e の召喚アクティビティ相当。モードは用途の明示選択(acquireMode):
  * - extra:   判定なし。取得アイテム参照(小分類「エキストラ」のアウトフィット)を派生データとして
  *            取得し、そのアウトフィットの extraActorRef が指す共有エキストラアクターのトークンを
- *            場に出す(取得と場に出るのは同時・2026-07-04 確定)。
+ *            場に出す(取得と場に出るのは同時)。
  * - troop /  通常判定(目標値なし)。対象トループ級アクターの heads(人数/エニグマポイント)に
  *   enigma:  達成値を転記する(事前作成済みアクターを直接更新・複製しない)＋トークン配置。
  * - bunshin: 通常判定・目標値10(達成値10以上で成功=目標値の一般規約)。成功時のみ配置。
  *            分身名は所有者参照(ownerActorRef)のライブ解決名から syncTroopName が導出する。
  *
- * 対象解決は**取得アクター参照(acquireActorRef)**(2026-07-07 ユーザー裁定。当初の所有者逆引きは
- * 廃止——所有者参照は経験点計上・分身名・使用回数共有の紐づけとして残る)。トループ取得技能の
- * 取得先は 2026-12-06 から技能が持ち(npcAcquisition)、参加した用途の実効値として届く
+ * 対象解決は**取得アクター参照(acquireActorRef)**(所有者参照は対象解決には使わず、
+ * 経験点計上・分身名・使用回数共有の紐づけに使う)。トループ取得技能の
+ * 取得先は技能が持ち(npcAcquisition)、参加した用途の実効値として届く
  * (rules/usage-skill-sync.mjs)。アウトフィットの取得先は用途が持つ。小分類「エキストラ」の
  * アウトフィット自身の用途では、取得先はそのアウトフィット(所持済みなので場に出すだけ)。
  * レベル転記: 取得技能のレベルがそのままトループ/エニグマのレベルになる(起動時に転記)。
@@ -48,7 +48,7 @@ export async function useNpcAcquire(item, usage) {
 
 /**
  * エキストラモード: 判定なし。消費 → 派生取得 → トークン配置(同時)。
- * エキストラのアウトフィット自身の用途は、所持済みなので消費 → 配置だけ(2026-12-06 ユーザー指示)。
+ * エキストラのアウトフィット自身の用途は、所持済みなので消費 → 配置だけ。
  */
 async function useExtraAcquire(actor, item, usage) {
     if (isExtraOutfit(item)) {
@@ -121,8 +121,8 @@ async function placeExtraActorOf(outfit) {
  * 判定完了後の転記・配置は completeAcquisitionFromCheck(ctx.npcAcquire 経由)。
  */
 async function useCheckAcquire(actor, item, usage, mode) {
-    // 対象解決: トループ/エニグマは用途側の取得アクター参照(2026-07-07 裁定・ライブ解決)。
-    // 分身は対象を設定せずそのまま召喚(2026-07-08 裁定)＝判定成功時に永続1体を自動確保する
+    // 対象解決: トループ/エニグマは用途側の取得アクター参照(ライブ解決)。
+    // 分身は対象を設定せずそのまま召喚＝判定成功時に永続1体を自動確保する
     let target = null;
     if (mode !== "bunshin") {
         const refUuid = usage.acquireActorRef?.uuid ?? "";
@@ -139,7 +139,7 @@ async function useCheckAcquire(actor, item, usage, mode) {
         }
     }
 
-    // レベル転記(2026-07-04 確定: 取得技能のレベルがそのままトループ/エニグマのレベル。分身は対象外)。
+    // レベル転記(取得技能のレベルがそのままトループ/エニグマのレベル。分身は対象外)。
     // 取得技能は、取得先を持つ参加技能(acquireSourceId・組み合わせではベース技能と別)。無ければ用途の親
     if (mode !== "bunshin") {
         const source = (usage.acquireSourceId && actor.items.get(usage.acquireSourceId)) || item;
@@ -151,8 +151,6 @@ async function useCheckAcquire(actor, item, usage, mode) {
     }
 
     // 参加技能・報酬点・消費・適用効果・目標値・判定ボーナスは判定起動の共通前段で解決する
-    // (2026-07-16 一本化。従来この経路だけ判定ボーナス(checkBonusSelf/checkBonuses)・適用効果・
-    // 目標値欄・再判定可能・報酬点ブロックを読み落としていた)
     const base = await buildUsageCheckContext(actor, item, usage);
     if (!base) return;
 
@@ -173,7 +171,7 @@ async function useCheckAcquire(actor, item, usage, mode) {
 }
 
 /**
- * 召喚者の分身アクター(永続1体)を確保する(2026-07-08 裁定=分身は対象を設定せずそのまま召喚)。
+ * 召喚者の分身アクター(永続1体)を確保する(分身は対象を設定せずそのまま召喚)。
  * 既存(所有者参照=召喚者の分身)があれば使い回し、無ければ初回のみ作成する。
  * 作成にはアクター作成権限が必要(無ければ警告のみ=D&D 同様。初回のみ RL に依頼)。
  */
@@ -201,14 +199,14 @@ async function ensureBunshinActor(summoner) {
 }
 
 /**
- * 分身アクターを本体(分身元)から再同期する(差分反映方式・2026-07-07 承認)。
+ * 分身アクターを本体(分身元)から再同期する(差分反映方式)。
  * 分身は永続1体を使い回し、召喚のたびにその時点の本体データを丸ごと写す——
  * 分身するたびに古い分身がワールドに残る問題を構造的に解消する(削除連動は不要)。
  * - アイテム: 全削除→本体から複製(**神業は除外**=分身も神業不可の帰結)。keepId で複製する
  *   ことで、用途内の参照(ベース技能・コンボ・武器・消費先の itemId)が写し先でも成立する
  * - 能力値: 修正値=本体の修正値+成長 / 制御修正値=本体の制御修正値+制御成長 の焼き込み
- *   (+troopLevel=0)。スタイル・アウトフィットが同一になるため実効値は本体と完全一致
- *   (2026-07-07 確定)。CS/AR は分身の固定ルール(CS=0・AR=1)のため写さない
+ *   (+troopLevel=0)。スタイル・アウトフィットが同一になるため実効値は本体と完全一致する。
+ *   CS/AR は分身の固定ルール(CS=0・AR=1)のため写さない
  * - 所有者参照=本体を自動設定(分身名の導出・使用回数共有の紐づけ)
  * 分身アクターへの手動編集は再同期で失われる(本体のコピーという性質上の正しい挙動)。
  */
@@ -249,7 +247,7 @@ export async function completeAcquisitionFromCheck(payload, result) {
 
     let count = 1;
     if (payload.mode === "bunshin") {
-        // 分身はそのまま召喚(2026-07-08 裁定): 永続1体を確保し、差分反映方式で本体の最新データへ
+        // 分身はそのまま召喚: 永続1体を確保し、差分反映方式で本体の最新データへ
         // 丸ごと再同期してから、召喚数ぶんのトークンを配置する
         if (!summoner) return;
         target = await ensureBunshinActor(summoner);
@@ -271,7 +269,7 @@ export async function completeAcquisitionFromCheck(payload, result) {
     const detail = payload.mode === "bunshin"
         ? `${count}体`
         : `${RESOURCE_LABELS[payload.mode]} ${outcome.heads}`;
-    // チャットカードの統一規格(simple-card.hbs)で組む(2026-09-05)
+    // チャットカードの統一規格(simple-card.hbs)で組む
     const content = await foundry.applications.handlebars.renderTemplate(
         "systems/tokyo-nova-axleration/templates/chat/simple-card.hbs",
         { typeLabel: "取得", title: target.name, fields: [{ label: RESOURCE_LABELS[payload.mode] ?? "取得", value: detail }] });

@@ -32,7 +32,7 @@ const HOUSING_AREA_PACK = "tokyo-nova-axleration.housing-areas";
 /**
  * アウトフィット(装備品)共通シート。
  * general / weapon / armor / cyborg に登録し、型ごとの差分は context のフラグと
- * サマリ(view.summary)の組み立てで吸収する(フェーズ6-2)。
+ * サマリ(view.summary)の組み立てで吸収する。
  *
  * ルールの正本: llm-wiki/01_Wiki/Game_Rules/Outfits.md
  * - 概要表記順: weapon = 購/隠/攻/受/射/ス/電制/部位、armor = 購/隠/防/制/電制/部位、
@@ -83,7 +83,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
     }
 
     /** 隠匿値の 4 状態。制御値=知覚判定で相手が使ったスートの制御値がそのまま隠匿値になる
-     *  (2026-09-07 ユーザー裁定)。DataModel の choices と一致させること */
+     * 。DataModel の choices と一致させること */
     static get hideModes() {
         return { none: "なし", value: "数値", reference: "解説参照", control: "制御値" };
     }
@@ -103,7 +103,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         return { none: "なし", value: "数値", reference: "解説参照" };
     }
 
-    /** 空の部位行(フェーズ10: 種別ベース。新規行の既定種別は身体部位。任意は part 全体フラグ) */
+    /** 空の部位行(種別ベース。新規行の既定種別は身体部位。任意は part 全体フラグ) */
     static get blankPartRow() {
         return {
             rowId: newOutfitRowId(), kind: "bodyPart", value: "", slots: 1, requirement: "and", optional: false,
@@ -194,7 +194,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
     }
 
     /**
-     * エキストラアクターのドロップ(11-6): エキストラ型のアクターのみ受け付ける。
+     * エキストラアクターのドロップ: エキストラ型のアクターのみ受け付ける。
      * 共有アクター前提(システムは複製しない。個人専用は新規アクターを作成して付け替える)。
      */
     async _onExtraActorDrop(event) {
@@ -232,7 +232,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         const context = await super._prepareContext(options);
         const system = context.system;
         const type = this.item.type;
-        // 神業で入手した複製(17-6・《タイムリー》《買収》): 常備化できない
+        // 神業で入手した複製(《タイムリー》《買収》): 常備化できない
         context.acquiredByMiracle = this.item.getFlag(SYSTEM_ID, "fromMiracle") === true;
 
         context.isWeapon    = type === "weapon";
@@ -244,12 +244,12 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         context.isResidence = type === "residence";
         context.isCombiner  = type === "combiner";
         context.hasSlots    = !!this.constructor.SLOT_PRESETS[type];
-        // 住宅オプション・住宅アクセサリ(一般アイテムのカテゴリ)は危険値を持たない(2026-07-09 ユーザー)。
+        // 住宅オプション・住宅アクセサリ(一般アイテムのカテゴリ)は危険値を持たない。
         // 危険値の設定行を隠し、概要は隠匿値のみ表示する。住宅施設(residence)も危険値なし
         context.hidesAppearancePenalty = context.isResidence
             || system.minorCategory === "housingOption" || system.minorCategory === "housingAccessory";
 
-        // エキストラの二重表現(11-6・Troops.md): 小分類「エキストラ」のみ、場に出るときの
+        // エキストラの二重表現(Troops.md): 小分類「エキストラ」のみ、場に出るときの
         // 共有エキストラアクターの参照欄を表示する(名前は fromUuid ライブ解決・削除時のみ name)
         context.isExtraOutfit = type === "general" && system.minorCategory === "extra";
         if (context.isExtraOutfit) {
@@ -264,11 +264,11 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         context.hasGuard   = ["weapon", "cyborg", "vehicle"].includes(type);
         context.hasDefence = ["armor", "cyborg", "vehicle"].includes(type);
 
-        // 残弾(2026-07-19 再導入): 表示は「射撃武器」フラグで判定する(分類ベースにしない——
+        // 残弾: 表示は「射撃武器」フラグで判定する(分類ベースにしない——
         // 区分は搭載兵器・生体装備にもあるため)。ammo スキーマは weapon のみが持つ
         context.hasAmmo = type === "weapon" && system.isRangedWeapon === true;
 
-        // 武器の判定修正・ダメージ修正(2026-12-13)。対象条件の選択肢は技能の画面と同じ
+        // 武器の判定修正・ダメージ修正。対象条件の選択肢は技能の画面と同じ
         if (context.isWeapon) {
             context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
@@ -292,14 +292,14 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         }
         if (!system.part.length) system.part = [{ ...this.constructor.blankPartRow, optional: system.partOptional === true }];
 
-        // 部位エディタ(フェーズ10): 行ごとの種別連動 UI 用データ(文脈連動の選択肢込み)
+        // 部位エディタ: 行ごとの種別連動 UI 用データ(文脈連動の選択肢込み)
         await this._preparePartEditorData(context, system);
 
-        // 特性(10-2): 式神装備のタイプ選択肢・派生元アウトフィットの派生データ参照(名前ライブ解決)
+        // 特性: 式神装備のタイプ選択肢・派生元アウトフィットの派生データ参照(名前ライブ解決)
         context.shikiTypeChoices = { "": "-", ...SHIKI_TYPES };
         context.derivedDataRefs = await this.constructor._resolveDerivedRefs(system.derivedDataRefs);
 
-        // 専用(10-2): スタイル/オーガニゼーション辞典を2つのオプショングループにまとめた複数行プルダウン。
+        // 専用: スタイル/オーガニゼーション辞典を2つのオプショングループにまとめた複数行プルダウン。
         // 名前は辞典から都度解決(保持名キャッシュなし)。自動化はしない(指定のみ)。
         context.exclusiveRows = await this._prepareExclusiveRows(system);
 
@@ -318,7 +318,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         Object.assign(minorChoices, { reference: "解説参照", other: "その他" });
 
         // isOption のとき: **宣言したホスト記述子**(hostMajor/hostMinor/除外/特徴/hostKey)に一致する
-        // 非オプションのアウトフィットを装備先候補にする(2026-07-23 統合)。自身の大分類では絞らない
+        // 非オプションのアウトフィットを装備先候補にする。自身の大分類では絞らない
         // ——搭載兵器(武器)→ヴィークル のような大分類跨ぎが通る。照合はアイテム名辞典と同じ matchesHostDescriptor。
         const parentItemChoices = { "": "-" };
         const parentSlotChoices = { "": "-" };
@@ -376,12 +376,12 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             parentSlot:    parentSlotChoices,
         };
 
-        // ダメージ種別のドロップダウン選択肢。表記は S/P/I/X そのものが正式(2026-07-21 指摘)
+        // ダメージ種別のドロップダウン選択肢。表記は S/P/I/X そのものが正式
         if (context.hasAttack) {
             context.options.damageType = { "": "-", ...ATTACK_DAMAGE_TYPES };
         }
 
-        // 住宅施設: 紐づけた住宅エリアを live 解決し、供給値 + 合算用 mod を用意する(2026-06-13)
+        // 住宅施設: 紐づけた住宅エリアを live 解決し、供給値 + 合算用 mod を用意する
         let areaMods = null;
         if (context.isResidence) {
             context.options.housingArea = await this._housingAreaChoices();
@@ -401,10 +401,10 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             }
         }
 
-        // 副分類(フェーズ16-1・2026-08-30 裁定): 「複数の分類を持つアウトフィット」の追加分類行。
+        // 副分類: 「複数の分類を持つアウトフィット」の追加分類行。
         // チェック状態は副分類の有無から導出(状態レス)。行の選択肢は**全分類の樹**から出す
         // (主分類の選択肢はアイテムタイプで絞るが、副分類は型跨ぎの横断がまさに用途のため絞らない)。
-        // 旧 isCyber フラグとその自動セットは廃止(副分類へ完全統合・migrateData が移行)。
+        // 旧 isCyber フラグは副分類へ統合済み(migrateData が移行する)。
         const additionalRows = Array.isArray(system.additionalCategories) ? system.additionalCategories : [];
         const allMajorChoices = { "": "-" };
         for (const majorKey of Object.keys(OUTFIT_CATEGORIES)) allMajorChoices[majorKey] = getMajorCategoryLabel(majorKey);
@@ -473,7 +473,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
      */
     _prepareView(system, type, areaMods = null, resolveHostName = null) {
         const view = {};
-        // サマリ(ルルブ略号行)は共通ビルダー(outfit-view.mjs・フェーズ16-2 で切り出し=
+        // サマリ(ルルブ略号行)は共通ビルダー(outfit-view.mjs・
         // 辞典ブラウザのカード・アイテムツールチップと共用)。部位スロット文脈はアクター所属時
         // のみ実効値、AE 追加部位(partAdded)も所属時のみ存在する
         const partSlotsCtx = this.item.parent?.system?.partSlotsEffective
@@ -483,7 +483,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             partAdded: this.item.system.partAdded ?? [],
         });
 
-        // 改造記録(16-4): 説明タブの「改造」セクション(実効値は上の略号行に合流済み)。
+        // 改造記録: 説明タブの「改造」セクション(実効値は上の略号行に合流済み)。
         // note=適用時の出所スナップショット(履歴・ライブ解決しない)
         view.modifications = (system.modifications ?? []).map((r, index) => {
             const label = MODIFICATION_PARAMS[r?.param]?.label ?? r?.param ?? "";
@@ -500,7 +500,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             return M && m ? `${M}／${m}` : (M || m || "");
         };
         // primaryCategory=主分類のみ(編集モードの固定ラベル用・副分類は編集行が別にあるため重複させない)。
-        // category=閲覧モードの分類表示(副分類を「＋」で列挙=複数分類が見えるように・フェーズ16-1)
+        // category=閲覧モードの分類表示(副分類を「＋」で列挙=複数分類が見えるように)
         view.primaryCategory = fmtCategory(system.majorCategory, system.minorCategory, system.majorCategoryOther, system.minorCategoryOther) || "-";
         const extraLabels = (system.additionalCategories ?? [])
             .map((r) => fmtCategory(r?.major, r?.minor, r?.majorOther, r?.minorOther)).filter(Boolean);
@@ -517,7 +517,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
     _onRender(context, options) {
         super._onRender(context, options);
 
-        // エキストラアクター参照(11-6): 小分類「エキストラ」のドロップ受け(編集モードのみ)
+        // エキストラアクター参照: 小分類「エキストラ」のドロップ受け(編集モードのみ)
         if (context.isExtraOutfit && context.editable) {
             const zone = this.element.querySelector(".extra-actor-dropzone");
             if (zone) {
@@ -557,12 +557,12 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             header.querySelector(".outfit-header-toggles")?.remove();
             const wrap = document.createElement("div");
             wrap.className = "outfit-header-toggles";
-            // 住宅施設・住宅オプション・住宅アクセサリは携帯しない=携帯トグルを出さない(2026-07-09)
+            // 住宅施設・住宅オプション・住宅アクセサリは携帯しない=携帯トグルを出さない
             const noCarrying = this.item.type === "residence"
                 || this.item.system.minorCategory === "housingOption"
                 || this.item.system.minorCategory === "housingAccessory";
             // サービス大分類は故障/破壊しない(免疫)。サービス/バックグラウンドは必ず準備・携帯される
-            // (未準備にできない)=携帯/準備トグルを出さない(2026-07-18 ユーザー確定)。
+            // (未準備にできない)=携帯/準備トグルを出さない。
             const isServiceImmune = this.item.system.majorCategory === "service";
             const isBackground = this.item.system.minorCategory === "background";
             const toggles = [
@@ -571,7 +571,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 { flag: "isPrepared",    icon: "fa-shield-halved",       title: "準備済み" },
                 { flag: "isMalfunction", icon: "fa-triangle-exclamation", title: "故障" },
                 { flag: "isDestroyed",   icon: "fa-burst",               title: "破壊" },
-            // 部位「-」は準備できない=準備トグルを出さない(準備不要で常時適用・2026-07-09)
+            // 部位「-」は準備できない=準備トグルを出さない(準備不要で常時適用)
             ].filter(t => !(t.flag === "isCarrying" && noCarrying))
              .filter(t => !(t.flag === "isPrepared" && this.item.system.isPartless === true))
              .filter(t => !((t.flag === "isCarrying" || t.flag === "isPrepared") && isBackground))
@@ -655,9 +655,9 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 const update = { "system.uses.isLimit": isChecked };
                 if (!isChecked) {
                     update["system.uses.spent"] = 0;
-                    update["system.uses.max"]   = "";  // StringField(式可・2026-08-09)
+                    update["system.uses.max"]   = "";  // StringField(式可)
                     update["system.uses.type"]  = "";
-                    update["system.uses.extraLimits"] = [];  // 追加の制限(2026-12-12)
+                    update["system.uses.extraLimits"] = [];  // 追加の制限
                 }
                 this._update(update);
             });
@@ -707,7 +707,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 else value = t.value;
                 this._updatePartRow(index, (row) => {
                     if (field === "kind") {
-                        // 種別変更時は他フィールドを既定にリセットする(裏に前の種別の値が残らないように・2026-07-09 修正)
+                        // 種別変更時は他フィールドを既定にリセットする(裏に前の種別の値が残らないように)
                         Object.assign(row, this.constructor.blankPartRow, { kind: value, requirement: row.requirement, optional: row.optional, rowId: row.rowId });
                     } else {
                         row[field] = value;
@@ -760,7 +760,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             });
         }
 
-        // 副分類(フェーズ16-1): チェックボックス展開・行の変更・追加・削除(配列フィールド=全体更新)。
+        // 副分類: チェックボックス展開・行の変更・追加・削除(配列フィールド=全体更新)。
         // チェック ON=空行を1つ作って展開・OFF=全消去(チェック状態は副分類の有無から導出=状態レス)
         this.element.querySelector("[data-additional-category-toggle]")?.addEventListener("change", (event) => {
             event.stopPropagation();
@@ -793,7 +793,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         }
 
         // 装備対象変更時: スロット種別をリセット(親が変わればスロット構成も変わる)。
-        // スロットなしホストは便宜スロット「アイテム名」しか無いので既定で選んでおく(2026-07-23)。
+        // スロットなしホストは便宜スロット「アイテム名」しか無いので既定で選んでおく。
         this.element.querySelector('select[name="system.parentItemId"]')
             ?.addEventListener("change", (event) => {
                 event.stopPropagation();
@@ -885,7 +885,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         }
     }
 
-    // ─── 派生データ参照(10-2) ───────────────────────────────────────────────
+    // ─── 派生データ参照 ───────────────────────────────────────────────
     /** derivedDataRefs を表示用に解決(名前ライブ解決・削除済みフォールバック)。 */
     static async _resolveDerivedRefs(refs) {
         const out = [];
@@ -924,7 +924,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         ], { jQuery: false, fixed: true });
     }
 
-    // ─── 専用(スタイル/オーガニゼーション辞典参照・10-2) ──────────────────────
+    // ─── 専用(スタイル/オーガニゼーション辞典参照) ──────────────────────
     /** 専用プルダウンの行データ(行ごとに2オプショングループ＋選択フラグ)を組み立てる。 */
     async _prepareExclusiveRows(system) {
         const [styleNames, orgNames] = await Promise.all([
@@ -951,7 +951,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         return this._update({ "system.exclusive": arr });
     }
 
-    /** 副分類(additionalCategories)の全体更新(フェーズ16-1)。配列フィールドのため丸ごと保存する。 */
+    /** 副分類(additionalCategories)の全体更新。配列フィールドのため丸ごと保存する。 */
     _updateAdditionalCategories(mutator) {
         const arr = ensureOutfitRowIds(foundry.utils.deepClone(this.item._source.system.additionalCategories ?? []), "category");
         mutator(arr);
@@ -1041,12 +1041,12 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
     static async _onToggleFlag(_event, target) {
         const flag = target.dataset.flag;
         if (!flag) return;
-        // 携帯中/準備済みはアクターシートと同じ不変条件を通す(2026-09-07 一本化)。従来ここは
-        // 素で反転しており、アイテムシートのヘッダからだけ「携帯していないのに準備済み」を
-        // 作れていた(防御力の合算は isPrepared を見るため実効値に乗っていた)。
-        // 無所属アイテム(辞典の原本など)は装備先も配下も無いので従来どおり素で反転する
-        // プレアクト購入は経験点保全が数値のときだけ。従来は CSS の pointer-events でしか
-        // 止まっておらず、規則が意匠にしか無かった(2026-09-07)
+        // 携帯中/準備済みはアクターシートと同じ不変条件を通す(素で反転すると、アイテムシートの
+        // ヘッダからだけ「携帯していないのに準備済み」を作れてしまう。防御力の合算は isPrepared を見るため
+        // 実効値に乗る)。
+        // 無所属アイテム(辞典の原本など)は装備先も配下も無いので素で反転する
+        // プレアクト購入は経験点保全が数値のときだけ。規則を CSS の pointer-events の
+        // 意匠だけに任せない
         if (flag === "isPre-play" && !canTogglePreplayPurchase(this.item.system)) return;
         const actor = this.item.actor;
         if (actor && isEquipStateFlag(flag)) {
@@ -1057,7 +1057,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         await this._update({ [`system.${flag}`]: !current });
     }
 
-    /** 改造行の削除(16-4): 説明タブの「改造」セクションのゴミ箱から。 */
+    /** 改造行の削除: 説明タブの「改造」セクションのゴミ箱から。 */
     static async _onDeleteModification(_event, target) {
         const index = Number(target.dataset.index);
         const rows = Array.isArray(this.item.system.modifications) ? this.item.system.modifications : [];
@@ -1092,13 +1092,13 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         await this._update({ "system.slots": slots });
     }
 
-    // ─── 部位エディタ(フェーズ10) ───────────────────────────────────────────
+    // ─── 部位エディタ ───────────────────────────────────────────
 
     /**
      * 部位エディタ用に行ごとの種別連動データと文脈連動の選択肢を組み立てる。
      * D&D 5e「消費」UI を参考: 身体部位はワールド直下ではプリセット、キャラ所属ではその部位から。
      * オプションの「アイテム名」は**アウトフィット辞典**から宣言記述子で絞った hostKey 候補
-     * (2026-07-23。直下・辞典でも辞典参照＝自由記入を廃止)。
+     * (直下・辞典でも辞典参照＝自由記入ではない)。
      * @param {Object} context テンプレートコンテキスト
      * @param {Object} system 正規化済み system(part は配列)
      */
@@ -1117,7 +1117,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         context.partMultiRow = (system.part?.length ?? 0) >= 2;
 
         // 身体部位の選択肢: アクター所属=部位スロットのプルダウン / 直下・辞典=プリセットのプルダウン＋(その他選択時のみ)自由入力
-        // アクター所属は実効部位(partSlotsEffective=AE 追加込み)から出す(フェーズ12)
+        // アクター所属は実効部位(partSlotsEffective=AE 追加込み)から出す
         const partSlotsCtx = isActorOwned
             ? (this.item.parent.system?.partSlotsEffective ?? this.item.parent.system?.partSlots ?? [])
             : getPartSlotPreset();
@@ -1147,7 +1147,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         context.partRows = await Promise.all((system.part ?? []).map(async (p, idx) => {
             // 解説参照は refSubKind を実効種別として欄を出し分ける(表示ラベルは常に「解説参照」)
             const effKind = p.kind === "reference" ? (p.refSubKind ?? "none") : p.kind;
-            // 身体部位の表示ラベルは partKey の逆引きを優先(部位のリネームに追従・フェーズ12)
+            // 身体部位の表示ラベルは partKey の逆引きを優先(部位のリネームに追従)
             const bodyLabel = effKind === "bodyPart"
                 ? (partSlotsCtx.find((s) => s?.key && s.key === p.partKey)?.value || p.value)
                 : p.value;
@@ -1212,8 +1212,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
 
     /**
      * 指定行を書き換えて配列全体を保存する。
-     * 身体部位行はラベル(value)から部位キー(partKey)を解決して同期する(フェーズ12。
-     * 参照はキーで持ち、占有照合・表示逆引きがリネームに耐える)。ラベル・種別が変わった
+     * 身体部位行はラベル(value)から部位キー(partKey)を解決して同期する(参照はキーで持ち、占有照合・表示逆引きがリネームに耐える)。ラベル・種別が変わった
      * ときだけ解決し直す——他フィールドの編集でリネーム済みラベルからキーを消さないため。
      * @param {number} index 行番号
      * @param {(row: {value: string, slots: number}) => void} mutate 行を書き換える関数

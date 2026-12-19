@@ -1,9 +1,9 @@
 /**
- * @fileoverview 購入フロー(16-3・正本 Purchase_and_Modification.md「購入判定」)。
+ * @fileoverview 購入フロー(正本 Purchase_and_Modification.md「購入判定」)。
  *
  * 起動＝辞典ブラウザのアウトフィットカードの「購入」ボタン(injectは tnx-dictionary-browser)。
  * 実行アクター＝選択トークンのアクター(RL が任意のアクターに購入させる経路)→無ければ
- * 担当キャラクター(PL)。経路は purchase-logic の decidePurchasePath で3分岐:
+ * 担当キャラクター(PL)。経路は rules/purchase.mjs の decidePurchasePath で3分岐:
  * - unavailable: 購入値「ー」「解説参照」＝手続き自体が存在しない(ボタン側で不能化済みの保険)
  * - always: 購入値が外界実効値以下＝常時入手(確認→複製付与→カード公開)
  * - check: 方式選択(縦積みボタン・D&D 準拠)
@@ -15,7 +15,7 @@
  *     hasBountyBlock)で塞ぎ、使用分は system.bounty から実減算(判定の報酬点と同じ着地)
  *
  * 成功の帰結＝辞典原本(fromUuid で live 解決)の複製をアクターへ付与(1判定=1個)。
- * grantPurchasedItem の modSpec は「改造して入手」(変則効果・16-4 で有効化)の席。
+ * grantPurchasedItem の modSpec は「改造して入手」(購入用途の任意属性)で使う。
  */
 
 import {
@@ -65,7 +65,7 @@ export async function startPurchaseFromBrowser(uuid) {
     const doc = await fromUuid(uuid).catch(() => null);
     if (!doc) return void ui.notifications.warn("購入対象の辞典アイテムを解決できませんでした。");
 
-    // アクト未開始はプレアクト購入(2026-08-31 指示)。技能起点(信用判定経由)は本関数を
+    // アクト未開始はプレアクト購入。技能起点(信用判定経由)は本関数を
     // 通らない(startPurchaseWithUsage)ため、アクト状態にかかわらず通常の購入判定のまま
     if (!getSessionState().actStarted) return preActPurchase(actor, doc, uuid);
 
@@ -79,7 +79,7 @@ export async function startPurchaseFromBrowser(uuid) {
 }
 
 /**
- * プレアクト購入(2026-08-31 指示・条件は同日ユーザー verbatim): 成立条件＝購入値・
+ * プレアクト購入: 成立条件＝購入値・
  * 常備化経験点が値を持ち、**購入値 ≤ そのキャストの外界(実効値)**(正本
  * Purchase_and_Modification.md)。判定・報酬点は使わない取得で、付与する複製に
  * isPre-play を立てる=常備化経験点を支払わずプレアクトで購入して所持している状態
@@ -119,7 +119,7 @@ async function alwaysAcquire(actor, doc, uuid, targetValue, mundane) {
 }
 
 /**
- * 「改造して入手」(16-4・購入用途の任意属性): 判定前に改造項目を選択して modSpec を作る。
+ * 「改造して入手」(購入用途の任意属性): 判定前に改造項目を選択して modSpec を作る。
  * 属性オフは {modSpec: null}(素の購入)。null=中止(選択キャンセル・レベル0)。
  */
 async function resolveAcquireModSpec(usage, usageItem, doc) {
@@ -184,7 +184,7 @@ async function promptPurchaseMethod(actor, doc, uuid, targetValue, mundane) {
 
     const picked = candidates[choice.index];
     if (!picked) return;
-    // 「改造して入手」属性の購入は判定前に改造項目を選ぶ(16-4)
+    // 「改造して入手」属性の購入は判定前に改造項目を選ぶ
     const spec = await resolveAcquireModSpec(picked.usage, picked.item, doc);
     if (!spec) return;
     const { activateItemCheck } = await import("./item-activation.mjs");
@@ -214,7 +214,7 @@ async function noCardPurchase(actor, doc, uuid, targetValue, mundane) {
 }
 
 /**
- * 技能起点の購入(16-3 追補・2026-08-31 指示): 購入用途をアイテムロールから起動した場合、
+ * 技能起点の購入: 購入用途をアイテムロールから起動した場合、
  * アウトフィットのみの辞典ブラウザ(選択モード)を開く(D&D のドロップエリア起動の絞り込み
  * ブラウザと同型)。対象の購入ボタンで startPurchaseWithUsage に合流する。
  */
@@ -225,8 +225,7 @@ export async function startPurchasePicker(actor, item, usage) {
 
 /**
  * 起動元の用途が確定している購入(技能起点)。方式選択(用途選択＋カードなし特例)をスキップして
- * 判定ダイアログへ直接合流する(技能から起動した時点で「カードで判定する」意図が確定している・
- * 2026-08-31 理解確認済み)。常時入手(購入値≤外界)と不能化(「ー」「解説参照」)の分岐は
+ * 判定ダイアログへ直接合流する(技能から起動した時点で「カードで判定する」意図が確定している)。常時入手(購入値≤外界)と不能化(「ー」「解説参照」)の分岐は
  * 通常経路と同じに生きる。
  * @param {string} uuid 辞典アイテムの uuid
  * @param {{actorId: string, itemId: string, usageId: string}} origin 起動元
@@ -235,7 +234,7 @@ export async function startPurchasePicker(actor, item, usage) {
 export async function startPurchaseWithUsage(uuid, { actorId, itemId, usageId, miracle = false, asOtherUuid = "", rewriteId = "" }) {
     const actor = game.actors.get(actorId);
     const item = actor?.items.get(itemId);
-    // 神業の入手(《タイムリー》《買収》・17-6): 購入値や外界の条件を問わず、宣言の効果へ再入する
+    // 神業の入手(《タイムリー》《買収》): 購入値や外界の条件を問わず、宣言の効果へ再入する
     // (用途は他の神業として使う参照先にあることもあるため、ここでは解決しない)
     if (miracle) {
         if (!actor || !item) { ui.notifications.warn("入手の起動元（神業・用途）を解決できませんでした。"); return false; }
@@ -280,7 +279,7 @@ export async function startPurchaseWithUsage(uuid, { actorId, itemId, usageId, m
     if (decision.path === "always") {
         return alwaysAcquire(actor, doc, uuid, decision.targetValue, mundane);
     }
-    // 「改造して入手」属性の購入は判定前に改造項目を選ぶ(16-4)
+    // 「改造して入手」属性の購入は判定前に改造項目を選ぶ
     const spec = await resolveAcquireModSpec(usage, item, doc);
     if (!spec) return false;
     const { activateItemCheck } = await import("./item-activation.mjs");
@@ -313,7 +312,7 @@ export async function resolvePurchaseFromCheck(cc, result) {
  * カードなし特例・常時入手)は isCheckAcquired、プレアクト購入は isPre-play。
  * @param {Actor} actor 付与先
  * @param {string} uuid 辞典アイテムの uuid(live 解決)
- * @param {?object} modSpec 「改造して入手」の改造指定(16-4 で有効化・現状は素の複製のみ)
+ * @param {?object} modSpec 「改造して入手」の改造指定(null なら素の複製)
  * @param {{preAct?: boolean}} [opts] preAct=true でプレアクト購入として付与
  * @returns {Promise<?Item>}
  */
@@ -329,7 +328,7 @@ export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct =
     data.sort = 0;
     if (preAct) data.system["isPre-play"] = true;
     else data.system.isCheckAcquired = true;
-    // 「改造して入手」(16-4): 判定前に選択した改造項目を複製の改造記録へ書き込む
+    // 「改造して入手」: 判定前に選択した改造項目を複製の改造記録へ書き込む
     if (modSpec?.param) {
         const rows = Array.isArray(data.system.modifications) ? data.system.modifications : [];
         data.system.modifications = [...rows, { param: modSpec.param, value: modSpec.value ?? 0, note: modSpec.note ?? "" }];

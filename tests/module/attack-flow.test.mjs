@@ -5,10 +5,10 @@ const { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttac
   resolveAttackRecheckState } =
   await import("../../scripts/rules/attack-flow.mjs");
 
-// ダメージカードは命中判定のカードとは別に出す(Damage_Rules 2026-07-08 訂正)ため、
-// 命中判定値からの導出(novaDamageCardValue)は廃止された
+// ダメージカードは命中判定のカードとは別に出す(Damage_Rules)ため、
+// 命中判定値からは導出しない(novaDamageCardValue)
 
-describe("formatAttackLabel()（攻撃力表記=アウトフィットの表示を踏襲・2026-07-09）", () => {
+describe("formatAttackLabel()（攻撃力表記=アウトフィットの表示を踏襲）", () => {
   it("種別+符号つき数値（連結表記 I0/S5 にしない）", () => {
     expect(formatAttackLabel("I", 4)).toBe("I+4");
     expect(formatAttackLabel("S", 0)).toBe("S+0");
@@ -27,7 +27,7 @@ describe("resolveNoReaction()（リアクションなし=目標値に対象の�
     expect(resolveNoReaction(12, 12)).toEqual({ hit: true, diff: 0, targetValue: 12 });
   });
 
-  it("未達は失敗・差分値は算出されない（勝利時のみ=Check_Rules 2026-07-09 訂正）", () => {
+  it("未達は失敗・差分値は算出されない（勝利時のみ=Check_Rules）", () => {
     expect(resolveNoReaction(10, 12)).toEqual({ hit: false, diff: null, targetValue: 12 });
   });
 });
@@ -50,10 +50,9 @@ describe("resolveOpposed()（対決=受動有利・相手の達成値を上回�
   });
 });
 
-// 旧 attackReactionModes(系統別のリアクション導線)は廃止(2026-07-17):
-// 導線は対決欄から導出する(confrontation-logic.test.mjs が担う)
+// リアクションの導線(系統別の attackReactionModes ではなく)は対決欄から導出する(confrontation-logic.test.mjs が担う)
 
-describe("resolveAttackRecheckState()（再判定の置き換え着地・リアクションやり直しなし・2026-07-14 確定）", () => {
+describe("resolveAttackRecheckState()（再判定の置き換え着地・リアクションやり直しなし）", () => {
   it("新しい判定のファンブル/スート不一致はリアクション以前に失敗が確定する", () => {
     expect(resolveAttackRecheckState({ state: "hit", resolution: "dodge", reactionAchievement: 12 },
       { achievement: 0, fumble: true, suitMismatch: false }))
@@ -101,7 +100,7 @@ describe("resolveAttackRecheckState()（再判定の置き換え着地・リア�
   });
 });
 
-describe("combineWeaponAttack()（複数武器の攻撃力合算・2026-07-18 FA撤去）", () => {
+describe("combineWeaponAttack()（複数武器の攻撃力合算）", () => {
   const W = (name, attackValue, damageType) => ({ name, attackValue, damageType });
 
   it("武器なしは生身(baseAttack)にフォールバック(faOptions は返さない)", () => {
@@ -134,7 +133,7 @@ describe("combineWeaponAttack()（複数武器の攻撃力合算・2026-07-18 FA
     expect(combineWeaponAttack([W("刀", 4, "S")], "P").damageType).toBe("P");
   });
 
-  it("FA 値は自動加算しない(2026-07-18): 戻り値に faOptions は含まれない", () => {
+  it("FA 値は自動加算しない: 戻り値に faOptions は含まれない", () => {
     const r = combineWeaponAttack([W("刀", 4, "S")], "");
     expect(r).not.toHaveProperty("faOptions");
   });

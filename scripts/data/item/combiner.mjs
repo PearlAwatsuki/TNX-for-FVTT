@@ -4,9 +4,7 @@
  * 使用 template: base + outfitBase + usage
  * 固有フィールド: combine(source1 / source2 / appearance) / identificationKey
  *
- * 準拠データ: template.json > Item.combiner
- *
- * コンバイナーは指定された二つのアウトフィットを組み合わせて一つとして扱う(2026-06-13 ユーザー確定)。
+ * コンバイナーは指定された二つのアウトフィットを組み合わせて一つとして扱う。
  * - combine.source1 / source2: コンバイン元アウトフィットの UUID。
  * - combine.appearance: 見た目に採用する元("1" = source1 / "2" = source2)。
  * - コンバイナー本体のパラメータ(outfitBase)は完全に一般アウトフィットのもの。

@@ -1,13 +1,13 @@
 /**
- * @fileoverview セッション進行の実行状態の正本(フェーズ14-2・正本 Phase_14_Tasks_Detail.md)。
+ * @fileoverview セッション進行の実行状態の正本。
  *
- * 「今がどのシーンか」はアクターでなく**ワールドが持つ**(2026-08-07 ユーザー裁定)。
+ * 「今がどのシーンか」はアクターでなく**ワールドが持つ**。
  * 正本はワールド設定 `sessionState` 一箇所(FS判定の `activeFocusSystems` と同じ方式)。
  * アクトシートは台本(編集専用)であり実行状態を持たない。設定の読み込みは必ずアクトシートから
- * 行い、手動設定は行わない(シーン進行パネル=14-3 の原則)。
+ * 行い、手動設定は行わない。
  *
- * **アクト中に「シーン外」状態は存在しない**(2026-08-08 確定)——切替は「現行終了→次開始」を
- * 一括で行い、sceneId は常に台本のどれかの行を指す。13 案1(「シーンも終了」)は終了境界の発火を
+ * **アクト中に「シーン外」状態は存在しない**——切替は「現行終了→次開始」を
+ * 一括で行い、sceneId は常に台本のどれかの行を指す。カット進行の終了で「シーンも終了」を選んだときは終了境界の発火を
  * 先行させるだけなので、`sceneEnded` で切替時の二重発火を防ぐ。
  *
  * 書き込みは RL(GM)のみ(ワールド設定の更新権限に一致)。切り札→シーンカード化だけは
@@ -45,34 +45,34 @@ const SETTING = "sessionState";
 
 const DEFAULTS = Object.freeze({
     actId:       "",    // 読み込まれたアクト(JournalEntry id)。"" = 未読込
-    actStarted:  false, // アクト開始済みか(読み込み=参照セットのみ・開始=自動設定+シーン進行。2026-08-08 裁定で分離)
+    actStarted:  false, // アクト開始済みか(読み込み=参照セットのみ・開始=自動設定+シーン進行)
     phase:       "",    // 現在フェイズ(opening/research/climax/ending)。シーン開始時に台本から stamp
     sceneId:     "",    // 現在の TNX シーン(台本行 id)
-    sceneEnded:  false, // 現行シーンの終了境界(tnxSceneEnd)を発火済みか(13 案1)
+    sceneEnded:  false, // 現行シーンの終了境界(tnxSceneEnd)を発火済みか
     sceneCardId: "",    // 現在のシーンカード(シーンカード置き場内の Card id)
     teams:       [],    // [{id, name, memberActorIds: []}]。クライマックス終了・エンディング開始で解散
-    // 舞台裏(14-6・シーンの終了処理の一部・リサーチシーンのみ)。「シーンを閉じる」で open、
+    // 舞台裏(シーンの終了処理の一部・リサーチシーンのみ)。「シーンを閉じる」で open、
     // 回しきる(started かつスポット解除)まで「次のシーンへ」を出さない。シーン単位でリセット
     backstage:   { open: false, started: false, spotActorId: "", extraActorIds: [] },
-    // 巡回シーン(14-8): 今巡でシーンプレイヤーを務めたユーザー。**位置ではなく消化の記録**が
+    // 巡回シーン: 今巡でシーンプレイヤーを務めたユーザー。**位置ではなく消化の記録**が
     // 正本なので、イベントシーンで務めた分だけ巡回の順番が飛ぶ。フェイズが変わったときと
     // 全員が務め終えたときにクリアする
     scenePlayerDone:   [],
-    // 現在シーンのシーンプレイヤーの**選択そのもの**(14-8)。台本の行に書いてある場合はその値だが、
+    // 現在シーンのシーンプレイヤーの**選択そのもの**。台本の行に書いてある場合はその値だが、
     // 巡回シーンは入場時に決まるため行からは導けない＝実行状態が持つ。RL を選んだ場合もそのまま
     // 入り、ルーラーシーンか否かは isRulerScene(row, userId) で導く(表示と flag が同じ述語を使う)
     scenePlayerUserId: "",
-    // 実行済みイベントシーン(14-8): イベントシーンの**開始時**に立てる。台本ではなく実行状態に
+    // 実行済みイベントシーン: イベントシーンの**開始時**に立てる。台本ではなく実行状態に
     // 置く(再演のたびに手で消す必要が出ないように)。全て実行済みで「クライマックスへ」が出る
     doneEventSceneIds: [],
-    // 登場判定「未設定」のシーンでシーン開始ダイアログが決めた値(14-8)。シーン単位でリセット。
+    // 登場判定「未設定」のシーンでシーン開始ダイアログが決めた値。シーン単位でリセット。
     // 台本は書き換えない＝その場で決めたものはここにだけ残る
     sceneOverride:     null,
-    // 上演中のシーン番号(14-8・2026-08-09 ユーザー指示)。巡回シーンを含むアクトでは上演される
+    // 上演中のシーン番号。巡回シーンを含むアクトでは上演される
     // シーン数が変動するため、台本の行番号ではなく**入場のたびに +1 する実行時のカウンタ**を
     // 「SCENE n」として出す。アクトの読み込み・開始でリセットされる
     sceneNumber:       0,
-    // シーン登場の記帳(経験点配布の「全て自動で入力する」の登場欄の元・2026-08-30 ユーザー承認)。
+    // シーン登場の記帳(経験点配布の「全て自動で入力する」の登場欄の元)。
     // appearanceCounts=アクト内で登場したシーン数(キャスト Actor id→数)・
     // appearedThisScene=現在シーンで登場済みの Actor id(1シーン1点の重複防止)。
     // アクトの読み込みでリセット、シーン入場で後者だけクリアする
@@ -81,8 +81,8 @@ const DEFAULTS = Object.freeze({
     // 現在シーンで登場判定を消費済みの Actor id。シーンプレイヤーはシーン開始時に
     // 自動成功したものとして最初から含む。判定の成功/失敗にかかわらず1シーン1回。
     appearanceCheckActorIds: [],
-    // アクト内の神業使用ログ(17-5・《突然変異》の候補): 神業カード/神業版ダメージカードの投稿を
-    // アクティブ RL のクライアントで拾って記帳する。行=miracle-logic.buildMiracleUseLogEntry。
+    // アクト内の神業使用ログ(《突然変異》の候補): 神業カード/神業版ダメージカードの投稿を
+    // アクティブ RL のクライアントで拾って記帳する。行=rules/miracle.mjs の buildMiracleUseLogEntry。
     // アクトの読み込み・終了で初期化に乗って消える
     miracleUseLog:     [],
 });
@@ -97,7 +97,7 @@ export function registerSessionStateSetting() {
         config:  false,
         type:    Object,
         default: { ...DEFAULTS },
-        // 状態が変わったら開いているシナリオコントロールパネル(14-3)と HUD(14-7 ステータス
+        // 状態が変わったら開いているシナリオコントロールパネルと HUD(ステータス
         // 表示=舞台裏)を全クライアントで再描画する
         onChange: () => {
             foundry.applications.instances.get("tnx-scenario-panel")?.render(false);
@@ -111,7 +111,7 @@ export function getSessionState() {
     return { ...DEFAULTS, ...(game.settings.get(SYSTEM_ID, SETTING) ?? {}) };
 }
 
-// ─── シーン登場の記帳(経験点配布の自動入力の元・2026-08-30 ユーザー承認) ────────────
+// ─── シーン登場の記帳(経験点配布の自動入力の元) ────────────
 
 // 連続する登場(台本の事前設定の一括登場等)で読み書きが交錯して増分が失われないよう、
 // 記帳の書き込みは1本に直列化する
@@ -122,7 +122,7 @@ let _appearanceRecordQueue = Promise.resolve();
  * 登場の書き込み元(登場判定・RL の登場操作・台本の事前設定・トークン配置)がどの
  * クライアントであっても updateActor の一点で拾え、ワールド設定への書き込みも
  * アクティブ GM 側で完結する。数えるのはキャストだけ(経験点配布が読むのは
- * ユーザーの割当キャスト=cast 型のみ・2026-08-09 裁定)。
+ * ユーザーの割当キャスト=cast 型のみ)。
  */
 export function registerAppearanceExpTracking() {
     Hooks.on("updateActor", (actor, changes) => {
@@ -142,13 +142,13 @@ export function registerAppearanceExpTracking() {
     });
 }
 
-// ─── アクト内の神業使用ログ(17-5) ────────────────────────────────────────────
+// ─── アクト内の神業使用ログ ────────────────────────────────────────────
 let _miracleLogQueue = Promise.resolve();
 
 /**
  * いま登場しているキャラクターの id(《突然変異》の「見聞きした」の判定材料)。
  * **登場状態(appearance-state)が正本**——`appearedThisScene` は経験点配布の集計用(キャストのみ・
- * シーン内の重複防止)で、ゲストが一切入らない(2026-09-05 是正: これを読んでいたため記録が空だった)。
+ * シーン内の重複防止)で、ゲストが一切入らない(これを読んでいたため記録が空だった)。
  * @returns {string[]}
  */
 function appearingActorIds() {
@@ -178,7 +178,7 @@ export function registerMiracleUseLogging() {
         }).catch(err => console.error("TNX | 神業の使用ログの記帳に失敗しました", err));
     });
     // 適用待ちのカード(神業版ダメージ・破壊・使用回数+1・入れ替え・要求)が適用されたら、その時点の登場者を
-    // 刻む(《突然変異》の「使用→登場→適用」の判定材料・ユーザー裁定 2026-09-04)
+    // 刻む(《突然変異》の「使用→登場→適用」の判定材料)
     Hooks.on("updateChatMessage", (message) => {
         if (game.users.activeGM?.isSelf !== true) return;
         const flags = message.flags?.[SYSTEM_ID];
@@ -215,11 +215,11 @@ export function getCurrentSceneRow() {
 }
 
 /**
- * ルーラーシーンか。**シーンプレイヤー欄で「ルーラーシーン」を選んだ行**(2026-08-10 裁定)、
+ * ルーラーシーンか。**シーンプレイヤー欄で「ルーラーシーン」を選んだ行**、
  * または旧 `isMasterScene`。ルーラーはプレイヤーではない＝シーンプレイヤーはいない。
  * シーン入場の flag 付与とパネル/切替チャットの表示が同じ判定を使うための共通述語。
  *
- * **GM ユーザーの選択はルーラーシーンではない**(14-7 の含意を撤回)——RL がキャストを持つ
+ * **GM ユーザーの選択はルーラーシーンではない**——RL がキャストを持つ
  * 場合に、そのキャストを主役にできる必要があるため。
  * @param {object} row 正規化済みシーン行
  * @param {string} [userId] シーンプレイヤーの指定(巡回シーンは入場時に決まるため行から導けない)
@@ -231,7 +231,7 @@ export function isRulerScene(row, userId = undefined) {
 }
 
 /**
- * 現在シーンの登場設定(行＋実行時の上書きの合成・14-8)。表示(パネルの「登場：」行)と
+ * 現在シーンの登場設定(行＋実行時の上書きの合成)。表示(パネルの「登場：」行)と
  * 登場判定がこの1本を通ることで、値の出所を一致させる。
  * @returns {{area:string, mode:string, fixedValue:?number, skills:Array<string>}}
  */
@@ -240,7 +240,7 @@ export function getCurrentSceneAppearance() {
 }
 
 /**
- * 巡回の消化状況(14-8・パネル表示用)。ハンドアウトの並び順に、務めたかどうかと次の既定を返す。
+ * 巡回の消化状況(パネル表示用)。ハンドアウトの並び順に、務めたかどうかと次の既定を返す。
  * 表示名はシーンプレイヤー表示と同じくキャスト名を優先する。
  * @returns {Array<{id:string, name:string, done:boolean, isNext:boolean}>}
  */
@@ -266,7 +266,7 @@ function _activeHandouts() {
 }
 
 /**
- * 巡回順(2026-08-10 是正)。ハンドアウトの並び順のうち、**キャストを割り当てているユーザー**。
+ * 巡回順。ハンドアウトの並び順のうち、**キャストを割り当てているユーザー**。
  * 順番・「済」表示・既定値・候補の4つが必ず同じ並びを見るよう、入口をここ1本にする。
  * @returns {Array<string>} ユーザー id の並び
  */
@@ -311,7 +311,7 @@ async function setState(patch) {
 // ─── アクトのライフサイクル ─────────────────────────────────────────────────
 
 /**
- * アクトを読み込む(参照のセットのみ・2026-08-08 裁定=読み込みと開始の分離)。
+ * アクトを読み込む(参照のセットのみ・読み込みと開始の分離)。
  * 自動設定・イベント発火・シーン開始は行わない。プレアクト(トレーラー読み上げ・
  * ハンドアウト配布等)はこの状態でパネルから行える。読み直しは参照の差し替え。
  * @param {JournalEntry} journal 台本(アクトシート)
@@ -322,8 +322,8 @@ export async function loadAct(journal) {
 }
 
 /**
- * 読み込み済みのアクトを開始する(2026-08-07 裁定: 開始を踏んだ瞬間に報酬点・CS を自動設定)。
- * 対象は**ハンドアウトの actorId に設定されたキャストのみ**(2026-08-08 裁定)。
+ * 読み込み済みのアクトを開始する(開始を踏んだ瞬間に報酬点・CS を自動設定)。
+ * 対象は**ハンドアウトの actorId に設定されたキャストのみ**。
  * アクト中に「シーン外」は無いため、続けて先頭シーン(または指定シーン)へ入る。
  * @param {{sceneId?: ?string}} [opts] 開始シーンの指定(既定=台本の先頭行)
  * @returns {Promise<boolean>} シーン開始まで到達したか
@@ -335,14 +335,14 @@ export async function startAct({ sceneId = null } = {}) {
     if (!journal) { ui.notifications.warn("アクトが読み込まれていません。"); return false; }
     if (st.actStarted) { ui.notifications.warn("アクトは既に開始されています。"); return false; }
 
-    // 参加=ハンドアウトの対象ユーザー(2026-08-09 裁定=ハンドアウトはユーザーに付与)。
+    // 参加=ハンドアウトの対象ユーザー(ハンドアウトはユーザーに付与)。
     // キャストはユーザーの割当キャラクター(user.character)から解決する。
     // 旧 actorId(キャスト直接参照)は読み替えで吸収(書き換えない)
     const handouts = (journal.getFlag(SYSTEM_ID, "handouts") ?? []).map(normalizeHandoutRow);
     const assignments = _resolveHandoutAssignments(handouts);
     const casts = [...new Map(assignments.filter(a => a.cast).map(a => [a.cast.id, a.cast])).values()];
 
-    // キー被りチェック(14-7・2026-08-08 裁定): キーはプレアクトに相談してずらすもの→
+    // キー被りチェック: キーはプレアクトに相談してずらすもの→
     // 重複が残っていたらアクト開始をブロックする
     const keyEntries = casts.map(cast => ({
         name: cast.name,
@@ -384,11 +384,11 @@ export async function startAct({ sceneId = null } = {}) {
         }
     }
 
-    // 切り札の自動配布(14-7・2026-08-08 裁定): キースタイルの識別キー⇔カード画像ファイル名で
+    // 切り札の自動配布: キースタイルの識別キー⇔カード画像ファイル名で
     // 対応するニューロカードを特定し、担当ユーザーの切り札置き場へ。手動配布経路は別途残る
     await _dealTrumpsForCasts(casts);
 
-    // コネ(アクトコネクション)はアクト開始では配らない(2026-08-12 裁定で廃止)。
+    // コネ(アクトコネクション)はアクト開始では配らない。
     // 受け取りは HO 送信カードのボタン(handout-contact.mjs)＝自由入力の相手の名前から生成する
 
     await setState({ actStarted: true, sceneEnded: false });
@@ -400,7 +400,7 @@ export async function startAct({ sceneId = null } = {}) {
 }
 
 /**
- * イベントシーンを「起動せず実行済みにする」(14-8・2026-08-09 ユーザー承認)。
+ * イベントシーンを「起動せず実行済みにする」。
  * 想定と違う順で巡ったために踏まれなかったイベントを RL が消化して、
  * 「クライマックスへ」が正しいタイミングで出るようにするための操作。
  * @param {string} sceneId イベントシーンの行 id
@@ -420,7 +420,7 @@ export async function endAct() {
     const events = planActEndEvents({ sceneId: st.sceneId, sceneEnded: st.sceneEnded, actId: st.actId });
     if (st.sceneId) await _applySceneExit();
     await game.settings.set(SYSTEM_ID, SETTING, { ...DEFAULTS, actId: st.actId });
-    // アクト限定技能の後始末は**経験点の配布より後**に回す(2026-08-13 ユーザー指示)。
+    // アクト限定技能の後始末は**経験点の配布より後**に回す。
     // 維持するコネは経験点で買う扱いになるため、配布前に聞くと払う原資が無い。
     // 呼び出しはポストアクトの流れを持つパネル側(_onEndAct)が経験点配布アプリの後に行う
     for (const ev of events) Hooks.callAll(ev.hook, ev.data);
@@ -428,15 +428,15 @@ export async function endAct() {
 
 /**
  * アクト限定(isActLimited)の一般技能を、アクト終了時に**確認したうえで**片付ける
- * (14-7 の無言の全削除 → 2026-08-13 ユーザー指示で確認ダイアログへ)。
+ * (無言で全削除せず、確認ダイアログを挟む)。
  *
- * **ポストアクトの一番最後＝経験点の配布より後に呼ぶ**(2026-08-13 ユーザー指示)。維持する
+ * **ポストアクトの一番最後＝経験点の配布より後に呼ぶ**。維持する
  * コネはそのアクトの経験点で買う扱いになるため、配布前に聞くと払う原資が無い。
  *
  * 既定は全部オフ＝削除（アクト限定はそのアクト限りが原則）。**チェックしたものだけ残し、
  * 残したものは `isActLimited` と `onomasticSkill.isInitial` を両方落とす**——
  * `isActLimited` はアクトのたびに聞かれ続けないため、`isInitial`(初期取得の社会・コネ)は
- * **立ったままだと経験点を消費せず無料で手に入ってしまう**ため(2026-08-13 ユーザー指摘)。
+ * **立ったままだと経験点を消費せず無料で手に入ってしまう**ため。
  * 対象0件なら何も出さない。
  */
 export async function promptActLimitedCleanup() {
@@ -486,7 +486,7 @@ export async function promptActLimitedCleanup() {
     });
     // **確定(配列が返った)ときだけ処理する**。DialogV2 はコールバックが null を返すと
     // ボタンの action 文字列で解決するため、null 比較では「後で」を拾えない
-    // ——文字列はイテラブルなので keepKeys に流すと全件削除になる(2026-08-14 実機で発覚)
+    // ——文字列はイテラブルなので keepKeys に流すと全件削除になる
     if (!Array.isArray(keepKeys)) return;
 
     const { deletes, keeps } = planActLimitedCleanup(entries, keepKeys);
@@ -513,7 +513,7 @@ export async function promptActLimitedCleanup() {
 }
 
 /**
- * ハンドアウト行ごとの対象ユーザー・キャストを解決する(2026-08-09 裁定=参照は userId)。
+ * ハンドアウト行ごとの対象ユーザー・キャストを解決する(参照は userId)。
  * キャスト=ユーザーの割当キャラクター(user.character・cast 型のみ)。
  * 旧 actorId はキャスト直接参照として読み替え、担当ユーザーは割当から逆引きする。
  * @param {Array<object>} handouts 正規化済みハンドアウト行
@@ -533,8 +533,8 @@ function _resolveHandoutAssignments(handouts) {
 }
 
 /**
- * 参加キャストへ切り札を自動配布する(14-7)。キースタイルの識別キーと**カード画像ファイル名
- * (拡張子除く)の完全一致**で対応カードを特定する(2026-08-08 ユーザー確定=両者は同一。
+ * 参加キャストへ切り札を自動配布する。キースタイルの識別キーと**カード画像ファイル名
+ * (拡張子除く)の完全一致**で対応カードを特定する(両者は同一。
  * 画像パスはローカライズ不変・カード名のパースは使わない)。キースタイル未設定/複数・担当
  * ユーザー不在・カード不在・置き場に既にカードあり、は警告してスキップ(手動配布で対応)。
  */
@@ -582,7 +582,7 @@ async function _dealTrumpsForCasts(casts) {
 
 /**
  * シーンを切り替える(現行終了→次開始の一括・アクト中に「シーン外」は無い)。
- * 切替メッセージの送信・シーンカードのドローはパネル(14-3)がこの前後で行う。
+ * 切替メッセージの送信・シーンカードのドローはパネルがこの前後で行う。
  * @param {string} sceneId 台本の行 id
  * @returns {Promise<boolean>} 切り替えたか(false=中止・該当なし)
  */
@@ -598,7 +598,7 @@ export async function switchScene(sceneId) {
         ui.notifications.warn("台本に該当するシーンがありません。");
         return false;
     }
-    // 巡回シーンは同じ行に何度でも入る(入場のたびにシーンプレイヤーが次の人へ・14-8)。
+    // 巡回シーンは同じ行に何度でも入る(入場のたびにシーンプレイヤーが次の人へ)。
     // それ以外の行を今のシーンに切り替え直しても何も起きない
     if (sceneId === st.sceneId && normalizeSceneRow(hit.row).kind !== "rotation") return false;
 
@@ -622,7 +622,7 @@ export async function switchScene(sceneId) {
 }
 
 /**
- * シーン開始ダイアログ(14-8)を必要なシーンでだけ開き、そのシーンで決めるものを集める。
+ * シーン開始ダイアログを必要なシーンでだけ開き、そのシーンで決めるものを集める。
  * 必要＝シーンプレイヤーが任意（巡回を含む）、または登場判定が未設定の行。設定済み項目は保持する。
  * @param {{phase:string, row:object}} hit
  * @returns {Promise<?{scenePlayerUserId:string, override:?object}>} null=中止
@@ -631,7 +631,7 @@ async function _requestSceneEntry({ row, phase }) {
     const scene = normalizeSceneRow(row);
     const rotation = scene.kind === "rotation";
 
-    // 台本のシーンプレイヤー指定＝ハンドアウト参照(2026-08-10)を解決する。巡回シーンは
+    // 台本のシーンプレイヤー指定＝ハンドアウト参照を解決する。巡回シーンは
     // 入場時に決めるので台本を見ない。担当が解決できない指定は上演前に気づけるよう警告する
     const scripted = rotation ? null : resolveScenePlayerRef(scene, _activeHandouts());
     const scriptedUserId = rotation ? "" : _scriptedScenePlayerId(scene);
@@ -650,7 +650,7 @@ async function _requestSceneEntry({ row, phase }) {
     const done = new Set(st.scenePlayerDone ?? []);
     const defaultPlayerUserId = rotation
         ? resolveRotationDefault(order, st.scenePlayerDone).userId : (order[0] ?? "");
-    // 候補は**巡回順のユーザーだけ**(2026-08-10 是正)。巡回順に入っていない＝ハンドアウトが
+    // 候補は**巡回順のユーザーだけ**。巡回順に入っていない＝ハンドアウトが
     // 無い、またはキャスト未割当＝そのアクトに参加していないので、選んでも巡回として成立しない。
     // ルーラーシーンの選択肢も出さない(巡回シーンにルーラーシーンはあり得ない)。
     // 既に務めた人には「（済）」を付ける＝「なるべく務めていない人に回す」判断の材料
@@ -691,7 +691,7 @@ async function _requestSceneEntry({ row, phase }) {
 }
 
 /**
- * 13 案1「シーンも終了」からの終了境界の発火(tnx-combat から呼ぶ)。
+ * カット進行の終了で「シーンも終了」を選んだときの終了境界の発火(tnx-combat から呼ぶ)。
  * シーンは現行のまま・`sceneEnded` を立てて次の切替での二重発火を防ぐ。
  * @returns {Promise<boolean>} セッション側で処理したか(false=アクト外=呼び元がフォールバック)
  */
@@ -710,20 +710,20 @@ async function _applySceneEntry({ phase, row }, entry = null) {
     const scene = normalizeSceneRow(row);
     const st = getSessionState();
     // ルーラーシーン(GM ユーザー選択 or 旧 isMasterScene)＝**シーンプレイヤーはいない**
-    // (ルーラーはプレイヤーではない・2026-08-08 裁定)→ isScenePlayer は誰にも立てない。
+    // (ルーラーはプレイヤーではない)→ isScenePlayer は誰にも立てない。
     // 巡回シーンのシーンプレイヤーは入場ダイアログで決まる(行からは導けない)
     // 台本の指定(ハンドアウト参照)は `_requestSceneEntry` が解決済み。巡回シーンは入場ダイアログの選択
     const requestedUserId = entry?.scenePlayerUserId ?? _scriptedScenePlayerId(scene);
     const playerUser = requestedUserId ? game.users.get(requestedUserId) : null;
     const playerUserId = (isRulerScene(scene, requestedUserId) || !playerUser) ? "" : requestedUserId;
 
-    // シーンプレイヤーの消化記録は**リサーチのシーンだけ**を数える(2026-08-10 是正)。
+    // シーンプレイヤーの消化記録は**リサーチのシーンだけ**を数える。
     // 巡回シーンでは全員が務め終えていれば次の巡へリセットされる
     const done = recordScenePlayerDone(st.scenePlayerDone, {
         phase, kind: scene.kind, order: getRotationOrder(), userId: playerUserId,
     });
 
-    // イベントシーンは**開始時**に実行済みとして記帳する(2026-08-09 ユーザー指定)
+    // イベントシーンは**開始時**に実行済みとして記帳する
     const doneEvents = [...(st.doneEventSceneIds ?? [])];
     if (scene.kind === "event" && !doneEvents.includes(scene.id)) doneEvents.push(scene.id);
 
@@ -747,7 +747,7 @@ async function _applySceneEntry({ phase, row }, entry = null) {
     });
     await _setScenePlayerFlags(playerUserId);
     // シーンプレイヤーのキャラクターは判定なしで登場する(仕様確認ポイント2・承認済み)。
-    // 台本の「登場キャラクター」事前設定(14-8)も同じ入場処理で登場させる——RL 側の指定なので
+    // 台本の「登場キャラクター」事前設定も同じ入場処理で登場させる——RL 側の指定なので
     // 登場判定・登場：不可のゲートは通らない。名前非公開の指定はここで一緒に立てる
     for (const entry of sceneEntryAppearances(scene, { scenePlayerActorId })) {
         const actor = game.actors.get(entry.actorId);
@@ -755,15 +755,15 @@ async function _applySceneEntry({ phase, row }, entry = null) {
     }
 }
 
-// ─── RL による登場・退場(14-8・登場判定なし) ────────────────────────────────────
-// RL は誰でも判定なしで登場させられる(2026-08-09 ユーザー裁定)。キャストも対象。
+// ─── RL による登場・退場(登場判定なし) ────────────────────────────────────
+// RL は誰でも判定なしで登場させられる。キャストも対象。
 
 /**
  * RL が任意のキャラクターをシーンに登場させる(登場判定なし)。
  * @param {string} actorId
  * @param {{hideName?: boolean, ghost?: boolean}} [opts]
  *        hideName=名前を伏せて登場させる(卓には「？？？」)
- *        ghost=ゴーストとして登場させる(2026-08-22 ユーザー指示・退場で落ちる)
+ *        ghost=ゴーストとして登場させる(退場で落ちる)
  */
 export async function appearActor(actorId, { hideName = false, ghost = false } = {}) {
     if (!assertGM() || !actorId) return;
@@ -773,10 +773,10 @@ export async function appearActor(actorId, { hideName = false, ghost = false } =
     await setAppearing(actor, true, { hideName, ghost });
 }
 
-// 旧 exitActor(RL の個別退場 API)は 2026-08-23 の手動退場一本化で撤去——退場の入口は
+// RL の個別退場 API は持たない——退場の入口は
 // appearance-state の manualExitTargets/confirmTeamExitDialog/applyManualExit(チームの
-// 退場連動と確認ダイアログを含む)に集約された。名前の非公開・ゴーストが退場で落ちる挙動は
-// setAppearing(false) 内のまま変わらない
+// 退場連動と確認ダイアログを含む)に集約している。名前の非公開・ゴーストが退場で落ちる挙動は
+// setAppearing(false) 内で行う
 
 /** 登場中のキャラクターの名前を伏せる/戻す(登場後の付け替え)。 */
 export async function setActorNameHidden(actorId, hidden) {
@@ -785,7 +785,7 @@ export async function setActorNameHidden(actorId, hidden) {
     if (actor) await setNameHidden(actor, hidden);
 }
 
-/** 登場中のキャラクターのゴースト状態を付け替える(2026-08-22・名前非公開と同じ操作系)。 */
+/** 登場中のキャラクターのゴースト状態を付け替える(名前非公開と同じ操作系)。 */
 export async function setActorGhost(actorId, ghost) {
     if (!actorId) return;
     const actor = game.actors.get(actorId);
@@ -808,7 +808,7 @@ async function _setScenePlayerFlags(userId) {
     }
 }
 
-// ─── 舞台裏(14-6・シーンの終了処理の一部) ───────────────────────────────────
+// ─── 舞台裏(シーンの終了処理の一部) ───────────────────────────────────
 
 /** 舞台裏の状態。 */
 export function getBackstage() {
@@ -825,7 +825,7 @@ export function buildBackstageQueue() {
     const actCastIds = new Set(getRotationOrder().map(uid => game.users.get(uid)?.character?.id).filter(id => id));
     const candidates = game.actors
         .filter(a => actCastIds.has(a.id) || extra.includes(a.id))
-        // 行動不可(仮死/昏睡の治療後2シーン)は手番が回らない(15-5・Damage_Rules)
+        // 行動不可(仮死/昏睡の治療後2シーン)は手番が回らない(Damage_Rules)
         .map(a => ({ id: a.id, name: a.name, appearing: isAppearing(a),
                      incapable: hasIncapable(a.effects?.contents ?? []) }));
     return backstageQueue(candidates, extra);
@@ -905,7 +905,7 @@ export function requestAppearanceCheckUsed(actorId, sceneId = getSessionState().
     });
 }
 
-/** 現在のシーンカードを記録する(GM)。シーン開始のドロー(14-3)と切り札のシーン消費化から。 */
+/** 現在のシーンカードを記録する(GM)。シーン開始のドローと切り札のシーン消費化から。 */
 export async function setCurrentSceneCard(cardId) {
     if (!game.user.isGM) return;
     await setState({ sceneCardId: cardId ?? "" });
@@ -923,7 +923,7 @@ export function recordCurrentSceneCard(cardId) {
     game.socket.emit(SOCKET_CHANNEL, { type: "sessionSceneCard", cardId });
 }
 
-// ─── チーム(宣言はいつでも可・免除ロジックは14-5) ───────────────────────────
+// ─── チーム(宣言はいつでも可) ───────────────────────────
 
 export function getTeams() {
     return getSessionState().teams;
@@ -937,8 +937,7 @@ export async function createTeam(name = "") {
 export async function joinTeam(teamId, actorId) {
     if (!assertGM()) return;
     await setState({ teams: teamJoin(getTeams(), teamId, actorId) });
-    // 旧「後乗り自動登場」(チーム免除)は 2026-08-22 のユーザー裁定でオミット——チーム経由の
-    // 自動登場は行わず、登場の適用は RL の操作(手動登場・登場判定の成功)に一本化する
+    // チーム経由の自動登場は行わず、登場の適用は RL の操作(手動登場・登場判定の成功)に一本化する
 }
 
 /** チーム名を変更する(RL の編成操作)。 */

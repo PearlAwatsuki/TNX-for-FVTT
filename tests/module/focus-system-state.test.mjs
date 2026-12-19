@@ -18,7 +18,7 @@ describe("activeProgressRow()（判定行の切り替え・ルール8/9/12）", 
     expect(activeProgressRow(ROWS, 0).id).toBe("a");
   });
 
-  it("閾値ちょうどで切り替わる（2026-07-20 裁定＝閾値 ≦ 現在進行値）", () => {
+  it("閾値ちょうどで切り替わる（閾値 ≦ 現在進行値）", () => {
     expect(activeProgressRow(ROWS, 2).id).toBe("a");
     expect(activeProgressRow(ROWS, 3).id).toBe("b");
     expect(activeProgressRow(ROWS, 4).id).toBe("b");
@@ -83,7 +83,7 @@ describe("gaugeMarkers()（進行値ゲージの切り替わりポイント）",
 
 describe("buildFocusSystemSnapshot()（起動時のスナップショット）", () => {
   // FS判定シートは JournalEntry のシート（アクトシートと同じ持ち方）で、設定は flags 側にある。
-  // スナップショットは「名前＋設定」を受け取る（2026-07-21 是正）
+  // スナップショットは「名前＋設定」を受け取る
   const sheet = {
     name: "ハッキング",
     data: {

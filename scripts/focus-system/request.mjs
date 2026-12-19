@@ -1,8 +1,8 @@
 /**
- * @fileoverview FS判定の進行判定・支援判定の要求(フェーズ12-5・2026-07-20)。
+ * @fileoverview FS判定の進行判定・支援判定の要求。
  *
  * 既存の判定要求機構(checkRequest)にそのまま乗せる。カードには FS の文脈(focusSystemId)を
- * 持たせ、フェーズ13 が結果を受け取って進行値へ反映できるようにする。
+ * 持たせ、結果を受け取って進行値へ反映できるようにする。
  *
  * **参加アクター＝コンバットトラッカーの登録者**(ルール13)。`Combat` / `Combatant` は
  * Foundry コアのドキュメントで、13 で作るのはトラッカー UI の上書きとプロセス進行であって
@@ -28,7 +28,7 @@ export function listParticipantCandidates() {
         actorId:   a.id,
         actorName: a.name,
         inCombat:  combatants.some(c => c.id === a.id),
-        ar:        Number(a.system?.actionRank?.value) || 0, // 支援=AR残量での絞り込み(ルール15・13-7③)
+        ar:        Number(a.system?.actionRank?.value) || 0, // 支援=AR残量での絞り込み(ルール15)
     }));
 }
 
@@ -56,8 +56,7 @@ export function arRemainingTargets(combat = game.combat) {
 }
 
 /**
- * 識別キーの列 → 指定技能の表示(**規則は全画面共通**＝`formatDesignatedSkills`・2026-08-15。
- * 登場判定・情報項目・判定要求と同じ書き方)。解決できるキーが無ければ「（指定なし）」。
+ * 識別キーの列 → 指定技能の表示(**規則は全画面共通**＝`formatDesignatedSkills`・* 登場判定・情報項目・判定要求と同じ書き方)。解決できるキーが無ければ「（指定なし）」。
  */
 async function skillLabel(keys) {
     const list = (Array.isArray(keys) ? keys : [keys]).filter(Boolean);
@@ -70,7 +69,6 @@ async function skillLabel(keys) {
 /**
  * 宛先を選ぶダイアログ。進行判定は**その手番のキャスト1名**(ルール14)なので単一選択、
  * 支援判定は AR の残ったキャストが自由に行える(ルール15)ので複数選択。
- * 手番の自動判別・AR 残量での絞り込みはフェーズ13。
  * @param {"progress"|"support"} kind
  * @returns {Promise<?Array<{actorId:string, actorName:string}>>}
  */
@@ -82,7 +80,7 @@ async function promptTargets(kind) {
     }
     const esc = foundry.utils.escapeHTML;
     const single = kind === "progress";
-    // 既定の宛先を自動判別(13-7③④): 進行=メインプロセスのキャストを既定選択・支援=AR残の者を既定チェック
+    // 既定の宛先を自動判別: 進行=メインプロセスのキャストを既定選択・支援=AR残の者を既定チェック
     const mainId = mainProcessTargets()[0]?.actorId ?? null;
     const body = single
         ? `<div class="form-group"><label>メインプロセスを行うキャスト</label>
@@ -132,7 +130,7 @@ export async function requestFocusSystemCheck(fs, kind, { targets = null } = {})
     const resolved = targets ?? await promptTargets(kind);
     if (!resolved?.length) return;
 
-    // 進行判定・支援判定とも指定技能は複数ありうる(2026-07-21)
+    // 進行判定・支援判定とも指定技能は複数ありうる
     const keys = req.identificationKeys ?? [];
 
     await postCheckRequest({
@@ -148,7 +146,7 @@ export async function requestFocusSystemCheck(fs, kind, { targets = null } = {})
 }
 
 /**
- * カット進行のプロセス開始で FS判定を自動送信する(13-7③④・カット進行への合流)。
+ * カット進行のプロセス開始で FS判定を自動送信する(カット進行への合流)。
  * - メインプロセス開始 → その手番のキャストへ進行判定を要求(各実行中 FS・ルール14)。
  * - イニシアチブプロセス開始 → AR の残った参加キャストへ支援判定を要求(各実行中 FS・ルール15)。
  * 境界イベントは GM 側発火のため GM で実行。有効行の無い FS・宛先の無いプロセスは静かにスキップ。

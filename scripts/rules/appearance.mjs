@@ -1,10 +1,10 @@
 /**
- * @fileoverview 登場判定と登場そのものの純ロジック(フェーズ14-5/14-8・正本 Appearance_Check.md)。
+ * @fileoverview 登場判定と登場そのものの純ロジック(正本 Appearance_Check.md)。
  *
  * - 目標値は舞台エリアのセキュリティ・ランクで決まる(レッド8/イエロー10/グリーン10/
  *   ホワイト12/サンクチュアリ12)。
  * - 危険値ペナルティ(携帯中アウトフィットの合計=appearanceModifier・負)は**達成値に加算**
- *   (2026-08-07 ユーザー裁定)。グリーン×1・ホワイト×2・レッド/イエローなし。
+ *  。グリーン×1・ホワイト×2・レッド/イエローなし。
  * - サンクチュアリは「危険値が0未満の装備を携帯」で登場不可——合計でなく**個別装備**で判定する
  *   (＋2 と −1 を携帯した合計 +1 でも不可)。
  * - 使用技能の既定候補=社会/コネ分類(「大抵いずれかの社会技能またはコネ技能」)。他技能の使用は
@@ -23,7 +23,7 @@ export const AREA_APPEARANCE = Object.freeze({
 });
 
 /**
- * シーン開始ダイアログで目標値を手入力するときの初期値(2026-08-09 ユーザー指定)。
+ * シーン開始ダイアログで目標値を手入力するときの初期値。
  * エリアを選ぶとそのエリアの固定値に置き換わる。
  */
 export const DEFAULT_APPEARANCE_TARGET = 10;
@@ -52,7 +52,7 @@ export function sceneAppearanceMode(row) {
  * 上書きは「エリアの性質＋目標値の直接指定」の形に落ちる——住宅施設を舞台にした場合も、
  * 住宅の登場判定目標値を `fixed` として渡し、エリアは住宅エリアのランクをそのまま置く。
  * こうすると危険値係数(グリーン×1・ホワイト×2)とサンクチュアリの装備ゲートが
- * 既存の `appearanceCheckParams` の経路でそのまま効く(14-7 の「数値指定＝TN の差し替えのみ」)。
+ * 既存の `appearanceCheckParams` の経路でそのまま効く(「数値指定＝TN の差し替えのみ」)。
  *
  * 表示(パネルの「登場：」行)と判定の双方がこの1本を通ることで、値の出所が一致する。
  * @param {?object} row 正規化済みシーン行
@@ -82,11 +82,11 @@ export function resolveSceneAppearance(row, override = null, phase = "") {
 
 /**
  * 登場判定のパラメータ(目標値・達成値修正・強制失敗)を算出する。
- * シーン行の登場設定(14-7): mode="area"(既定=エリアの固定 TN)/"fixed"(数値指定=TN はその値・
+ * シーン行の登場設定: mode="area"(既定=エリアの固定 TN)/"fixed"(数値指定=TN はその値・
  * 危険値係数はエリアに従う)/"none"(登場不可=シーンプレイヤー以外登場できない)。
  * サンクチュアリの装備チェックはモードに関わらず生きる。
  *
- * **判定そのものはブロックしない**(2026-08-15 ユーザー裁定): このゲームに判定がブロックされる
+ * **判定そのものはブロックしない**: このゲームに判定がブロックされる
  * 場面はほぼ存在せず、どの参加者にも平等に「判定を失敗する権利」がある(それによって手札を
  * 入れ替えていく)。登場できない場面(登場：不可/サンクチュアリの危険値装備)は判定を行えるが
  * 結果が必ず失敗になる=`forcedFailure` に理由コードを返す。
@@ -115,10 +115,10 @@ export function appearanceCheckParams({
 }
 
 /**
- * 登場判定の専用チャットカードに載せる表示情報を組み立てる(2026-08-16 ユーザー指示)。
+ * 登場判定の専用チャットカードに載せる表示情報を組み立てる。
  * 登場判定は用途を持たない(指定技能がシーンごとに変わるため)ので、カードの専用化は
  * 判定文脈(ctx.appearance)をキーにした描画の分岐で行う(攻撃カード・移動カードと同型)。
- * - エリアは**設定されているときだけ**出す(「未定」を出さない=ユーザー指示)。
+ * - エリアは**設定されているときだけ**出す(「未定」を出さない)。
  * - 帰結(シーンに登場)は success===true のときだけ(完了継続の自動適用と同じ条件。
  *   目標値なし=success null は自動登場しないため出さない)。
  * @param {?{areaLabel?: string, ghost?: boolean}} cc 登場の継続文脈(ctx.appearance)
@@ -154,7 +154,7 @@ export function hasNegativeDangerOutfit(items) {
 }
 
 /**
- * シーン行の登場設定の要約表示(シナリオコントロールパネルの「登場：」行・2026-08-09 ユーザー指示)。
+ * シーン行の登場設定の要約表示(シナリオコントロールパネルの「登場：」行)。
  * 「〈社会：N◎VA、ストリート〉〈医療〉 10」形式＝指定技能(整形済み)を並べ、末尾に目標値。
  * 登場不可のシーンは「不可」。指定技能も目標値も無ければ ""(行そのものを出さない)。
  * @param {{mode?: string, targetValue?: ?number, skillNames?: Array<string>}} args
@@ -167,12 +167,12 @@ export function formatAppearanceSummary({ mode = "area", targetValue = null, ski
     const tn = Number.isFinite(Number(targetValue)) && targetValue !== null && targetValue !== ""
         ? String(targetValue) : "";
     // 技能と目標値の間は不改行スペース: 幅の狭いパネルで折り返すと目標値だけが次行に取り残され、
-    // 何の数値か分からなくなる(隔離描画で確認・2026-08-09)
+    // 何の数値か分からなくなる(隔離描画で確認)
     return [skills, tn].filter(Boolean).join("\u00A0");
 }
 
 /**
- * シーン行の「登場キャラクター」事前設定を正規化する(14-8)。
+ * シーン行の「登場キャラクター」事前設定を正規化する。
  * `hideName` は名前を伏せて登場させる指定(卓には「？？？」と表示される)。
  * @param {?Array<{actorId?: string, hideName?: boolean}>} list
  * @returns {Array<{actorId: string, hideName: boolean}>}
@@ -187,7 +187,7 @@ export function normalizeAppearanceActors(list) {
 }
 
 /**
- * シーン入場時に登場させるキャラクターの集合(14-8)。
+ * シーン入場時に登場させるキャラクターの集合。
  * シーンプレイヤーのキャラクター(判定なしで登場する)に、台本の事前設定を重ねる。
  * 両方に居る場合はシーンプレイヤーとしての登場を採る——シーンプレイヤーは卓に開示された
  * 主役であり、名前を伏せる対象にならないため。
@@ -205,9 +205,9 @@ export function sceneEntryAppearances(row, { scenePlayerActorId = "" } = {}) {
 }
 
 /**
- * キャラクター選択プルダウンの type 別グループ(14-8)。RL の登場候補(パネル)と台本の
+ * キャラクター選択プルダウンの type 別グループ。RL の登場候補(パネル)と台本の
  * 事前設定(アクトシート)で共用する。並びは CHARACTER_ACTOR_TYPES の順、空の群は出さない。
- * RL は登場判定を経ずに誰でも登場させられる(2026-08-09 ユーザー裁定)ため、キャストも含む。
+ * RL は登場判定を経ずに誰でも登場させられるため、キャストも含む。
  * @param {Array<{id: string, name: string, type: string, appearing?: boolean}>} actors
  * @param {{labelOf?: (type: string) => string, excludeAppearing?: boolean}} [args]
  *        excludeAppearing=登場中を候補から外す(パネルの追加プルダウン)
@@ -232,8 +232,7 @@ export function isAppearanceSkillKey(identificationKey) {
 }
 
 /**
- * 登場で盤面に出すトークンの配置位置を決める(2026-08-23 ユーザー指示「トークンを盤面に
- * 出す＝登場」)。盤面矩形の中央へグリッドスナップで置き、既に同じ位置にトークンがあれば
+ * 登場で盤面に出すトークンの配置位置を決める。盤面矩形の中央へグリッドスナップで置き、既に同じ位置にトークンがあれば
  * グリッド単位で右へずらす(シーン開始の自動登場が複数並んでも重ならない)。
  * @param {{center: {x: number, y: number}, size: {width: number, height: number},
  *          gridSize: number, occupied?: Array<{x: number, y: number}>}} args
@@ -270,10 +269,10 @@ export function pickDisembarkPosition({ origin, size, gridSize, bounds, occupied
 }
 
 /**
- * トークン削除が「退場」を意味するか(2026-08-23)。退場=トークン削除の新モデルでは、
+ * トークン削除が「退場」を意味するか。退場=トークン削除であり、
  * そのアクターの**最後の1体**の削除だけが退場になる——トループの分身コピーのような同一
- * アクターの複数トークンは、残りがある限り削除しても退場ではない(旧同期の「非リンクは
- * RL の手動管理」の線引きを「最後の1体」規約に置き換えた Code 設計判断)。
+ * アクターの複数トークンは、残りがある限り削除しても退場ではない(非リンクトークンの扱いは
+ * 「最後の1体」規約で決める)。
  * @param {{appearing: boolean, sameActorTokenCount: number}} args
  *        sameActorTokenCount=削除対象を含む、盤面上の同一アクターのトークン数
  * @returns {boolean}

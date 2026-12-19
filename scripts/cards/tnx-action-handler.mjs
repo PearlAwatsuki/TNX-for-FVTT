@@ -145,7 +145,7 @@ export class TnxActionHandler {
             await destinationPile.updateEmbeddedDocuments("Card", [{_id: passedCard.id, face: 0}]);
             const cardData = destinationPile.cards.get(passedCard.id);
             await this._postCardToChat(cardData, { speakerActor: actor });
-            // 消費した切り札はそのシーンのシーンカードになる → 「現在のシーンカード」を記録(14-2)
+            // 消費した切り札はそのシーンのシーンカードになる → 「現在のシーンカード」を記録
             recordCurrentSceneCard(passedCard.id);
         }
 
@@ -204,8 +204,7 @@ export class TnxActionHandler {
 
     /**
      * 山札から1枚カードを表向きで捨て札にめくる(公開の汎用操作)。
-     * ※旧「山札から判定する」(checkFromDeck)。山札からの判定は判定ダイアログ経由に移行済みの
-     * ため、判定を意味しない「めくる」操作として改名(2026-07-09)。
+     * 判定を意味しない「めくる」操作(山札からの判定は判定ダイアログ経由)。
      * @returns {Promise<Card|null>} めくったカード(ダメージカード等の呼び出し元が値を使う)
      */
     static async flipFromDeck() {
@@ -248,7 +247,7 @@ export class TnxActionHandler {
 
         await this._postCardToChat(cardData);
 
-        // シーンカードの提示 → 「現在のシーンカード」を記録(14-2。切り札のシーン消費化と同じ参照点)
+        // シーンカードの提示 → 「現在のシーンカード」を記録(切り札のシーン消費化と同じ参照点)
         recordCurrentSceneCard(card.id);
 
         // 開いているドロー表（設定デッキ = ニューロデッキ）に結果をルックアップ
@@ -661,7 +660,7 @@ export class TnxActionHandler {
 /**
  * ニューロカードのチャットカード HTML を組み立てる。
  * チャット投稿(_postCardToChat)と、シナリオコントロールパネルのシーンカードにホバーした
- * ときのツールチップ(2026-08-16 ユーザー指示=チャットカードと同じデザイン)が共用する——
+ * ときのツールチップ(チャットカードと同じデザイン)が共用する——
  * 生成を1本にすることで両者の意匠が定義から一致する。
  * @param {Card} card ニューロカードドキュメント
  * @returns {Promise<string>} `.tnx-neuro-card-chat` 意匠の HTML

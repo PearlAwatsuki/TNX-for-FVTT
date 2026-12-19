@@ -1,30 +1,28 @@
 /**
- * @fileoverview 攻撃の使用武器解決(2026-07-13 ユーザー確定)。
+ * @fileoverview 攻撃の使用武器解決。
  *
  * **一本目の武器はアクターシート戦闘タブの「攻撃で使用」**(system.weaponRefs.attackItemId・
  * 空欄=生身)。**用途の weaponRefs(「使用武器の追加」)は2本目以降**(複数武器合算能力)の追加分。
- * 旧設計のスキーマコメント「シート設定は表示のみ・通常武器は用途に移管済み」は本裁定で上書き
- * された——攻撃フロー・用途シートの表示・射程「武器」の解決はすべてこの解決結果を使う。
+ * 攻撃フロー・用途シートの表示・射程「武器」の解決はすべてこの解決結果を使う。
  *
  * 生身書き換え(全身義体・生身変更装備)が「攻撃で使用」に選ばれている場合はそれを一本目として
  * 扱い、表記は戦闘タブと同じ「生身（名前）」。
  *
  * 射程: 武器の実効射程=最長(max 優先・max="none" の単一射程は min)。複数武器は最短を採用
  * (「※複数は最短」の既定)。**武器が無い(生身)・射程を持たない場合は至近(close)**
- * (「生身であったとしても生身の射程（当然至近）が読み取られてしかるべき」=ユーザー確定)。
- * 2026-07-16: 「近〜遠」等の幅が単一値に潰れて読めない問題への対応として幅解決
- * (resolveAttackRangeSpan)を追加。単一値解決はその上限と一致する(挙動不変)。
+ * (生身であっても生身の射程（当然至近）が読み取られる)。
+ * 「近〜遠」等の幅は幅解決(resolveAttackRangeSpan)で読む。単一値解決はその上限と一致する。
  */
 
 import { readFlag, isOutfitDestroyed, isOutfitMalfunctioning, effectiveWeaponRange } from "../data/item/helpers.mjs";
 
-/** 射程の物理的な短さ順(usage-autofill-logic の RANGE_PHYSICAL と同値・複数武器の最短採用に使用)。 */
+/** 射程の物理的な短さ順(rules/usage-autofill.mjs の RANGE_PHYSICAL と同値・複数武器の最短採用に使用)。 */
 const RANGE_ORDER = { close: 0, short: 1, middle: 2, long: 3, superLong: 4 };
 
 /**
- * 消費先「使用武器」(用途の consumeTargets の itemId のセンチネル → 表示名・2026-12-09)。物理攻撃の用途
+ * 消費先「使用武器」(用途の consumeTargets の itemId のセンチネル → 表示名)。物理攻撃の用途
  * だけが選べ、攻撃のときにその攻撃に使う武器の残弾へ解決する(flow/usage-consumption.mjs)。
- * 「使用武器（個数）」(2026-12-13)は、使用武器のうち消費アイテムのもの(使い捨ての武器)の個数を減らす。
+ * 「使用武器（個数）」は、使用武器のうち消費アイテムのもの(使い捨ての武器)の個数を減らす。
  */
 export const ATTACK_WEAPON_TARGETS = Object.freeze({
     "@weapons":    "使用武器（通常の射撃）",
@@ -60,7 +58,7 @@ export function resolveAttackWeapons(actor, usage, parentItem = null) {
 }
 
 /**
- * 用途の使用武器(1本目と2本目以降を同じに扱う・2026-12-13)。物理攻撃=アウトフィットタブの1本目＋用途の追加分、
+ * 用途の使用武器(1本目と2本目以降を同じに扱う)。物理攻撃=アウトフィットタブの1本目＋用途の追加分、
  * パリー=用途の使用武器、それ以外=なし。用途の画面の候補・武器の修正欄の転送・消費先「使用武器」が使う。
  * @param {Actor|null} actor
  * @param {object} usage
@@ -80,7 +78,7 @@ export function usageWeaponItems(actor, usage, parentItem = null) {
 }
 
 /**
- * 使用武器に準備しているオプション(2026-12-14)。「準備した武器による攻撃」に効くオプションの欄・効果
+ * 使用武器に準備しているオプション。「準備した武器による攻撃」に効くオプションの欄・効果
  * (迷彩処理のドッジ−2・キルナインのチャートの置き換え)を、その武器を使った攻撃で読むために使う。
  * @param {Actor|null} actor
  * @param {Item[]} weapons 使用武器
@@ -133,7 +131,7 @@ export function attackWeaponDisplayName(item) {
 }
 
 /**
- * 白兵/射撃の区分で使用武器として適格か(2026-07-17 ユーザー確定・攻撃フローと用途シート表示の
+ * 白兵/射撃の区分で使用武器として適格か(攻撃フローと用途シート表示の
  * 共通判定=一本化)。射撃=射撃武器フラグの武器のみ(生身では行えない)。白兵=白兵武器フラグ・
  * 生身書き換え装備(cyborg/isFleshChange)。
  * @param {{type?:string, system?:object}} weapon
@@ -152,10 +150,10 @@ export function attackWeaponKindEligible(weapon, kind) {
 const RANGE_KEYS = Object.entries(RANGE_ORDER).sort((a, b) => a[1] - b[1]).map(([k]) => k);
 
 /**
- * 使用武器群から射程「武器」の実体射程を**幅**({min,max})で解決する(純関数・2026-07-16)。
+ * 使用武器群から射程「武器」の実体射程を**幅**({min,max})で解決する(純関数)。
  * 各武器の幅=[range.min, range.max](max="none" は単点)。複数武器は幅の**交差**を採る
- * (下限=各下限の最長・上限=各実効射程の最短=従来の resolveAttackRangeValue と同値)。
- * 交差が成立しない組み合わせは従来どおり単点(最短実効)へフォールバックする。
+ * (下限=各下限の最長・上限=各実効射程の最短=resolveAttackRangeValue と同値)。
+ * 交差が成立しない組み合わせは単点(最短実効)へフォールバックする。
  * 射程を持つ武器が無ければ**至近(close)の単点**=生身の射程。
  * @param {Array<{system?:{range?:{min?:string, max?:string}}}>} weapons
  * @returns {{min: string, max: string}} 射程キーの幅。max="none"=単点
@@ -163,7 +161,7 @@ const RANGE_KEYS = Object.entries(RANGE_ORDER).sort((a, b) => a[1] - b[1]).map((
 export function resolveAttackRangeSpan(weapons) {
     const spans = (weapons ?? [])
         .map(w => {
-            // 効果で段階を足した射程(2026-12-13)
+            // 効果で段階を足した射程
             const rg = w?.system?.range ? effectiveWeaponRange(w.system) : {};
             const hiKey = rg.max && rg.max !== "none" ? rg.max : rg.min;
             if (!hiKey || hiKey === "none" || !(hiKey in RANGE_ORDER)) return null;
@@ -174,7 +172,7 @@ export function resolveAttackRangeSpan(weapons) {
     if (!spans.length) return { min: "close", max: "none" }; // 生身(武器なし・射程なし)=至近
     const lo = Math.max(...spans.map(s => s.lo));
     const hi = Math.min(...spans.map(s => s.hi));
-    // lo===hi は単点。lo>hi(交差なし)も従来の単点(最短実効=hi)へフォールバック
+    // lo===hi は単点。lo>hi(交差なし)も単点(最短実効=hi)へフォールバック
     if (lo >= hi) return { min: RANGE_KEYS[hi], max: "none" };
     return { min: RANGE_KEYS[lo], max: RANGE_KEYS[hi] };
 }

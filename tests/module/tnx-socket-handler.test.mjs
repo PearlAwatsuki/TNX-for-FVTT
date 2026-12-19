@@ -1,5 +1,5 @@
 /**
- * @fileoverview 委譲ソケットの受理条件のテスト(2026-09-07)。
+ * @fileoverview 委譲ソケットの受理条件のテスト。
  *
  * 背景: Foundry のソケットは接続中の任意のクライアントが任意のペイロードを投げられる。
  * 委譲ハンドラのうち cutAdvance / interruptGrant / markMajor / teamExit 等は要求者を

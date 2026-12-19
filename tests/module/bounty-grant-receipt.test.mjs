@@ -1,5 +1,5 @@
 /**
- * 報酬点の配布カードの二重受け取り(KI-076・2026-11-27)。
+ * 報酬点の配布カードの二重受け取り。
  * 受け取りの印は対象アクターの同じ更新に入れる。カードへの記帳が失敗・欠落しても、再押下で加算しない。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { SYSTEM_ID } from "../../scripts/constants.mjs";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-describe("報酬点の配布(KI-076)", () => {
+describe("報酬点の配布", () => {
     it("受け取った後にカードの記帳が失敗しても、もう一度押して二重に受け取らない", async () => {
         const { receiveBounty } = await import("../../scripts/flow/bounty-grant.mjs");
         const player = { id: "pl", isGM: false };

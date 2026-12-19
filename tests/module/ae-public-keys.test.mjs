@@ -11,7 +11,7 @@ describe("AE公開キー", () => {
         expect(toPublicEffectKey(next)).toBe(next);
         expect(toRuntimeEffectKey(next)).toBe(old);
     });
-    it("［ダメージ軽減技能］の軽減量のキーは、実行時系統として読み、公開キーと往復する(2026-12-12)", () => {
+    it("［ダメージ軽減技能］の軽減量のキーは、実行時系統として読み、公開キーと往復する", () => {
         expect(parseEffectTargetKey("system.damage.reductionSkill")).toMatchObject({ scope: "damageReductionSkill", selector: null });
         expect(parseEffectTargetKey("system.damage.reductionSkill.physical")).toMatchObject({ scope: "damageReductionSkill", selector: "physical" });
         expect(parseEffectTargetKey("system.damage.reductionSkill.mikiri")).toMatchObject({ scope: "damageReductionSkill", selector: "mikiri" });
@@ -41,7 +41,7 @@ describe("AE公開キー", () => {
         const rows = actorEffectKeySuggestions({ items: [skill, skill, { ...skill, system: {} }, { type: "weapon", system: { identificationKey: "sword" } }] });
         expect(rows.filter(r => r.key === "system.skill.melee.level")).toEqual([{ key: "system.skill.melee.level", label: "白兵 技能レベル melee" }]);
         expect(rows.some(r => r.key.includes("sword") || r.key.includes("<key>"))).toBe(false);
-        // 行動資格のオン/オフ(2026-12-12): キャラクターの AE から技能の資格フラグへ
+        // 行動資格のオン/オフ: キャラクターの AE から技能の資格フラグへ
         expect(rows.find(r => r.key === "system.skill.melee.qualification.escapeBlockReaction"))
             .toEqual({ key: "system.skill.melee.qualification.escapeBlockReaction", label: "白兵 行動資格：離脱妨害へのリアクション melee" });
         // 他の技能の使用回数の制限を変える(〈ハヤブサⅢ〉〈八重垣Ⅱ〉)

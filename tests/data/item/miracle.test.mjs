@@ -42,21 +42,21 @@ describe("MiracleDataModel.defineSchema()", () => {
   });
 
   describe("Boolean フィールド", () => {
-    it("使用済みフラグ(isUsed)を持たない（使用済みは残り使用回数から導く・2026-09-05 ユーザー指摘の重複解消）", () => {
+    it("使用済みフラグ(isUsed)を持たない（使用済みは残り使用回数から導く）", () => {
       expect(schema.isUsed).toBeUndefined();
     });
 
-    // 殺し神業/防御神業/万能神業の区分は形骸化したフラグとして撤去(2026-09-03 ユーザー裁定)。
+    // 殺し神業/防御神業/万能神業の区分のフラグは持たない。
     // 挙動の区分は用途側で表し、アイテムに区分を持たない
     for (const key of ["isKill", "isDefence", "isAll"]) {
-      it(`schema.${key} は存在しない（フェーズ17 で撤去）`, () => {
+      it(`schema.${key} は存在しない`, () => {
         expect(schema).not.toHaveProperty(key);
       });
     }
   });
 
-  describe("使用回数(uses)の構造が正しい(2026-07-18 汎用 uses へ一本化)", () => {
-    it("schema.uses が SchemaField で存在し、usageCount は廃止", () => {
+  describe("使用回数(uses)の構造が正しい", () => {
+    it("schema.uses が SchemaField で存在し、usageCount は持たない", () => {
       expect(schema.uses).toBeInstanceOf(MockSchemaField);
       expect(schema).not.toHaveProperty("usageCount");
     });
@@ -68,7 +68,7 @@ describe("MiracleDataModel.defineSchema()", () => {
     it("uses.isLimit は既定 true(神業は常に母数を持つ)・max 既定 \"1\"・spent 既定 0", () => {
       expect(schema.uses.fields.isLimit).toBeInstanceOf(MockBooleanField);
       expect(schema.uses.fields.isLimit.options.initial).toBe(true);
-      // max は数値も式も受ける StringField(2026-08-09)。神業は母数を機械維持するため既定 "1"
+      // max は数値も式も受ける StringField。神業は母数を機械維持するため既定 "1"
       expect(schema.uses.fields.max).toBeInstanceOf(MockStringField);
       expect(schema.uses.fields.max.options.initial).toBe("1");
       expect(schema.uses.fields.spent.options.initial).toBe(0);
@@ -89,7 +89,7 @@ describe("MiracleDataModel.defineSchema()", () => {
     });
   });
 
-  describe("他の神業として使う asOther（17-5）", () => {
+  describe("他の神業として使う asOther", () => {
     it("mode は StringField・既定 空（\"\"=なし／choice=指定の選択肢から選んで固定／log=このアクトで使われた神業から選ぶ）・selected=選んだ選択肢の uuid", () => {
       expect(schema.asOther.fields.mode.options.initial).toBe("");
       expect(schema.asOther.fields.selected.options.initial).toBe("");

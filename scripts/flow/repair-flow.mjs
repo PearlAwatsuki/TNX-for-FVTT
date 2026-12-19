@@ -38,7 +38,7 @@ async function promptRepairSelection(target, candidates) {
 }
 
 /**
- * 修理用途を使用する(アイテムロールから・2026-07-18)。判定のみ(selectableForm なし)。
+ * 修理用途を使用する(アイテムロールから)。判定のみ(selectableForm なし)。
  * @param {Item} item 修理タイプの用途を持つ技能
  * @param {object} usage type="repair" の用途エントリ
  */
@@ -46,7 +46,7 @@ export async function useRepair(item, usage) {
     const actor = item.actor;
     if (!actor) { ui.notifications.warn("修理はアクターが所持している技能から使用してください。"); return; }
 
-    // 対象: ターゲット中のキャラクター(先頭)・いなければ自分(し忘れの自動解決・2026-07-19)。
+    // 対象: ターゲット中のキャラクター(先頭)・いなければ自分(し忘れの自動解決)。
     // 対象欄の値では分岐・ブロックしない(複数ターゲット時は先頭の1体)
     const target = resolveTargetedOrSelf(actor);
 
@@ -67,7 +67,7 @@ export async function useRepair(item, usage) {
         ...base,
         repair: {
             // 委譲の受理条件(GM 代行)で使う行為者=修理する人。対象の所有権が無いから委譲するので、
-            // 検証できるのは対象側ではなく行為者側(2026-09-07)
+            // 検証できるのは対象側ではなく行為者側
             actorUuid:  actor.uuid,
             targetUuid: target.uuid,
             outfitId:   chosen.id,
@@ -79,7 +79,7 @@ export async function useRepair(item, usage) {
 /**
  * 修理判定の完了継続(TnxCheckFlow._execute から)。成功で選択アウトフィットの故障を解除する。
  * 目標値なし(成否 null)は達成値の報告のみ(解除は卓裁定=手動)。
- * 修理したことは**判定結果カードの帰結行**として刻む(2026-09-07 ユーザー指示・別カードを出さない)。
+ * 修理したことは**判定結果カードの帰結行**として刻む(別カードを出さない)。
  * 失敗は結果カード自身が「失敗」と示すため、帰結行は刻まない。
  * @param {{targetUuid:string, outfitId:string, outfitName:string}} ctx
  * @param {object} result 判定結果

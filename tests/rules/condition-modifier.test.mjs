@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// BSの修正を変える・無視する(案12・2026-12-14)と、［BS：狼狽］の効果(ムーブ不可・メジャーの達成値 -10)
+// BSの修正を変える・無視すると、［BS：狼狽］の効果(ムーブ不可・メジャーの達成値 -10)
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const { CONDITION_KINDS, getEffectiveConditions, gatherConditionCheckSources, gatherConditionControlPenalty,
     moveActionBlockedBy } = await import("../../scripts/rules/conditions.mjs");

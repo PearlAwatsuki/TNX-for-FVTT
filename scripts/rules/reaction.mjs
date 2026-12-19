@@ -1,7 +1,6 @@
 /**
- * @fileoverview リアクション併存の純ロジック(Foundry 非依存・テスト対象・2026-07-18)。
- * 正本: Combat_Flow.md「リアクションの併存ルール」「移動・離脱の任意リアクション」
- * 「リアクション併存の裁定」。
+ * @fileoverview リアクション併存の純ロジック(Foundry 非依存・テスト対象)。
+ * 正本: Combat_Flow.md「リアクションの併存ルール」「移動・離脱の任意リアクション」。
  *
  * - 本人のリアクションと代理リアクションは併存し、特殊な効果がなければ**高い方が適用**される。
  * - 命中=対象の**全防御要素**(本人スキップ時の制御値＋各リアクションの独立対決[受動有利])を
@@ -29,7 +28,7 @@ import { resolveNoReaction, resolveOpposed } from "./attack-flow.mjs";
 const effAch = (r) => (r.established ? (Number(r.achievement) || 0) : 0);
 
 /**
- * 対象1体の防御合成(2026-07-18 裁定)。
+ * 対象1体の防御合成。
  * 防御要素: 本人スキップ時の制御値(達成値≥制御値で命中)＋各リアクション(受動有利=上回りで命中)。
  * 命中は**全要素を破った場合のみ**。表示上の適用リアクション=実効達成値が最高の1件。
  * @param {number} attackAchievement 攻撃(能動)側の達成値
@@ -46,13 +45,13 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
     if (selfDecision === "skipped") elements.push(resolveNoReaction(atk, controlValue));
     for (const r of reactions) elements.push(r.suitMismatch ? { hit: true, diff: atk } : resolveOpposed(atk, effAch(r)));
 
-    // 適用リアクション=実効達成値が最高の1件(高い方が適用・2026-07-18 ユーザー提供ルール)
+    // 適用リアクション=実効達成値が最高の1件(高い方が適用)
     let effective = null;
     for (const r of reactions) {
         if (!effective || effAch(r) > effAch(effective)) effective = r;
     }
 
-    // 受け値=成立したパリーの最大1つのみ(2026-07-18 裁定)
+    // 受け値=成立したパリーの最大1つのみ
     const parryGuard = reactions
         .filter(r => r.mode === "parry" && r.established)
         .reduce((max, r) => Math.max(max, Number(r.parryGuard) || 0), 0);
@@ -61,7 +60,7 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
         .filter(r => r.established)
         .reduce((max, r) => Math.max(max, Number(r.damageReduction) || 0), 0);
 
-    // 成立ゲート(社会軽減)=代理でも成立していれば開く(2026-07-18 裁定)
+    // 成立ゲート(社会軽減)=代理でも成立していれば開く
     const reactionEstablished = reactions.some(r => r.established === true);
 
     // 状態: いずれかの要素に止められたら miss(確定)。全要素を破っていても本人未決断なら pending
@@ -87,7 +86,7 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
 }
 
 /**
- * 対象のない対決判定へのリアクションの解決(2026-07-18)。
+ * 対象のない対決判定へのリアクションの解決。
  * 結果=最終的な目標値として表示するのは**成立したリアクションの最高達成値の1件のみ**。
  * 受動有利: 実行側達成値が最高値を上回れば判定成功・同値以下は失敗。
  * @param {number} execAchievement 実行(能動)側の達成値
@@ -105,11 +104,11 @@ export function resolveOpenReactions(execAchievement, reactions = []) {
     return { failed: !hit, effective };
 }
 
-/** 判定へのリアクション(6-5)に負けた判定の成否欄に添える理由。 */
+/** 判定へのリアクションに負けた判定の成否欄に添える理由。 */
 export const CHECK_REACTION_FAILURE = "リアクションによる";
 
 /**
- * 判定へのリアクション(6-5・〈魔女の叫び〉〈黄金の精神〉など)の帰結。リアクションが勝てば判定自体が
+ * 判定へのリアクション(〈魔女の叫び〉〈黄金の精神〉など)の帰結。リアクションが勝てば判定自体が
  * 失敗し、達成値は 0 になる。勝敗は対象のない対決判定へのリアクションと同じ=成立の最高達成値1件との受動有利。
  * rawAchievement はリアクションを受ける前の達成値(事後修正・再判定でここから導き直す)。
  * @returns {{failed: boolean, effective: ?object, achievement: number}}
@@ -121,9 +120,9 @@ export function checkReactionOutcome(rawAchievement, reactions = []) {
 }
 
 /**
- * 判定カードへリアクションできるか(右クリックメニュー「この判定にリアクションを行う」の表示条件・2026-12-12)。
+ * 判定カードへリアクションできるか(右クリックメニュー「この判定にリアクションを行う」の表示条件)。
  * 攻撃・対決のカードは自前のリアクション導線を持つので対象外。制御判定は達成値を持たないので対象外。
- * 判定の結果(ファンブル・スート不一致・リアクションで失敗した判定)では閉じない(2026-12-12 計画 タスク9)。
+ * 判定の結果(ファンブル・スート不一致・リアクションで失敗した判定)では閉じない。
  */
 export function canAcceptCheckReaction({ checkResult, checkRecheck, attackCheck }) {
     if (!checkResult || !checkRecheck || attackCheck) return false;

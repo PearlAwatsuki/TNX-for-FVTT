@@ -5,10 +5,10 @@ const { orderSkills } = await import("../../scripts/ui/skill-select.mjs");
 const { skillSortPosition } = await import("../../scripts/core/identification.mjs");
 const { groupGeneralSkillEntries } = await import("../../scripts/dictionary/skill-dictionary.mjs");
 
-// 技能選択プルダウンの並び統一(2026-07-19 ユーザー指示):
+// 技能選択プルダウンの並び統一:
 // シートのソート順(手動 sort)→正規ソート順(識別キー)→名前(ja)。
 
-describe("skillSortPosition()（正規ソート順の位置・identification.mjs へ移設）", () => {
+describe("skillSortPosition()（正規ソート順の位置・identification.mjs）", () => {
     it("無条件取得技能・固有名詞技能ともプレフィックスで位置が決まる", () => {
         expect(skillSortPosition("medicine")).toBe(0);
         expect(skillSortPosition("craft")).toBe(4);

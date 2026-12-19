@@ -4,10 +4,8 @@
  * 使用 template: base + outfitBase + usage
  * 固有フィールド: defence(mode/S/P/I) / attack / guardValue / identificationKey
  *
- * 準拠データ: template.json > Item.cyborg
- *
  * 注意:
- * - attack フィールドは B-6a で attackField() ヘルパーに切り出し済み(cyborg / weapon 共用)。
+ * - attack フィールドは attackField() ヘルパー(cyborg / weapon 共用)。
  */
 
 import { SystemDataModel } from "../abstract.mjs";

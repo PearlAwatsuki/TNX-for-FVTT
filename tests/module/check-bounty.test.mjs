@@ -101,7 +101,7 @@ describe("報酬点の資格と消費確定", () => {
         vi.stubGlobal("document", dom.window.document);
         vi.stubGlobal("fromUuidSync", () => actor);
         vi.stubGlobal("fromUuid", async () => actor);
-        // 報酬点は押した人が操作しているキャラクター(RL=選択中のトークン)から払う(2026-12-12)
+        // 報酬点は押した人が操作しているキャラクター(RL=選択中のトークン)から払う
         vi.stubGlobal("canvas", { tokens: { controlled: [{ actor }] } });
         const roll = { category: "social", cards: [{ name: "カード", value: 8 }], targets: [{ uuid: "Actor.a",
             name: "対象", reactionEstablished: true }] };
@@ -143,7 +143,7 @@ describe("報酬点の資格と消費確定", () => {
         vi.stubGlobal("document", dom.window.document);
         vi.stubGlobal("fromUuidSync", () => actor);
         vi.stubGlobal("fromUuid", async () => actor);
-        // 報酬点は押した人が操作しているキャラクター(RL=選択中のトークン)から払う(2026-12-12)
+        // 報酬点は押した人が操作しているキャラクター(RL=選択中のトークン)から払う
         vi.stubGlobal("canvas", { tokens: { controlled: [{ actor }] } });
         const roll = { category: "social", cards: [{ value: 8 }], targets: [{ uuid: actor.uuid, reactionEstablished: true }] };
         const patch = vi.fn(async data => {

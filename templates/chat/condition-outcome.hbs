@@ -1,4 +1,4 @@
-{{!-- 状態の解決結果カード(治療・カード決定ドロー等)。統一規格の骨格で組む(2026-09-05)。
+{{!-- 状態の解決結果カード(治療・カード決定ドロー等)。統一規格の骨格で組む。
      タグ＝種別(回復/改造/修理/効果決定)・名前＝用途名や状態名 --}}
 {{#> tnxCard cardClass="tnx-condition-card" typeLabel=tag title=title}}
     {{#> tnxCardResult resultClass=(concat "tnx-card__result--" status)}}<i class="fas {{icon}}"></i> {{#if label}}「{{label}}」{{/if}}{{text}}{{/tnxCardResult}}

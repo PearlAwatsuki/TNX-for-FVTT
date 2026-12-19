@@ -1,5 +1,5 @@
 /**
- * @fileoverview 割り込み許可の付与(フェーズ13-5・正本 Combat_Flow「割り込み(挿入メイン)」)。
+ * @fileoverview 割り込み許可の付与(正本 Combat_Flow「割り込み(挿入メイン)」)。
  *
  * 宣言/判定用途の `grantsInterrupt` トグルがオンのとき、用途解決時にターゲットしたキャラクターの
  * combatant へ「割り込み許可」フラグ(`flags.<scope>.canInterrupt`)を立てる。フラグはトラッカーの
@@ -42,7 +42,7 @@ export async function applyInterruptGrantForUsage(actor, usage, { targetOverride
     if (!uuids.length && actor?.uuid) uuids = [actor.uuid];
     if (!uuids.length) return;
 
-    // 挿入メインが AR を消費するか(consumesAr・2026-07-26): 用途の宣言をフラグに載せて伝搬する
+    // 挿入メインが AR を消費するか(consumesAr): 用途の宣言をフラグに載せて伝搬する
     // (用途 → combatant の割り込み許可 → 挿入メイン)。既定=真(自己割り込み)・追加行動でオフ。
     const consumesAr = usage.interruptConsumesAr !== false;
 

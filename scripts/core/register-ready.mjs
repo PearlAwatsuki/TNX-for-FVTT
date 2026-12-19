@@ -1,9 +1,9 @@
 /**
- * @fileoverview ワールド読み込み完了時の初期化(2026-09-07 tnx.mjs の ready フックから移設)。
+ * @fileoverview ワールド読み込み完了時(ready フック)の初期化。
  *
  * 一回限りの移行、経験点の初期同期、ソケットの受信登録、HUD の起動など、**ワールドのデータが
  * 揃ってからでないとできない**処理をまとめる。init に置けないものだけがここにある。
- * 実行順は元のまま——移行どうしの前後関係がある。
+ * 実行順に意味がある——移行どうしの前後関係がある。
  */
 
 import { SYSTEM_ID, SOCKET_CHANNEL } from "../constants.mjs";
@@ -68,10 +68,10 @@ export async function onSystemReady() {
     if (vehicleError) ui.notifications.error(vehicleError, { permanent: true });
 
     // 作者でないチャットカードへの記帳依頼(ダメージ行の完了印・報酬点軽減・汎用パッチ)。資源の支払いは
-    // 支払う人が操作しているキャラクターから直接行うため依頼に含めない(2026-11-27)。RL の初期化中に届く依頼には応答するが、移行前の
+    // 支払う人が操作しているキャラクターから直接行うため依頼に含めない。RL の初期化中に届く依頼には応答するが、移行前の
     // データには書き込まない。
     let authorityReady = false;
-    // 誰でも押せるボタン(2026-12-12)のうち、押した人が持たないアクターへ書き込むもの(ダメージ適用・
+    // 誰でも押せるボタンのうち、押した人が持たないアクターへ書き込むもの(ダメージ適用・
     // 神業カードの適用・報酬点の配布)も RL が代わりに行う
     const handlers = { damageRow: settleDamageRow, bountyLedger: postMitigationLedger,
         messagePatch: TnxSocketHandler.commitMessagePatch, damageApply: applyDelegatedDamageRow,
@@ -86,8 +86,7 @@ export async function onSystemReady() {
     await sweepEffectScratchItems();
 
     // ワールドデータの一回限り移行(GM のみ)。個々の内容と順序は core/migrations.mjs の表が正本
-    // ——従来はここに 4 つの呼び出しが並び、それぞれ別のゲート(真偽の設定 2 つ・スキーム番号 2 つ)を
-    // 持っていた。版番号ひとつで管理する形へ寄せてある
+    // (版番号ひとつで管理する)
     await applyPendingMigrations();
     authorityReady = true;
 
@@ -135,8 +134,8 @@ export async function onSystemReady() {
         TnxHud._setupRightOffsetObserver();
     });
 
-    // 2-1/2-2: ownerUserId 未記録キャストの起動時初期化
-    // Phase 2-1 デプロイ前に ownership が設定済みのキャストはここで補完する
+    // ownerUserId 未記録キャストの起動時初期化
+    // ownerUserId が無く ownership だけが設定済みのキャストはここで補完する
     if (game.user.isGM) {
         const gmSet = new Set(game.users.filter(u => u.isGM).map(u => u.id));
         for (const cast of game.actors.filter(a => a.type === 'cast' && !a.system.ownerUserId)) {
@@ -153,7 +152,7 @@ export async function onSystemReady() {
         }
     }
 
-    // 所有トループ級の消費は取得元キャストに計上される(11-6・Troops.md)ため、
+    // 所有トループ級の消費は取得元キャストに計上される(Troops.md)ため、
     // トループ側のアイテム変動でも所有者キャストの EXP を再計算する(分身は計上対象外)
     const recalcTroopOwnerExp = (troop) => {
         if (troop?.type !== "troop" || troop.system?.troopMode === "bunshin") return;
@@ -196,7 +195,7 @@ export async function onSystemReady() {
 
     // トループ級シートの「所有者経験点」表示は描画時に所有者キャストの exp を読むだけのため、
     // キャスト側の exp 変動では自動再描画されない。開いている該当トループ級シートを明示的に
-    // 再描画して表示を同期する(11-6)
+    // 再描画して表示を同期する
     Hooks.on("updateActor", (actor, changes) => {
         if (actor.type !== "cast" || !foundry.utils.hasProperty(changes, "system.exp")) return;
         for (const app of foundry.applications.instances.values()) {
@@ -212,16 +211,16 @@ export async function onSystemReady() {
     Hooks.on('deleteItem', (item) => recalcActorExp(item));
     Hooks.on('updateItem', (item) => recalcActorExp(item));
 
-    // スタイル技能をアクターに取得(インポート/ドロップ)した時、自動取得対象の武器を複製生成(10-2)。
+    // スタイル技能をアクターに取得(インポート/ドロップ)した時、自動取得対象の武器を複製生成。
     // 多重生成を避けるため作成したユーザーのみ実行。
     Hooks.on('createItem', (item, options, userId) => {
         if (game.user.id !== userId) return;
         if (item.parent?.documentName !== "Actor") return;
-        // 技能チェーンの既定(ベース技能・必須コンボ)をインポート直後に適用(2026-07-08 修正)。
-        // 辞典/ワールドで用途を設定→アクターへインポートでは、用途シートを開くまで自動設定が
-        // 効かなかったため、作成時に一括適用する(冪等・解決不能な旧参照の掃除を含む)。
+        // 技能チェーンの既定(ベース技能・必須コンボ)をインポート直後に適用。
+        // 辞典/ワールドで用途を設定してアクターへインポートしたとき、用途シートを開かなくても
+        // 自動設定が効くよう、作成時に一括適用する(冪等・解決不能な旧参照の掃除を含む)。
         // 技能以外でも用途を持つアイテム(アウトフィット等)は「解説参照」→「その他」の正規化
-        // (KI-033)があるため同じ整備を通す(チェーン解決は従来どおり内部の条件で判断)
+        // があるため同じ整備を通す(チェーン解決は内部の条件で判断)
         if (["generalSkill", "styleSkill"].includes(item.type)
             || (item.system?.actions?.length ?? 0) > 0) {
             enforceUsageChainDefaultsOnImport(item).catch(err =>
@@ -236,7 +235,7 @@ export async function onSystemReady() {
     });
 
     // アウトフィット集計(outfitMod / appearanceModifier)は CastDataModel.prepareDerivedData で
-    // 都度算出するため(B-2)、アイテム変更フックでの再集計・DB 書き戻しは不要になった。
+    // 都度算出するため、アイテム変更フックでの再集計・DB 書き戻しは不要。
 
     // 起動時: 全キャストの経験点を初期化(User flag 同期のため。EXP は派生でなく実保存)。
     for (const actor of game.actors.filter(a => a.type === "cast")) {
@@ -273,7 +272,7 @@ export async function onSystemReady() {
             } catch (e) { console.warn(`TokyoNOVA | Failed initial history sync for cast ${actor.name}:`, e); }
         }
 
-        // 2-2b: syncWithOwner OFF→ON → 初回同期(performInitialHistorySync 内で syncWithOwner ゲート済み)
+        // syncWithOwner OFF→ON → 初回同期(performInitialHistorySync 内で syncWithOwner ゲート済み)
         if (actor.type === 'cast' && diff.system?.syncWithOwner === true && actor.system.ownerUserId && !options.syncing && game.user.isGM) {
             try {
                 const ownerUser = game.users.find(u => u.uuid === actor.system.ownerUserId);
@@ -281,7 +280,7 @@ export async function onSystemReady() {
             } catch (e) { console.warn(`TokyoNOVA | Failed initial history sync (ON) for cast ${actor.name}:`, e); }
         }
 
-        // 2-2b: syncWithOwner ON→OFF → 由来分離
+        // syncWithOwner ON→OFF → 由来分離
         if (actor.type === 'cast' && diff.system?.syncWithOwner === false && actor.system.ownerUserId && !options.syncing && game.user.isGM) {
             try {
                 const ownerUser = game.users.find(u => u.uuid === actor.system.ownerUserId);
@@ -289,7 +288,7 @@ export async function onSystemReady() {
             } catch (e) { console.warn(`TokyoNOVA | Failed unsync separation for cast ${actor.name}:`, e); }
         }
 
-        // isGhost 変更時の CS修正再集計は不要(prepareDerivedData が isGhost を見て都度算出する、B-2)。
+        // isGhost 変更時の CS修正再集計は不要(prepareDerivedData が isGhost を見て都度算出する)。
 
         // 2-2: cast → User flag EXP 同期(syncWithOwner が ON の場合のみ)
         // syncing フラグで updateUser → updateCastExp → updateActor の再帰を遮断する

@@ -3,7 +3,7 @@ import { enumerateDamageSkillOptions, damageModifyTargetChoices, filterRowsByCat
     buildDamageModifyRows, DAMAGE_CARD_TIMINGS } from "../../scripts/rules/damage-skill-use-logic.mjs";
 import { gatherReductionSkillSources } from "../../scripts/data/item/helpers.mjs";
 
-// ダメージのカードから技能を使うときの純ロジック(2026-12-12 計画 タスク3)
+// ダメージのカードから技能を使うときの純ロジック
 const timing = value => [{ value }];
 const skill = (id, system = {}) => ({ id, name: id, type: "styleSkill", system: {
     identificationKey: id, level: 1, levelTotal: 1, suits: { spade: true, heart: true }, timing: timing("preDamage"),

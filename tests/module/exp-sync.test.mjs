@@ -127,7 +127,7 @@ describe("mergeHistories()", () => {
     expect(result).toEqual({ "u1": { exp: 5 }, "c1": { exp: 10 } });
   });
 
-  it("同一 ID が重複する場合は cast 側が優先される(旧 _onDrop 仕様)", () => {
+  it("同一 ID が重複する場合は cast 側が優先される(_onDrop と同じ規則)", () => {
     const cast = { "dup": { exp: 20, title: "cast-wins" } };
     const user = { "dup": { exp: 99, title: "user-loses" } };
     const result = mergeHistories(cast, user);

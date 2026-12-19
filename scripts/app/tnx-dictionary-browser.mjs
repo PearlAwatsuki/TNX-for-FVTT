@@ -1,21 +1,21 @@
 /**
- * @fileoverview 辞典ブラウザ(フェーズ16-2)。
+ * @fileoverview 辞典ブラウザ。
  *
  * D&D の Compendium Browser 相当の**独立した汎用アプリケーション**(購入・改造の付属物では
- * ない=2026-08-30 ユーザー明示)。起動は辞典(コンペンディウム)サイドバータブ上部のボタン。
- * タブは 2026-08-31 ユーザー明示の8種(BROWSER_TABS)・各タブ内でグループ化チェックボックス＋
+ * ない)。起動は辞典(コンペンディウム)サイドバータブ上部のボタン。
+ * タブは8種(BROWSER_TABS)・各タブ内でグループ化チェックボックス＋
  * 検索の絞り込み(D&D 踏襲)。
  *
- * 表示形式(2026-08-30 裁定＋2026-08-31 是正・正本は Phase_16_Tasks_Detail):
+ * 表示形式:
  * - スタイル技能: スタイル別(ワークス技能は組織別)見出し＋データカードの固定幅グリッド
  * - アウトフィット: 大分類/小分類見出し＋略号行カードの固定幅グリッド(ヴィークル/全身義体/
  *   式神装備は高さ 4/3)
  * - 一般技能: 横幅広めのカードを縦積みで直接表示(リスト+ツールチップではない)・正規ソート順
  * - スタイル/神業/オーガニゼーション: 均一高さのカードグリッド・登録順(style/miracle)
  * - ライフパス: 種別ごとの表形式 / NPC: リスト(キャストは載せない)
- * - カードは大きさ固定・入りきらない解説は文字サイズを縮小して収める(ルルブ同様)
+ * - カードは大きさ固定・入りきらない内容は文字を縮めずカード内をスクロールする
  *
- * データはすべて getIndex 由来(KI-026)・カードは dictionary-cards.mjs の共用ビルダー。
+ * データはすべて getIndex 由来・カードは dictionary-cards.mjs の共用ビルダー。
  */
 
 import { BROWSER_TABS, loadTabEntries, buildFilterGroups, filterEntries, groupOutfitEntries, groupStyleSkillEntries, groupLifePathEntries, loadOrderedNames, NPC_TYPE_LABELS } from "../dictionary/dictionary-browser-data.mjs";
@@ -61,7 +61,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     _cardCache = new Map();
     /** 名前解決マップのキャッシュ */
     _maps = null;
-    /** 選択モード(技能起点の購入・16-3 追補): 起動元 {actorId, itemId, usageId}。null=通常起動 */
+    /** 選択モード(技能起点の購入): 起動元 {actorId, itemId, usageId}。null=通常起動 */
     _purchaseOrigin = null;
 
     constructor(options = {}) {
@@ -78,7 +78,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     }
 
     /**
-     * 選択モードで開く(16-3 追補・2026-08-31 指示): 購入用途をアイテムロールから起動した場合の
+     * 選択モードで開く: 購入用途をアイテムロールから起動した場合の
      * 「アウトフィットのみの辞典ブラウザ」(D&D のドロップエリア起動の絞り込みブラウザと同型)。
      * 購入ボタンで起動元の用途の判定へ直接合流する(方式選択なし)。通常のブラウザとは別 id で
      * 共存する(シングルトンを汚さない)。
@@ -127,7 +127,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         const state = this._stateFor(tab.key);
         const maps = await this._loadMaps();
         // 描画はタブの全件で行い、絞り込みは描画後に表示・非表示を切り替える(_applyFilter)。
-        // 絞り込みのたびに全カードを描き直すと、アウトフィット約2300枚で毎回秒単位かかるため(2026-12-10)
+        // 絞り込みのたびに全カードを描き直すと、アウトフィット約2300枚で毎回秒単位かかるため
         const entries = await this._entriesFor(tab);
 
         context.tabs = BROWSER_TABS.map((t) => ({ ...t, active: t.key === tab.key }));
@@ -167,7 +167,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             }
             case "outfit": {
                 // ヴィークル・全身義体・式神装備はパラメータが多く解説も長いため、カード高さを
-                // 他の 4/3 とする(2026-08-31 ユーザー指定・tall フラグ)
+                // 他の 4/3 とする(tall フラグ)
                 const isTall = (e) => e.type === "vehicle" || e.type === "cyborg" || readFlag(e.system ?? {}, "isShiki");
                 const majors = groupOutfitEntries(entries);
                 context.outfitGroups = await Promise.all(majors.map(async (major) => ({
@@ -176,9 +176,9 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
                         label: minor.minorLabel,
                         cards: await Promise.all(minor.entries.map(async (e) => ({
                             uuid: e.uuid, docName: e.docName, tall: isTall(e), card: await card(e),
-                            // 購入ボタンの不能化判定用(16-3)。「ー」「解説参照」は購入手続き自体が無い。
+                            // 購入ボタンの不能化判定用。「ー」「解説参照」は購入手続き自体が無い。
                             // preserveMode/buyValue はプレアクト購入の条件判定(常備化経験点「ー」不可・
-                            // 購入値≤外界・2026-08-31 ユーザー verbatim/指示)に使う
+                            // 購入値≤外界)に使う
                             buyMode: e.system?.buy?.mode ?? "none",
                             preserveMode: e.system?.preserveExp?.mode ?? "none",
                             buyValue: Number(e.system?.buy?.total ?? e.system?.buy?.value) || 0,
@@ -190,7 +190,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             case "style":
             case "miracle":
             case "organization": {
-                // オーガニゼーションもスタイルと同様のカード形式(2026-08-31 ユーザー指摘)
+                // オーガニゼーションもスタイルと同様のカード形式
                 context.cardGroups = [{
                     label: "",
                     cards: await Promise.all(entries.map(async (e) => ({ uuid: e.uuid, docName: e.docName, card: await card(e) }))),
@@ -199,8 +199,8 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             }
             case "generalSkill": {
                 // 一般技能は「リスト形式に寄せた横幅広めのカード」を縦積みで**直接**並べる
-                // (2026-08-31 ユーザー指摘=リスト+ツールチップではなくカード表示。
-                //  シート側ツールチップはこのカードと同一部品=「ブラウザの表示を踏襲したツールチップ」)
+                // (リスト+ツールチップではなくカード表示。
+                //  シート側ツールチップはこのカードと同一部品=ブラウザの表示を踏襲したツールチップ)
                 context.cardStack = await Promise.all(entries.map(async (e) => ({
                     uuid: e.uuid, docName: e.docName, card: await card(e),
                 })));
@@ -246,7 +246,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
         this._applyFilter();
 
-        // 絞り込みチェックボックス: クリックのたびに 未選択 → 含む(✓) → 除く(✕) → 未選択(2026-12-10)。
+        // 絞り込みチェックボックス: クリックのたびに 未選択 → 含む(✓) → 除く(✕) → 未選択。
         // 除くはチェック済みの見た目に data-filter-state="exclude" を付けて ✕ で示す(CSS)
         for (const box of this.element.querySelectorAll("[data-dict-filter]")) {
             box.addEventListener("change", (event) => {
@@ -297,9 +297,9 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             });
         }
 
-        // 購入ボタンの不能化(16-3): 共通のグレーアウト機構でレンダー後に一括適用。
+        // 購入ボタンの不能化: 共通のグレーアウト機構でレンダー後に一括適用。
         // 通常/選択モード=購入値基準(「ー」「解説参照」は購入手続き自体が存在しない)。
-        // アクト未開始の通常起動=プレアクト購入基準を全て提示(2026-08-31 ユーザー verbatim/指示):
+        // アクト未開始の通常起動=プレアクト購入基準を全て提示:
         // 常備化経験点「ー」不可・外界不足も押せない状態にする。外界は描画時点の実行アクター
         // (選択トークン→担当キャラ)で解決——以後の選択変更に再レンダーは追従しないため、
         // クリック時のフロー側ゲートが最終防衛のまま残る。技能起点の選択モードは常に通常の購入判定
@@ -307,7 +307,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         const sel = getActingActor(canvas.tokens?.controlled?.[0]?.actor) ?? game.user.character;
         const preActMundane = sel?.system?.mundane?.total ?? 0;
         applyTriggerDisable(this.element, '[data-action="dictPurchase"]', (el) => {
-            // 神業の入手(17-6): 購入値・常備化経験点・外界の条件を問わない(効果文「ルールブックに載っている
+            // 神業の入手: 購入値・常備化経験点・外界の条件を問わない(効果文「ルールブックに載っている
             // アウトフィットでもよいし…」)
             if (this._purchaseOrigin?.miracle) return null;
             const mode = el.dataset.buyMode;
@@ -323,7 +323,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             return null;
         });
 
-        // @UUID コンテンツリンクのカード・ツールチップ(16-x): カード解説内のリンクに適用
+        // @UUID コンテンツリンクのカード・ツールチップ: カード解説内のリンクに適用
         import("../chat/item-card-tooltips.mjs").then((m) => m.applyContentLinkCardTooltips(this.element));
 
     }
@@ -361,7 +361,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         doc?.sheet?.render(true);
     }
 
-    /** 購入(16-3): アウトフィットカードの購入ボタン→購入フローへ。通常起動はブラウザを開いた
+    /** 購入: アウトフィットカードの購入ボタン→購入フローへ。通常起動はブラウザを開いた
      *  まま(方式選択あり)。選択モード(技能起点)は起動元の用途の判定へ直接合流し、開始できたら
      *  選択ブラウザを閉じる(不能・解決失敗の警告時は開いたまま)。 */
     static async _onPurchase(_event, target) {
@@ -383,7 +383,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
 /**
  * 辞典タブの「ヘッダーのボタンエリア」(コンペンディウム作成等が並ぶ action-buttons 行)に
- * 「辞典ブラウザ」ボタンを追加する(2026-08-31 ユーザー指示。前例=資料タブの
+ * 「辞典ブラウザ」ボタンを追加する(前例=資料タブの
  * renderJournalDirectory で「アクトシートを作成」等を同じ行へ追加している実装・見た目も
  * 標準ボタンに合わせる)。renderCompendiumDirectory ごとに1つだけ挿す。
  * @param {HTMLElement} html サイドバータブのルート要素

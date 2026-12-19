@@ -9,7 +9,7 @@ const TARGETS = [
   { uuid: "Actor.bbb", name: "キャストB" },
 ];
 
-describe("buildRlDamageRollFlag()（RL 任意ダメージ付与・2026-07-20 確定）", () => {
+describe("buildRlDamageRollFlag()（RL 任意ダメージ付与）", () => {
   it("系統と値を持ち、既存のダメージカードと同じ形の damageRoll フラグを返す", () => {
     const f = buildRlDamageRollFlag({ targets: TARGETS, category: "physical", value: 7, note: "落下" });
     expect(f.category).toBe("physical");
@@ -89,7 +89,7 @@ describe("rlGrantLedgerRow()（台帳の行）", () => {
   });
 });
 
-describe("buildRlDamageRollFlag() のダメージ種別（2026-07-21 是正）", () => {
+describe("buildRlDamageRollFlag() のダメージ種別", () => {
   it("物理では指定したダメージ種別を持つ（対応防御力での軽減に効く）", () => {
     const f = buildRlDamageRollFlag({ targets: TARGETS, category: "physical", value: 7, damageType: "P" });
     expect(f.damageType).toBe("P");
@@ -115,7 +115,7 @@ describe("buildRlDamageRollFlag() のダメージ種別（2026-07-21 是正）",
   });
 });
 
-describe("buildRlDamageStagingFlag()（ダメージ算出前の中間カード・攻撃カードの器を流用・2026-07-24）", () => {
+describe("buildRlDamageStagingFlag()（ダメージ算出前の中間カード・攻撃カードの器を流用）", () => {
   it("攻撃カード（attackCheck）の形で、命中確定・判定なし・RL 由来マーカーを持つ", () => {
     const f = buildRlDamageStagingFlag({ targets: TARGETS, category: "physical", value: 7, note: "落下", mode: "fixed" });
     expect(f.isAttack).toBe(true);

@@ -112,7 +112,7 @@ describe("migration dialog DOM interaction", () => {
         expect(sheet.usage).toMatchObject({ checkBonusSelf: "", damageBonusSelf: "", requiresVehicle: false,
             allowRecheck: false, damageType: "", checkBonuses: [original.checkBonuses[0]], damageBonuses: [], settingsBackup: original });
         item.system.checkBonusSelf = "9";
-        // 技能の「ヴィークル準備時」は行動ごとの印になり、移動・離脱の用途にだけ導く(2026-12-12)
+        // 技能の「ヴィークル準備時」は行動ごとの印になり、移動・離脱の用途にだけ導く
         item.system.vehicleActions = ["move"];
         item.system.allowRecheck = true;
         const effective = resolveUsageSettings(sheet.usage, item).effective;

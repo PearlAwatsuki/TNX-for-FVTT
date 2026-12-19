@@ -1,7 +1,7 @@
 /**
- * @fileoverview 改造判定の項目レジストリ(16-4・Foundry 非依存)。
- * 正本: Purchase_and_Modification.md「改造可能な項目(分類別)」テーブル(2026-08-30 ユーザー提供)
- * と改造の重複規約(2026-08-31 verbatim)。
+ * @fileoverview 改造判定の項目レジストリ(Foundry 非依存)。
+ * 正本: Purchase_and_Modification.md「改造可能な項目」テーブル
+ * と改造の重複規約(verbatim)。
  *
  * - 分類→改造可能項目: 小分類の特則(IANUS/全身義体/タップ/住宅施設/ドラッグ等)が大分類の行に
  *   優越し、どの行にも該当しない分類は「その他」(隠・電制)。
@@ -11,7 +11,7 @@
  * - ヴィークル分類の制御値修正は改造合算後に最大0でクランプ。
  * - 住宅施設の登場判定目標値は±(負値を許す)・セキュリティは電脳/アナログ一括。
  * - ドラッグは特殊(パラメータ修正でない=選択ドラッグの用途タイミングを一時的にマイナー
- *   アクションへ上書き・2026-08-31 ユーザー提案)。数値の着地なし=読者はタイミング解決側。
+ *   アクションへ上書き)。数値の着地なし=読者はタイミング解決側。
  */
 
 /** 項目キー → 表示ラベル。キーは modifications.param の保存値の正本。 */
@@ -72,7 +72,7 @@ export function paramsForClassifications(classifications) {
 function mvAvailability(field) {
   if (field?.mode === "value") return "ok";
   if (field?.mode === "reference") return "reference";
-  // 隠匿値の「制御値」は数値でないため ＋［レベル］の改造ができない(2026-09-07)
+  // 隠匿値の「制御値」は数値でないため ＋［レベル］の改造ができない
   if (field?.mode === "control") return "control";
   return "novalue";
 }
@@ -216,7 +216,7 @@ export function hasDrugTimingOverride(system) {
 
 /**
  * 用途の実効タイミング。ドラッグ改造(マイナーアクション化)が乗ったアイテムの用途は、
- * タイミングを一時的にマイナーアクションへ上書きする(2026-08-31 ユーザー提案)。
+ * タイミングを一時的にマイナーアクションへ上書きする。
  * 読者=戦闘タブのタイミング分類・メジャーアクション記帳。設定欄(素の timing)は不変。
  * @param {{timing?: object}} usage 用途エントリ
  * @param {object} itemSystem 用途の親アイテムの system

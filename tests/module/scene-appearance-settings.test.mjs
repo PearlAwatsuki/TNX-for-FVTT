@@ -16,7 +16,7 @@ describe("アクトシートのエリア指定", () => {
                 expect(raw.appearanceMode).toBe(appearanceMode);
             }
         });
-    it("エリアを解除すると元の数値指定に戻り、旧エリア準拠は未設定になる", () => {
+    it("エリアを解除すると元の数値指定に戻り、エリア準拠は未設定になる", () => {
         expect(sceneAppearanceMode({ area: "", appearanceMode: "fixed" })).toBe("fixed");
         expect(sceneAppearanceMode({ area: "", appearanceMode: "area" })).toBe("unset");
         expect(sceneAppearanceMode({})).toBe("unset");

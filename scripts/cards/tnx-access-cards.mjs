@@ -5,9 +5,9 @@
 export function createAccessCardsData() {
     const cards = [];
     const basePath = "systems/tokyo-nova-axleration/assets/cards/access-cards/";
-    // 「シーンプレイヤー」「舞台裏」「ゴースト」「抹殺」の4枚は作成しない(14-7・2026-08-08
-    // ユーザー裁定)——これらは提示式のカードでなく、対応する状態からの自動表示(HUD の
-    // ステータスエリア)に移行した。既存ワールドの作成済みカードには触れない
+    // 「シーンプレイヤー」「舞台裏」「ゴースト」「抹殺」の4枚は作成しない——
+    // これらは提示式のカードでなく、対応する状態からの自動表示(HUD の
+    // ステータスエリア)で出す。既存ワールドの作成済みカードには触れない
     const CardList = [
         { name: "切り札", description: "切り札", img: "trump.png", text: "切り札" },
         { name: "YES", description: "YES", img: "yes.png", text: "YES" },

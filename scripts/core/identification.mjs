@@ -1,9 +1,9 @@
 /**
- * @fileoverview 識別キー(identificationKey)の汎用ユーティリティ(2026-07-10 ユーザー確定)。
+ * @fileoverview 識別キー(identificationKey)の汎用ユーティリティ。
  *
  * 識別キーは「該当アイテム(技能・アウトフィット等)を**逆引き**するための安定参照」であり、
  * **保存するのは識別キー・表示は必ず逆引きしたアイテムの現在名**で行う(生の識別キーは表示しない)。
- * 各所で `actor.items.find(i => i.system.identificationKey === key)` を再実装していたのを一本化する。
+ * `actor.items.find(i => i.system.identificationKey === key)` の逆引きをここに集約する。
  */
 
 import { outfitClassifications } from "../data/item/outfit-categories.mjs";
@@ -13,7 +13,7 @@ import { outfitClassifications } from "../data/item/outfit-categories.mjs";
  * @param {Actor|null} actor
  * @param {string} key identificationKey
  * @param {{type?:string|string[]}} [opts] type 指定で種別を絞る(配列で複数可・
- *   例 ["generalSkill","styleSkill"]=技能全般。2026-08-12 追加)
+ *   例 ["generalSkill","styleSkill"]=技能全般)
  * @returns {Item|null} 一致アイテム(無ければ null)
  */
 export function findItemByIdentificationKey(actor, key, { type = null } = {}) {
@@ -41,7 +41,7 @@ export function resolveItemNameByKey(actor, key, dictNames = null) {
 }
 
 /**
- * 技能名の表示整形(2026-07-18 ユーザー確定): **アイテム名欄・アクターシートの技能リスト以外**で
+ * 技能名の表示整形: **アイテム名欄・アクターシートの技能リスト以外**で
  * 技能名を表示するときは必ず 〈〉 で囲い、秘技/奥義/演出特技の識別マーク(†・※・@)は省く。
  * @param {string} name 技能名(素の item.name)
  * @returns {string} 「〈名前〉」(空は "")
@@ -66,8 +66,8 @@ export function itemDisplayName(item) {
 }
 
 /**
- * アイテム名の表示マーカー付き名前(2026-06-12 ユーザー確定ルール・フェーズ16-2 で関数化=
- * Handlebars ヘルパー tnxDecoratedName と辞典ブラウザ/ツールチップのカードが共用):
+ * アイテム名の表示マーカー付き名前(Handlebars ヘルパー tnxDecoratedName と
+ * 辞典ブラウザ/ツールチップのカードが共用):
  * - 一般技能: アクション技能なら頭に「★」(スタイル技能には付さない)
  * - スタイル技能: カテゴリが秘技「†」/ 奥義「※」/ 演出特技「＠」を頭に付す
  * - アウトフィット: 主分類がサイバーウェア以外で分類集合にサイバーウェアを含むなら末尾に「※」
@@ -90,8 +90,8 @@ export function decoratedItemName(item) {
 }
 
 // ─── 一般技能の正規ソート順(識別キー基準) ─────────────────────────────────────
-// 従来 TnxSkillUtils にあったが、辞典ローダ(skill-dictionary)からも使うため循環回避で本モジュールへ
-// 移設(2026-07-19)。TnxSkillUtils の同名 static は本実装への委譲として残る。
+// 辞典ローダ(skill-dictionary)からも使うため、循環を避けて本モジュールに置く。
+// TnxSkillUtils の同名 static は本実装への委譲。
 
 /** キャスト一般技能の正規ソート順(固有名詞技能はプレフィックスで代表)。 */
 export const GENERAL_SKILL_SORT_PREFIXES = [
@@ -124,9 +124,9 @@ export function skillSortPosition(identificationKey) {
 /**
  * 一般技能をアクターへ足すときの `sort` 値を、**正規ソート順の位置に挿し込む**ように決める。
  * キャストシートの一般技能リストは `item.sort` で並ぶため、sort を振らずに作ると
- * 末尾に付いて正規順を無視する(2026-07-10 に辞典ドロップで同じ不具合を是正済み)。
+ * 末尾に付いて正規順を無視する。
  * 一般技能を作る経路が増えるたびに必要なので、シート外からも呼べるようここに置く
- * (2026-08-13・HO のコネ生成が3つ目の経路)。
+ * (HO のコネ生成が3つ目の経路)。
  *
  * 識別キーを持たない技能(自作)は位置が Infinity になり末尾へ挿す。
  * @param {Array<{sort?: number, system?: {identificationKey?: string}}>} existingSkills 所持中の一般技能
@@ -151,7 +151,7 @@ export function calcSkillInsertSort(existingSkills, identificationKey) {
 }
 
 // ─── スタイルの正規ソート順(識別キー基準) ─────────────────────────────────────
-// 辞典のスタイルを選ぶプルダウンは、システム内のどこでも本リストの並びで表示する(2026-08-12 ユーザー指示)。
+// 辞典のスタイルを選ぶプルダウンは、システム内のどこでも本リストの並びで表示する。
 
 /** スタイルの正規ソート順(スタイル辞典の identificationKey)。 */
 export const STYLE_SORT_KEYS = [

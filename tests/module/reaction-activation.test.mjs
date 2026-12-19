@@ -114,7 +114,7 @@ describe("リアクション用途の起動とダイアログ操作", () => {
         ctx.reaction.mode = "parry";
         expect(Flow._checkCriteria(actor, ctx, "reason").reactionCheckTypes).toEqual(["reaction", "mentalReaction", "parry"]);
     });
-    // 設定タブの行動資格(2026-12-01): その場のチェック。変更のたびに全チェックを配列で保存する
+    // 設定タブの行動資格: その場のチェック。変更のたびに全チェックを配列で保存する
     const qualificationSheet = (item, { edit = true, checked = ["dodge", "parry"] } = {}) => {
         const keys = ["dodge", "parry", "mentalReaction", "socialReaction", "moveBlockReaction", "escapeBlockReaction"];
         const dom = new JSDOM(keys.map(k =>

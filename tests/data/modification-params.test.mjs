@@ -1,7 +1,7 @@
 /**
- * 改造項目レジストリ(16-4)のテスト。
- * 正本: Purchase_and_Modification.md「改造可能な項目(分類別)」(2026-08-30 ユーザー提供)
- * ＋改造の重複規約(2026-08-31 verbatim)。
+ * 改造項目レジストリのテスト。
+ * 正本: Purchase_and_Modification.md「改造可能な項目」
+ * ＋改造の重複規約(verbatim)。
  */
 import { describe, it, expect } from "vitest";
 import {

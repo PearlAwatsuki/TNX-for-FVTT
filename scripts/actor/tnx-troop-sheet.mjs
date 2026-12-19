@@ -1,11 +1,11 @@
 /**
- * @fileoverview TokyoNovaTroopSheet - トループ Actor シート(フェーズ11-4)
+ * @fileoverview TokyoNovaTroopSheet - トループ Actor シート
  *
  * トループの構成はスタイル(1つ)・能力値・技能・アウトフィット・状態で、判定はキャストと同じ
  * (正本 Troops.md)。共通基底(TnxCharacterSheetBase)をそのまま用い、差異は——
  * - 神業なし(features.miracles=false。ドロップ・スタイル由来の自動取得もガード)
  * - 報酬点・EXP・セッション履歴・ライフパス・部位管理なし
- * - 個人識別キャラでないため市民ランク・パーソナルデータ・ハンドルなし(2026-07-03 確定)。
+ * - 個人識別キャラでないため市民ランク・パーソナルデータ・ハンドルなし。
  *   代わりにトループレベル(能力値の決定項)を表示する
  * - 能力値の成長欄なし(スタイル基本値＋トループレベルで決定)
  * - 種別(トループ/エニグマ/分身)のドロップダウンと人数/エニグマポイントをサイドバーに表示。
@@ -58,7 +58,7 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
     }
 
     /**
-     * 非表示になっている埋め込みアイテムを戻す(2026-12-10「非表示になる項目はリセット」)。
+     * 非表示になっている埋め込みアイテムを戻す。
      * どれがいつ非表示かの正本は rules/actor-hidden-fields.mjs の hiddenActorItems。
      */
     async _resetHiddenItems() {
@@ -78,7 +78,7 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
             value, label, selected: value === this.actor.system.troopMode,
         }));
         // トループ/エニグマはスタイルを1つだけ＝スロットも1枠だけ表示(分身は本体同一データ=3枠)。
-        // 役割(ペルソナ/キー/シャドウ)表示も分身以外は持たない(2026-07-03 確定)
+        // 役割(ペルソナ/キー/シャドウ)表示も分身以外は持たない
         if (this.actor.system.troopMode !== "bunshin") {
             context.styleSlots = context.styleSlots.slice(0, 1);
         }
@@ -87,10 +87,10 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
         // (エニグマ=自由名・分身=「○○の分身」は名前にスタイルが含まれないため残す)
         context.showStyleSummary = this.actor.system.troopMode !== "troop";
 
-        // レベルの呼称: エニグマでは「エニグマレベル」(2026-07-04 確定・Troops.md)
+        // レベルの呼称: エニグマでは「エニグマレベル」(Troops.md)
         context.troopLevelLabel = this.actor.system.troopMode === "enigma" ? "エニグマレベル" : "トループレベル";
 
-        // 所有者(取得元)アクター(11-6): 名前はライブ解決(削除済みは name フォールバック=ライブ解決原則)
+        // 所有者(取得元)アクター: 名前はライブ解決(削除済みは name フォールバック=ライブ解決原則)
         const ownerRef = this.actor.system.ownerActorRef ?? {};
         let ownerName = "";
         let ownerDoc = null;
@@ -99,7 +99,7 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
             ownerName = ownerDoc?.name ?? (ownerRef.name ? `${ownerRef.name}（削除済み）` : "");
         }
         context.ownerActorName = ownerName;
-        // 取得元キャストの経験点表示(2026-07-04 ユーザー指示・トループ/エニグマのみ。分身には出さない。
+        // 取得元キャストの経験点表示(トループ/エニグマのみ。分身には出さない。
         // 消費可能な残量を所有側シートで確認できるように。出所はキャストの exp.value=User flag 同期値)
         context.ownerExpValue = (this.actor.system.troopMode !== "bunshin" && ownerDoc?.type === "cast")
             ? (ownerDoc.system.exp?.value ?? null)
@@ -140,7 +140,7 @@ export class TokyoNovaTroopSheet extends TnxCharacterSheetBase {
 
     /**
      * @override
-     * トループ/エニグマはスタイルを1つしか設定できない(2026-07-03 確定・Troops.md「スタイルの数」)。
+     * トループ/エニグマはスタイルを1つしか設定できない(Troops.md「スタイルの数」)。
      * 既にスタイルを持つ場合はドロップ自体を拒否する(同名の再ドロップによるレベル上昇も不可＝
      * トループの強さはトループレベルで表す)。分身は本体とほぼ同一データのため制限しない。
      */

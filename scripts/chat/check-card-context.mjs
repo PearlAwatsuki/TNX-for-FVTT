@@ -1,10 +1,9 @@
 /**
- * @fileoverview 判定結果チャットカードの基底コンテキスト(2026-07-19 ユーザー指示で基底化)。
+ * @fileoverview 判定結果チャットカードの基底コンテキスト。
  *
  * 判定結果を表示する全チャットカード(結果カード・対決判定カード・リアクション結果カード・
  * 移動カード)は、**基底(ヘッダー/カード行/標準計算行)に情報を足す形式**で実装する——各カードが
- * 別々に設計されるとカード値・能力値・報酬点・判定ボーナス等の内訳が落ちる(攻撃カード/オープン
- * リアクションの内訳オミットをユーザー指摘・2026-07-19)。
+ * 別々に設計されるとカード値・能力値・報酬点・判定ボーナス等の内訳が落ちる。
  *
  * - テンプレート部品: templates/chat/parts/check-card-row.hbs(ヘッダー+カード行)・
  *   check-calc-rows.hbs(標準計算行=総計を含まない)。
@@ -52,16 +51,16 @@ export function buildCheckCardContext({
         result,
         checkSources,
         hasCheckBonus: (result?.checkBonus ?? 0) !== 0 || checkSources.some(row => row.note),
-        // 代用判定(2026-07-09): 指定技能と手動修正を内訳に明示
+        // 代用判定: 指定技能と手動修正を内訳に明示
         substitution: result?.substitution ?? null,
         manualModDisplay: result?.manualMod
             ? (result.manualMod > 0 ? `+${result.manualMod}` : String(result.manualMod))
             : "",
-        // スート変更(2026-07-12): 元→後を内訳に明示
+        // スート変更: 元→後を内訳に明示
         suitChangedDisplay: result?.suitChangedFrom
             ? `${suitSymbolOf(result.suitChangedFrom) || result.suitChangedFrom} → ${suitSymbolOf(suit) || suit}`
             : null,
-        // カード数字の上書き(2026-07-13): 元→後(A/J/Q/K 表記)を内訳に明示
+        // カード数字の上書き: 元→後(A/J/Q/K 表記)を内訳に明示
         cardOverrideDisplay: result?.cardOverride
             ? `${CARD_NUM_LABEL(result.cardOverride.from)} → ${CARD_NUM_LABEL(result.cardOverride.to)}`
                 + (result.cardOverride.modifier && !result.fixedAt21 && !result.fumble && !suitMismatch

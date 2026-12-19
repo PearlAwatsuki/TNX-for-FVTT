@@ -171,7 +171,7 @@ describe("manual result correction", () => {
         expect(patch.mock.calls[0][1]["flags.tokyo-nova-axleration.checkResult.result.achievement"]).toBe(22);
         dom.window.close();
     });
-    it("技能による事後修正(用途「判定を修正」)は無い: 手動修正・リアクション以外では何もしない(2026-12-13 廃止)", async () => {
+    it("技能による事後修正(用途「判定を修正」)は無い: 手動修正・リアクション以外では何もしない", async () => {
         const { dom, message, patch } = fixture(8);
         const prompt = vi.spyOn(AmountInputDialog, "prompt");
         await Flow._applyCheckModify(message, { actor: { id: "a" }, skill: { name: "声援", system: { actions: [] } }, usageId: "u" });
@@ -229,7 +229,7 @@ describe("manual result correction", () => {
         render(message, document.body);
         expect(document.querySelector("button")).toBeNull();
         expect(Flow.canManageCheckResult(message)).toBe(true);
-        // 判定者を持たない人も使える(2026-12-12 計画 タスク7)
+        // 判定者を持たない人も使える
         game.actors.get("a").isOwner = false;
         expect(Flow.canManageCheckResult(message)).toBe(true);
         expect(Flow.canManageCheckResult(null)).toBe(false);

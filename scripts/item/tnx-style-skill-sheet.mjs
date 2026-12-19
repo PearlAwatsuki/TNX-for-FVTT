@@ -56,13 +56,13 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
         // 代用対象の選択肢: 一般技能辞典(compendium)を identificationKey→名前 で読み込む(辞典内/直下でも選択可)
         context.substituteSkillChoices = await loadSkillChoices([SKILL_PACKS.general]);
-        // 適用される効果(2026-12-07): この技能のエフェクトから選ぶ
+        // 適用される効果: この技能のエフェクトから選ぶ
         context.ownEffectChoices = Object.fromEntries([...this.item.effects].map(e => [e.id, e.name]));
         context.grantEffectLists = Object.entries(GRANT_EFFECT_ROWS).map(([target, field]) => ({
             target, field, rows: system[field],
             title: field === "grantEffects" ? "適用される効果" : "適用される効果（ダメージ時）",
         }));
-        // 指定充足宣言(2026-08-26): 条件=あらゆる社会+社会下位区分。行ビューはチェック状態を展開
+        // 指定充足宣言: 条件=あらゆる社会+社会下位区分。行ビューはチェック状態を展開
         context.standInConditions = { society: "あらゆる社会", ...SOCIETY_CLASSES };
         // 判定種別の正本は STAND_IN_KINDS(拡張可能)。行ごとにチェック状態へ展開する
         context.standInRows = system.designationStandIn.map(row => ({
@@ -75,7 +75,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         context.styleChoices        = await loadSkillChoices([STYLE_PACK]);
         context.organizationChoices = await loadSkillChoices([ORGANIZATION_PACK]);
 
-        // 技能名カスケード(10-3): value=技能名 の各 comboSkill 行に依存プルダウンの段(steps)を算出。
+        // 技能名カスケード: value=技能名 の各 comboSkill 行に依存プルダウンの段(steps)を算出。
         // 2列グリッドに種別＋各段を流し込む。種別(1)＋段数 が奇数なら最後の段を全幅(最後が単独列にならないように)。
         const cascadeData = await loadCascadeData();
         for (const e of system.comboSkill) {
@@ -105,9 +105,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             }
         }
 
-        // 自動取得対象(10-2): 名前は fromUuid でライブ解決(削除済みは name キャッシュをフォールバック表示)。
-        // 旧「取得アクター」(autoAcquireActors)は 2026-07-08 廃止——トループ級の取得対象は
-        // NPC取得用途側(acquireActorRef)で設定する
+        // 自動取得対象: 名前は fromUuid でライブ解決(削除済みは name キャッシュをフォールバック表示)。
+        // トループ級の取得対象は NPC取得用途側(acquireActorRef)で設定する(取得アクターの欄は持たない)
         context.autoAcquireItems  = await TokyoNovaStyleSkillSheet._resolveAcquireRefs(system.autoAcquireItems);
 
         // 神業の書き換え(unique=miracleChange): 参照はライブ解決(削除済みは name をフォールバック表示)。
@@ -131,7 +130,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
                 rw.condition ?? "", { relativeTo: this.item, editable: context.editable });
         }
 
-        // NPC取得(unique=troopAcquire・2026-12-06): 取得するアクター(トループ/エニグマ)はライブ解決
+        // NPC取得(unique=troopAcquire): 取得するアクター(トループ/エニグマ)はライブ解決
         context.isTroopAcquire = system.unique === "troopAcquire";
         if (context.isTroopAcquire) {
             const na = system.npcAcquisition ?? {};
@@ -159,7 +158,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
     /**
      * 辞典の神業を並べた選択肢(値＝識別キー・表示＝名前)。先頭は未設定の枠「—」。
-     * インデックスで読む(getDocuments 禁止・KI-026)。用途シートの「打ち消せる神業」と同じ作り。
+     * インデックスで読む(getDocuments 禁止)。用途シートの「打ち消せる神業」と同じ作り。
      * @param {string} current 現在の識別キー
      * @returns {Promise<Array<{value: string, label: string, selected: boolean}>>}
      */
@@ -301,7 +300,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             });
         }
 
-        // 指定充足の判定種別チェックボックス(2026-08-26): 行の kinds 配列を組み直して保存
+        // 指定充足の判定種別チェックボックス: 行の kinds 配列を組み直して保存
         for (const input of this.element.querySelectorAll("[data-standin-kind]")) {
             input.addEventListener("change", (event) => {
                 event.stopPropagation();
@@ -338,7 +337,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             }
         }
 
-        // 自動取得(10-2): インポートボックスにドロップで追加(神業の書き換えと衝突しないよう acquire- に限定)
+        // 自動取得: インポートボックスにドロップで追加(神業の書き換えと衝突しないよう acquire- に限定)
         for (const zone of this.element.querySelectorAll('.tnx-import-box--dropzone[data-drop-area^="acquire-"]')) {
             zone.addEventListener("dragover", (event) => event.preventDefault());
             zone.addEventListener("drop", (event) => this._onDropAcquireZone(event));
@@ -448,12 +447,11 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         doc?.sheet?.render({ force: true });
     }
 
-    // ─── 自動取得(10-2) ────────────────────────────────────────────────────────
+    // ─── 自動取得 ────────────────────────────────────────────────────────
 
     /**
      * インポートボックス(data-drop-area=acquire-items)へのドロップを処理。配列に追加。
-     * 旧「取得アクター」(acquire-actors)は 2026-07-08 廃止——トループ級の取得対象は
-     * NPC取得用途側(acquireActorRef)で設定する。
+     * トループ級の取得対象は NPC取得用途側(acquireActorRef)で設定する(取得アクターのドロップ欄は持たない)。
      */
     async _onDropAcquireZone(event) {
         event.preventDefault();
@@ -538,7 +536,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     // ─── 配列操作ハンドラ ──────────────────────────────────────────────────────
 
     /**
-     * 指定充足宣言の判定種別チェック(2026-08-26)。行の kinds 配列を組み直して配列ごと保存する
+     * 指定充足宣言の判定種別チェック。行の kinds 配列を組み直して配列ごと保存する
      * (チェックボックスはフォーム経路で配列にならないため明示 update)。
      */
     async _onStandInKindChange(event) {
@@ -614,7 +612,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         if (Object.keys(updateData).length) await this._update(updateData);
     }
 
-    // ─── 非表示になる項目のリセット(2026-12-01) ──────────────────────────────────
+    // ─── 非表示になる項目のリセット ──────────────────────────────────
 
     /** @override 非表示になる項目の表(行動＋スタイル技能固有。rules/skill-hidden-fields.mjs) */
     _hiddenFields(system) {
@@ -773,17 +771,17 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         }
         if (!system.substituteTarget.length) system.substituteTarget = [""];
 
-        // 無視する指定技能(2026-12-06): 代用対象と同じく、空でも1行(空の行)を出す
+        // 無視する指定技能: 代用対象と同じく、空でも1行(空の行)を出す
         system.ignoreComboSkills = Array.isArray(system.ignoreComboSkills) ? system.ignoreComboSkills
             : Object.values(system.ignoreComboSkills ?? {});
         if (!system.ignoreComboSkills.length) system.ignoreComboSkills = [""];
-        // 適用される効果(2026-12-07): 同じく空でも1行(空の行)を出す
+        // 適用される効果: 同じく空でも1行(空の行)を出す
         for (const key of Object.values(GRANT_EFFECT_ROWS)) {
             system[key] = Array.isArray(system[key]) ? system[key] : Object.values(system[key] ?? {});
             if (!system[key].length) system[key] = [""];
         }
 
-        // 指定充足宣言(2026-08-26): 行の配列 {kinds, condition}。空配列のまま(フィラー行なし)
+        // 指定充足宣言: 行の配列 {kinds, condition}。空配列のまま(フィラー行なし)
         system.designationStandIn = ensureArray(system.designationStandIn)
             .map(row => ({
                 kinds: Array.isArray(row?.kinds) ? row.kinds.filter(Boolean) : [],

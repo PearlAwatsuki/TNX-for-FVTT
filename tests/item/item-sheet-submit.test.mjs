@@ -79,7 +79,7 @@ describe.skipIf(!process.env.FOUNDRY_APP_PATH)("Foundry実装のフォーム抽�
         H.registerHelper("eq", (a, b) => a === b);
         H.registerHelper("checked", value => value ? "checked" : "");
         H.registerHelper("selectOptions", () => "");
-        // 設定タブ(2026-12-01 再構成)の「行動」〜「使用回数」。行動(一般技能と共通)と行動資格はパーシャルで読む
+        // 設定タブの「行動」〜「使用回数」。行動(一般技能と共通)と行動資格はパーシャルで読む
         H.registerPartial("systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs",
             readFileSync(new URL("../../templates/item/parts/skill-actions.hbs", import.meta.url), "utf8"));
         H.registerPartial("systems/tokyo-nova-axleration/templates/item/parts/skill-qualifications.hbs",

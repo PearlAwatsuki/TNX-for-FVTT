@@ -78,13 +78,12 @@ export function deriveUsageSettings(usage, parent, getItem = () => null, options
 /**
  * Pure resolution: local inputs persist; contributions and effective settings do not.
  * タイミング・対象・射程・目標値・対決は導出しない(保存された値を読む)。導出は供給元が変化した
- * ときだけ deriveUsageSettings で行い、用途へ保存する(2026-11-29 ユーザー裁定「変化した時にだけ
- * 再導出処理を挟めばいい」)。
+ * ときだけ deriveUsageSettings で行い、用途へ保存する。
  * @param {object} usage 用途
  * @param {{id:string, type?:string, system?:object}} parent 用途の親
  * @param {(id: string) => ?object} [getItem] 参加技能の解決(アクター所持・辞典)
  * @param {{weapons?: object[]}} [options] weapons=この用途の使用武器(usageWeaponItems)。武器の「判定修正」
- *   「ダメージ修正」の欄を修正行として加える(2026-12-13)。判定修正は使用武器のある用途(攻撃・パリー)の判定に、
+ *   「ダメージ修正」の欄を修正行として加える。判定修正は使用武器のある用途(攻撃・パリー)の判定に、
  *   ダメージ修正は攻撃の用途だけに乗る
  */
 export function resolveUsageSettings(usage, parent, getItem = () => null, { weapons = [], weaponOptions = [] } = {}) {
@@ -100,13 +99,13 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     }
     const ids = [...new Set([parent.id, local.baseSkillRef?.itemId,
         ...(local.skillRefs ?? []).map(ref => ref.itemId)].filter(Boolean))];
-    // 一般技能も行動(攻撃・パリーの受け値・ヴィークル準備時)を持つ(2026-12-01)。持たない項目は未定義なので供給しない
+    // 一般技能も行動(攻撃・パリーの受け値・ヴィークル準備時)を持つ。持たない項目は未定義なので供給しない
     const skills = ids.map(id => id === parent.id ? parent : getItem(id)).filter(item => SKILL_TYPES.has(item?.type));
     const settings = skills.map(item => ({ item, data: styleSkillUsageDefaults(item.system, local) }));
     // 組み合わせの条件「全技能のタイミングが同じ」(用途シートに出し、判定の起動を止める)
     const conflict = timingConflict(skills, { reaction: isReactionType(local.type) });
     if (conflict) diagnostics.push({ code: "timing-conflict", error: true, message: timingConflictMessage(conflict) });
-    // ダメージ修正は用途の種類で行き先が変わる(2026-12-12): リアクションでは成立したときの軽減(正＝軽減の行へ
+    // ダメージ修正は用途の種類で行き先が変わる: リアクションでは成立したときの軽減(正＝軽減の行へ
     // 正負反転して)、それ以外では修正行(系統・手入力・属性つき)
     const reaction = isReactionType(local.type);
     for (const self of ["checkBonusSelf", "damageBonusSelf", "guardBonusSelf"]) {
@@ -133,7 +132,7 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
                 ...(rows === "damageReductions" ? { categories } : {}) });
         }
     }
-    // 使用武器の修正欄(2026-12-13)。技能の行と同じ形で、同じ合算・重複の処理に通す
+    // 使用武器の修正欄。技能の行と同じ形で、同じ合算・重複の処理に通す
     for (const item of weapons ?? []) {
         const data = item?.system ?? {};
         const source = data.identificationKey ?? "";
@@ -155,14 +154,14 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
                     categories: { physical: true, mental: false, social: false }, manual: false, skillKind: "" } : {}) });
         }
     }
-    // 攻撃の相手への修正(2026-12-13): 攻撃の用途で、参加した技能と使用武器の欄を行にする。評価は攻撃の判定のとき
+    // 攻撃の相手への修正: 攻撃の用途で、参加した技能と使用武器の欄を行にする。評価は攻撃の判定のとき
     // 攻撃する側で行う(rules/opposing-mods.mjs)。用途自身はこの欄を持たない
     const opposing = { opposingParryGuardBonus: "opposingParryGuardBonuses", opposingDodgeBonus: "opposingDodgeBonuses",
         targetDefenceBonus: "targetDefenceBonuses" };
     for (const rows of Object.values(opposing)) effective[rows] = [];
     if (isAttackType(local.type) && !reaction) {
         const providers = [...skills.map(item => ({ item, kind: "skill" })), ...(weapons ?? []).map(item => ({ item, kind: "weapon" })),
-            // 使用武器に準備したオプションの欄も、その武器による攻撃に効く(迷彩処理・2026-12-14)
+            // 使用武器に準備したオプションの欄も、その武器による攻撃に効く(迷彩処理)
             ...(weaponOptions ?? []).map(item => ({ item, kind: "weapon" }))];
         for (const { item, kind } of providers) {
             const data = item?.system ?? {};
@@ -198,7 +197,7 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     // カバーできる系統: 参加技能すべてで可の系統だけ(技能の初期値は3系統とも可)
     effective.coverCategories = Object.fromEntries(COVER_CATEGORIES.map(key =>
         [key, skills.every(item => item.system?.coverCategories?.[key] !== false)]));
-    // NPC取得(2026-12-06): 行動はタイプで使う側が選ぶ。技能・組み合わせの用途では、取得先を
+    // NPC取得: 行動はタイプで使う側が選ぶ。技能・組み合わせの用途では、取得先を
     // 参加したトループ取得技能から導く(取得類型・取得するアクター・召喚数)。アウトフィットは用途が持つ。
     // acquireSourceId=レベルを写す技能
     if (local.type === "npcAcquire" && !OUTFIT_ITEM_TYPES.has(parent.type)) {

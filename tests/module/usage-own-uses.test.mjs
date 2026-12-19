@@ -3,7 +3,7 @@ import "../setup.mjs";
 import { resolveConsumeRows, buildConsumptionPlan, usageUsesSpendActions, USAGE_USES_TARGET } from "../../scripts/flow/usage-consumption.mjs";
 import { TNX_BOUNDARIES, planItemBoundaryUpdates } from "../../scripts/rules/time-boundary.mjs";
 
-// 用途が単独で持つ使用回数(2026-12-13 ユーザー指示「用途が単独で持つ使用回数もあるべき」)
+// 用途が単独で持つ使用回数
 const usage = (id, uses) => ({ _id: id, type: "check", uses, consumeTargets: [] });
 const parent = (actions, uses = { isLimit: false, max: "", spent: 0 }) => ({ id: "p1", type: "styleSkill", name: "技能", system: { uses, actions } });
 

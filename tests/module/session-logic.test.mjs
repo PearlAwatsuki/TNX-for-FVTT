@@ -77,7 +77,7 @@ const SCENES = {
   ending:   [{ id: "ed1", name: "エンディング1" }],
 };
 
-describe("normalizeSceneRow()（シーン行の正規化・14-2）", () => {
+describe("normalizeSceneRow()（シーン行の正規化）", () => {
   it("旧形式の行に新フィールドの既定値を補う（既存値は書き換えない）", () => {
     const row = normalizeSceneRow({
       id: "s1", number: 3, name: "旧シーン", player: "旧キャスト名",
@@ -93,7 +93,7 @@ describe("normalizeSceneRow()（シーン行の正規化・14-2）", () => {
     });
   });
 
-  it("種別は既定 normal・未知の値も normal に丸める（14-8）", () => {
+  it("種別は既定 normal・未知の値も normal に丸める", () => {
     expect(normalizeSceneRow({ id: "s1" }).kind).toBe("normal");
     expect(normalizeSceneRow({ id: "s1", kind: "unknown" }).kind).toBe("normal");
     expect(normalizeSceneRow({ id: "s1", kind: "event" }).kind).toBe("event");
@@ -109,7 +109,7 @@ describe("normalizeSceneRow()（シーン行の正規化・14-2）", () => {
     expect(normalizeSceneRow({ ...raw, kind: "normal" }).appearanceMode).toBe("area");
   });
 
-  it("登場判定「未設定」は通常シーンでも選べる（14-8）", () => {
+  it("登場判定「未設定」は通常シーンでも選べる", () => {
     expect(normalizeSceneRow({ id: "s1", appearanceMode: "unset" }).appearanceMode).toBe("unset");
   });
 
@@ -125,7 +125,7 @@ describe("normalizeSceneRow()（シーン行の正規化・14-2）", () => {
     expect(row.playerUserId).toBe("u1");
   });
 
-  it("登場キャラクターの事前設定を正規化して保つ（14-8）", () => {
+  it("登場キャラクターの事前設定を正規化して保つ", () => {
     const row = normalizeSceneRow({
       id: "s3", appearanceActors: [{ actorId: "g1", hideName: true }, { hideName: true }],
     });
@@ -140,7 +140,7 @@ describe("normalizeSceneRow()（シーン行の正規化・14-2）", () => {
   });
 });
 
-describe("normalizeHandoutRow()（ハンドアウト行の正規化・14-2）", () => {
+describe("normalizeHandoutRow()（ハンドアウト行の正規化）", () => {
   it("旧形式の行に actorId の既定値を補う", () => {
     const row = normalizeHandoutRow({ id: "h1", pcName: "PC1", title: "HO1" });
     expect(row.actorId).toBe("");
@@ -151,7 +151,7 @@ describe("normalizeHandoutRow()（ハンドアウト行の正規化・14-2）", 
     expect(normalizeHandoutRow({ id: "h2", actorId: "a9" }).actorId).toBe("a9");
   });
 
-  it("コネの指定方法は既定が自由記述（従来の挙動が既定のまま）", () => {
+  it("コネの指定方法は既定が自由記述(自由記述が既定)", () => {
     expect(normalizeHandoutRow({ id: "h3" }).actConnectionType).toBe("free");
     expect(normalizeHandoutRow({ id: "h3", actConnectionType: "bogus" }).actConnectionType).toBe("free");
     expect(contactType({ actConnectionType: "pc" })).toBe("pc");
@@ -175,7 +175,7 @@ describe("normalizeHandoutRow()（ハンドアウト行の正規化・14-2）", 
   });
 });
 
-describe("planActLimitedCleanup()（アクト終了時の後始末・2026-08-13 確認ダイアログ化）", () => {
+describe("planActLimitedCleanup()（アクト終了時の後始末・確認ダイアログ化）", () => {
   const entries = [
     { actorId: "a1", itemId: "i1" },
     { actorId: "a1", itemId: "i2" },
@@ -206,7 +206,7 @@ describe("planActLimitedCleanup()（アクト終了時の後始末・2026-08-13 
   });
 });
 
-describe("parseStageRef()（舞台参照の複合値・14-2）", () => {
+describe("parseStageRef()（舞台参照の複合値）", () => {
   it("scene:<id> を通常 Scene 参照として解く", () => {
     expect(parseStageRef("scene:abc123")).toEqual({ type: "scene", id: "abc123" });
   });
@@ -270,7 +270,7 @@ describe("buildPreActInit()（アクト開始の自動設定・報酬点＋CS）
   it("CSベース＝floor((理性+感情+生命)÷2)・CS＝ベース＋現在のオーバーレイ（プレアクト初期化と同計算）", () => {
     const patch = buildPreActInit(system);
     expect(patch["system.combatSpeed.base"]).toBe(7);   // floor(15/2)
-    expect(patch["system.combatSpeed.value"]).toBe(10); // 7 + (9-6)
+    expect(patch["system.combatSpeed.value"]).toBe(10); // 7 +
   });
 
   it("報酬点＝bountyBase←外界点実効値・bounty←0（清算を兼ねる）", () => {
@@ -306,7 +306,7 @@ describe("planSceneSwitchEvents()（シーン切替の境界イベント列）",
     ]);
   });
 
-  it("案1で終了境界を発火済み（sceneEnded）なら終了イベントを重複発火しない", () => {
+  it("終了境界を発火済み（sceneEnded）なら終了イベントを重複発火しない", () => {
     expect(planSceneSwitchEvents({ fromSceneId: "op1", sceneEnded: true, toSceneId: "re1", toPhase: "research" })).toEqual([
       { hook: TNX_HOOKS.sceneStart, data: { sceneId: "re1", phase: "research" } },
     ]);
@@ -382,7 +382,7 @@ describe("チーム操作（純関数・非破壊）", () => {
     expect(teamOf(null, "a1")).toBeNull();
   });
 
-  describe("teamLinkedExitTargets()（チームの退場連動・2026-08-23）", () => {
+  describe("teamLinkedExitTargets()（チームの退場連動）", () => {
     const appearing = (ids) => (id) => ids.includes(id);
 
     it("連動オフは操作対象のみ（チーム所属でも巻き込まない）", () => {
@@ -419,7 +419,7 @@ describe("チーム操作（純関数・非破壊）", () => {
 
 });
 
-describe("hasBackstage()（舞台裏があるのはリサーチシーンのみ・14-6）", () => {
+describe("hasBackstage()（舞台裏があるのはリサーチシーンのみ）", () => {
   it("リサーチだけ true", () => {
     expect(hasBackstage("research")).toBe(true);
     expect(hasBackstage("opening")).toBe(false);
@@ -429,7 +429,7 @@ describe("hasBackstage()（舞台裏があるのはリサーチシーンのみ�
   });
 });
 
-describe("backstageQueue()（舞台裏で回す相手＝非登場者・14-6）", () => {
+describe("backstageQueue()（舞台裏で回す相手＝非登場者）", () => {
   const ACTORS = [
     { id: "a", name: "アキラ", appearing: true },
     { id: "b", name: "ベル",   appearing: false },
@@ -479,7 +479,7 @@ describe("nextBackstageSpot()（舞台裏を回す）", () => {
   });
 });
 
-describe("isBackstageFinished()（回しきったか＝「次のシーンへ」を出せるか・14-6）", () => {
+describe("isBackstageFinished()（回しきったか＝「次のシーンへ」を出せるか）", () => {
   const QUEUE = [{ id: "x" }, { id: "y" }];
 
   it("舞台裏に入る前（未オープン）は「回しきり」ではない", () => {
@@ -504,7 +504,7 @@ describe("isBackstageFinished()（回しきったか＝「次のシーンへ」�
   });
 });
 
-describe("findDuplicateKeys()（キー被りチェック・14-7＝アクト開始をブロック）", () => {
+describe("findDuplicateKeys()（キー被りチェック＝アクト開始をブロック）", () => {
   it("同じキーのスタイルを持つキャストを検出する", () => {
     expect(findDuplicateKeys([
       { name: "アキラ", keys: ["kabuki"] },
@@ -529,7 +529,7 @@ describe("findDuplicateKeys()（キー被りチェック・14-7＝アクト開�
   });
 });
 
-describe("matchTrumpCard()（キースタイル識別キー⇔ニューロカード画像ファイル名の照合・14-7）", () => {
+describe("matchTrumpCard()（キースタイル識別キー⇔ニューロカード画像ファイル名の照合）", () => {
   const CARDS = [
     { id: "c1", img: "systems/tokyo-nova-axleration/assets/cards/neuro-cards/vasara.png" },
     { id: "c2", img: "systems/tokyo-nova-axleration/assets/cards/neuro-cards/kabuto-wari.png" },
@@ -549,7 +549,7 @@ describe("matchTrumpCard()（キースタイル識別キー⇔ニューロカー
   });
 });
 
-describe("buildSceneSwitchCardData()（シーン切替カード・14-3／2026-08-15 テンプレート化）", () => {
+describe("buildSceneSwitchCardData()（シーン切替カード・テンプレート化）", () => {
   it("番号・名前・シーンプレイヤー・切替メッセージを写す", () => {
     expect(buildSceneSwitchCardData(
       { number: 3, name: "追跡", isMasterScene: false, switchMessage: "<p>▼ RESEARCH</p>" },
@@ -564,7 +564,7 @@ describe("buildSceneSwitchCardData()（シーン切替カード・14-3／2026-08
     });
   });
 
-  it("ルーラーシーンはシーンプレイヤーを落とす（ルーラーはプレイヤーではない・14-7）", () => {
+  it("ルーラーシーンはシーンプレイヤーを落とす（ルーラーはプレイヤーではない）", () => {
     const d = buildSceneSwitchCardData({ number: 1, name: "OP" }, { playerLabel: "誰か", rulerScene: true });
     expect(d.rulerScene).toBe(true);
     expect(d.playerLabel).toBe("");
@@ -586,7 +586,7 @@ describe("buildSceneSwitchCardData()（シーン切替カード・14-3／2026-08
   });
 });
 
-describe("buildTrailerCardData()（トレーラー送信カード・14-3／2026-08-15）", () => {
+describe("buildTrailerCardData()（トレーラー送信カード）", () => {
   it("種別タグ・見出し（アクト名）・本文を組む", () => {
     expect(buildTrailerCardData("<p>本文</p>", { actName: "楽園の血" }))
       .toEqual({ typeLabel: "トレーラー", title: "楽園の血", content: "<p>本文</p>" });
@@ -602,7 +602,7 @@ describe("buildTrailerCardData()（トレーラー送信カード・14-3／2026-
   });
 });
 
-describe("buildScenarioTextCardData()（シナリオテキスト送信カード・2026-08-15）", () => {
+describe("buildScenarioTextCardData()（シナリオテキスト送信カード）", () => {
   it("種別タグ・見出し（付けた名前）・本文を組む", () => {
     expect(buildScenarioTextCardData({ title: "導入", content: "<p>本文</p>" }))
       .toEqual({ typeLabel: "シナリオテキスト", title: "導入", content: "<p>本文</p>" });
@@ -618,7 +618,7 @@ describe("buildScenarioTextCardData()（シナリオテキスト送信カード�
   });
 });
 
-describe("buildHandoutCardData()（ハンドアウト送信カードのコンテキスト・2026-08-12 テンプレート化）", () => {
+describe("buildHandoutCardData()（ハンドアウト送信カードのコンテキスト・テンプレート化）", () => {
   it("見出し・担当・スタイル・コネ・スートラベル・本文・PS を写す", () => {
     expect(buildHandoutCardData({
       recommendedSuit: "spade", recommendedStyle: "kabuki", content: "<p>本文</p>", ps: "<p>目的</p>",
@@ -653,7 +653,7 @@ describe("buildHandoutCardData()（ハンドアウト送信カードのコンテ
   });
 });
 
-describe("ハンドアウト表示名（「①<スタイル名>用ハンドアウト」形式・2026-08-09 裁定）", () => {
+describe("ハンドアウト表示名（「①<スタイル名>用ハンドアウト」形式）", () => {
   it("circledNumber は ①〜⑳・超過は (n)", () => {
     expect(circledNumber(1)).toBe("①");
     expect(circledNumber(20)).toBe("⑳");
@@ -701,7 +701,7 @@ describe("ハンドアウト表示名（「①<スタイル名>用ハンドア�
   });
 });
 
-describe("buildInfoCardData()（情報項目の送信カード・2026-08-15 表示の等価化）", () => {
+describe("buildInfoCardData()（情報項目の送信カード・表示の等価化）", () => {
   // 技能行は解決済み(withResolvedInfoSkillNames を通した後)の label を持つ
   const ITEM = {
     title: "黒幕の素性",
@@ -711,7 +711,7 @@ describe("buildInfoCardData()（情報項目の送信カード・2026-08-15 表�
     ],
   };
 
-  // 段は 2026-08-12 の新設。目標値どうしに上下関係は無い(2026-08-15 ユーザー裁定)ので、
+  // 段: 目標値どうしに上下関係は無いので、
   // 入口の目標値と段の目標値を区別せず 1 つの並びとして昇順に置く
   const TIERED = {
     title: "氷の静謐",
@@ -776,7 +776,7 @@ describe("buildInfoCardData()（情報項目の送信カード・2026-08-15 表�
         tnList: "",
         rows: [{ tn: 8, text: "<p>組織の概要</p>" }, { tn: 12, text: "<p>実行犯</p>" }],
       },
-      // 未開示の残りは「完全に未開示の時と同様」の形式で下に併記する(2026-08-25 ユーザー指示)
+      // 未開示の残りは「完全に未開示の時と同様」の形式で下に併記する
       { skillLabel: "〈社会：ストリート、警察〉", tnList: "15", rows: [] },
       { skillLabel: "〈電脳〉", tnList: "21", rows: [] },
     ]);
@@ -814,7 +814,7 @@ describe("buildInfoCardData()（情報項目の送信カード・2026-08-15 表�
   });
 });
 
-describe("newlyDisclosedInfo()（開示適用の前後差分・KI-042/フェーズ14-9）", () => {
+describe("newlyDisclosedInfo()（開示適用の前後差分）", () => {
   const BEFORE = {
     id: "c1", isDisclosed: false, text: "<p>入口</p>",
     skills: [{ label: "〈社会〉", tn: 5 }],
@@ -842,7 +842,7 @@ describe("newlyDisclosedInfo()（開示適用の前後差分・KI-042/フェー�
   });
 });
 
-describe("buildInfoDiscloseCardData()（判定成功の自動公開カード・フェーズ14-9）", () => {
+describe("buildInfoDiscloseCardData()（判定成功の自動公開カード）", () => {
   // 開示適用**後**の項目(判定で入口+段10 が開き、段12 と別枝は未開示のまま)
   const ITEM = {
     title: "氷の静謐",
@@ -869,7 +869,7 @@ describe("buildInfoDiscloseCardData()（判定成功の自動公開カード・�
     ]);
   });
 
-  it("以前に開示済みで今回開いていない行は出さない", () => {
+  it("開示済みで今回開いていない行は出さない", () => {
     const data = buildInfoDiscloseCardData(ITEM, "c1", { entryOpened: false, tierIds: ["t1"] });
     expect(data.blocks[0].rows).toEqual([{ tn: 10, text: "<p>段10</p>" }]);
   });
@@ -879,7 +879,7 @@ describe("buildInfoDiscloseCardData()（判定成功の自動公開カード・�
   });
 });
 
-describe("infoSkillGroups()（技能行ごとの表示単位・2026-08-15）", () => {
+describe("infoSkillGroups()（技能行ごとの表示単位）", () => {
   const CONTENT = {
     id: "c1", isDisclosed: true, text: "本文",
     skills: [{ label: "〈社会：ストリート〉", tn: 8 }, { label: "〈電脳〉", tn: 10 }],
@@ -912,7 +912,7 @@ describe("infoSkillGroups()（技能行ごとの表示単位・2026-08-15）", (
   });
 });
 
-describe("infoTiers() / infoValueLabel()（情報の段・2026-08-12／表示は 2026-08-15）", () => {
+describe("infoTiers() / infoValueLabel()（情報の段・表示）", () => {
   it("段が無ければ空配列（既存データは無改修で読める）", () => {
     expect(infoTiers({})).toEqual([]);
     expect(infoTiers({ tiers: null })).toEqual([]);
@@ -936,14 +936,14 @@ describe("infoTiers() / infoValueLabel()（情報の段・2026-08-12／表示は
   });
 
   it("段のラベルは目標値で示す（未入力は入力を促す表記）", () => {
-    // 値そのものが名前(「さらに」等の上下関係を示す語を付けない・2026-08-15)
+    // 値そのものが名前(「さらに」等の上下関係を示す語を付けない)
     expect(infoValueLabel(12)).toBe("目標値 12");
     expect(infoValueLabel(null)).toBe("（目標値未入力）");
     expect(infoValueLabel(undefined)).toBe("（目標値未入力）");
   });
 });
 
-describe("toggleInfoDisclosure()（開示の累積・2026-08-12）", () => {
+describe("toggleInfoDisclosure()（開示の累積）", () => {
   const content = () => ({
     id: "c1",
     isDisclosed: false,
@@ -995,7 +995,7 @@ describe("toggleInfoDisclosure()（開示の累積・2026-08-12）", () => {
   });
 });
 
-describe("infoSkillKeys() / resolveInfoSkillLabel() / withResolvedInfoSkillNames()（情報技能の表示解決・14-7／表記の一本化 2026-08-15）", () => {
+describe("infoSkillKeys() / resolveInfoSkillLabel() / withResolvedInfoSkillNames()（情報技能の表示解決）", () => {
   const NAMES = new Map([
     ["society_street", "社会：ストリート†"], ["society_police", "社会：警察"], ["medicine", "医療"],
   ]);
@@ -1045,8 +1045,8 @@ describe("infoSkillKeys() / resolveInfoSkillLabel() / withResolvedInfoSkillNames
   });
 });
 
-describe("TNX_HOOKS（14-2 追加分）", () => {
-  it("アクト開始/終了・シーン開始のフック名を持つ（sceneEnd は13既存）", () => {
+describe("TNX_HOOKS（シーン・アクト）", () => {
+  it("アクト開始/終了・シーン開始・シーン終了のフック名を持つ", () => {
     expect(TNX_HOOKS.actStart).toBe("tnxActStart");
     expect(TNX_HOOKS.actEnd).toBe("tnxActEnd");
     expect(TNX_HOOKS.sceneStart).toBe("tnxSceneStart");
@@ -1076,7 +1076,7 @@ const KIND_SCENES = {
   ending:   [],
 };
 
-describe("SCENE_KIND_OPTIONS（シーン種別・14-8）", () => {
+describe("SCENE_KIND_OPTIONS（シーン種別）", () => {
   it("通常/巡回/イベントの3種を持つ", () => {
     expect(SCENE_KIND_OPTIONS.map(o => o.value)).toEqual(["normal", "rotation", "event"]);
   });
@@ -1093,7 +1093,7 @@ describe("flattenScenes()", () => {
   });
 });
 
-describe("nextSceneTarget()（「次のシーンへ」の行き先・14-8）", () => {
+describe("nextSceneTarget()（「次のシーンへ」の行き先）", () => {
   it("巡回シーンにいる間は同じ行（再入場＝シーンプレイヤーだけ次の人へ）", () => {
     expect(nextSceneTarget(KIND_SCENES, "rot1").row.id).toBe("rot1");
   });
@@ -1119,7 +1119,7 @@ describe("nextSceneTarget()（「次のシーンへ」の行き先・14-8）", (
   });
 });
 
-describe("canShowNextScene()（「次のシーンへ」を出すか・14-8）", () => {
+describe("canShowNextScene()（「次のシーンへ」を出すか）", () => {
   it("巡回シーンは常に出す", () => {
     expect(canShowNextScene(KIND_SCENES, "rot1")).toBe(true);
   });
@@ -1128,7 +1128,7 @@ describe("canShowNextScene()（「次のシーンへ」を出すか・14-8）", 
     expect(canShowNextScene(KIND_SCENES, "evA")).toBe(false);
   });
 
-  it("次のイベントが実行済みなら読み飛ばした先で判定して出す（2026-08-09 是正）", () => {
+  it("次のイベントが実行済みなら読み飛ばした先で判定して出す", () => {
     expect(canShowNextScene(KIND_SCENES, "evA", ["evB"])).toBe(true);
   });
 
@@ -1145,7 +1145,7 @@ describe("canShowNextScene()（「次のシーンへ」を出すか・14-8）", 
   });
 });
 
-describe("rotationOrder()（巡回順＝ハンドアウトの並び順・14-8）", () => {
+describe("rotationOrder()（巡回順＝ハンドアウトの並び順）", () => {
   it("ハンドアウトの並び順で対象ユーザーを並べる", () => {
     expect(rotationOrder([{ userId: "u1" }, { userId: "u2" }, { userId: "u3" }]))
       .toEqual(["u1", "u2", "u3"]);
@@ -1166,7 +1166,7 @@ describe("rotationOrder()（巡回順＝ハンドアウトの並び順・14-8）
   });
 });
 
-describe("resolveRotationDefault()（未消化の先頭・14-8）", () => {
+describe("resolveRotationDefault()（未消化の先頭）", () => {
   const ORDER = ["u1", "u2", "u3"];
 
   it("誰も務めていなければ先頭", () => {
@@ -1191,7 +1191,7 @@ describe("resolveRotationDefault()（未消化の先頭・14-8）", () => {
   });
 });
 
-describe("eventSceneCandidates()（起動できるイベント・14-8）", () => {
+describe("eventSceneCandidates()（起動できるイベント）", () => {
   it("巡回シーンからは直後に続くイベント群（次の巡回行の手前まで）", () => {
     expect(eventSceneCandidates(KIND_SCENES, "rot1").map(e => e.row.id)).toEqual(["evA", "evB"]);
   });
@@ -1200,7 +1200,7 @@ describe("eventSceneCandidates()（起動できるイベント・14-8）", () =>
     expect(eventSceneCandidates(KIND_SCENES, "evB").map(e => e.row.id)).toEqual(["evA"]);
   });
 
-  it("末尾の巡回シーンにいても、それより上に残った未実行イベントを出す（2026-08-09 追加指示）", () => {
+  it("末尾の巡回シーンにいても、それより上に残った未実行イベントを出す", () => {
     expect(eventSceneCandidates(KIND_SCENES, "rot2", ["evB"]).map(e => e.row.id))
       .toEqual(["evA", "evC"]);
   });
@@ -1231,7 +1231,7 @@ describe("eventSceneCandidates()（起動できるイベント・14-8）", () =>
   });
 });
 
-describe("areEventScenesDone()（「クライマックスへ」の表示条件・14-8）", () => {
+describe("areEventScenesDone()（「クライマックスへ」の表示条件）", () => {
   it("未実行のイベントが残っていれば false", () => {
     expect(areEventScenesDone(KIND_SCENES, ["evA"])).toBe(false);
   });
@@ -1245,7 +1245,7 @@ describe("areEventScenesDone()（「クライマックスへ」の表示条件�
   });
 });
 
-describe("stageCandidateActorIds()（舞台候補を出すキャラクター・14-8）", () => {
+describe("stageCandidateActorIds()（舞台候補を出すキャラクター）", () => {
   const TEAMS = [{ id: "t1", memberActorIds: ["a1", "a9"] }, { id: "t2", memberActorIds: ["a5"] }];
 
   it("シーンプレイヤーのキャストと、そのチームのメンバー", () => {
@@ -1267,7 +1267,7 @@ describe("stageCandidateActorIds()（舞台候補を出すキャラクター・1
   });
 });
 
-describe("sceneSequenceNumbers()（台本順の自動採番・14-8）", () => {
+describe("sceneSequenceNumbers()（台本順の自動採番）", () => {
   it("フェイズ順→行順の通し番号を行 id ごとに返す", () => {
     expect(sceneSequenceNumbers(KIND_SCENES)).toEqual({
       op1: 1, rot1: 2, evA: 3, evB: 4, rot2: 5, evC: 6, cl1: 7,
@@ -1280,19 +1280,19 @@ describe("sceneSequenceNumbers()（台本順の自動採番・14-8）", () => {
   });
 });
 
-describe("buildSceneSwitchCardData()（上演中のシーン番号・14-8）", () => {
+describe("buildSceneSwitchCardData()（上演中のシーン番号）", () => {
   it("number を渡すと台本の行番号ではなくその値を SCENE n に出す", () => {
     expect(buildSceneSwitchCardData({ number: 2, name: "リサーチ" }, { number: 7 }).sceneLabel)
       .toBe("SCENE 7");
   });
 
-  it("number 未指定のときは従来どおり行の number（無ければ ??）", () => {
+  it("number 未指定のときは行の number（無ければ ??）", () => {
     expect(buildSceneSwitchCardData({ number: 2, name: "x" }).sceneLabel).toBe("SCENE 2");
     expect(buildSceneSwitchCardData({ name: "x" }).sceneLabel).toBe("SCENE ??");
   });
 });
 
-describe("rotationOrder()（キャスト未割当を落とす・2026-08-10 是正）", () => {
+describe("rotationOrder()（キャスト未割当を落とす）", () => {
   it("キャストを割り当てていないユーザーは巡回順から外す（アクトに参加していない）", () => {
     const handouts = [{ userId: "u1" }, { userId: "u2" }, { userId: "u3" }];
     expect(rotationOrder(handouts, { hasCast: id => id !== "u2" })).toEqual(["u1", "u3"]);
@@ -1303,12 +1303,12 @@ describe("rotationOrder()（キャスト未割当を落とす・2026-08-10 是�
       .toEqual(["gm", "u1"]);
   });
 
-  it("判定を渡さなければ従来どおり全員通す", () => {
+  it("判定を渡さなければ全員通す", () => {
     expect(rotationOrder([{ userId: "u1" }, { userId: "u2" }])).toEqual(["u1", "u2"]);
   });
 });
 
-describe("recordScenePlayerDone()（消化の記帳はリサーチ内だけ・2026-08-10 是正）", () => {
+describe("recordScenePlayerDone()（消化の記帳はリサーチ内だけ）", () => {
   const ORDER = ["u1", "u2", "u3"];
 
   it("リサーチのシーンだけ記帳する", () => {
@@ -1355,13 +1355,13 @@ describe("recordScenePlayerDone()（消化の記帳はリサーチ内だけ・20
   });
 });
 
-describe("SCENE_PLAYER_RULER（ルーラーシーンの特殊値・2026-08-10）", () => {
+describe("SCENE_PLAYER_RULER（ルーラーシーンの特殊値）", () => {
   it("ユーザー id と衝突しない @ 前置の特殊値", () => {
     expect(SCENE_PLAYER_RULER).toBe("@ruler");
   });
 });
 
-describe("handoutPlayerLabel()（シーンプレイヤー欄のラベル・2026-08-10 指定）", () => {
+describe("handoutPlayerLabel()（シーンプレイヤー欄のラベル）", () => {
   it("「①スタイル名（キャスト名）」", () => {
     expect(handoutPlayerLabel({ recommendedStyle: "kabuto" },
       { number: 1, styleName: "カブト", castName: "御堂" })).toBe("①カブト（御堂）");
@@ -1386,7 +1386,7 @@ describe("handoutPlayerLabel()（シーンプレイヤー欄のラベル・2026-
   });
 });
 
-describe("resolveScenePlayerRef()（シーンプレイヤー指定の解決・2026-08-10）", () => {
+describe("resolveScenePlayerRef()（シーンプレイヤー指定の解決）", () => {
   const HANDOUTS = [{ id: "h1", userId: "u1" }, { id: "h2", userId: "" }];
 
   it("ハンドアウト参照から担当ユーザーを解く", () => {
@@ -1429,7 +1429,7 @@ describe("resolveScenePlayerRef()（シーンプレイヤー指定の解決・20
   });
 });
 
-describe("discloseInfoByAchievement()（判定成功→自動開示・2026-08-16 裁定＝抜いた目標値まで一括）", () => {
+describe("discloseInfoByAchievement()（判定成功→自動開示・抜いた目標値まで一括）", () => {
   const content = (over = {}) => ({
     id: "c1", text: "入口本文", isDisclosed: false,
     tiers: [
@@ -1476,7 +1476,7 @@ describe("discloseInfoByAchievement()（判定成功→自動開示・2026-08-16
   });
 });
 
-describe("infoDesignationRows()（判定起動の指定行＝統合応答ダイアログの入力・2026-08-26）", () => {
+describe("infoDesignationRows()（判定起動の指定行＝統合応答ダイアログの入力）", () => {
   const names = new Map([
     ["society_st", "社会：ストリート"], ["society_pol", "社会：警察"], ["hacking", "ハッキング"],
   ]);
@@ -1510,7 +1510,7 @@ describe("infoDesignationRows()（判定起動の指定行＝統合応答ダイ�
   });
 });
 
-describe("hudInfoItems()（HUD の情報項目一覧＝公開状態3段階の出し分け・2026-08-16 裁定）", () => {
+describe("hudInfoItems()（HUD の情報項目一覧＝公開状態3段階の出し分け）", () => {
   const items = [
     { id: "a", title: "公開済み", isPublic: true, contents: [] },
     { id: "b", title: "隠し情報", isPublic: false, contents: [] },
@@ -1535,7 +1535,7 @@ describe("hudInfoItems()（HUD の情報項目一覧＝公開状態3段階の出
   });
 });
 
-describe("hudInfoTnChips()（HUD 情報プレートの目標値チップ・2026-08-17）", () => {
+describe("hudInfoTnChips()（HUD 情報プレートの目標値チップ）", () => {
   it("項目内の全目標値を昇順で列挙し、開示済みフラグを付ける", () => {
     const item = { contents: [{
       id: "c1", isDisclosed: true, text: "本文",
@@ -1570,7 +1570,7 @@ describe("hudInfoTnChips()（HUD 情報プレートの目標値チップ・2026-
   });
 });
 
-describe("舞台裏の列と行動不可（15-5）", () => {
+describe("舞台裏の列と行動不可", () => {
   const a = (id, name, extra = {}) => ({ id, name, appearing: false, ...extra });
 
   it("行動不可のキャラクターには手番が回らない（列から外れる）", () => {
@@ -1584,7 +1584,7 @@ describe("舞台裏の列と行動不可（15-5）", () => {
   });
 });
 
-describe("recordSceneAppearance()（登場シーン数の記帳＝経験点自動入力の元・2026-08-30 承認）", () => {
+describe("recordSceneAppearance()（登場シーン数の記帳＝経験点自動入力の元）", () => {
   it("初回の登場で 1 を数え、シーン内重複防止に載る", () => {
     const next = recordSceneAppearance({ appearanceCounts: {}, appearedThisScene: [], actorId: "a1" });
     expect(next.appearanceCounts).toEqual({ a1: 1 });

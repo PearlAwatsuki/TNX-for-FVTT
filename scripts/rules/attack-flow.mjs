@@ -1,12 +1,12 @@
 /**
- * @fileoverview 攻撃フローの純ロジック(Foundry 非依存・テスト対象。フェーズ12-2)。
+ * @fileoverview 攻撃フローの純ロジック(Foundry 非依存・テスト対象)。
  * 正本: Damage_Rules.md(命中判定・目標値)・Combat_Flow.md(対決の比べ合い)・
  * Check_Rules.md「差分値」(達成値≥目標値で成功・差分値=達成値−目標値)。
  */
 
 /**
  * 攻撃力の表記(アウトフィットの攻撃力表示 `_attackLabel` を踏襲: 種別+符号つき数値。
- * 例 "I+4"・種別なしは "+3")。「I0」「S5」のような連結表記にしない(2026-07-09 ユーザー指示)。
+ * 例 "I+4"・種別なしは "+3")。「I0」「S5」のような連結表記にしない。
  * @param {string} damageType "S"|"P"|"I"|"X"|""
  * @param {number} value 攻撃力
  * @returns {string}
@@ -18,10 +18,10 @@ export function formatAttackLabel(damageType, value) {
 }
 
 /**
- * 複数武器の攻撃力合算とダメージ種別・表示名の解決(2026-07-09・2026-07-18 FA 撤去)。
+ * 複数武器の攻撃力合算とダメージ種別・表示名の解決。
  * 複数武器の攻撃力を合算する能力を表現する。攻撃力は全参照武器の合計。ダメージ種別は
  * override(usage.damageType)優先→単一/同一ならその種別→**別々なら先頭**(編集時に damageType で選択)。
- * **FA(フルオート)の自動加算は廃止**(2026-07-18 ユーザー確定)——FA 値は用途のダメージボーナス式で
+ * **FA(フルオート)の自動加算はしない**——FA 値は用途のダメージボーナス式で
  * 手動参照する。武器が無ければ生身(baseAttack)。
  * @param {Array<{name:string, attackValue:number, damageType:string}>} weapons
  * @param {string} damageTypeOverride usage.damageType(空なら自動)
@@ -46,7 +46,7 @@ export function combineWeaponAttack(weapons, damageTypeOverride = "", baseAttack
 
 /**
  * リアクションなしの命中確定: 目標値=対象の制御値(出したスートに対応)。
- * 差分値は**命中(勝利)した場合にのみ**算出される(Check_Rules 2026-07-09 訂正・失敗時は null)。
+ * 差分値は**命中(勝利)した場合にのみ**算出される(Check_Rules・失敗時は null)。
  * @param {number} achievement 攻撃の達成値
  * @param {number} control     対象の対応制御値(実効値)
  * @returns {{hit: boolean, diff: number|null, targetValue: number}}
@@ -59,7 +59,7 @@ export function resolveNoReaction(achievement, control) {
 }
 
 /**
- * 対決の命中確定: 相手のリアクション判定の達成値と比べる(Check_Rules 確定)。
+ * 対決の命中確定: 相手のリアクション判定の達成値と比べる(Check_Rules)。
  * **受動有利**: 攻撃(能動)側はリアクション(受動)側を**上回れば**命中し、**同値はリアクション側の勝利**
  * =攻撃側敗北(トーキョーN◎VA の対決は受動有利の原則。「目標値≥」の一般規約とは別＝相手の達成値は
  * 固定目標値でなく対決相手の値)。未満/同値は攻撃側敗北=その時点で攻撃終了(Combat_Flow)。
@@ -75,11 +75,10 @@ export function resolveOpposed(attackAchievement, reactionAchievement) {
     return { hit, diff: hit ? margin : null, targetValue };
 }
 
-// 旧 attackReactionModes(系統別のリアクション導線・2026-07-08)は廃止(2026-07-17 ユーザー確定):
-// リアクション導線は役割検出でなく**対決欄**(手段行=リアクション用途タイプ・技能名行)から導出する。
+// リアクション導線(系統別ではない)は役割検出でなく**対決欄**(手段行=リアクション用途タイプ・技能名行)から導出する。
 
 /**
- * 再判定(置き換え着地・2026-07-14 ユーザー確定)後の攻撃カード状態を導く。
+ * 再判定(置き換え着地)後の攻撃カード状態を導く。
  * リアクションのやり直しはしない——解決済み(リアクション/制御値受けが済んでいる)なら
  * **保存済みの相手値**で成否・差分を再解決する。元がリアクション未実施の失敗(スート不一致/
  * ファンブル)や未解決(pending/open)なら、新しい結果から状態を導き直す(初回のリアクション機会は生きる)。

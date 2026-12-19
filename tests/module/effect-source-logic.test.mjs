@@ -7,7 +7,7 @@ import {
   describeEffectData,
 } from "../../scripts/rules/effect-source.mjs";
 
-describe("effectSourceKey() / parseEffectSourceKey()（付与元の1値エンコード・2026-07-21）", () => {
+describe("effectSourceKey() / parseEffectSourceKey()（付与元の1値エンコード）", () => {
   it("プリセットはジャーナルIDとプリセットIDを持つ", () => {
     const key = effectSourceKey("preset", "j1", "p1");
     expect(parseEffectSourceKey(key)).toEqual({ kind: "preset", a: "j1", b: "p1" });
@@ -117,7 +117,7 @@ describe("buildEffectSourceGroups()（付与元プルダウンのグループ化
   });
 });
 
-describe("describeEffectData()（効果プリセットの要約表示・2026-07-21）", () => {
+describe("describeEffectData()（効果プリセットの要約表示）", () => {
   const LABELS = { panic: "恐慌", faint: "気絶" };
 
   it("状態を表示ラベルで並べる", () => {

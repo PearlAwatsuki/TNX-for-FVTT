@@ -1,16 +1,16 @@
 /**
- * @fileoverview サブシーン(フェーズ14-4・正本 Phase_14_Tasks_Detail.md)。
+ * @fileoverview サブシーン。
  *
- * ココフォリアのシーンのように**名前付きの盤面状態(名前＋背景画像)を保存して切り替える**独立機能
- * (2026-08-08 ユーザー裁定)。**Scene には属さないワールド独立のリスト**(2026-08-08 ユーザー裁定)
+ * ココフォリアのシーンのように**名前付きの盤面状態(名前＋背景画像)を保存して切り替える**独立機能。
+ * **Scene には属さないワールド独立のリスト**
  * ——中身に Scene 依存の情報はなく、適用先は「その時アクティブな盤面 Scene」。正本はワールド設定
  * `subScenes` 一箇所(sessionState と同方式・GM のみ書き込み)。
  *
- * - **適用＝Scene ドキュメントの背景は書き換えない**(2026-08-08 ユーザー指摘で是正:
+ * - **適用＝Scene ドキュメントの背景は書き換えない**(
  *   `background.src` の update はキャンバス再描画=シーン読み込みを誘発し、サブシーンの意味を失う)。
  *   適用中サブシーンはアクティブ Scene のフラグ `subSceneOverride` に記録し(フラグ更新は再描画を
  *   誘発しない)、各クライアントが**背景メッシュのテクスチャだけを直接差し替える**
- *   (refreshSubSceneBackground・canvasReady/updateScene で再適用)。トークンは常駐のまま(確定方針)。
+ *   (refreshSubSceneBackground・canvasReady/updateScene で再適用)。トークンは常駐のまま。
  * - 「現在どのサブシーンか」＝アクティブ Scene の `subSceneOverride` フラグ。
  * - 台本(アクトシートのシーン行)の舞台参照 `subScene:<id>` はこのリストを指し、TNX シーン切替と
  *   同時に適用される(applyStageRef)。`scene:<id>` は通常 Scene のアクティブ化。
@@ -157,7 +157,7 @@ export async function refreshSubSceneBackground() {
 }
 
 /**
- * 台本の舞台参照を適用する(TNX シーン切替と同時に舞台が切り替わる・設計判断8)。
+ * 台本の舞台参照を適用する(TNX シーン切替と同時に舞台が切り替わる)。
  * - `scene:<id>` → その Scene をアクティブ化(全員の表示が切り替わる)
  * - `subScene:<id>` → アクティブな盤面 Scene の背景を差し替え
  * - 参照なし・解決不能 → 何もしない(現状の盤面のまま)

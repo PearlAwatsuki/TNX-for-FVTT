@@ -68,8 +68,8 @@ describe("ダメージ負傷状態", () => {
     expect(CONDITION_KINDS["ment-18"]).toMatchObject({ label: "パニック", inflicts: [{ kind: "pressure", ability: "reason" }] });
   });
 
-  it("実効果: 肉体7=片手持ち部位 −1 / 社会9・19=派生ダメージ(2026-07-09)", () => {
-    // partSlotMod.part は部位キー(フェーズ12・one-hand=片手持ち)
+  it("実効果: 肉体7=片手持ち部位 −1 / 社会9・19=派生ダメージ", () => {
+    // partSlotMod.part は部位キー(one-hand=片手持ち)
     expect(CONDITION_KINDS["phys-7"].partSlotMod).toEqual({ part: "one-hand", delta: -1 });
     expect(CONDITION_KINDS["soc-9"].derivedDamage).toEqual({ category: "mental", cards: 1 });
     expect(CONDITION_KINDS["soc-19"].derivedDamage).toEqual({ category: "physical", cards: 1 });
@@ -109,7 +109,7 @@ describe("buildInflictedEffectsData()（カスケード生成データ）", () =
     expect(d.flags[SCOPE].conditions.pressure.targetAbility).toBe("reason");
   });
 
-  it("腹部損傷→気絶: controlNegate を pendingControlNegate で保持(当面はそのまま付与)", () => {
+  it("腹部損傷→気絶: controlNegate を pendingControlNegate で保持(そのまま付与)", () => {
     const [d] = buildInflictedEffectsData("phys-10");
     expect(d.statuses).toEqual(["faint"]);
     expect(d.flags[SCOPE].conditions.faint.pendingControlNegate).toEqual({ ability: "life" });
@@ -136,9 +136,9 @@ describe("buildInflictedEffectsData()（カスケード生成データ）", () =
     expect(d.flags[SCOPE].hideFromList).toBe(false);
   });
 
-  it("動転(ment-9)は状態自身に controlNegate(感情)を持つ＝制御判定要求の自動化(2026-07-22 ユーザー指摘)", () => {
+  it("動転(ment-9)は状態自身に controlNegate(感情)を持つ＝制御判定要求の自動化", () => {
     const def = buildDamageStates()["ment-9"];
     expect(def.controlNegate).toEqual({ ability: "passion" });
-    expect(def.inflicts).toBeUndefined(); // 付与状態は無い=無効化の対象はダメージ自身(2026-07-09 裁定)
+    expect(def.inflicts).toBeUndefined(); // 付与状態は無い=無効化の対象はダメージ自身
   });
 });

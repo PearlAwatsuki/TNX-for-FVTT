@@ -11,7 +11,7 @@ const TARGETS = [
   { uuid: "Actor.bbb", name: "キャストB" },
 ];
 
-describe("buildBountyGrantData()（報酬点の配布カード＝前金・2026-07-20）", () => {
+describe("buildBountyGrantData()（報酬点の配布カード＝前金）", () => {
   it("対象・点数・記述を持つカードデータを返す", () => {
     const f = buildBountyGrantData({ targets: TARGETS, amount: 5, note: "前金" });
     expect(f.amount).toBe(5);

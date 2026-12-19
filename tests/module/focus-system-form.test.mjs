@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { readFocusSystemForm } from "../../scripts/focus-system/editor.mjs";
 
-// FS判定エディタ: 隠れた欄は読み取りで初期値へ戻す(2026-12-06 ユーザー方針「非表示になる項目はリセット」)
+// FS判定エディタ: 隠れた欄は読み取りで初期値へ戻す
 const form = ({ defeatType, cutLimit = "5", defeatText = "全滅", modSource = "none", modParam = "p" }) => {
     const root = document.createElement("div");
     root.innerHTML = `

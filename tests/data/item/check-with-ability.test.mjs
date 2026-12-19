@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../../setup.mjs";
 
-// その能力値を使った判定(技能判定を含む)のキー(2026-12-13 計画 タスク9)
+// その能力値を使った判定(技能判定を含む)のキー
 const { parseEffectTargetKey, checkChangeMatches, gatherCheckBonusSources } = await import("../../../scripts/data/item/helpers.mjs");
 const { checkCriteria } = await import("../../../scripts/rules/next-check-expiry.mjs");
 

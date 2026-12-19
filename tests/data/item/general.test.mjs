@@ -35,7 +35,7 @@ describe("GeneralDataModel.defineSchema()", () => {
   });
 });
 
-describe("GeneralDataModel identificationKey (フェーズ6-0)", () => {
+describe("GeneralDataModel identificationKey", () => {
   const schema = GeneralDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -44,7 +44,7 @@ describe("GeneralDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("GeneralDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("GeneralDataModel usage template", () => {
   const schema = GeneralDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {
@@ -52,7 +52,7 @@ describe("GeneralDataModel usage template (フェーズ6-1 追加対応)", () =>
   });
 });
 
-describe("GeneralDataModel extraActorRef (フェーズ11-6・エキストラの二重表現)", () => {
+describe("GeneralDataModel extraActorRef (エキストラの二重表現)", () => {
   const schema = GeneralDataModel.defineSchema();
 
   it("extraActorRef は SchemaField{uuid, name} で initial 空文字", () => {

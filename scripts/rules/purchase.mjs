@@ -1,11 +1,11 @@
 /**
- * @fileoverview 購入判定の純ロジック(16-3・Foundry 非依存)。
+ * @fileoverview 購入判定の純ロジック(Foundry 非依存)。
  * 正本: llm-wiki/01_Wiki/Game_Rules/Purchase_and_Modification.md「購入判定」
  * - アウトフィットの購入値を目標値として〈信用〉判定(実装上は購入用途)を行う。
  * - カードなし特例(Check_Rules の信用特例): 達成値 = 外界(実効値) ＋ 消費報酬点。
  * - 購入値が外界点以下のアウトフィットはいつでも入手可能(常時入手)。
  * - 購入値「ー」(mode=none)・「解説参照」(mode=reference)は目標値が定義できず、
- *   購入判定という手続き自体が存在しない(判定ブロックとは別の整理・2026-08-31 設計確定)。
+ *   購入判定という手続き自体が存在しない(判定ブロックとは別の整理)。
  */
 
 import { MODIFICATION_PARAMS } from "../data/item/modification-params.mjs";
@@ -38,7 +38,7 @@ export function computeNoCardPurchase({ mundaneTotal, bountySpent, targetValue }
 /**
  * 結果カードの購入判定ブロック(check-result.hbs の purchase)。登場判定の
  * appearanceCardInfo と同型: 継続文脈が無ければ null=ブロック非表示。
- * modText=「改造して入手」(16-4)の改造内容表示(項目＋値・null=素の購入)。
+ * modText=「改造して入手」の改造内容表示(項目＋値・null=素の購入)。
  * @param {?{itemName?: string, modSpec?: {param: string, value: number}}} cc ctx.purchase(継続文脈)
  * @param {?{success?: boolean}} result 判定結果
  * @returns {?{itemName: string, granted: boolean, modText: ?string}}
@@ -65,12 +65,12 @@ export function purchaseUnavailableReason(reason) {
 
 /**
  * プレアクト購入(アクト未開始時のブラウザ購入)の可否。
- * 正本: Purchase_and_Modification.md(2026-08-31 ユーザー verbatim 2件)=
+ * 正本: Purchase_and_Modification.md=
  * 「プレアクト購入はそのキャストの外界以下の購入値を持つアウトフィットを対象に行えます」
  * 「常備化経験点が「-」のアイテムはプレアクト購入できません」。
  * 成立条件＝①購入値が値を持つ ②常備化経験点が値を持つ ③購入値 ≤ 外界(実効値)。
  * ※「常備化経験点による取得は入手であっても購入ではない」は常備化と購入の概念の区別で
- *   あって、常備化経験点欄が購入条件に無関係という意味ではない(Code の誤読を同日是正)。
+ *   あって、常備化経験点欄が購入条件に無関係という意味ではない。
  * @param {{mode?: string, value?: number, total?: number}} buy
  * @param {{mode?: string}} preserveExp
  * @param {number} mundaneTotal そのキャストの外界実効値

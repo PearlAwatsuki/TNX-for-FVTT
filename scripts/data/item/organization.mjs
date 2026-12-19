@@ -4,7 +4,6 @@
  * 使用 template: base
  * 固有フィールド: なし
  *
- * 準拠データ: template.json > Item.organization
  */
 
 import { SystemDataModel } from "../abstract.mjs";

@@ -1,5 +1,5 @@
     <aside class="profile-sidebar column left-column cast-sidebar">
-        {{!-- 肖像の札(2026-11-28 改修): 肖像の映像の四隅にファインダーの角、その下端の角から縦線を下ろして CS(左)・AR(右・鏡写し)を
+        {{!-- 肖像の札: 肖像の映像の四隅にファインダーの角、その下端の角から縦線を下ろして CS(左)・AR(右・鏡写し)を
              吊るす。銘は下線＋止めの刻み＋短い斜線の網掛け(この装飾は CS・AR と使用武器の攻撃・パリーだけで使う)。
              カット進行中は光らせず数字と銘の色だけシアン。AR はカット進行中だけ値を持つ(進行外は「—」)。
              その下に報酬点のデータパネル(縦線は CS の線、±の両端は左右の線に揃える)。並びは 肖像 → CS・AR → 報酬点 → パーソナルデータ --}}
@@ -57,7 +57,7 @@
             {{/if}}
             {{/unless}}
         </div>
-        {{!-- 搭乗中のヴィークル(2026-11-28 タブ再編で戦闘タブから移設)。乗っている間だけ出す --}}
+        {{!-- 搭乗中のヴィークル。乗っている間だけ出す --}}
         {{#if boarding}}
         <div class="sidebar-boarding">
             <span class="sidebar-boarding__role">{{boarding.role}}</span>
@@ -170,8 +170,8 @@
         </div>
         {{/if}}
 
-        {{!-- トループ種別と人数/エニグマポイント(troop・フェーズ11-4。features.heads)。
-             種別はドロップダウン「トループ/エニグマ/分身」(Troops.md・2026-07-03 確定)。
+        {{!-- トループ種別と人数/エニグマポイント(troop・features.heads)。
+             種別はドロップダウン「トループ/エニグマ/分身」(Troops.md)。
              heads は HP のように機能しダメージ分減少する(チャート不参照)。
              分身は1点でも被ダメージで消滅するためリソース管理なし＝人数欄を出さない。
              報酬点ボックスの意匠を共有し、入力は報酬点同様の平入力(スピナーなし・幅対策)。 --}}
@@ -186,7 +186,7 @@
                         {{/each}}
                     </select>
                 </div>
-                {{!-- 所有者(取得元)アクター(11-6・Troops.md「事前作成と所有者記録」)。
+                {{!-- 所有者(取得元)アクター(Troops.md「事前作成と所有者記録」)。
                      経験点の出所の紐づけの正本・NPC取得の対象解決(逆引き)・分身の使用回数共有の要 --}}
                 <div class="bounty-edit-row bounty-edit-row--plain">
                     <span class="bounty-section-label">所有者</span>
@@ -201,14 +201,14 @@
                 <div class="troop-owner-view">所有者経験点: {{ownerExpValue}}</div>
                 {{/if}}
                 {{#if (eq system.troopMode "troop")}}
-                {{!-- ワークスを持つトループ(2026-07-03 確定)。所属組織を設定すると名前が
+                {{!-- ワークスを持つトループ。所属組織を設定すると名前が
                      「組織名（スタイル名○レベル）」になる(組織未設定の間は通常のトループ名) --}}
                 <label class="works-flag-row">
                     <input type="checkbox" name="system.hasWorks" {{checked system.hasWorks}}>
                     ワークスを設定
                 </label>
                 {{/if}}
-                {{!-- 分身元は所有者アクターから導出(2026-07-07 確定・テキスト入力は廃止)。
+                {{!-- 分身元は所有者アクターから導出する(テキスト入力はない)。
                      名前は「(所有者名)の分身」に固定される --}}
                 {{#unless (eq system.troopMode "bunshin")}}
                 <div class="bounty-edit-row">

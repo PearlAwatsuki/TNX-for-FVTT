@@ -67,7 +67,7 @@ describe("AE の効果値の式を実行時ボーナスへ反映する", () => {
     expect(actor.effects[0].changes[0].value).toBe("@item.eika.system.levelTotal");
   });
 
-  it("式・数値の行を評価し、重複可でなければ当たった行のうち最も大きい1行を採ってから、同一効果を重複排除する(2026-12-13)", () => {
+  it("式・数値の行を評価し、重複可でなければ当たった行のうち最も大きい1行を採ってから、同一効果を重複排除する", () => {
     const { actor } = fixture();
     actor.effects[0].changes.push({ key: "check.reason", value: "2" });
     actor.effects.push(effect("check.all", "6"));

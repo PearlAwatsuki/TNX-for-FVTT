@@ -1,5 +1,5 @@
 /**
- * 購入判定の純ロジック(16-3)のテスト。
+ * 購入判定の純ロジックのテスト。
  * 正本: llm-wiki/01_Wiki/Game_Rules/Purchase_and_Modification.md「購入判定」
  */
 import { describe, it, expect } from "vitest";
@@ -70,7 +70,7 @@ describe("purchaseCardInfo()（結果カードの購入ブロック）", () => {
             .toEqual({ itemName: "ポケットロン", granted: false, modText: null });
     });
 
-    it("「改造して入手」(16-4)は改造内容を modText で運ぶ", () => {
+    it("「改造して入手」は改造内容を modText で運ぶ", () => {
         expect(purchaseCardInfo({ itemName: "刀", modSpec: { param: "hide", value: 2 } }, { success: true }))
             .toEqual({ itemName: "刀", granted: true, modText: "隠匿値＋2" });
         expect(purchaseCardInfo({ itemName: "住処", modSpec: { param: "appearance", value: -1 } }, { success: true }).modText)
@@ -78,7 +78,7 @@ describe("purchaseCardInfo()（結果カードの購入ブロック）", () => {
     });
 });
 
-describe("decidePreActPurchase()（プレアクト購入の条件・2026-08-31 ユーザー verbatim 2件）", () => {
+describe("decidePreActPurchase()（プレアクト購入の条件）", () => {
     // 正本: 「プレアクト購入はそのキャストの外界以下の購入値を持つアウトフィットを対象に行えます」
     //       「常備化経験点が「-」のアイテムはプレアクト購入できません」
     const pe = { mode: "value", value: 2 };

@@ -42,7 +42,7 @@ describe("CastDataModel.defineSchema()", () => {
     }
   });
 
-  describe("ActorBaseTemplate（カード管理フィールドは User flag へ一本化済み）", () => {
+  describe("ActorBaseTemplate（カード管理フィールドは User flag が持つ）", () => {
     const actorBaseKeys = ["handPileId", "trumpCardPileId"];
     for (const key of actorBaseKeys) {
       it(`schema.${key} を持たない`, () => {
@@ -56,11 +56,11 @@ describe("CastDataModel.defineSchema()", () => {
   });
 
   describe("cast 固有フィールド — 基本", () => {
-    it("player_name フィールドを持たない(フェーズ6-0 で削除)", () => {
+    it("player_name フィールドを持たない", () => {
       expect(schema).not.toHaveProperty("player_name");
     });
 
-    it("playerId フィールドを持たない(フェーズ2-5 で廃止)", () => {
+    it("playerId フィールドを持たない", () => {
       expect(schema).not.toHaveProperty("playerId");
     });
 
@@ -144,7 +144,7 @@ describe("CastDataModel.defineSchema()", () => {
     });
   });
 
-  describe("cast 固有フィールド — weaponRefs (武器の参照宣言・フェーズ10-6)", () => {
+  describe("cast 固有フィールド — weaponRefs (武器の参照宣言)", () => {
     it("weaponRefs は SchemaField で attackItemId / parryItemId(StringField・initial '')を持つ", () => {
       expect(schema.weaponRefs).toBeInstanceOf(MockSchemaField);
       for (const key of ["attackItemId", "parryItemId"]) {

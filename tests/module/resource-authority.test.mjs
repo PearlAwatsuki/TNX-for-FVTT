@@ -1,9 +1,9 @@
 /**
- * 資源整合性の是正(2026-11-27 計画・KI-072〜075)の受入条件。KI-076 は bounty-grant-receipt.test.mjs。
+ * 資源整合性の受入条件。報酬点の配布カードの二重受け取りは bounty-grant-receipt.test.mjs。
  *
- * 方針: 自分が書ける文書は自分で書き、同じ文書の領収記録で冪等にする。書けない文書(作者でない
- * チャットカード)だけ RL に依頼する。RL 不在でも報酬点・用途コストは使える(2026-11-27 ユーザー裁定)。
- * 2クライアントによる同一アクターの完全同時操作は防がない(KI-072 の残存事項)ため、ここでは検証しない。
+ * 自分が書ける文書は自分で書き、同じ文書の領収記録で冪等にする。書けない文書(作者でない
+ * チャットカード)だけ RL に依頼する。RL 不在でも報酬点・用途コストは使える。
+ * 2クライアントによる同一アクターの完全同時操作は防がない(既知の未対応)ため、ここでは検証しない。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPaths, resourceDoc } from "../helpers/resource-documents.mjs";
@@ -39,7 +39,7 @@ function table({ user = player, rl = null, actors = [], messages = [] } = {}) {
 beforeEach(() => { foundry.utils.deepClone = structuredClone; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-describe("報酬点(KI-072)", () => {
+describe("報酬点", () => {
     it("RL 不在でも所有者が支払え、同じ決済IDの再送は二重に減らさない", async () => {
         const actor = actorDoc("a");
         table({ actors: [actor] });
@@ -72,7 +72,7 @@ describe("報酬点(KI-072)", () => {
     });
 });
 
-describe("社会ダメージの報酬点軽減(KI-072)", () => {
+describe("社会ダメージの報酬点軽減", () => {
     const socialRoll = actor => ({ category: "social", cards: [{ value: 8 }],
         targets: [{ uuid: actor.uuid, name: "A", reactionEstablished: true }] });
 
@@ -111,8 +111,8 @@ describe("社会ダメージの報酬点軽減(KI-072)", () => {
     });
 });
 
-describe("用途コスト(KI-074)", () => {
-    it("用途のコストの AR は行動時にその場で減らし、同じ決済の再試行では重ねない(2026-11-27)", async () => {
+describe("用途コスト", () => {
+    it("用途のコストの AR は行動時にその場で減らし、同じ決済の再試行では重ねない", async () => {
         const actor = actorDoc("a");
         table({ actors: [actor] });
         game.combat = { actorArState: () => ({ asMain: false, pending: 0 }) };
@@ -181,7 +181,7 @@ describe("用途コスト(KI-074)", () => {
     });
 });
 
-describe("ダメージの対象行(KI-073)", () => {
+describe("ダメージの対象行", () => {
     const troopRoll = troops => ({ category: "physical", cards: [{ value: 5 }],
         targets: troops.map(t => ({ uuid: t.uuid, name: t.id })) });
     const headsApply = (actor, application, fail = false) => async input => {
@@ -278,7 +278,7 @@ describe("ダメージの対象行(KI-073)", () => {
     });
 });
 
-describe("派生ドロー(KI-075)", () => {
+describe("派生ドロー", () => {
     const woundTarget = () => {
         const target = actorDoc("a");
         target.createEmbeddedDocuments = vi.fn(async (_type, [data]) => {

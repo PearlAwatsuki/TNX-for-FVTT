@@ -106,7 +106,7 @@ describe("WeaponDataModel.defineSchema()", () => {
       });
     }
 
-    it("isthrow は持たない(フェーズ6-2 で isConsumption に一般化して削除)", () => {
+    it("isthrow は持たない(isConsumption が消費アイテムを表す)", () => {
       expect(schema).not.toHaveProperty("isthrow");
     });
 
@@ -121,7 +121,7 @@ describe("WeaponDataModel.defineSchema()", () => {
     expect(schema.FAValue.options.initial).toBe(0);
   });
 
-  describe("ammo (残弾・2026-07-19 再導入: 使用回数とは別資源で同型)", () => {
+  describe("ammo (残弾・使用回数とは別資源で同型)", () => {
     it("uses と同じ形 {isLimit, max, spent} を持つ", () => {
       expect(schema.ammo).toBeInstanceOf(MockSchemaField);
       const el = schema.ammo.fields;
@@ -163,7 +163,7 @@ describe("WeaponDataModel.defineSchema()", () => {
   });
 });
 
-describe("WeaponDataModel identificationKey (フェーズ6-0)", () => {
+describe("WeaponDataModel identificationKey", () => {
   const schema = WeaponDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -172,7 +172,7 @@ describe("WeaponDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("WeaponDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("WeaponDataModel usage template", () => {
   const schema = WeaponDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

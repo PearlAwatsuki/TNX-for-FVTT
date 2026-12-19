@@ -102,7 +102,7 @@ describe("resolveProgressMod()（式評価・@param 注入）", () => {
   });
 });
 
-describe("outfitFieldNumber()（進行修正 outfit の値取り出し・13-7）", () => {
+describe("outfitFieldNumber()（進行修正 outfit の値取り出し）", () => {
   it("直値（NumberField）はそのまま", () => {
     expect(outfitFieldNumber(5)).toBe(5);
     expect(outfitFieldNumber(0)).toBe(0);

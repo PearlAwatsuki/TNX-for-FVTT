@@ -18,7 +18,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const R = (achievement, over = {}) => ({ reactorUuid: `Actor.${achievement}`, reactorName: "R", mode: "other",
     achievement, established: true, ...over });
 
-describe("checkReactionOutcome()（判定へのリアクションの勝敗・6-5）", () => {
+describe("checkReactionOutcome()（判定へのリアクションの勝敗）", () => {
     it("リアクションが無ければ達成値そのまま", () => {
         expect(checkReactionOutcome(12, [])).toEqual({ failed: false, effective: null, achievement: 12 });
     });
@@ -39,7 +39,7 @@ describe("canAcceptCheckReaction()（受付の可否）", () => {
     it("通常の判定・リアクションの判定のカードは受け付けられる", () => {
         expect(canAcceptCheckReaction(base)).toBe(true);
     });
-    it("既にリアクションを受けた判定にも、別のキャラクターがリアクションできる(2026-12-12)", () => {
+    it("既にリアクションを受けた判定にも、別のキャラクターがリアクションできる", () => {
         expect(canAcceptCheckReaction({ ...base, checkReaction: { reactions: [{}], failed: false } })).toBe(true);
     });
     it.each([

@@ -1,6 +1,6 @@
 import { wrapMenu } from "../ui/menu-wrapper.mjs";
 /**
- * @fileoverview アクターシートの右クリックメニュー(2026-09-07 シート基底から移設)。
+ * @fileoverview アクターシートの右クリックメニュー。
  *
  * 技能・アウトフィット・神業・バッドステータス等の行に ContextMenu を張る。シートの状態
  * (編集可否・機能ゲート)を読むためシート自身を受け取るが、描画データの組み立てとは
@@ -70,7 +70,7 @@ export function activateContextMenus(sheet, el) {
         onClick:  header => openItemSheet(header, true)
     };
     // 初期習得技能(基本13技能)の削除保護は、技能をシードされる型(能力値を持つシート)のみ。
-    // エキストラは技能を持たないのが普通のため、置いた技能は自由に削除できる(2026-07-04)
+    // エキストラは技能を持たないのが普通のため、置いた技能は自由に削除できる
     const protectInitial = sheet.sheetFeatures.abilities;
     const deleteOption = {
         label:      "削除",
@@ -110,7 +110,7 @@ export function activateContextMenus(sheet, el) {
     new CM(el, ".style-skills-list .style-skill-row", wrapMenu(skillMenu), { jQuery: false, fixed: true });
     new CM(el, ".skills-list-view .general-skill-display", wrapMenu(skillMenu), { jQuery: false, fixed: true });
 
-    // 技能の組み合わせ(アクター内用途・2026-11-29)のチップ: 技能の行と同じく編集・複製・削除
+    // 技能の組み合わせ(アクター内用途)のチップ: 技能の行と同じく編集・複製・削除
     const comboMenu = [
         { label: "編集", icon: '<i class="fas fa-edit"></i>', visible: () => sheet.isEditable,
           onClick: header => openComboUsage(sheet.actor, header.dataset.usageId) },
@@ -167,9 +167,9 @@ export function activateContextMenus(sheet, el) {
     new CM(el, '.lifepath-item-btn[data-context-menu="lifepath-item"]', wrapMenu(lifepathItemMenu), { jQuery: false, fixed: true });
 
     // バッドステータス/負傷 閲覧モード: 右クリックでメニュー「治療」(ダメージ=負傷・戦闘不能のみ)等。
-    // 左クリックは行動を支払って回復できる BS の回復(2026-11-28 タブ再編・_onRecoverByAction)。
-    // 削除は編集モードの X ボタン(removeBadStatus)のみ(2026-07-09 ユーザー指示)。
-    // 社会の負傷もメニュー対象(2026-07-18 一本化: 治療可否は用途の範囲設定が決める。
+    // 左クリックは行動を支払って回復できる BS の回復(_onRecoverByAction)。
+    // 削除は編集モードの X ボタン(removeBadStatus)のみ。
+    // 社会の負傷もメニュー対象(治療可否は用途の範囲設定が決める。
     // 社会を範囲に持つ専用スタイル技能があれば治療でき、無ければ照合で「技能が無い」になる)
     const isTreatableKind = (kind) => {
         const def = CONDITION_KINDS[kind];

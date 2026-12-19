@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// 武器に準備したオプション(迷彩処理・キルナイン)は「準備した武器による攻撃」に効く(2026-12-14)
+// 武器に準備したオプション(迷彩処理・キルナイン)は「準備した武器による攻撃」に効く
 const { attachedOptionItems } = await import("../../scripts/rules/attack-weapons.mjs");
 const { resolveUsageSettings } = await import("../../scripts/rules/usage-skill-sync.mjs");
 

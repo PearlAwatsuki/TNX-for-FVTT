@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MockArrayField, MockSchemaField } from "../setup.mjs";
 
-// 用途で、切り替えによって非表示になる項目を戻す(2026-12-06 ユーザー方針「例外はありません」)
+// 用途で、切り替えによって非表示になる項目を戻す
 const { hiddenUsageFields, withUsageHiddenResets, usageEnvOf } = await import("../../scripts/rules/usage-hidden-fields.mjs");
 const { UsageTemplate } = await import("../../scripts/data/item/common/usage.mjs");
 
@@ -112,7 +112,7 @@ describe("withUsageHiddenResets()", () => {
     });
 });
 
-describe("消費先「使用武器」の行(2026-12-09)", () => {
+describe("消費先「使用武器」の行", () => {
     it("物理攻撃では資源を残弾に揃える", () => {
         const usage = { type: "physicalAttack", consumeTargets: [
             { type: "item", itemId: "@weapons", resource: "uses", amount: 1 },
@@ -121,7 +121,7 @@ describe("消費先「使用武器」の行(2026-12-09)", () => {
             { type: "item", itemId: "@weapons", resource: "ammo", amount: 1 },
             { type: "item", itemId: "@weaponsFA", resource: "ammo", amount: 1 }]);
     });
-    it("使用武器（個数）の資源は個数に揃える(2026-12-13)", () => {
+    it("使用武器（個数）の資源は個数に揃える", () => {
         const usage = { type: "physicalAttack", consumeTargets: [{ type: "item", itemId: "@weaponsQty", resource: "ammo", amount: 1 }] };
         expect(withUsageHiddenResets(usage).consumeTargets).toEqual([{ type: "item", itemId: "@weaponsQty", resource: "quantity", amount: 1 }]);
     });
@@ -131,7 +131,7 @@ describe("消費先「使用武器」の行(2026-12-09)", () => {
     });
 });
 
-describe("消費行の解決前／解決後(2026-12-13)", () => {
+describe("消費行の解決前／解決後", () => {
     it("判定を行わない用途では解決前に戻す", () => {
         const usage = { type: "declaration", consumeTargets: [{ type: "bounty", itemId: "", resource: "uses", amount: "1", timing: "after" }] };
         expect(withUsageHiddenResets(usage).consumeTargets[0].timing).toBe("before");

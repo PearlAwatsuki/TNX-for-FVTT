@@ -3,7 +3,7 @@ import { formatSkillName, GENERAL_SKILL_SORT_PREFIXES, skillSortPosition } from 
 
 export class TnxSkillUtils {
 
-    /** キャスト一般技能の正規ソート順（正本は identification.mjs・2026-07-19 移設） */
+    /** キャスト一般技能の正規ソート順（正本は identification.mjs） */
     static GENERAL_SKILL_SORT_PREFIXES = GENERAL_SKILL_SORT_PREFIXES;
 
     /**
@@ -52,8 +52,8 @@ export class TnxSkillUtils {
                 "blank":       "-",
                 "none":        "なし",
                 "single":      "単独",
-                // 宣言: 判定を行わない宣言型の「技能：宣言」表記(2026-07-14 復元・選択肢の欠落を
-                // ユーザー指摘。連鎖解決では skillName 以外の値と同じく葉として扱われる)
+                // 宣言: 判定を行わない宣言型の「技能：宣言」表記(連鎖解決では skillName 以外の値と
+                // 同じく葉として扱われる)
                 "declaration": "宣言",
                 "dodge":       "ドッジ",
                 "parry":       "パリー",
@@ -148,7 +148,7 @@ export class TnxSkillUtils {
                 "explanation":        "解説参照",
                 "other":              "その他"
             },
-            // メインプロセス(2026-12-12): 「1メインプロセスに1回」。メインプロセス終了の境界は登場中の全員に起きる
+            // メインプロセス: 「1メインプロセスに1回」。メインプロセス終了の境界は登場中の全員に起きる
             usesType: {
                 "":      "-",
                 "act":   "アクト",
@@ -161,7 +161,7 @@ export class TnxSkillUtils {
 
     /**
      * タイミング配列({value, actionName, processName, timingOther})を表示用ラベルに整形します。
-     * スタイル技能とアウトフィット(フェーズ6-1)で共用。
+     * スタイル技能とアウトフィットで共用。
      * @param {Array|Object} timingList timing 配列(オブジェクトマップも許容)
      * @param {Object} options getSkillOptions()で取得したオプション
      * @returns {string} 「、」区切りの表示ラベル
@@ -218,8 +218,8 @@ export class TnxSkillUtils {
             const name = s.name || "";
 
             if (val === 'skillName') {
-                // name は識別キー(カスケード再設計後)。表示時に辞典から技能名へ都度逆引きし、
-                // 〈〉付与は formatSkillName に一本化(2026-07-18・二重〈〉解消)。未解決は「〈〉」プレースホルダ
+                // name は識別キー。表示時に辞典から技能名へ都度逆引きし、
+                // 〈〉付与は formatSkillName で行う(二重〈〉にしない)。未解決は「〈〉」プレースホルダ
                 const display = resolveComboSkillName(name, skillNames);
                 label = formatSkillName(display) || "〈〉";
             } else if (val === 'other') {
@@ -246,8 +246,8 @@ export class TnxSkillUtils {
             const name = s.name || "";
 
             if (val === 'skillName' || val === 'skillNameAsterisk') {
-                // name は識別キー(カスケード化後)。表示時に辞典から技能名へ都度逆引きし、〈〉付与は
-                // formatSkillName に一本化(2026-07-18)。※は技能名※の印(〈〉の外に付す)
+                // name は識別キー。表示時に辞典から技能名へ都度逆引きし、〈〉付与は
+                // formatSkillName で行う。※は技能名※の印(〈〉の外に付す)
                 const display = resolveComboSkillName(name, skillNames);
                 label = formatSkillName(display) || "〈〉";
                 if (val === 'skillNameAsterisk') label += "※";
@@ -267,7 +267,7 @@ export class TnxSkillUtils {
             return label;
         }).join("");
 
-        // 3. タイミング (Timing) — 整形ロジックは formatTimingLabel に共通化(フェーズ6-1)
+        // 3. タイミング (Timing) — 整形ロジックは formatTimingLabel に共通化
         view.timing = TnxSkillUtils.formatTimingLabel(ensureArray(systemData.timing), options);
 
         // 4. 上限 (Max Level)

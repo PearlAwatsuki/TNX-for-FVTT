@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 
-// ダメージのカードから使う判定(damageModify)の対象は、カードで選んだ対象の行(2026-12-13 計画 タスク13の実機確認で発見)。
+// ダメージのカードから使う判定(damageModify)の対象は、カードで選んだ対象の行。
 // 用途の対象が「単体」でも、トークンのターゲットを求めない
 const ctxMock = vi.hoisted(() => vi.fn(async (actor, item, usage) => ({ actorId: actor.id, type: "skillCheck", skillIds: [item.id],
     sourceItemId: item.id, sourceUsageId: usage._id })));

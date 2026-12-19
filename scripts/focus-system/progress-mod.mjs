@@ -1,16 +1,16 @@
 /**
- * @fileoverview FS判定の進行修正(フェーズ12-5・2026-07-20 確定)。
+ * @fileoverview FS判定の進行修正。
  *
  * 進行修正は固定値のこともあれば、アウトフィットのデータ(例: タップのサイクル数)や
  * アクター側の数値(例: 生命の制御値に係数をかけた値)を参照することもある(ルール4)。
  *
- * **式キーでアイテムを直接指定することはできない**(2026-07-20 ユーザー指摘)——キャラクターが
+ * **式キーでアイテムを直接指定することはできない**——キャラクターが
  * どのタップを装備しているかは FS 側から特定できない。そこで FS は「**何を見るか**」だけを
  * 持ち、解決値を式の `@param` に注入する。係数は式で表す(`@param * 2`)。
  * アクター側も式の直書きにせずプルダウンに統一する(参照元による非対称を作らない)。
  *
  * `source: "outfit"` の実解決(判定者の準備済みアイテムから該当種別を探し、複数なら選ばせる)は
- * **フェーズ13**。ここでは選択肢の提示・保存と、解決値を渡された場合の評価までを担う。
+ * resolveProgressModForActor が行う。ここでは選択肢の提示・保存と、解決値を渡された場合の評価を行う。
  */
 
 import { evaluateFormula } from "../rules/tnx-formula.mjs";
@@ -51,7 +51,7 @@ const ACTOR_GROUPS = Object.freeze([
 
 /**
  * アウトフィット側の参照パラメータ(アイテム種別 → そのアイテムが持つ数値)。
- * 値は「種別.フィールド」の論理キーで、実際のアイテムの解決はフェーズ13 が行う。
+ * 値は「種別.フィールド」の論理キーで、実際のアイテムの解決は resolveProgressModForActor が行う。
  */
 const OUTFIT_GROUPS = Object.freeze([
     { label: "タップ",     params: [
@@ -96,7 +96,7 @@ export function buildProgressModChoices(source) {
 /**
  * 進行修正を評価する。パラメータの解決値は `@param` として式に入る。
  * @param {?{source:string, param:string, formula:string}} mod
- * @param {{paramValue?:number}} [ctx] パラメータの解決値(フェーズ13 が供給する)
+ * @param {{paramValue?:number}} [ctx] パラメータの解決値
  * @returns {Promise<number>} 評価値(評価不能・空は 0)
  */
 export async function resolveProgressMod(mod, { paramValue = 0 } = {}) {
@@ -106,7 +106,7 @@ export async function resolveProgressMod(mod, { paramValue = 0 } = {}) {
 }
 
 /**
- * アイテムのフィールド値を数値化する(進行修正 outfit の実解決・フェーズ13-7)。フィールドの形が
+ * アイテムのフィールド値を数値化する(進行修正 outfit の実解決)。フィールドの形が
  * 不揃い(直値の NumberField・`{mode,value}` の modeValueField・attackField 等)なので、
  * `total`(実効値) → `value` → 直値の順で数値を取り出す。
  * @param {*} raw item.system.<フィールド> の値
@@ -139,7 +139,7 @@ async function pickOutfitItem(items, field) {
 }
 
 /**
- * 進行修正を**判定者アクターに対して**解決する(フェーズ13-7)。source 別に `@param` の解決値を
+ * 進行修正を**判定者アクターに対して**解決する。source 別に `@param` の解決値を
  * 求めてから、既存の `resolveProgressMod`(式評価)へ渡す。
  * - none:   固定値/式(paramValue=0)。
  * - actor:  アクターの system 値。`param` は system 直下のドットパス(例 `reason.total` / `bounty`)。

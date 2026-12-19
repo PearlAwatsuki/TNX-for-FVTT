@@ -3,7 +3,7 @@ import { MockArrayField, MockSchemaField, MockStringField, MockNumberField } fro
 
 const { ExtensibleTemplate, SLOT_KINDS } = await import("../../../../scripts/data/item/common/extensible.mjs");
 
-describe("ExtensibleTemplate.defineSchema() (フェーズ6-2 プール方式)", () => {
+describe("ExtensibleTemplate.defineSchema() (プール方式)", () => {
   const schema = ExtensibleTemplate.defineSchema();
 
   it("スキーマを取得できる", () => {

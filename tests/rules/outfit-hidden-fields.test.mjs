@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-// アウトフィットで、切り替えによって非表示になる項目を戻す(2026-12-06 ユーザー方針「例外はありません」)
+// アウトフィットで、切り替えによって非表示になる項目を戻す
 const { hiddenOutfitFields, isPartlessSystem, isOptionSystem } = await import("../../scripts/rules/outfit-hidden-fields.mjs");
 const { OutfitBaseTemplate } = await import("../../scripts/data/item/common/outfit-base.mjs");
 
@@ -108,7 +108,7 @@ describe("部位「-」とオプションの判定(データモデルと共有)"
     });
 });
 
-describe("武器のダメージ修正の対象条件(2026-12-13)", () => {
+describe("武器のダメージ修正の対象条件", () => {
     it("条件なしなら「有効・無効」と指定を戻す", () => {
         const p = paths({ damageBonusSelfCondition: { kind: "none", mode: "only", key: "x" } }, { type: "weapon" });
         expect(p).toEqual(expect.arrayContaining(["damageBonusSelfCondition.mode", "damageBonusSelfCondition.key"]));
@@ -126,7 +126,7 @@ describe("武器のダメージ修正の対象条件(2026-12-13)", () => {
     });
 });
 
-describe("武器の修正欄のスキーマ(2026-12-13)", () => {
+describe("武器の修正欄のスキーマ", () => {
     it("判定修正・ダメージ修正・重複可・対象条件を持つ", async () => {
         const { WeaponDataModel } = await import("../../scripts/data/item/weapon.mjs");
         const s = WeaponDataModel.defineSchema();

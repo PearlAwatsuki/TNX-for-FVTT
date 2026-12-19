@@ -1,7 +1,7 @@
 /**
- * @fileoverview 経験点配布の純ロジック(フェーズ14-7・正本 Scenario_Progress「経験点取得条件」)。
+ * @fileoverview 経験点配布の純ロジック(正本 Scenario_Progress「経験点取得条件」)。
  *
- * アクト終了後の**半自動配布**(2026-08-08 ユーザー裁定): チェック項目と数値カウントを RL が
+ * アクト終了後の**半自動配布**: チェック項目と数値カウントを RL が
  * 入力→合計を自動計算→確定で各ユーザーの履歴(User flag)へ行を自動追加する。取得条件には
  * 主観的判断が多いため、判定そのものは RL の入力に委ね、集計と記帳だけを自動化する。
  */
@@ -35,10 +35,10 @@ export function calcPlayerExpTotal({ checks = {}, miracleCount = 0, sceneCount =
 }
 
 /**
- * RL の経験点の内訳(2026-08-30 ユーザー是正)。
+ * RL の経験点の内訳。
  *
  * 会場手配(1点)＋「プレイヤーの取得経験点の合計 ÷『3かプレイヤー人数の小さいほう』」(切り捨て)。
- * 従来の「min(PL合計÷3, PL人数)」は誤読(除数が min(3, 人数)であり、商と人数を比べるのではない)。
+ * 除数は min(3, 人数) であり、「min(PL合計÷3, PL人数)」のように商と人数を比べるのではない。
  *
  * @param {{venue?:boolean, playerTotal?:number, playerCount?:number}} args
  * @returns {{playerTotal:number, divisor:number, share:number, total:number}}
@@ -58,8 +58,8 @@ export function calcRlExpBreakdown({ venue = false, playerTotal = 0, playerCount
 
 /**
  * 神業アイテムの消費済み回数(`uses.spent`)の合算。「全て自動で入力する」の神業欄の元
- * (2026-08-30 ユーザー承認)。消費の記帳であって「上手く使った」の判断ではない——上手く
- * なかった分は RL が減らす(半自動の枠内・§4.2)。
+ *。消費の記帳であって「上手く使った」の判断ではない——上手く
+ * なかった分は RL が減らす(半自動の枠内)。
  * @param {Array<{type?:string, system?:object}>} items アクターのアイテム(神業以外は無視)
  * @returns {number}
  */
@@ -71,7 +71,7 @@ export function sumMiracleSpent(items) {
 
 /**
  * 「全て自動で入力する」の1行分。チェックは8種全て ON(よほど厳密に裁定しない限り取得条件は
- * 全て満たされたものとして配布するのがほとんど・2026-08-30 ユーザー言明)。登場シーン数は
+ * 全て満たされたものとして配布するのがほとんど)。登場シーン数は
  * 実数のまま入れる——合計側の上限5(SCENE_EXP_CAP)は calcPlayerExpTotal が掛ける。
  * @param {{miracleCount?:number, sceneCount?:number}} [auto] 採取済みの実測値
  * @returns {{checks:Record<string,boolean>, miracleCount:number, sceneCount:number}}
@@ -91,10 +91,10 @@ export function buildAutoFilledRow({ miracleCount = 0, sceneCount = 0 } = {}) {
 const LATE_NIGHT_CUTOFF_HOUR = 5;
 
 /**
- * 経験点を記帳する日付を `YYYY-MM-DD` で返す(2026-08-15 ユーザー指示・KI-041)。
+ * 経験点を記帳する日付を `YYYY-MM-DD` で返す。
  *
  * **手元(ローカル)の日付**を使う——`toISOString()` は UTC を返すため、JST の午前中の確定が
- * 前日で記帳されていた。記帳は基本的に日付が変わる前に行われるので、通常はその日の日付で正しい。
+ * 前日で記帳されてしまう。記帳は基本的に日付が変わる前に行われるので、通常はその日の日付で正しい。
  * ただし**深夜(5時より前)の確定は前日として扱う**——その時刻の記帳は前日から続いている
  * アクトのものだから。
  *

@@ -6,7 +6,7 @@
  * 既定値を算出し、ベースが入れ替わった際の「必須技能の自動コンボ追加」や「、候補の制限」に必要な情報も返す。
  * Foundry 非依存(テスト可能)。
  *
- * 確定ルール(ユーザー確定):
+ * 確定ルール:
  * - 起点 S の「技能」が単一技能名 X を指す間、X を辿る(例 S→守護天使→心理)。
  * - 「&」結合の複数指定は両方とも必須なので、単一技能名と同じく自動固定の対象(必須グループ)。
  *   「、」結合(任意の複数。どれか1つでよい)は対象外で、候補制限(alternativeComboNames)で扱う。
@@ -166,7 +166,7 @@ function buildResolver(rootItem, skillItems) {
 }
 
 /**
- * 無視する指定技能の実効の集合(2026-12-06): 用途の一覧と、参加した技能の一覧を合わせたもの。
+ * 無視する指定技能の実効の集合: 用途の一覧と、参加した技能の一覧を合わせたもの。
  * 技能は正規化済み({ignoreComboSkills})でも、アイテム({system.ignoreComboSkills})でもよい。
  * @param {Iterable<string>} usageKeys 用途の ignoreComboSkills
  * @param {Array<object>} skills 参加技能
@@ -181,10 +181,10 @@ export function comboIgnoreKeys(usageKeys = [], skills = []) {
 export function resolveUsageSkills(rootItem, skillItems, seedComboIds = [], ignoreComboKeys = []) {
   const { byKey, byId, idOf, candidatesFor, chainOf } = buildResolver(rootItem, skillItems);
   const r = chainOf(rootItem);
-  // 「無視する指定技能」(識別キー・2026-07-10): ここにある技能は seed 連鎖の必須へ引き込まない
+  // 「無視する指定技能」(識別キー): ここにある技能は seed 連鎖の必須へ引き込まない
   // ＝その技能を指定「技能」とするスタイル技能が**単体で**参加できる(指定技能がアクションでも
   // 弾かれない)。〈技能AⅡ〉系の効果の表現。起点(用途の親)自身の連鎖には適用しない(ベース決定の根幹)。
-  // 用途の一覧に、起点と組み合わせた技能が持つ一覧を合わせる(2026-12-06 技能へ)
+  // 用途の一覧に、起点と組み合わせた技能が持つ一覧を合わせる(技能へ)
   const ignoreSet = comboIgnoreKeys(ignoreComboKeys, [rootItem, ...seedComboIds.map(id => byId.get(id))]);
 
   // 必須クロージャ: 起点の連鎖に加え、現在の組み合わせ技能(seed)それぞれの連鎖も推移的に含める

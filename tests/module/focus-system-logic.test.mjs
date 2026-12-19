@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { computeProgressGain } from "../../scripts/rules/focus-system.mjs";
 
-describe("computeProgressGain()（進行判定で獲得する進行値・ルール3+5・13-7）", () => {
+describe("computeProgressGain()（進行判定で獲得する進行値・ルール3+5）", () => {
   it("floor(差分値÷10) の基本（進行修正・支援なし）", () => {
     expect(computeProgressGain(10, 0, 0)).toBe(1);
     expect(computeProgressGain(25, 0, 0)).toBe(2); // floor(2.5)
@@ -15,7 +15,7 @@ describe("computeProgressGain()（進行判定で獲得する進行値・ルー�
     expect(computeProgressGain(5, 0.4, 0)).toBe(0);  // floor(0.5+0.4)=floor(0.9)=0
   });
 
-  it("支援ボーナスは floor の外側（獲得する進行値に +N・ルール5訂正）", () => {
+  it("支援ボーナスは floor の外側（獲得する進行値に +N）", () => {
     expect(computeProgressGain(25, 0, 2)).toBe(4);   // floor(2.5)+2
     expect(computeProgressGain(9, 0, 1)).toBe(1);    // floor(0.9)+1=0+1
     expect(computeProgressGain(25, 1.5, 1)).toBe(5); // floor(4.0)+1

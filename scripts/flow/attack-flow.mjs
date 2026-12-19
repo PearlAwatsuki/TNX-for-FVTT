@@ -1,9 +1,8 @@
 /**
- * @fileoverview 攻撃フロー(フェーズ12-2・正本 Damage_Rules.md / Check_Rules.md「差分値」/
- * Phase_12_Tasks_Detail 12-1 確定設計)。
+ * @fileoverview 攻撃フロー(正本 Damage_Rules.md / Check_Rules.md「差分値」)。
  *
  * attack 用途の起動→命中判定(達成値まで算出・成否保留)→攻撃カード→系統別リアクション→
- * 対決解決→命中確定、までを担う。ダメージ算出は damage-flow.mjs(12-3)へ続く。
+ * 対決解決→命中確定、までを担う。ダメージ算出は damage-flow.mjsへ続く。
  *
  * - 起動: アイテムロール(アクターシート)と使用ボタンの両対応。
  * - 対象: Foundry のターゲット指定を優先→選択ダイアログ→「対象なし」も許容(RL 手動運用)。
@@ -11,14 +10,14 @@
  * - 攻撃カード: 成否保留で投稿し、リアクション導線を系統別に表示(物理=ドッジ/パリー/
  *   リアクションしない・精神/社会=リアクション/リアクションしない)。**解決後はボタン領域を
  *   丸ごと成否表示に置換**(フラグ+renderChatMessageHTML のライブ書き換え=checkRequest と同型)。
- * - パリー: 判定成立なら敗北でも受け値をダメージ軽減へ(parryGuard)。AR−1 は専用の自動化を
- *   廃止(2026-07-12 ユーザー確定)——AR 消費は用途の消費先設定(consumeTargets の
- *   type="actionRank")に一本化され、パリー技能の用途に「AR を消費」を設定して表す。
+ * - パリー: 判定成立なら敗北でも受け値をダメージ軽減へ(parryGuard)。AR−1 の専用の自動化は
+ *   ない——AR 消費は用途の消費先設定(consumeTargets の
+ *   type="actionRank")で行い、パリー技能の用途に「AR を消費」を設定して表す。
  * - 対決: 受動有利=攻撃達成値がリアクション達成値を上回れば命中・同値/未満は攻撃側敗北(攻撃終了)。
- * - リアクションの宣言タイミング・回数の進行管理はフェーズ13(ここでは強制しない)。
+ * - リアクションの宣言タイミング・回数の進行管理はここでは強制しない(戦闘トラッカー側の役割)。
  *
  * 既知の制限: リアクション判定の実行アクターはワールドアクター前提(リンクなしトークンの
- * 合成アクターによるリアクションはフェーズ13 のトラッカー文脈で対応)。
+ * 合成アクターによるリアクションは未対応)。
  */
 
 import { REACTION_METHOD_LABELS } from "../rules/action-qualifications.mjs";
@@ -52,7 +51,7 @@ import { keepTogether, nowrap } from "../chat/chat-text.mjs";
 import { cardField, cardResult } from "../chat/chat-card.mjs";
 
 
-// 攻撃系統の明示表記(2026-07-15 ユーザー指摘: 判定カードで物理/精神/社会攻撃を明示)。
+// 攻撃系統の明示表記(判定カードで物理/精神/社会攻撃を明示)。
 // ※物理攻撃が与えるのは肉体ダメージ(攻撃名とダメージ名がずれるのは物理のみ)。
 import { restoreReactionDefense, reactionEffectPatch } from "../rules/reaction-effects.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
@@ -64,9 +63,8 @@ export const ATTACK_CATEGORY_LABELS = Object.freeze({
     social:   "社会攻撃",
 });
 
-// リアクション導線の表示ラベル(2026-07-18 大改修: ボタン=ドッジ/パリー/リアクション/
-// リアクション（その他）。精神/社会/移動妨害等の系統別タイプ行は「リアクション」1ボタンへ集約され、
-// 新規の resolution は "reaction"/"other" で保存される。系統タイプキーは旧カードの表示互換)。
+// リアクションの解決(resolution)の保存値ごとの表示ラベル。入口は「リアクション」1ボタンで、
+// resolution は "reaction" で保存される。"other" と系統タイプキーは旧カードの表示互換。
 // none=リアクションしない(スキップ=制御値受け・旧カード互換の表示にも使う)
 const MODE_LABELS = Object.freeze({
     ...Object.fromEntries(["dodge", "parry", "mentalReaction", "socialReaction",
@@ -91,18 +89,18 @@ export async function useAttack(item, usage) {
     }
     const category = attackCategoryOf(usage.type) || "physical";
 
-    // 武器解決(物理のみ・2026-07-13 ユーザー確定): **一本目=戦闘タブの「攻撃で使用」**
+    // 武器解決(物理のみ): **一本目=戦闘タブの「攻撃で使用」**
     // (actor.system.weaponRefs.attackItemId・空欄=生身)・用途の weaponRefs は2本目以降の追加分。
     // どちらも無ければ生身(baseAttack)フォールバック。複数武器は攻撃力を合算する
-    // (合算能力の表現・2026-07-09。純ロジックは combineWeaponAttack)。
-    // FA(フルオート)の自動加算は廃止(2026-07-18 ユーザー確定)——FA 値は用途のダメージボーナス式で
-    // 手動参照(@item.<識別キー>.system.FAValueTotal)する。弾数の自動消費も廃止(用途の消費設定のみ)。
+    // (合算能力の表現・純ロジックは combineWeaponAttack)。
+    // FA(フルオート)の自動加算はしない——FA 値は用途のダメージボーナス式で
+    // 手動参照(@item.<識別キー>.system.FAValueTotal)する。弾数の消費は用途の消費設定のみ。
     let weaponAttack = 0, damageType = "", attackSourceName = "", stunCapable = false, weaponDamageType = "";
     let attackWeaponIds = [];
     let attackWeaponItems = [];
     let weaponCanStun = false;
     if (category === "physical") {
-        // 白兵/射撃の区分フラグで使用武器を絞る(2026-07-17 ユーザー確定)。生身(生身書き換え装備・
+        // 白兵/射撃の区分フラグで使用武器を絞る。生身(生身書き換え装備・
         // cyborg 含む)は白兵武器として扱う。射撃攻撃は純粋な生身では行えない=射撃武器フラグの
         // 武器を準備していなければ「準備している武器が無い」扱いで判定不可
         const { weapons: usedWeapons, error } = resolvePhysicalAttackWeapons(actor, usage, item);
@@ -115,8 +113,7 @@ export async function useAttack(item, usage) {
             ui.notifications.warn(`「${referenceWeapon.name}」の攻撃力は解説参照です。解説に従って攻撃属性と数値を設定してください。`);
             return;
         }
-        // 数値は実効値(total=AE込み)を読む(UI 表示と同じ値・素値 value は編集用ベース。
-        // 素値読みで表示と食い違っていたのをユーザー指摘で修正=2026-07-14)
+        // 数値は実効値(total=AE込み)を読む(UI 表示と同じ値・素値 value は編集用ベース)
         const weapons = usedWeapons
             .map(w => ({
                 itemId:      w.id,
@@ -141,62 +138,62 @@ export async function useAttack(item, usage) {
             }));
     }
 
-    // 対象決定(2026-07-18 決定表駆動): 用途の「対決」×「対象」で解決する(レティクル全件・
+    // 対象決定(決定表駆動): 用途の「対決」×「対象」で解決する(レティクル全件・
     // 対象数の自動化はしない)。対象なし群(-/解説参照/その他)は対象のない対決判定へのリアクションへ。
-    // 未ターゲット時のダイアログ/自動セルフは target-resolution に一本化
+    // 未ターゲット時のダイアログ/自動セルフは target-resolution が担う
     const targets = await resolveUsageTargetRefs(actor, usage);
     if (targets === null) return; // 選択ダイアログのキャンセル
 
-    // 参加技能・報酬点・消費・適用効果は判定起動の共通前段で解決する(2026-07-16 一本化。従来この
-    // 経路だけ報酬点ブロック(口座凍結/信用失墜)を読み落としていた)。攻撃対象の決定(上)を先に済ませて
+    // 参加技能・報酬点・消費・適用効果は判定起動の共通前段で解決する(報酬点ブロック(口座凍結/信用失墜)も
+    // ここで読む)。攻撃対象の決定(上)を先に済ませて
     // から呼ぶ=適用効果のターゲット解決が攻撃対象と一致する
-    // 消費先「使用武器」(2026-12-09)はこの攻撃に使う武器の残弾へ解決する
+    // 消費先「使用武器」はこの攻撃に使う武器の残弾へ解決する
     const base = await buildUsageCheckContext(actor, item, usage, { attackWeapons: attackWeaponItems });
     if (!base) return;
 
-    // 弾数の自動消費は廃止(2026-07-18 ユーザー確定): 通常射撃・FA射撃を問わず、弾数の消費は
+    // 弾数の自動消費はしない: 通常射撃・FA射撃を問わず、弾数の消費は
     // 用途の消費設定(残弾・使用武器の残弾)からのみ発生する(buildUsageCheckContext 内で処理済み)。
 
     await TnxCheckFlow.open({
         ...base,
-        // 用途タイプ・武器種別を上書き: usageCheck/timingCheck バフの照合に使う(2026-09-24)
+        // 用途タイプ・武器種別を上書き: usageCheck/timingCheck バフの照合に使う
         usageType:        usage.type,
         usageKind:        "attack",
         attackWeaponKind: category === "physical" ? (usage.attackWeaponKind === "ranged" ? "ranged" : "melee") : null,
         targetValue:  null, // 成否は対決判定カード上で確定(リアクションなし=制御値/対決=相手の達成値)
         targetValueFromUsage: false,
-        usageEffects: null, // 適用効果は攻撃ペイロードで運ぶ(攻撃カード→ダメージカードに一本化)
+        usageEffects: null, // 適用効果は攻撃ペイロードで運ぶ(攻撃カード→ダメージカードの順に引き継ぐ)
         attack: {
             attackerUuid: actor.uuid,
             attackerName: actor.name,
-            targets,   // 命中判定は全対象で共有・postAttackCard が対象ごとの状態へ展開(2026-07-15)
-            isAttack: true,                    // 対決判定カードの攻撃項目を出す(2026-07-17 一般化)
+            targets,   // 命中判定は全対象で共有・postAttackCard が対象ごとの状態へ展開
+            isAttack: true,                    // 対決判定カードの攻撃項目を出す
             usageType: usage.type,
             attackWeaponKind: category === "physical" ? (usage.attackWeaponKind === "ranged" ? "ranged" : "melee") : null,
-            // 対決欄(2026-07-17): リアクション導線の正本(手段行・技能名行・不可マスク)
+            // 対決欄: リアクション導線の正本(手段行・技能名行・不可マスク)
             confrontation: foundry.utils.deepClone(usage.confrontation ?? []),
             category, damageType, weaponDamageType, weaponAttack, attackSourceName,
             damageTypeOptions: usage.damageTypeOptions ?? [],
             damageBonuses: usage.damageBonuses ?? [],
             damageBonusSelf: usage.damageBonusSelf ?? "",
             damageBonusSelfStackable: usage.damageBonusSelfStackable === true,
-            // 対象条件(2026-09-01 承認): 自身の修正値の条件と「ウェットの対象には効果がない」
+            // 対象条件: 自身の修正値の条件と「ウェットの対象には効果がない」
             // (行の条件は damageBonuses の各行が運ぶ)
             damageBonusSelfCondition: usage.damageBonusSelfCondition ?? null,
-            // 攻撃の相手への修正(2026-12-13): 参加した技能・使用武器の欄の行(rules/opposing-mods.mjs)
+            // 攻撃の相手への修正: 参加した技能・使用武器の欄の行(rules/opposing-mods.mjs)
             opposingParryGuardBonuses: usage.opposingParryGuardBonuses ?? [],
             opposingDodgeBonuses: usage.opposingDodgeBonuses ?? [],
             targetDefenceBonuses: usage.targetDefenceBonuses ?? [],
             noEffectVsWet: usage.noEffectVsWet === true,
             sourceItemId: item.id,
             attackWeaponIds,
-            // 修正の行の条件(案9): 攻撃に使った武器がレーザー武器か・“生身”か(生身を書き換える武器を含む)
+            // 修正の行の条件: 攻撃に使った武器がレーザー武器か・“生身”か(生身を書き換える武器を含む)
             attackWeaponLaser: attackWeaponItems.some(w => readFlag(w.system, "isLaser")),
             attackWeaponFlesh: category === "physical"
                 && (!attackWeaponItems.length || attackWeaponItems.some(w => readFlag(w.system, "isFleshChange"))),
             weaponCanStun,
             stunCapable,
-            stunDeclared: false,               // 判定ダイアログのトグルで宣言される(2026-07-15)
+            stunDeclared: false,               // 判定ダイアログのトグルで宣言される
             skillLabel: base.skillLabel,
             usageName: usageDisplayName(usage, item.name),
             usageEffects: base.usageEffects,   // 付与効果ペイロード(null=効果なし)。攻撃カードのフラグへ
@@ -205,7 +202,7 @@ export async function useAttack(item, usage) {
 }
 
 /**
- * 非攻撃の対決判定を起動する(2026-07-17 一般化)。対決欄に有効行のある判定タイプ
+ * 非攻撃の対決判定を起動する。対決欄に有効行のある判定タイプ
  * (判定/移動/離脱)が対象で、攻撃カードを一般化した対決判定カード(成否保留・対決欄由来の
  * リアクション導線)へ乗せる。攻撃専用項目(武器・ダメージ)は出さない。
  * 移動文脈(openExtra.movement)は対決判定カードに畳み込む(達成値÷10 段階を条件表示)。
@@ -219,8 +216,8 @@ export async function useOpposedCheck(item, usage, openExtra = {}) {
         ui.notifications.warn("対決判定はアクターが所持しているアイテムからのみ使用できます。");
         return;
     }
-    // 対象: 攻撃と同じ決定表駆動(2026-07-18)。対象なし群(移動・離脱の既定=対象「-」等)は
-    // 対象要求をせず、カード上のオープンなリアクション導線で受ける(KI-030 是正)
+    // 対象: 攻撃と同じ決定表駆動。対象なし群(移動・離脱の既定=対象「-」等)は
+    // 対象要求をせず、カード上のオープンなリアクション導線で受ける
     const targets = await resolveUsageTargetRefs(actor, usage);
     if (targets === null) return;
 
@@ -228,14 +225,14 @@ export async function useOpposedCheck(item, usage, openExtra = {}) {
     if (!base) return;
 
     // 移動文脈は対決判定カードのペイロードへ畳み込む(ctx.movement のままだと _execute が
-    // 移動カード側の分岐に入るため。非対決の移動は従来どおり移動カード)
+    // 移動カード側の分岐に入るため。非対決の移動は移動カード)
     const { movement, ...restExtra } = openExtra;
 
     await TnxCheckFlow.open({
         ...base,
         targetValue:  null, // 成否は対決判定カード上で確定(対決=相手の達成値)
         targetValueFromUsage: false,
-        usageEffects: null, // 適用効果はペイロードで運ぶ(攻撃カードと同じ一本化)
+        usageEffects: null, // 適用効果はペイロードで運ぶ(攻撃カードと同じ)
         attack: {
             attackerUuid: actor.uuid,
             attackerName: actor.name,
@@ -261,12 +258,12 @@ export async function useOpposedCheck(item, usage, openExtra = {}) {
 /**
  * 命中判定完了後に攻撃カードを投稿する(通常の結果カードの代わり)。
  * 成否は保留(state=pending)し、リアクション導線をカード上で提供する。
- * recheckCtx: 再判定用スナップショット(あればカードに「再判定」ボタンが出る・2026-07-11)。
+ * recheckCtx: 再判定用スナップショット(あればカードに「再判定」ボタンが出る)。
  */
 export async function postAttackCard({ payload, result, suit, cardCheckValue = null, card, fromDeck, trumpUsed, suitMismatch, checkSources = [], recheckCtx = null, isRecheck = false }) {
     const attacker = await fromUuid(payload.attackerUuid).catch(() => null);
 
-    // 全体の状態(命中判定は全対象で共有・2026-07-15 複数対象一括): ファンブル/スート不一致は
+    // 全体の状態(命中判定は全対象で共有・複数対象一括): ファンブル/スート不一致は
     // 判定全体が失敗。対象なしは open。それ以外は対象ごとに解決(active)
     let state;
     if (result.fumble) state = "fumble";
@@ -274,13 +271,13 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
     else if (!(payload.targets?.length)) state = "open";
     else state = "active";
 
-    // 移動(2026-07-19 ユーザー確定): 達成値が10に満たない(=0段階)場合はその時点で**移動失敗=
+    // 移動: 達成値が10に満たない(=0段階)場合はその時点で**移動失敗=
     // 判定失敗扱い**(移動を妨害するまでもないため)。リアクション導線も出さない
     const movementFailed = !!payload.movement && !result.fumble && !suitMismatch
         && movementStagesFromAchievement(Number(result.achievement) || 0) === 0;
     if (movementFailed) state = "failed";
 
-    // リアクション導線の有無は対決欄が正(2026-07-17 ユーザー確定)。「-」「なし」だけの攻撃は
+    // リアクション導線の有無は対決欄が正。「-」「なし」だけの攻撃は
     // 対決判定にならない=対象は制御値で確定する(リアクション不能)
     const opposed = isOpposedConfrontation(payload.confrontation);
 
@@ -293,32 +290,32 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
             achievement: result.achievement, insensibleBy: result.insensibleBy }));
     }
 
-    // ダメージカードは命中判定のカードとは別に出す(Damage_Rules 2026-07-08)ため、攻撃カードは
+    // ダメージカードは命中判定のカードとは別に出す(Damage_Rules)ため、攻撃カードは
     // ダメージ値を持たない(damageRolled=ダメージ・カードを出したかのみ)
     const flags = {
         ...payload,
         targets,        // 対象ごとの状態(payload.targets の素の {uuid,name} を上書き)
         state,
         achievement: result.achievement,
-        // 判定に使用したカードの値(N◎VA数字・式の @card 用。21固定は A の数字=11・2026-07-11)
+        // 判定に使用したカードの値(N◎VA数字・式の @card 用。21固定は A の数字=11)
         cardValue: cardCheckValue === "FIXED_21" ? 11 : (Number.isFinite(cardCheckValue) ? cardCheckValue : 0),
         suit,
         damageRolled: false,
-        // 《不可知》(17-6): この行動には神業以外のリアクション(カバー含む)ができない。ダメージカードへも運ぶ
+        // 《不可知》: この行動には神業以外のリアクション(カバー含む)ができない。ダメージカードへも運ぶ
         ...(result.insensibleBy ? { insensibleBy: result.insensibleBy } : {}),
-        // 移動失敗(達成値10未満・2026-07-19): 成否バナーの文言判別用
+        // 移動失敗(達成値10未満): 成否バナーの文言判別用
         ...(movementFailed ? { failedReason: "movement" } : {}),
-        // 対象なしの対決(移動・離脱・「判定」の対決等・2026-07-18 任意・複数化): カード上の
+        // 対象なしの対決(移動・離脱・「判定」の対決等・任意・複数化): カード上の
         // 「リアクション」ボタンを任意のキャラクターがクリックする(キャラごとに1回)。
         // 結果=成立したリアクションの最高達成値1件のみ。明示の確定操作は無い(ライブ成否)。
-        // 判定の結果(ファンブル・スート不一致・移動失敗)によらず器を敷く(2026-12-12 計画 タスク9)
+        // 判定の結果(ファンブル・スート不一致・移動失敗)によらず器を敷く
         ...(opposed && !(payload.targets?.length) && !result.insensibleBy
             ? { openReactions: [] } : {}),
     };
 
     const content = await buildAttackCardContent({ payload, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck });
 
-    // リアクションカードの事前一括投稿は廃止(2026-07-18 大改修): 入口は対象リストの名前クリック
+    // リアクションカードの事前一括投稿はしない: 入口は対象リストの名前クリック
     // (本人/代理ダイアログ)・オープンは「リアクション」ボタン。カードはリアクションすると決めた
     // キャラクターの分だけ、シークレット(GM＋本人)で都度作成される(createReactionCard)。
     return ChatMessage.create({
@@ -329,9 +326,9 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
                 // 対決読み取り等の互換のため通常判定と同じ checkResult も持たせる
                 checkResult: { actorId: attacker?.id ?? "", result },
                 attackCheck: flags,
-                // 用途の適用効果(あれば)。攻撃カードに「効果を適用」ボタンを出す(2026-07-10)
+                // 用途の適用効果(あれば)。攻撃カードに「効果を適用」ボタンを出す
                 ...(payload.usageEffects ? { usageEffects: payload.usageEffects } : {}),
-                // 再判定(あれば)。攻撃カードに「再判定」ボタンを出す(2026-07-11)
+                // 再判定(あれば)。攻撃カードに「再判定」ボタンを出す
                 ...(recheckCtx ? { checkRecheck: recheckCtx } : {}),
             },
         },
@@ -352,14 +349,14 @@ async function buildReactionCardContent({ attackerName, targetName, category, su
             isAttack,
             suit, suitSymbol: suitSymbolOf(suit),
             achievement,
-            // 代理リアクション(2026-07-18): リアクターを明示(本人のときは自明なので出さない)
+            // 代理リアクション: リアクターを明示(本人のときは自明なので出さない)
             reactorName: isSelf ? "" : reactorName,
         }
     );
 }
 
 /**
- * 解決済みリアクションカード(=リアクション判定の結果カード)の本文を構築する(2026-07-19 基底化)。
+ * 解決済みリアクションカード(=リアクション判定の結果カード)の本文を構築する。
  * 判定結果カードの基底(buildCheckCardContext=カード値・能力値・報酬点・判定ボーナス等の内訳)に
  * 対決情報(攻撃者→対象・攻撃達成値・リアクション手段)を足す。初回解決(completeReactionFromCheck)と
  * 再判定の置き換え着地(_applyRecheckReplacement)で共用。差分値・成否バナーは flags からのライブ描画。
@@ -389,10 +386,10 @@ export async function buildReactionResultContent({ reactionFlags, mode, skillLab
 }
 
 /**
- * シークレットリアクションカードを作成する(対象ありの対決・2026-07-18 新フロー)。クリックした
+ * シークレットリアクションカードを作成する(対象ありの対決・新フロー)。クリックした
  * ユーザーと GM のみに whisper され、解決時に結果カード化して全体公開される。リアクター(実行
  * アクター)は作成時に固定する。対象のない対決判定へのリアクションはカードを挟まず直接起動する
- * (handleOpenReactionClick・2026-07-19 ユーザー是正)。
+ * (handleOpenReactionClick)。
  * @param {ChatMessage} attackMsg 対決判定カード
  * @param {number} targetIndex attackCheck.targets のインデックス
  * @param {Actor} reactor リアクター
@@ -422,7 +419,7 @@ export async function createReactionCard(attackMsg, targetIndex, reactor, isSelf
     await ChatMessage.create({
         content,
         speaker: ChatMessage.getSpeaker({ actor: reactor }),
-        // シークレット(GM＋クリックしたユーザー・2026-07-18 ユーザー確定)。解決時に whisper 解除で公開
+        // シークレット(GM＋クリックしたユーザー)。解決時に whisper 解除で公開
         whisper: [...new Set([...gmIds, game.user.id])],
         flags: { [SYSTEM_ID]: { attackReaction: {
             attackMessageId: attackMsg.id, targetIndex,
@@ -437,9 +434,8 @@ export async function createReactionCard(attackMsg, targetIndex, reactor, isSelf
 }
 
 /**
- * 対決判定カードの本文を構築する(新規投稿と再判定の置き換え着地で共用・2026-07-14 抽出)。
- * 判定結果カードの基底(buildCheckCardContext)に攻撃情報を足す形式(2026-07-19 基底化=従来は
- * カード値・能力値・報酬点・判定ボーナス等の内訳を独自設計で落としていた)。
+ * 対決判定カードの本文を構築する(新規投稿と再判定の置き換え着地で共用)。
+ * 判定結果カードの基底(buildCheckCardContext)に攻撃情報を足す形式(カード値・能力値・報酬点・判定ボーナス等の内訳を含む)。
  * 状態領域(成否・ボタン群)は flags からのライブ描画(renderAttackCard)のため本文には含まれない。
  */
 export async function buildAttackCardContent({ payload, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources = [], isRecheck = false }) {
@@ -448,7 +444,7 @@ export async function buildAttackCardContent({ payload, result, suit, card, from
         {
             ...buildCheckCardContext({
                 skillLabel: payload.skillLabel,
-                // 攻撃=系統表記・非攻撃の対決判定=用途タイプのラベル(移動/離脱/判定・2026-07-17 一般化)
+                // 攻撃=系統表記・非攻撃の対決判定=用途タイプのラベル(移動/離脱/判定)
                 typeLabel: payload.isAttack === false
                     ? (USAGE_TYPE_LABELS[payload.usageType] ?? "判定")
                     : (ATTACK_CATEGORY_LABELS[payload.category] ?? payload.category),
@@ -458,7 +454,7 @@ export async function buildAttackCardContent({ payload, result, suit, card, from
             isPhysical:    payload.category === "physical",
             attackSourceName: payload.attackSourceName,
             attackLabel:   formatAttackLabel(payload.damageType, payload.weaponAttack),
-            // 移動固有の追加情報(2026-07-19 是正): 使用ヴィークル=攻撃力と同じ計算行スロット。
+            // 移動固有の追加情報: 使用ヴィークル=攻撃力と同じ計算行スロット。
             // 段階数は renderAttackCard が達成値の直下へライブ挿入(事後修正・再判定に追随)
             vehicleName: payload.movement?.vehicleName ?? "",
         }
@@ -467,7 +463,7 @@ export async function buildAttackCardContent({ payload, result, suit, card, from
 
 /**
  * 再判定(置き換え着地)で、共有された攻撃達成値の再ロールを対象リスト全体へ反映する
- * (2026-07-15 複数対象一括)。命中判定は全対象で共有のため、対象ごとに保存済みの相手値で
+ * (複数対象一括)。命中判定は全対象で共有のため、対象ごとに保存済みの相手値で
  * 成否・差分を再解決する(リアクションのやり直しはしない=resolveAttackRecheckState)。
  * 仕切り直し(pending へ戻る)対象は、対決系の保存値を初期化し、新スートの制御値を取り直す。
  * @param {Array<object>} prevTargets 元の attackCheck.targets
@@ -480,7 +476,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
     const out = [];
     for (const original of (prevTargets ?? [])) {
         const t = restoreReactionDefense(original);
-        // 新形式(複数リアクション併存・2026-07-18): 解決の進んだ対象(決断済み or リアクションあり)は
+        // 新形式(複数リアクション併存): 解決の進んだ対象(決断済み or リアクションあり)は
         // リアクションをやり直さず、保存済みの防御要素で新しい攻撃値に対して再合成する
         const hasComposite = Array.isArray(t.reactions) && (t.reactions.length || t.selfDecision);
         if (!wholeFail && hasComposite) {
@@ -511,7 +507,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
             nt.parryGuard = 0;
             nt.damageReduction = 0;
             nt.reactionEstablished = false; // リアクション自体をやり直すため成立も初期化
-            nt.selfDecision = null;         // 本人の決断・併存リアクションも仕切り直す(2026-07-18)
+            nt.selfDecision = null;         // 本人の決断・併存リアクションも仕切り直す
             nt.reactions = [];
             if (next.controlOnly) Object.assign(nt, noReactionOutcome(next.achievement, nt.controlValue, next.isAttack));
         }
@@ -521,7 +517,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
 }
 
 /**
- * 攻撃カードの対象の行を作る(投稿時と、対象の変更で加えた対象で共用・6-4)。
+ * 攻撃カードの対象の行を作る(投稿時と、対象の変更で加えた対象で共用)。
  * @param {{uuid:string, name:string, vehicleRoute?:object}} t 対象の参照
  * @param {{state:string, suit:string, isAttack:boolean, opposed:boolean, achievement:number, insensibleBy?:object}} ctx
  * @returns {Promise<object>}
@@ -536,17 +532,17 @@ async function initialTargetEntry(t, { state, suit, isAttack, opposed, achieveme
         state: (state === "fumble" || state === "miss") ? "miss" : "pending",
         resolution: null, reactionAchievement: null, diff: null, parryGuard: 0,
         // リアクション判定の成立(一般定義=ファンブル/スート不一致でなければ成立・勝敗不問・
-        // Check_Rules「判定の成立」)。社会ダメージの報酬点軽減の起動条件(2026-07-17。
-        // 2026-07-18 裁定: 代理の成立でも開く=resolveTargetDefense が導出)
+        // Check_Rules「判定の成立」)。社会ダメージの報酬点軽減の起動条件
+        // (代理の成立でも開く=resolveTargetDefense が導出)
         reactionEstablished: false,
-        // 複数リアクション併存(2026-07-18): 本人の決断(null=未決断/reacted/skipped)と
-        // 本人＋代理のリアクション要素。state 等の従来フィールドは resolveTargetDefense の導出値
+        // 複数リアクション併存: 本人の決断(null=未決断/reacted/skipped)と
+        // 本人＋代理のリアクション要素。state 等の既存フィールドは resolveTargetDefense の導出値
         selfDecision: null,
         reactions: [],
     };
-    // 非対決(対決欄なし)の攻撃: リアクション不能=制御値で即確定(2026-07-17 ユーザー確定)。
+    // 非対決(対決欄なし)の攻撃: リアクション不能=制御値で即確定。
     // 非攻撃の対決判定は useOpposedCheck が対決欄ありのときだけ通すためここには来ない。
-    // 《不可知》(17-6)の行動も同じ=「制御値のみが有効」(神業の回避は確定後もカードの回避で行える)
+    // 《不可知》の行動も同じ=「制御値のみが有効」(神業の回避は確定後もカードの回避で行える)
     if (entry.state === "pending" && (!opposed || insensibleBy)) {
         Object.assign(entry, noReactionOutcome(achievement, entry.controlValue, isAttack));
     }
@@ -559,7 +555,7 @@ function noReactionOutcome(achievement, controlValue, isAttack) {
 }
 
 /**
- * 再判定後、未解決(pending)の個別リアクションカードを新しい攻撃値へ追従させる(2026-07-15)。
+ * 再判定後、未解決(pending)の個別リアクションカードを新しい攻撃値へ追従させる。
  * 攻撃全体が失敗(ファンブル/スート不一致)へ転じたときはリアクションの余地がないため未解決カードを
  * 削除する。解決済みカードは公開済みのため触らない。攻撃カードの author(=攻撃者)か GM が呼ぶ。
  * @param {ChatMessage} attackMessage 攻撃カード
@@ -590,7 +586,7 @@ export async function refreshReactionCardsAfterRecheck(attackMessage, next) {
 
 // ─── 攻撃カードのライブ描画(renderChatMessageHTML・tnx.mjs から登録) ─────────────
 
-/** 対決判定カード(旧・攻撃カード)の状態領域を flags から描画する(未解決=ボタン群/解決後=成否表示に置換)。 */
+/** 対決判定カード(攻撃カード)の状態領域を flags から描画する(未解決=ボタン群/解決後=成否表示に置換)。 */
 export function renderAttackCard(message, html) {
     const f = message.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
@@ -599,9 +595,9 @@ export function renderAttackCard(message, html) {
     area.replaceChildren();
 
     const esc = foundry.utils.escapeHTML;
-    // 攻撃でしか必要のない項目は攻撃時のみ表示(2026-07-17 一般化・旧カードはフラグ無し=攻撃)
+    // 攻撃でしか必要のない項目は攻撃時のみ表示(旧カードはフラグ無し=攻撃)
     const isAttack = f.isAttack !== false;
-    // RL 任意ダメージの「ダメージ算出前」中間カード(2026-07-24): 判定を経由しないため制御値等の
+    // RL 任意ダメージの「ダメージ算出前」中間カード: 判定を経由しないため制御値等の
     // 判定由来表示を出さない。対象リスト・カバー導線・ダメージボタンは通常の攻撃カードと同じ描画。
     const isRl = !!f.rlGrant;
     const failWord = isAttack ? "攻撃失敗" : "判定失敗";
@@ -614,8 +610,8 @@ export function renderAttackCard(message, html) {
     const addVerdict = (cls, icon, label) =>
         area.appendChild(cardResult(`<i class="fas ${icon}"></i> ${label}`, { modifier: cls }));
 
-    // 移動: 段階数=主情報を**達成値の直下**へ総計行と同じ強調でライブ挿入する(2026-07-19 是正。
-    // f.achievement 由来のため事後修正・再判定に追随。使用ヴィークル行は本文=基底へ焼き込み済み)。
+    // 移動: 段階数=主情報を**達成値の直下**へ総計行と同じ強調でライブ挿入する
+    // (f.achievement 由来のため事後修正・再判定に追随。使用ヴィークル行は本文=基底へ焼き込み済み)。
     // 全体失敗(移動失敗・対決敗北)は 0 段階。ファンブルは計算セクション自体が無いため挿入なし
     if (f.movement) {
         const totalRow = html.querySelector(".tnx-card__section .tnx-card__field--total");
@@ -627,19 +623,19 @@ export function renderAttackCard(message, html) {
         }
     }
 
-    // 理由は注記の段に分ける(成否の語に括弧書きで繋ぐと、狭いカードで括弧の途中から折れる・2026-09-06)
+    // 理由は注記の段に分ける(成否の語に括弧書きで繋ぐと、狭いカードで括弧の途中から折れる)
     const reason = (t) => `<span class="tnx-card__result-note">${t}</span>`;
-    // ファンブル・スート不一致でも、対象の一覧とボタンは続けて出す(2026-12-12 計画 タスク9)
+    // ファンブル・スート不一致でも、対象の一覧とボタンは続けて出す
     if (f.state === "fumble") addVerdict("tnx-card__result--fumble", "fa-skull", `ファンブル！${reason(failWord)}`);
     if (f.state === "miss") {
         addVerdict("tnx-card__result--failure", "fa-times",
             `${failWord}${reason(`${nowrap("スート不一致")}・${nowrap("判定不成立")}`)}`);
     }
-    // 全体失敗: 移動失敗(達成値10未満=0段階・2026-07-19)／攻撃を失敗させる・対決敗北(リアクション成功)。
+    // 全体失敗: 移動失敗(達成値10未満=0段階)／攻撃を失敗させる・対決敗北(リアクション成功)。
     // 対象一覧は下に続けて表示する
     if (f.state === "failed") {
         // 理由は**注記の段**に分ける(成否の語に括弧書きで繋ぐと、狭いカードで括弧の途中から折れる)。
-        // 神業による打ち消し(17-2)は打ち消した神業の名前で帰属を示す
+        // 神業による打ち消しは打ち消した神業の名前で帰属を示す
         addVerdict("tnx-card__result--failure", "fa-times",
             f.failedReason === "movement" ? "移動失敗"
                 : f.failedReason === "negated"
@@ -647,13 +643,13 @@ export function renderAttackCard(message, html) {
                     : f.movement ? `移動失敗${reason("リアクションによる")}`
                         : `${failWord}${reason("リアクションによる")}`);
     }
-    // 移動は妨害されないこともある=能動側の判定が成功した時点で移動成功が既定(2026-07-19 ユーザー確定)。
+    // 移動は妨害されないこともある=能動側の判定が成功した時点で移動成功が既定。
     // リアクション確定前でも「移動成功」を表示し、妨害が勝ったときだけ失敗へ覆す(離脱は対象外)
     if (f.movement && f.state === "open") {
         addVerdict("tnx-card__result--success", "fa-check", "移動成功");
     }
 
-    // 目標リスト(D&D 風・2026-07-15 複数対象一括 → 2026-07-18 大改修): 各対象の防御値と解決結果を
+    // 目標リスト(D&D 風・複数対象一括): 各対象の防御値と解決結果を
     // 表示する。**対象の名前クリックがリアクションの入口**(本人=決定/スキップのダイアログ・
     // 他者=代理確認ダイアログ→シークレットリアクションカード)。複数リアクションはサブ行で列挙し、
     // メイン行には適用(最高達成値)の1件を表示する。
@@ -681,14 +677,14 @@ export function renderAttackCard(message, html) {
             const verdictBase = t.state === "hit" ? (isAttack ? "命中" : "成功")
                 : (t.state === "miss" ? (isAttack ? "回避/失敗" : "失敗") : "リアクション待ち");
             const verdict = verdictBase;
-            // 制御値は出さない(結果が出れば自明・2026-09-06 ユーザー指示)
+            // 制御値は出さない(結果が出れば自明)
             const noneText = (isRl || isAttack) ? "" : "リアクションなし";
             // 解決の手段が無い対象(リアクション待ち・ファンブル/スート不一致の攻撃の対象)は値を出さない
             const valueText = t.state === "pending" || !t.resolution
                 ? ""
                 : (t.resolution === "areaCover"
                     ? "範囲攻撃へのリアクション"
-                    // 神業による回避(《脱出》・17-2): 由来の神業名で示す(達成値を持たない)
+                    // 神業による回避(《脱出》): 由来の神業名で示す(達成値を持たない)
                     : t.resolution === "miracleEvade"
                         ? `${t.evadedBy?.name ?? "神業"}による回避`
                         : t.resolution === "none"
@@ -700,7 +696,7 @@ export function renderAttackCard(message, html) {
                 + `<span class="tnx-attack-target__verdict">${verdict}</span>`);
             row.prepend(targetIncludeBox(message, f, ti));
             list.appendChild(row);
-            // 回避(神業《脱出》・17-2): 回避待ち中は対象行クリックが回避の発動点。モードの判定は同期で
+            // 回避(神業《脱出》): 回避待ち中は対象行クリックが回避の発動点。モードの判定は同期で
             // 行い、既存のリアクション入口(下のクリック)へ流さない。モード外は素通り
             row.addEventListener("click", (ev) => {
                 if (!TnxCheckFlow.peekAchievementAction("evade")) return;
@@ -708,7 +704,7 @@ export function renderAttackCard(message, html) {
                 import("./miracle-flow.mjs").then(({ handleAttackEvadeClick }) => handleAttackEvadeClick(message, ti));
             }, { capture: true });
 
-            // 併存リアクションのサブ行(2026-07-18): 2件以上、または代理1件のとき、各リアクションを
+            // 併存リアクションのサブ行: 2件以上、または代理1件のとき、各リアクションを
             // 「手段（リアクター名） 達成値N/不成立」で列挙(対象名は繰り返さない)。
             // 本人スキップ＋代理ありのときは放棄(制御値受け)もサブ行で明示する
             const reactions = t.reactions ?? [];
@@ -732,9 +728,9 @@ export function renderAttackCard(message, html) {
                 }
             }
 
-            // 対象行クリック(2026-07-18 大改修)=リアクションの入口。締切=ダメージカード。非対決(制御値即確定)は
-            // 入口なし。判定の結果では閉じない(2026-12-12 計画 タスク9)。カバーは「カバーリング」ボタン(タスク11)
-            // 《不可知》(17-6): 神業以外のリアクションの入口を出さない(回避の神業は上の捕捉で生きる)
+            // 対象行クリック=リアクションの入口。締切=ダメージカード。非対決(制御値即確定)は
+            // 入口なし。判定の結果では閉じない。カバーは「カバーリング」ボタン
+            // 《不可知》: 神業以外のリアクションの入口を出さない(回避の神業は上の捕捉で生きる)
             if (!f.damageRolled && isOpposedConfrontation(f.confrontation) && !f.insensibleBy) {
                 row.classList.add("tnx-attack-clickable");
                 row.addEventListener("click", () => handleTargetRowReactionClick(message, ti));
@@ -746,7 +742,7 @@ export function renderAttackCard(message, html) {
         if (isAttack) addLine("tnx-attack-pending-note", "対象なし（ダメージ算出は対象を選択して行います）");
     }
 
-    // 対象のない対決判定へのリアクション(2026-07-18 任意・複数化): 「リアクション」ボタンを
+    // 対象のない対決判定へのリアクション(任意・複数化): 「リアクション」ボタンを
     // 任意のキャラクターがクリックする(キャラごとに1回)。結果=成立の最高達成値1件のみを
     // 「最終的な目標値」として表示し、成否はライブ導出(明示の確定操作は無い)。
     // 自分(識別アクター)が未リアクションなら結果とボタンを併置・リアクション済みなら結果のみ
@@ -758,11 +754,11 @@ export function renderAttackCard(message, html) {
             const addRow = (label, value) => calc.appendChild(cardField(esc(label), esc(String(value))));
             addRow("リアクション", `${MODE_LABELS[effective.mode] ?? "対決"}（${effective.reactorName ?? "?"}）`);
             addRow("リアクション達成値", effective.achievement ?? 0);
-            // 移動は上の「移動成功」バナーが常設のため対決勝利の重複表示はしない(2026-07-19)
+            // 移動は上の「移動成功」バナーが常設のため対決勝利の重複表示はしない
             if (!["failed", "fumble", "miss"].includes(f.state) && !f.movement) addVerdict("tnx-card__result--success", "fa-check", `判定成功${reason("対決勝利")}`);
         }
     } else if (f.openReaction) {
-        // 旧形式(先着1件・2026-07-17)の解決済みカードの表示互換
+        // 旧形式(先着1件)の解決済みカードの表示互換
         const o = f.openReaction;
         if (o.resolved && o.mode) {
             const calc = html.querySelector(".tnx-card__section") ?? area;
@@ -774,7 +770,7 @@ export function renderAttackCard(message, html) {
     }
 
     // 「リアクション」(対決判定のカード): 対象の有無・判定の結果によらず、ダメージカードを出す前まで出す
-    // (2026-12-12 計画 タスク9)。右クリックメニュー「この判定にリアクションを行う」も同じ条件・同じ処理(タスク10)
+    //。右クリックメニュー「この判定にリアクションを行う」も同じ条件・同じ処理
     if (canShowCardReaction(f)) {
         const wrap = document.createElement("div");
         wrap.className = "tnx-reaction-actions";
@@ -796,8 +792,8 @@ export function renderAttackCard(message, html) {
         area.appendChild(wrap);
     }
 
-    // カバーリング(攻撃のみ・2026-12-12 計画 タスク11): ダメージカードを出す前なら常に出し、誰でも押せる。
-    // 《不可知》(17-6)の行動はカバーもできないので出さない
+    // カバーリング(攻撃のみ): ダメージカードを出す前なら常に出し、誰でも押せる。
+    // 《不可知》の行動はカバーもできないので出さない
     if (isAttack && !f.damageRolled && !f.insensibleBy) {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -807,14 +803,14 @@ export function renderAttackCard(message, html) {
         area.appendChild(btn);
     }
 
-    // ダメージカードを出す(攻撃のみ): 判定の結果・対象の有無によらず、出す前なら出す(2026-12-12 計画 タスク9)
+    // ダメージカードを出す(攻撃のみ): 判定の結果・対象の有無によらず、出す前なら出す
     if (isAttack) {
         if (!f.damageRolled) {
-            // 誰でも押せる(2026-12-12)。カードは押した人の手札か山札から出す
+            // 誰でも押せる。カードは押した人の手札か山札から出す
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "tnx-chat-btn tnx-attack-damage-btn";
-            // RL 固定モードはカードを出さず値を算出する＝文言を分ける(カードモード・通常攻撃は従来どおり)
+            // RL 固定モードはカードを出さず値を算出する＝文言を分ける(カードモード・通常攻撃は別の文言)
             btn.innerHTML = isRl && f.rlGrant?.mode === "fixed"
                 ? '<i class="fas fa-burst"></i> ダメージを算出'
                 : '<i class="fas fa-clone"></i> ダメージカードを出す';
@@ -830,7 +826,7 @@ export function renderAttackCard(message, html) {
 }
 
 /**
- * 対象の行のチェックボックス(2026-12-12 計画 タスク8)。チェックの付いた対象が、効果の適用先と
+ * 対象の行のチェックボックス。チェックの付いた対象が、効果の適用先と
  * ダメージカードに載る対象になる。誰でも付け直せ、外せる(値は対象の included に保存・カードを
  * 書き換えられなければ RL へ依頼)。ダメージカードを出した後は変えない。
  */
@@ -849,10 +845,10 @@ function targetIncludeBox(message, f, index) {
 }
 
 /**
- * シークレットリアクションカードのボタン列(2026-12-12 ユーザー指示で「リアクション」1ボタンに統一)。
+ * シークレットリアクションカードのボタン列(「リアクション」1ボタンに統一)。
  * ドッジ・パリーを含むすべての手段は、押した後の一覧から組み合わせ(「ドッジ：〈回避〉」など)で選ぶ
  * (selectReactionSkill)。資格を持つ組み合わせが無ければ押したときに知らせる。
- * 「リアクションしない」ボタンは廃止(スキップは対象行クリックのダイアログが担う)。
+ * 「リアクションしない」ボタンはない(スキップは対象行クリックのダイアログが担う)。
  */
 function buildReactionButtonRow(attackFlags, { onReact }) {
     const wrap = document.createElement("div");
@@ -878,7 +874,7 @@ function buildReactionButtonRow(attackFlags, { onReact }) {
 /**
  * 個別リアクションカードの状態領域を flags から描画する(renderChatMessageHTML・tnx.mjs から登録)。
  * 未解決=リアクションボタン、解決後=判定結果カード様の表示(制御値/達成値・被弾/回避)。
- * カードは常に全体公開(単体対象でも他者が代行できるため・2026-07-15)。
+ * カードは常に全体公開(単体対象でも他者が代行できるため)。
  */
 export function renderReactionCard(message, html) {
     const f = message.getFlag(SYSTEM_ID, "attackReaction");
@@ -891,7 +887,7 @@ export function renderReactionCard(message, html) {
 
     if (f.resolved) {
         // 目標値/差分は計算セクションへ足し、成否はフルバナーで表示(check-result と同型・
-        // 余白は tnx-card__section / tnx-card__result 既定に載せる・2026-07-15 余白統一)
+        // 余白は tnx-card__section / tnx-card__result 既定に載せる)
         const calc = html.querySelector(".tnx-card__section") ?? area;
         const hit = f.hit === true;
         const without = (cls, base) => String(cls).split(/\s+/).filter(c => c && c !== base).join(" ");
@@ -899,9 +895,9 @@ export function renderReactionCard(message, html) {
             calc.appendChild(cardField(label, esc(String(value)), {
                 modifier: without(rowCls, "tnx-card__field"), valueModifier: without(valCls, "tnx-card__field-value"),
             }));
-        // 本文が結果カード化済み(2026-07-19 基底化=カード値・能力値等の内訳とリアクション行は
+        // 本文が結果カード化済み(カード値・能力値等の内訳とリアクション行は
         // buildReactionResultContent が焼き込み済み)ならライブ描画は差分値・成否バナーのみ。
-        // 旧カード(contentResolved なし)は従来どおり全行をライブで足す(表示互換)
+        // 旧カード(contentResolved なし)は全行をライブで足す(表示互換)
         if (!f.contentResolved) {
             const modeLabel = MODE_LABELS[f.resolution] ?? "";
             // 別人が代行したときだけ実行者名を添える(自分のリアクションは名前が自明なので繰り返さない)
@@ -911,15 +907,15 @@ export function renderReactionCard(message, html) {
                 if (isAttack) addRow("制御値", f.control ?? 0);
             } else {
                 // カードをプレイしたリアクション: モード＋達成値。達成値の総計行を renderRecheckButton が
-                // 再判定/修正の対象として拾う(このカードが結果カードそのもの・2026-07-15)
+                // 再判定/修正の対象として拾う(このカードが結果カードそのもの)
                 addRow("リアクション", isCover ? `${modeLabel}（${f.reactorName}）` : modeLabel);
                 addRow("達成値", f.reactionAchievement ?? 0, "tnx-card__field tnx-card__field--total", "tnx-card__field-value--total");
             }
         }
         if (Number.isFinite(f.diff)) addRow("差分値", f.diff >= 0 ? `+${f.diff}` : `${f.diff}`);
-        // 成否表記(2026-07-15 ユーザー確定): ルールに無い言い換え(「受け」等)は使わない。リアクション成功=
+        // 成否表記: ルールに無い言い換え(「受け」等)は使わない。リアクション成功=
         // 攻撃無効。リアクションしないで被弾しなかった場合はリアクションしていないため「攻撃無効」(ルール語)。
-        // 非攻撃の対決(2026-07-17): 被弾/攻撃無効の語は使えないため「相手の判定成立/リアクション成功」
+        // 非攻撃の対決: 被弾/攻撃無効の語は使えないため「相手の判定成立/リアクション成功」
         const hitLabel = isAttack ? "被弾" : "相手の判定成立";
         const notHitLabel = f.resolution === "none"
             ? (isAttack ? "攻撃無効" : "判定不成立")
@@ -930,7 +926,7 @@ export function renderReactionCard(message, html) {
         return;
     }
 
-    // 未解決(シークレット・2026-07-18): 「リアクション」ボタンを表示する(2026-12-12 1ボタンに統一)。
+    // 未解決(シークレット): 「リアクション」ボタンを表示する。
     // リアクターはカード作成時に固定済み(f.reactorUuid)。資格は押下時の一覧で判定する
     const attackF = game.messages.get(f.attackMessageId)?.getFlag(SYSTEM_ID, "attackCheck");
     const wrap = buildReactionButtonRow(attackF ?? { confrontation: [] }, {
@@ -944,7 +940,7 @@ export function renderReactionCard(message, html) {
 }
 
 /**
- * ユーザーの「自分のアクター」を解決する(2026-07-18 ユーザー裁定)。
+ * ユーザーの「自分のアクター」を解決する。
  * **選択中トークンのアクターを所有していればそれ**(GM の包括所有を含む——GM は他ユーザーに
  * 割り当てられた PC を選択中にリアクションを押さないよう注意する運用)、**でなければ割り当て
  * キャラクター**。対象行クリックの本人/代理の判別と、リアクター(実行アクター)の決定に使う。
@@ -967,17 +963,17 @@ export function resolveUserIdentityActor({ warn = true } = {}) {
 /**
  * 範囲攻撃へのリアクション/攻撃を失敗させるで攻撃が解決したとき、まだ未解決の他対象リアクションカードを
  * 閉じる(削除)。削除権限(GM か作者=攻撃者)がある場合のみ実行し、無ければ残す——その場合も
- * startReaction/handleNoReaction 側の「解決済み」ガードで誤った再解決は防がれる(2026-07-15)。
+ * startReaction/handleNoReaction 側の「解決済み」ガードで誤った再解決は防がれる。
  */
 
 // ─── 命中確定(リアクションなし/対決) ─────────────────────────────────────────
 
 /**
- * 対象行クリック=リアクションの入口(2026-07-18 ユーザー確定)。
+ * 対象行クリック=リアクションの入口。
  * - 本人(クリック対象=自分のアクター): 「リアクションを行いますか？」(決定/スキップ・✖=やり直し)。
  *   スキップ=リアクションを放棄して制御値で受ける(即時確定・シークレットカードは出さない)。
  * - 他者: 「他者への攻撃に対してリアクションを行なおうとしています。よろしいですか？」(確認/キャンセル)。
- * 決定/確認でシークレットリアクションカードを作成する。締切=ダメージカード(2026-07-18 裁定)。
+ * 決定/確認でシークレットリアクションカードを作成する。締切=ダメージカード。
  */
 async function handleTargetRowReactionClick(attackMessage, targetIndex) {
     const f = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
@@ -985,13 +981,13 @@ async function handleTargetRowReactionClick(attackMessage, targetIndex) {
     if (!t || t.coveredBy) return;
     if (f.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
     if (f.insensibleBy) { ui.notifications.info(`《${f.insensibleBy.name}》により、神業以外ではリアクションできません。`); return; }
-    // 判定の結果(ファンブル・スート不一致・失敗・回避済み)では閉じない(2026-12-12 計画 タスク9)
+    // 判定の結果(ファンブル・スート不一致・失敗・回避済み)では閉じない
     if (!isOpposedConfrontation(f.confrontation)) return;        // 非対決(制御値即確定)は導線なし
     const identity = resolveUserIdentityActor();
     if (!identity) return;
 
     if (identity.uuid === t.uuid) {
-        // 本人フロー。旧形式(単一解決・2026-07-15)で解決済みの対象も決断済みとして扱う
+        // 本人フロー。旧形式(単一解決)で解決済みの対象も決断済みとして扱う
         const legacyDecided = !Array.isArray(t.reactions)
             && (t.state === "hit" || t.state === "miss") && !!t.resolution;
         if (t.selfDecision || legacyDecided) { ui.notifications.info("既にリアクションを選択済みです。"); return; }
@@ -1036,8 +1032,8 @@ async function handleTargetRowReactionClick(attackMessage, targetIndex) {
 }
 
 /**
- * 対決判定のカードに「リアクション」を出すか(2026-12-12 計画 タスク9・10)。対決欄のあるカードで、ダメージカードを
- * 出す前まで。判定の結果・対象の有無では出し分けない。《不可知》(17-6)の行動と旧形式(先着1件)のカードには出さない。
+ * 対決判定のカードに「リアクション」を出すか(10)。対決欄のあるカードで、ダメージカードを
+ * 出す前まで。判定の結果・対象の有無では出し分けない。《不可知》の行動と旧形式(先着1件)のカードには出さない。
  * 対象のないカードは、押す人が操作しているキャラクターがリアクション済みなら出さない(キャラごとに1回)。
  * カードのボタンと右クリックメニュー「この判定にリアクションを行う」の共通の条件。
  * @param {object|null} f attackCheck フラグ
@@ -1051,7 +1047,7 @@ export function canShowCardReaction(f) {
 }
 
 /**
- * 対決判定のカードの「リアクション」(2026-12-12 計画 タスク9)。対象のないカードは対象のない対決判定へのリアクション。
+ * 対決判定のカードの「リアクション」。対象のないカードは対象のない対決判定へのリアクション。
  * 対象のあるカードは、押した人が操作しているキャラクターが対象にいればその対象の行のクリックと同じ。
  * いなければ、リアクションする対象(代理)を選んでから、その対象の行のクリックと同じ流れに入る。
  * @param {ChatMessage} message 対決判定のカード
@@ -1088,7 +1084,7 @@ async function pickTargetIndex(title, candidates) {
 }
 
 /**
- * 本人スキップ=リアクションを放棄して制御値で受ける(2026-07-18)。シークレットカードは出さず、
+ * 本人スキップ=リアクションを放棄して制御値で受ける。シークレットカードは出さず、
  * 対象行を即時に解決する(既に付いている代理リアクションとの合成は resolveTargetDefense)。
  */
 async function applySelfSkip(attackMessage, targetIndex) {
@@ -1117,7 +1113,7 @@ function wholeCheckFailed(f) {
 
 /**
  * 対象の状態をリアクション・スキップで書き換えないか。判定そのものの失敗と、神業で回避した対象は、
- * 決断やリアクションを記録するだけにする(2026-12-12 計画 仕様9: 入口は結果で閉じない)。
+ * 決断やリアクションを記録するだけにする(入口は結果で閉じない)。
  * @param {object} f attackCheck フラグ
  * @param {object} t 対象の行
  * @returns {boolean}
@@ -1127,7 +1123,7 @@ function targetStateLocked(f, t) {
 }
 
 /**
- * 旧形式(単一解決・2026-07-15)の対象エントリに複数リアクションのフィールドを敷く(表示互換)。
+ * 旧形式(単一解決)の対象エントリに複数リアクションのフィールドを敷く(表示互換)。
  * 解決済みの旧対象は保存値から本人のリアクション/スキップを復元し、以後の合成に含める。
  * 対象は deepClone 済みの前提(このまま書き換えてよい)。
  */
@@ -1152,11 +1148,11 @@ function seedLegacyTarget(t) {
     }
 }
 
-/** 一覧の手段の印(「リアクション」と判定へのリアクションは印を付けない・2026-12-12 ユーザー指示の書式)。 */
+/** 一覧の手段の印(「リアクション」と判定へのリアクションは印を付けない)。 */
 const REACTION_OPTION_PREFIX = Object.freeze({ dodge: "ドッジ：", parry: "パリー：" });
 
 /**
- * リアクションに使う組み合わせを一覧から選ぶ(2026-12-12 ユーザー指示「一覧には組み合わせを出すべき」)。
+ * リアクションに使う組み合わせを一覧から選ぶ。
  * 一覧は enumerateReactionOptions(純関数)が作り、最終検証と同じ関数で確かめた組み合わせだけが並ぶ。
  * 表示は「ドッジ：〈電脳〉+〈ドミネート〉」「〈自我〉+〈元力⑨：生物〉」の形。保存された技能の組み合わせ
  * (アクター内用途)は別の群に並べる。選べるものが無ければ知らせて null。
@@ -1181,7 +1177,7 @@ export async function selectReactionSkill(reactor, confrontationRows, scope) {
         return null;
     }
     // ボタンの表示: 「ドッジ：」などの印は普通の大きさ、技能の組み合わせは小さい文字(はみ出しは…で省略)。
-    // ツールチップに全体を出す(2026-12-12 ユーザー指示)。保存した技能の組み合わせは名前と、その技能を出す
+    // ツールチップに全体を出す。保存した技能の組み合わせは名前と、その技能を出す
     const toOption = (option, index) => {
         const combo = option.comboId ? (reactor.system.actions ?? []).find(u => u._id === option.comboId) : null;
         const skillsText = formatSkillCombination(option.skillIds.map(id => reactor.items.get(id)).filter(Boolean));
@@ -1234,7 +1230,7 @@ async function reactionUsageFor(reactor, item, option) {
 }
 
 /**
- * リアクションを開始する(シークレットリアクションカードの「リアクション」ボタンから・2026-12-12 1ボタンに統一)。
+ * リアクションを開始する(シークレットリアクションカードの「リアクション」ボタンから)。
  * 手段(ドッジ/パリー/リアクション)は一覧で選んだ組み合わせが決める。リアクター(実行アクター)の既定は
  * カード作成時に固定したもの(attackReaction.reactorUuid)。判定は通常の技能判定フローで行い、
  * 完了時に completeReactionFromCheck が防御合成を再解決する。
@@ -1246,11 +1242,11 @@ export async function startReaction(reactionMsg) {
     const attackF = attackMsg?.getFlag(SYSTEM_ID, "attackCheck");
     if (!attackF) { ui.notifications.warn("対決判定カードが見つかりません。"); return; }
     if (attackF.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
-    // 判定の結果(失敗・回避済み)では止めない(2026-12-12 計画 仕様9)。対象の状態は完了時に守る
-    // 対象の変更(6-4)で攻撃から外された対象へのリアクションは行わない
+    // 判定の結果(失敗・回避済み)では止めない。対象の状態は完了時に守る
+    // 対象の変更で攻撃から外された対象へのリアクションは行わない
     if (r.targetIndex === null) { ui.notifications.info("このリアクションの対象は、対象の変更で攻撃から外されました。"); return; }
 
-    // 誰でも押せる(2026-12-12)。カード作成時に固定したリアクター(2026-07-18)が既定の候補で、押した人が
+    // 誰でも押せる。カード作成時に固定したリアクターが既定の候補で、押した人が
     // それを操作できなければ、押した人が操作しているキャラクター(選択中所有→割り当て)で行う
     const fixedDoc = r.reactorUuid ? await fromUuid(r.reactorUuid).catch(() => null) : null;
     const fixed = fixedDoc?.actor ?? fixedDoc;
@@ -1261,7 +1257,7 @@ export async function startReaction(reactionMsg) {
     if (!sel) return;
 
     // 受け値は用途確定後に item-activation が usage.weaponRefs だけから解決する。
-    // 起動は唯一の起動関数へ集約(2026-07-15 ユーザー確定)。用途・コンボ・消費・判定ボーナス・適用効果は
+    // 起動は唯一の起動関数へ集約。用途・コンボ・消費・判定ボーナス・適用効果は
     // シートの技能クリックと全く同じ処理で解決し、ここではリアクション文脈だけを注入する
     const { activateItemCheck } = await import("./item-activation.mjs");
     await activateItemCheck(reactor, sel.item, {
@@ -1277,8 +1273,8 @@ export async function startReaction(reactionMsg) {
 }
 
 /**
- * 対象のない対決判定へのリアクションの「リアクション」ボタン(対決判定カード上・2026-07-18 任意・複数化)。
- * **押下で直接リアクションを起動する**(2026-07-19 ユーザー是正=シークレットカードを挟まない)。
+ * 対象のない対決判定へのリアクションの「リアクション」ボタン(対決判定カード上・任意・複数化)。
+ * **押下で直接リアクションを起動する**(シークレットカードを挟まない)。
  * 識別アクター(選択中所有→割り当て)を解決し、組み合わせの一覧→判定へ直行する(キャラごとに1回)。
  * 結果はリアクターごとの**通常の判定結果カード**(カード値・能力値等の計算内訳つき・公開)として
  * TnxCheckFlow が投稿し、対決の帰結はこの対決判定カードにライブ表示される。
@@ -1286,7 +1282,7 @@ export async function startReaction(reactionMsg) {
 export async function handleOpenReactionClick(attackMsg) {
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) return;
-    // 旧形式(先着1件・2026-07-17)のカードへの新規追記はしない。判定の結果では閉じない(2026-12-12 計画 タスク9)
+    // 旧形式(先着1件)のカードへの新規追記はしない。判定の結果では閉じない
     if (f.openReaction) {
         ui.notifications.info("この判定は既に解決済みです。");
         return;
@@ -1306,7 +1302,7 @@ export async function handleOpenReactionClick(attackMsg) {
         ...(sel.usageId ? { usageId: sel.usageId } : {}),
         reaction: {
             reactionMessageId: null, attackMessageId: attackMsg.id, targetIndex: null,
-            // 対象の無い対決は受け値を使わない(従来どおり mode は「リアクション」)。資格は選んだ手段で確かめる
+            // 対象の無い対決は受け値を使わない(mode は「リアクション」)。資格は選んだ手段で確かめる
             open: true, mode: "reaction", selectionMode: sel.mode, confrontation: sel.rows, parryGuard: 0,
             ...(sel.usage ? { usage: sel.usage } : {}),
             activeUsageType: f.usageType ?? "", activeAttackCategory: f.category ?? "",
@@ -1327,14 +1323,14 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     if (!attackMsg) return;
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) {
-        // 判定へのリアクション(6-5): 攻撃・対決でない判定のカードへのリアクション
+        // 判定へのリアクション: 攻撃・対決でない判定のカードへのリアクション
         if (payload.open === true && attackMsg.getFlag(SYSTEM_ID, "checkReaction")) {
             const { completeCheckReaction } = await import("./check-reaction-flow.mjs");
             await completeCheckReaction(attackMsg, payload, result, { suitMismatch, allowResolved });
         }
         return;
     }
-    // 対象の行番号はリアクションのカードの今の値を正とする(対象の変更=6-4 で行が詰まるため、判定中に
+    // 対象の行番号はリアクションのカードの今の値を正とする(対象の変更で行が詰まるため、判定中に
     // 持ち回った番号は古いことがある)。番号が外された(null=行が外された)ときは解決しない
     let targetIndex = payload.targetIndex;
     const cardFlag = payload.open !== true ? reactionMsg?.getFlag(SYSTEM_ID, "attackReaction") : null;
@@ -1346,7 +1342,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         }
     }
 
-    // リアクションの判定がさらにリアクションを受けて失敗した(6-5)ときも不成立
+    // リアクションの判定がさらにリアクションを受けて失敗したときも不成立
     const ok = !result.fumble && !suitMismatch && !result.forcedFailure && !result.reactionFailed;
     const reactAch = ok ? (result.achievement ?? 0) : 0;
     // このリアクション自身の勝敗(特性フラグの発火・リアクションカードの成否表示用)
@@ -1366,14 +1362,14 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         if (self) rows.push(self);
         const extra = await evaluateBonusRows(payload.guardBonuses, reactor, result, null, null, bearer, { withReferences: true });
         rows.push(...extra.sources);
-        // 受け手の効果の受け値への加算(system.guard.parry・2026-12-13)。パリーが成立したときだけ
-        // 条件(案9): weapon.self=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
+        // 受け手の効果の受け値への加算(system.guard.parry)。パリーが成立したときだけ
+        // 条件: weapon.self=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
         if (reactor) rows.push(...gatherParryGuardSources(collectActorEffectBuffs(reactor),
             createEffectBonusEvaluator(reactor, { result, withReferences: true }),
             { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [],
                 weaponIds: (payload.parryWeapons ?? []).map(w => w.itemId).filter(Boolean) }));
         const selected = selectFormulaContributions(rows);
-        // 攻撃する側からの受け値の修正(2026-12-13・攻撃の記録で数値になったもの)。結果は最低0
+        // 攻撃する側からの受け値の修正(攻撃の記録で数値になったもの)。結果は最低0
         const opposing = f.opposingMods?.parryGuard ?? [];
         parryGuardBonusSources = [...selected.sources, ...opposing];
         resolvedParryGuard = opposingParryGuard(Math.max(0, (Number(payload.parryGuardBase) || 0) + selected.total), opposing);
@@ -1410,7 +1406,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
 
 
     if (payload.open === true) {
-        // 対象のない対決判定へのリアクション(2026-07-18 任意・複数化 → 2026-07-19 直接起動): キャラごとに
+        // 対象のない対決判定へのリアクション(任意・複数化・直接起動): キャラごとに
         // 1回追記し、成立の最高達成値1件で成否をライブ導出(受動有利)。個別の結果カードは通常の
         // 判定結果カードとして TnxCheckFlow._execute が投稿する(計算内訳つき・公開)。
         // 再判定/修正の再解決(allowResolved)は同一リアクターの要素を置き換える
@@ -1447,7 +1443,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         }
         if (entry.isSelf) t.selfDecision = "reacted";
 
-        // 防御合成(2026-07-18 裁定): 制御値(本人スキップ時)＋本人・代理の各リアクション(独立対決・
+        // 防御合成: 制御値(本人スキップ時)＋本人・代理の各リアクション(独立対決・
         // 受動有利)の全要素を破って命中。表示=最高達成値の適用1件・受け値=成立パリー最大1つ・
         // 成立ゲート(社会軽減)=代理でも成立で開く。判定の失敗・神業の回避は記録だけにする
         if (!targetStateLocked(f, t)) {
@@ -1480,14 +1476,14 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
 
     if (reactionMsg) {
         // 解決時: リアクションカードを「リアクション判定の結果カード」化(本文=基底＋対決情報・
-        // カード値・能力値等の計算内訳つき・2026-07-19 基底化)し、**whisper を解除して全体公開**する。
+        // カード値・能力値等の計算内訳つき)し、**whisper を解除して全体公開**する。
         // 再判定/修正が読む checkResult/checkRecheck をリアクションカードに保存(再解決時は recheckCtx なし=触らない)
         const extraFlags = { whisper: [] };
         if (recheckCtx) {
             extraFlags[`flags.${SYSTEM_ID}.checkResult`] = { actorId: recheckCtx.actorId, result };
             extraFlags[`flags.${SYSTEM_ID}.checkRecheck`] = recheckCtx;
             // リアクション用途の適用効果(あれば)。リアクションカードに「効果を適用」ボタンを出す
-            // (renderUsageEffectButton は usageEffects フラグで発火・2026-07-15)
+            // (renderUsageEffectButton は usageEffects フラグで発火)
             if (recheckCtx.usageEffects) extraFlags[`flags.${SYSTEM_ID}.usageEffects`] = recheckCtx.usageEffects;
         }
         if (render) {
@@ -1508,12 +1504,12 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     // 全対象回避の場合、まだ未解決の他対象リアクションカードは不要になるので閉じる(権限のある側のみ)
 }
 
-// ─── カバー(ダメージ算出の直前に、他者への予定ダメージを自身へ付け替える・2026-07-16 ユーザー確定) ──
+// ─── カバー(ダメージ算出の直前に、他者への予定ダメージを自身へ付け替える) ──
 
 const COVER_CATEGORY_LABELS = { physical: "物理", mental: "精神", social: "社会" };
 
 /**
- * 攻撃のカードの「カバーリング」(2026-12-12 計画 タスク11)。ダメージ算出の直前=ダメージカードを出す前のみ。
+ * 攻撃のカードの「カバーリング」。ダメージ算出の直前=ダメージカードを出す前のみ。
  * 押した人が操作しているキャラクターのカバーリング用途(技能の組み合わせを含む)を選び、カバーする対象を選んで、
  * その対象を文脈にカバーの判定(唯一の起動関数 `activateItemCheck`・covering 文脈)を起動する。
  * 選べる対象は、カバーされていない全対象から、そのキャラクター自身を除いたもの(命中かどうかは問わない)。
@@ -1533,7 +1529,7 @@ export async function handleCoverButtonClick(attackMessage) {
     if (!candidates.length) { ui.notifications.warn("カバーできる対象がありません。"); return; }
     const option = options.length === 1 ? options[0] : await pickCoveringUsage(options);
     if (!option) return;
-    // カバーできる系統(2026-12-06・技能の記載): 合わない攻撃はカバーしない
+    // カバーできる系統(技能の記載): 合わない攻撃はカバーしない
     const category = f.category || "physical";
     const effective = resolveUsageSettings(option.usage, option.combo ? actor : option.item, id => actor.items.get(id)).effective;
     if (effective?.coverCategories?.[category] === false) {
@@ -1598,26 +1594,26 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
     if (!t || t.state !== "hit" || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
     const ok = !result.fumble && !suitMismatch && result.success !== false;
     if (!ok) { ui.notifications.info(`「${coverer.name}」のカバーは成立しませんでした。`); return; }
-    // カバーの判定に組み合わせた技能を残す(条件 covering.self・〈女神の慈愛〉・案9)
+    // カバーの判定に組み合わせた技能を残す(条件 covering.self・〈女神の慈愛〉)
     await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name,
         skillIds: payload.skillIds ?? [] } });
     ui.notifications.info(`「${coverer.name}」が「${t.name}」をカバーしました。`);
 }
 
-// ─── フラグ更新(権限がなければ GM へソケット委譲=applyMessagePatch に一本化・2026-07-16) ──
+// ─── フラグ更新(権限がなければ GM へソケット委譲=applyMessagePatch で行う) ──
 
 /** 攻撃カードのフラグを更新する(全クライアントでライブ書き換え)。 */
 export async function applyAttackPatch(message, patch) {
     const current = message.getFlag(SYSTEM_ID, "attackCheck") ?? {};
     const resolved = reactionEffectPatch(current, patch);
-    // 対象ごとの勝敗の手動修正(6-3)は廃止(2026-12-12 計画 タスク12)。保存済みの manualState は読まずに捨てる
+    // 対象ごとの勝敗の手動修正はない。保存済みの manualState は読まずに捨てる
     if (Array.isArray(resolved.targets)) resolved.targets = resolved.targets.map(dropManualState);
     await TnxSocketHandler.applyMessagePatch(message, resolved, "attackCheck");
 }
 
 /**
- * 対象を変更できる攻撃カードか(6-4)。ダメージを算出する前なら、判定の結果・対象の有無によらず変えられる
- * (2026-12-12 計画 タスク9。算出後は「ダメージ算出ボタンを再表示」で戻してから使う)。
+ * 対象を変更できる攻撃カードか。ダメージを算出する前なら、判定の結果・対象の有無によらず変えられる
+ * (算出後は「ダメージ算出ボタンを再表示」で戻してから使う)。
  * @param {object} f attackCheck フラグ
  * @returns {boolean}
  */
@@ -1626,7 +1622,7 @@ export function canEditAttackTargets(f) {
 }
 
 /**
- * 残す行と加える対象から、新しい対象の並びと行番号の付け替えを決める(純粋な組み立て・6-4)。
+ * 残す行と加える対象から、新しい対象の並びと行番号の付け替えを決める(純粋な組み立て)。
  * @param {Array<object>} targets 今の対象の行
  * @param {Set<number>} keep 残す行の番号
  * @param {Array<object>} added 加える行(作成済み)
@@ -1643,7 +1639,7 @@ export function planTargetChange(targets, keep, added) {
 }
 
 /**
- * 攻撃の対象を変更する(2026-12-07・ロードマップ 6-4・RL の右クリックメニュー)。
+ * 攻撃の対象を変更する(RL の右クリックメニュー)。
  * 今の対象から外す行を選び、今ターゲットしているキャラクターを加える(〈ハイドインクラウド〉=外す、
  * 〈デコイ〉〈タイタンフォール〉〈挑発Ⅱ〉・アウトフィットのセルフゴート=外して自分を加える、〈空ろなる中心〉=攻撃者を
  * 加える)。加えた対象はリアクション待ちから始める(リアクションのやり直し)。残した行はそのまま。
@@ -1699,7 +1695,7 @@ export async function editAttackTargets(message) {
     await applyAttackPatch(message, { targets, ...(latest.state === "open" ? { state: "active" } : {}) });
 }
 
-/** 廃止した対象ごとの勝敗の手動修正(6-3)の印を外す(2026-12-12 計画 タスク12)。 */
+/** 対象ごとの勝敗の手動修正の印(manualState)を外す。 */
 function dropManualState(t) {
     if (!t || !("manualState" in t)) return t;
     const rest = { ...t };

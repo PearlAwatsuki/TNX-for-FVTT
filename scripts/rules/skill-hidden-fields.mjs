@@ -1,8 +1,7 @@
 /**
- * @fileoverview 技能シートで、値やフラグの切り替えによって非表示になる項目(2026-12-01)。
+ * @fileoverview 技能シートで、値やフラグの切り替えによって非表示になる項目。
  *
- * ユーザー指示(2026-12-01):「値を切り替えたり、フラグを切り替えたりした場合、非表示になる
- * パラメータはリセットされるべき」。シートの更新はすべて、変更後の状態でこの表を評価し、
+ * 値やフラグを切り替えて非表示になるパラメータはリセットする。シートの更新はすべて、変更後の状態でこの表を評価し、
  * 非表示になった項目を初期値へ戻す(TokyoNovaItemSheet#_withHiddenResets)。
  *
  * **表示条件の正本はテンプレート**(行動=templates/item/parts/skill-actions.hbs・それ以外=
@@ -16,7 +15,7 @@
 
 import { vehicleSwitchableActions } from "./action-qualifications.mjs";
 
-/** 「ヴィークル準備時」の印のうち、その行動の資格が無くなって隠れたもの(2026-12-12)を除いた印 */
+/** 「ヴィークル準備時」の印のうち、その行動の資格が無くなって隠れたものを除いた印 */
 const keptVehicleActions = s => {
     const switchable = vehicleSwitchableActions(s);
     return (s.vehicleActions ?? []).filter(key => switchable.includes(key));
@@ -26,13 +25,13 @@ const keptVehicleActions = s => {
 
 /**
  * 行動(資格)と、判定に置く修正(一般技能・スタイル技能に共通。templates/item/parts/skill-actions.hbs・
- * skill-check-effects.hbs)。修正は資格から切り離したので、資格を切っても修正は戻さない(2026-12-12)。
+ * skill-check-effects.hbs)。修正は資格から切り離したので、資格を切っても修正は戻さない。
  * @type {HiddenRules}
  */
 const SKILL_ACTION_RULES = [
     // 行動: 攻撃の資格を切ると攻撃方法が隠れる
     { hidden: s => !s.dealsDamage, fields: ["attackMethod"] },
-    // ダメージ修正: 値を使うときに入力する技能は、式・重複可・対象条件を持たない(2026-12-12)
+    // ダメージ修正: 値を使うときに入力する技能は、式・重複可・対象条件を持たない
     { hidden: s => s.damageBonusManual === true, fields: [{ path: "damageBonusSelf", value: "" },
         { path: "damageBonusSelfStackable", value: false },
         { path: "damageBonusSelfCondition", value: { kind: "none", mode: "exclude", key: "" } }] },
@@ -41,7 +40,7 @@ const SKILL_ACTION_RULES = [
         fields: ["damageBonusSelfCondition.key"] },
     { hidden: s => (s.damageBonusSelfCondition?.kind ?? "none") === "none",
         fields: ["damageBonusSelfCondition.mode"] },
-    // 行動: リアクション・カバー(2026-12-08)。オフなら資格を戻す(行動資格は空=リアクションに使えない)
+    // 行動: リアクション・カバー。オフなら資格を戻す(行動資格は空=リアクションに使えない)
     { hidden: s => !s.reacts, fields: ["actionQualifications"] },
     { hidden: s => !s.covers, fields: ["coverCategories"] },
     // 行動: 「ヴィークル準備時」の印は、その行動の資格があるときだけ出る
@@ -100,7 +99,7 @@ const STYLE_SKILL_RULES = [
     { hidden: s => !(s.autoAcquireItems?.length > 0), fields: ["weaponUseMandatory"] },
 ];
 
-/** スタイル技能は「ヴィークル準備時」で切り替えない(2026-12-12)ので印を出さない。行動の表の後に置いて上書きする */
+/** スタイル技能は「ヴィークル準備時」で切り替えないので印を出さない。行動の表の後に置いて上書きする */
 const STYLE_SKILL_LAST_RULES = [
     { hidden: s => (s.vehicleActions ?? []).length > 0, fields: [{ path: "vehicleActions", value: [] }] },
 ];

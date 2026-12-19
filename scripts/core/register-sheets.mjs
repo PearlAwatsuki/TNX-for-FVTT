@@ -1,7 +1,7 @@
 /**
  * @fileoverview アクター/アイテム/ジャーナルのシート登録。
  *
- * tnx.mjs の init フックから切り出したもの(2026-09-07)。**呼ぶ順序に意味がある**ため、
+ * tnx.mjs の init フックから切り出したもの。**呼ぶ順序に意味がある**ため、
  * tnx.mjs 側は元の並びのまま順に呼ぶ。ここで並びを変えないこと。
  */
 
@@ -96,7 +96,7 @@ export function registerSheets() {
         label: "ライフパスシート"
     });
 
-    // アウトフィット共通シート(フェーズ6-1〜)。型ごとの差分はシート内の
+    // アウトフィット共通シート。型ごとの差分はシート内の
     // type 判定(サマリ構成・固有フィールドセット)で吸収する。
     foundry.documents.collections.Items.registerSheet("tokyo-nova", TokyoNovaOutfitSheet, {
         types: ["general", "weapon", "armor", "cyborg", "ianus", "tron", "tap",
@@ -118,8 +118,8 @@ export function registerSheets() {
         label: "アクトシート",
     });
 
-    // FS判定シート(フェーズ12-5): JournalEntryPage 型 focusSystem の専用シート
-    // FS判定シート(2026-07-21 是正): JournalEntry のシート。JournalEntry はサブタイプを
+    // FS判定シート: JournalEntryPage 型 focusSystem の専用シート
+    // FS判定シート: JournalEntry のシート。JournalEntry はサブタイプを
     // 持てないため、アクトシートと同じく「選択可能なシート＋flags」で表す
     foundry.documents.collections.Journal.registerSheet("tokyo-nova", TnxFocusSystemSheet, {
         makeDefault: false,

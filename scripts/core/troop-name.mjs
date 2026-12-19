@@ -1,5 +1,5 @@
 /**
- * @fileoverview トループの名前固定(フェーズ11-4・正本 Troops.md「種別と名前の規則」)。
+ * @fileoverview トループの名前固定(正本 Troops.md「種別と名前の規則」)。
  *
  * トループの名前はスタイル名・ワークス名・分身元から導く固定名で、手で編集させない。
  * 導出材料が変わったら追随させる。
@@ -8,10 +8,10 @@
 import { computeTroopFixedName, findDepartmentSkillName } from "../data/helpers.mjs";
 import { SKILL_STORAGE_MIGRATION } from "./skill-storage-migration.mjs";
 
-// ─── トループの名前固定(フェーズ11-4・正本 Troops.md「種別と名前の規則」) ─────────
+// ─── トループの名前固定(正本 Troops.md「種別と名前の規則」) ─────────
 // トループ=「(スタイル名)・トループ（(トループレベル)レベル）」／ワークス設定時=
 // 「(組織名)（(スタイル名)(トループレベル)レベル）」／分身=「(分身元キャラ)の分身」で固定する
-// (自由入力はエニグマのみ＝個体識別が必要なのはエニグマだけ・2026-07-03 確定)。
+// (自由入力はエニグマのみ＝個体識別が必要なのはエニグマだけ)。
 // 導出は純粋関数 computeTroopFixedName(data/helpers.mjs・テスト済)。
 // 導出名と異なるときだけ update するため、update の連鎖は名前一致で収束する。
 
@@ -20,10 +20,10 @@ function deriveTroopFixedName(actor) {
     if (actor?.type !== "troop") return null;
     const styleName = actor.items.find(i => i.type === "style")?.name ?? null;
     const orgName   = actor.items.find(i => i.type === "organization")?.name ?? null;
-    // 部署技能を取得している場合、ワークス名はその技能名で上書き(2026-07-03 確定。
-    // 例: 千早グループ（クグツ2レベル）→ 後方処理課第二班（クグツ2レベル）)
+    // 部署技能を取得している場合、ワークス名はその技能名で上書き
+    // (例: 千早グループ（クグツ2レベル）→ 後方処理課第二班（クグツ2レベル）)
     const worksName = findDepartmentSkillName(actor.items) ?? orgName;
-    // 分身元=所有者アクターのライブ解決名(2026-07-07 確定・旧 sourceName テキスト入力は廃止)
+    // 分身元=所有者アクターのライブ解決名
     let sourceName = null;
     const ownerUuid = actor.system.ownerActorRef?.uuid ?? "";
     if (ownerUuid) {

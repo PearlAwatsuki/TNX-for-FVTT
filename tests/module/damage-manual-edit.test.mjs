@@ -17,7 +17,7 @@ function fixture(owner, isGM = false) {
     return { f, message, patch, prompt, actors };
 }
 describe("damage correction permissions and scope", () => {
-    // 誰でも全行を選べる(2026-12-12 計画 タスク7)
+    // 誰でも全行を選べる
     const choose = index => {
         foundry.utils.escapeHTML = s => s;
         const wait = vi.fn().mockResolvedValue({ index });

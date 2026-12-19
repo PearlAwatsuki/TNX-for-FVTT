@@ -4,7 +4,7 @@ import { buildGrantedEffectDataFrom, createOrRefreshGrant } from "../../scripts/
 
 const SCOPE = "tokyo-nova-axleration";
 
-describe("buildConditionGrantData()（RL による状態の任意付与・2026-07-20）", () => {
+describe("buildConditionGrantData()（RL による状態の任意付与）", () => {
   it("バッドステータスを状態のみの効果として組み立てる", () => {
     const d = buildConditionGrantData("panic");
     expect(d.name).toBe("恐慌");
@@ -106,7 +106,7 @@ describe("buildGrantedEffectData()（付与コピー＝供給元と切り離す�
   });
 });
 
-describe("buildGrantedEffectDataFrom()（素データからの付与コピー・2026-07-21）", () => {
+describe("buildGrantedEffectDataFrom()（素データからの付与コピー）", () => {
   it("素の効果データからも付与コピーを組める（プリセット・その場作成に使う）", () => {
     const d = buildGrantedEffectDataFrom({ name: "罠", changes: [{ key: "a", value: "1" }] });
     expect(d.name).toBe("罠");

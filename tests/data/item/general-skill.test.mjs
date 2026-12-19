@@ -122,7 +122,7 @@ describe("GeneralSkillDataModel.defineSchema()", () => {
   });
 });
 
-describe("craftCategory(製作技能の対応分類・フェーズ16-1)", () => {
+describe("craftCategory(製作技能の対応分類)", () => {
   const schema = GeneralSkillDataModel.defineSchema();
 
   it("craftCategory は StringField で initial が空文字", () => {

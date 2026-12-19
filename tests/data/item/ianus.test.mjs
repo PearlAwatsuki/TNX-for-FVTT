@@ -48,7 +48,7 @@ describe("IanusDataModel.defineSchema()", () => {
   });
 });
 
-describe("IanusDataModel identificationKey (フェーズ6-0)", () => {
+describe("IanusDataModel identificationKey", () => {
   const schema = IanusDataModel.defineSchema();
 
   it("identificationKey は StringField で initial が空文字", () => {
@@ -57,7 +57,7 @@ describe("IanusDataModel identificationKey (フェーズ6-0)", () => {
   });
 });
 
-describe("IanusDataModel usage template (フェーズ6-1 追加対応)", () => {
+describe("IanusDataModel usage template", () => {
   const schema = IanusDataModel.defineSchema();
 
   it("actions (用途リスト) が存在する", () => {

@@ -1,5 +1,5 @@
 /**
- * @fileoverview 用途シートの表示コンテキスト組み立て(2026-09-07 用途シートから移設)。
+ * @fileoverview 用途シートの表示コンテキスト組み立て。
  *
  * タイミング・対象・射程・目標値・対決・組み合わせ・武器・ダメージ・改造…と、用途が持つ
  * 全設定分の選択肢と現在値をテンプレートへ渡す形に整える。設定項目の数だけ長くなる性質の
@@ -31,9 +31,9 @@ import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
 import { OUTFIT_STATUS_OPTIONS } from "../rules/outfit-status-grant.mjs";
 
-// ─── ダメージ修正の対象条件(2026-09-01 承認・照合は target-condition.mjs) ─────────
+// ─── ダメージ修正の対象条件(照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
-// 正本の配列から導く(2026-09-07。従来ここが値を直書きしており、正本が浮いていた)
+// 正本の配列から導く(値を直書きしない)
 const TARGET_COND_KIND_LABELS = {
     none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス",
 };
@@ -71,8 +71,8 @@ function buildTargetConditionUi(cond, styleChoices, orgChoices) {
 }
 
 /**
- * NPC取得のモード(取得類型・フェーズ11-6・Troops.md「NPC取得」)。
- * 参照先の種類からの導出はしない=モードは明示選択(2026-07-04 ユーザー裁定)。
+ * NPC取得のモード(取得類型・Troops.md「NPC取得」)。
+ * 参照先の種類からの導出はしない=モードは明示選択。
  * extra=判定なしで派生取得+場に出す / troop・enigma=判定して達成値=人数・ポイント /
  * bunshin=判定・目標値10(達成値10以上で成功)
  */
@@ -85,10 +85,10 @@ export const ACQUIRE_MODES = Object.freeze({
 
 // ─── 発動パラメータ優先度（自動入力で使用） ───────────────────────────────────
 // ルール正本: llm-wiki/01_Wiki/Game_Rules/Check_Rules.md（対象優先度・射程優先度）。
-// 優先度解決の純ロジックは rules/usage-autofill.mjs へ分離(KI-033・2026-07-19)。
+// 優先度解決の純ロジックは rules/usage-autofill.mjs へ分離。
 
 /**
- * 上書きのフラグの表示状態を context に載せる(2026-11-28・2026-11-29 保存方式へ)。導いた値は
+ * 上書きのフラグの表示状態を context に載せる(保存方式へ)。導いた値は
  * 供給元が変化したときに用途の欄へ保存されているので、表示は保存値をそのまま使う。
  * - context.overrideUi[項目] = { show: 切り替えを出すか(導出の対象の用途だけ), on: 上書き中か }
  * - context.derivedField[項目] = 導いた値を表示しているか(薄く描く)
@@ -111,7 +111,7 @@ export function applyDerivedDisplay(context, usage, derivedFields) {
     }
 }
 
-/** 解決済みベースは一般技能も含める。その他の候補は従来どおり参加スタイル技能のみ。 */
+/** 解決済みベースは一般技能も含める。その他の候補は参加スタイル技能のみ。 */
 export function buildSkillBonusSourceOptions(usage, baseId, getItem) {
     const ids = [...new Set([baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
     return ids.map(getItem)
@@ -159,7 +159,7 @@ export async function prepareUsageContext(sheet, context) {
             ? `${TARGET_COND_KIND_LABELS[row.targetCondition.kind] ?? row.targetCondition.kind}${row.targetCondition.key ? `: ${row.targetCondition.key}` : ""} ${TARGET_COND_MODE_LABELS[row.targetCondition.mode] ?? ""}` : "条件なし",
     }));
     context.effectiveSettings = resolution.effective;
-    // カバー(2026-12-06): 参加技能の記載から決まるカバーできる系統
+    // カバー: 参加技能の記載から決まるカバーできる系統
     context.isCoveringUsage = usage.type === "covering";
     context.coverCategoryLabel = [["physical", "物理"], ["mental", "精神"], ["social", "社会"]]
         .filter(([key]) => resolution.effective.coverCategories?.[key] !== false).map(([, label]) => label).join("・") || "なし";
@@ -168,43 +168,42 @@ export async function prepareUsageContext(sheet, context) {
     context.item       = sheet._item;
     context.noCombo    = sheet._item.system?.noCombo === true; // 組み合わせ不可: コンボ(組み合わせ技能)の設定を抑止
     context.editable   = sheet._item.isOwner;
-    // 上書きのフラグ(2026-11-28・rules/usage-parameters.mjs): 導いた値の項目は入力欄を入力不可にする
+    // 上書きのフラグ(rules/usage-parameters.mjs): 導いた値の項目は入力欄を入力不可にする
     // (入力欄は送信されない)。切り替えは、組み合わせた技能から設定を導く用途にだけ出す
     applyDerivedDisplay(context, usage, derivedUsageFields(usage, sheet._item, getSibling));
     context.skillOpts  = TnxSkillUtils.getSkillOptions();
-    // 用途では「解説参照」を選べない(KI-033・2026-07-19 裁定: 用途は解説の実装そのもの=自己参照)。
-    // 技能シートと共用の選択肢から撤去し、保存済みの旧値は「その他」として表示する
+    // 用途では「解説参照」を選べない(用途は解説の実装そのもの=自己参照)。
+    // 技能シートと共用の選択肢から除き、保存済みの旧値は「その他」として表示する
     // (次のフォーム保存でそのまま「その他」に着地。getSkillOptions は毎回新オブジェクトを返す)
     for (const key of ["timing", "actions", "processes", "target", "range", "targetValue"]) {
         delete context.skillOpts[key].explanation;
     }
     normalizeUsageExplanation(context.usage);
-    // 用途名の既定は空(2026-07-17 ユーザー確定): placeholder は空のときの実効名
+    // 用途名の既定は空: placeholder は空のときの実効名
     // 「タイプ名（親アイテム名）」(usageDisplayName と同一形式・技能名部分は〈〉なし=素の名前)
     context.namePlaceholder = usageDisplayName({ type: usage.type }, usageParentName(sheet._item, usage));
-    // 射程の幅(2026-07-16): 物理射程のときのみ最長射程セレクトを出す(武器エディタの min〜max と同形)
+    // 射程の幅: 物理射程のときのみ最長射程セレクトを出す(武器エディタの min〜max と同形)
     context.showRangeMax    = RANGE_SPAN_CAPABLE.has(context.usage.range);
     context.rangeMaxOptions = WEAPON_RANGE_MAX_OPTIONS;
 
-    // タイプ判定フラグ(2026-07-17 行動種別再編): isCheckType=「判定を行う用途」(攻撃・
+    // タイプ判定フラグ: isCheckType=「判定を行う用途」(攻撃・
     // リアクション・移動等の判定系タイプを含む。治療は実行形式の設定に従う)
     context.isCheckType        = executionFormOf(usage) === "check";
-    // 固定値判定(フェーズ11-5・2026-07-04 確定): fixedResult が設定された判定用途。
+    // 固定値判定: fixedResult が設定された判定用途。
     // スート・レベル・カード・能力値を読まないため、発動タブは固定達成値のみ・効果タブは出さない
     context.isFixedCheck       = context.isCheckType && Number.isFinite(usage.fixedResult);
-    // 攻撃=攻撃タイプ(物理/精神/社会・2026-07-17 再編。系統はタイプが持つ)
+    // 攻撃=攻撃タイプ(物理/精神/社会・系統はタイプが持つ)
     context.isAttack           = isAttackType(usage.type);
-    // ダメージ種別の選択肢は ATTACK_DAMAGE_TYPES から組み立てる(2026-07-21 是正)。
-    // フェーズ8 の新設時に選択肢をテンプレートへ書き写しており、X が欠けたまま残っていた
-    // (アウトフィットシートは同じ表から組み立てていたため4種そろっていた)。
+    // ダメージ種別の選択肢は ATTACK_DAMAGE_TYPES から組み立てる。
+    // テンプレートへ書き写すと X が欠けるため、同じ表から組み立てる。
     // 空値=武器に従う(用途で上書きしない)
     context.damageTypeOptions = Object.entries(ATTACK_DAMAGE_TYPES)
         .map(([value, label]) => ({ value, label, selected: usage.damageType === value }));
-    // 物理攻撃の白兵/射撃選択(2026-07-17): 射撃攻撃は生身では行えない(武器候補の絞り込みと実行時ブロック)
+    // 物理攻撃の白兵/射撃選択: 射撃攻撃は生身では行えない(武器候補の絞り込みと実行時ブロック)
     context.isPhysicalAttack   = usage.type === "physicalAttack";
     context.attackWeaponKind   = usage.attackWeaponKind === "ranged" ? "ranged" : "melee";
-    // ダメージを修正(2026-07-11→2026-07-17): 汎用の判定タイプのみの使用の仕方フラグ(攻撃はタイプ化で分離)
-    // 宣言(declaration)の判定/ダメージ修正(2026-07-12 ユーザー確定): バフ宣言の表現。
+    // ダメージを修正: 汎用の判定タイプのみの使用の仕方フラグ(攻撃はタイプ化で分離)
+    // 宣言(declaration)の判定/ダメージ修正: バフ宣言の表現。
     // 判定用途とレイアウトを揃えた〈判定〉〈ダメージ〉fieldset・チェックボックス2つは独立
     // (排他 UI にしない)
     context.isDeclarationType  = usage.type === "declaration";
@@ -213,25 +212,25 @@ export async function prepareUsageContext(sheet, context) {
         context.guardBonusSelf  = usage.guardBonusSelf ?? "";
         context.damageBonusSelf = usage.damageBonusSelf ?? "";
     }
-    // リアクションタイプ(2026-07-17): リアクション設定(範囲/攻撃を失敗させる/対決不可無視)を出す
+    // リアクションタイプ: リアクション設定(範囲/攻撃を失敗させる/対決不可無視)を出す
     context.isReactionUsage    = isReactionType(usage.type);
     context.isParry             = usage.type === "reaction";
-    // 治療タイプ(2026-07-17): 実行形式(判定/宣言)は用途の設定で固定・回復範囲の設定を持つ
+    // 治療タイプ: 実行形式(判定/宣言)は用途の設定で固定・回復範囲の設定を持つ
     context.isTreatment        = usage.type === "treatment";
-    // アクター内用途(技能の組み合わせ)は判定のみ(宣言は作れない=2026-11-28 ユーザー裁定)ので選ばせない
+    // アクター内用途(技能の組み合わせ)は判定のみ(宣言は作れない)ので選ばせない
     if (context.isTreatment && !sheet._parentIsActor) {
         context.executionFormOptions = [
             { value: "check",       label: "判定",  selected: executionFormOf(usage) === "check" },
             { value: "declaration", label: "宣言",  selected: executionFormOf(usage) === "declaration" },
         ];
     }
-    // 使用ヴィークル(2026-07-18 一般化): 用途フラグ requiresVehicle(ヴィークル準備時)がオンのとき
+    // 使用ヴィークル: 用途フラグ requiresVehicle(ヴィークル準備時)がオンのとき
     // 準備済みヴィークルの単一参照欄を表示。空=実行時に準備済みヴィークルを自動解決
     // (準備済みが無ければ判定不可=実行時ブロック)。移動/リアクション（移動妨害）は既定オン
     context.showVehicleRef = usage.requiresVehicle === true;
     // 「ヴィークル準備時」トグルを判定セクションに出すか(判定を行う用途・固定値判定を除く)
     context.showRequiresVehicleToggle = context.isCheckType && !context.isFixedCheck;
-    // 相手のアウトフィットを［故障］／［破壊］にする(2026-12-14・攻撃の用途のダメージ時)
+    // 相手のアウトフィットを［故障］／［破壊］にする(攻撃の用途のダメージ時)
     context.outfitStatusOptions = OUTFIT_STATUS_OPTIONS;
     if (context.showVehicleRef) {
         const vehicles = (sheet._ownerActor?.items ?? [])
@@ -245,14 +244,14 @@ export async function prepareUsageContext(sheet, context) {
         ];
     }
 
-    // 神業専用タイプ(17-2): 神業は判定を行わないため、目標値・対決の設定は出さない
+    // 神業専用タイプ: 神業は判定を行わないため、目標値・対決の設定は出さない
     context.isMiracleUsage = isMiracleType(usage.type);
-    // 即死・社会戦(17-3): 系統(肉体/精神/トループの壊滅)・結果の決め方(使用者が選ぶ/RL が決める)
+    // 即死・社会戦: 系統(肉体/精神/トループの壊滅)・結果の決め方(使用者が選ぶ/RL が決める)
     context.isMiracleKill = usage.type === "miracleKill";
     context.isMiracleSocial = usage.type === "miracleSocial";
     if (context.isMiracleKill) {
         const cat = usage.killCategory || "physical";
-        // 「トループの壊滅」は肉体・精神と同列の選択肢(2026-09-06 ユーザー裁定)。
+        // 「トループの壊滅」は肉体・精神と同列の選択肢。
         // 《天変地異》《突破》=トループ級を壊滅させるだけで、キャスト/ゲストには効果がない
         context.killCategoryOptions = [
             { value: "physical", label: "肉体" }, { value: "mental", label: "精神" },
@@ -266,10 +265,10 @@ export async function prepareUsageContext(sheet, context) {
             { value: "rl",     label: "RL が決める（値の入力か、山札から2枚めくって合計）" },
         ].map(o => ({ ...o, selected: o.value === dec }));
     }
-    // 宣言の効果(17-4/17-6・神業の宣言タイプ専用): なし／対象の神業の使用回数を+1(《ファイト！》)／
+    // 宣言の効果(神業の宣言タイプ専用): なし／対象の神業の使用回数を+1(《ファイト！》)／
     // 対象に神業を使わせる(《プリーズ！》)／対象と自分のダメージ・状態を入れ替える(《神出鬼没》)／
     // アウトフィットを入手する(《タイムリー》《買収》)／次の行動を神業以外で妨げられなくする(《不可知》)／
-    // 見聞きした神業のコピー(《突然変異》・2026-09-06 に効果の参照から移設＝コピーは宣言の効果)
+    // 見聞きした神業のコピー(《突然変異》・コピーは宣言の効果)
     context.isMiracleDeclaration = usage.type === "miracleDeclaration";
     if (context.isMiracleDeclaration) {
         const mode = usage.miracleEffect || "";
@@ -283,7 +282,7 @@ export async function prepareUsageContext(sheet, context) {
             { value: "copyUsed",      label: "このアクトで見聞きした神業をコピーする" },
         ].map(o => ({ ...o, selected: o.value === mode }));
     }
-    // 防御タイプ(17-2・神業専用): 動作(打ち消し/適用前に防ぐ/回避/受けた後に消す)・範囲・系統。
+    // 防御タイプ(神業専用): 動作(打ち消し/適用前に防ぐ/回避/受けた後に消す)・範囲・系統。
     // 「受けた後に消す」は治療の回復設定(範囲/除外/該当すべて/回復数)を共用し、神業の治癒で
     // 足りない2つ(スタイル技能の効果の解除・受けたシーンの制限)を足す
     context.isMiracleDefence = usage.type === "miracleDefence";
@@ -298,7 +297,7 @@ export async function prepareUsageContext(sheet, context) {
         context.isDefencePrevent = act === "prevent";
         context.isDefenceNegate  = act === "negate";
         // 打ち消せる神業の限定(《真実に対する不可触》等)。相手は神業ごとに変わる＝選ぶ操作なので
-        // 辞典の神業を並べたプルダウンにする(2026-09-06 ユーザーの基準)
+        // 辞典の神業を並べたプルダウンにする
         if (context.isDefenceNegate) {
             const pack = game.packs.get("tokyo-nova-axleration.miracles");
             const index = pack ? await pack.getIndex() : [];
@@ -325,19 +324,19 @@ export async function prepareUsageContext(sheet, context) {
         ].map(r => ({ ...r, checked: cats.has(r.key) }));
     }
 
-    // 修理(2026-07-18): この用途で修理できるアウトフィットの分類ホワイトリスト
-    // (小分類キーまたは大分類キー。大分類キー=その大分類全体・2026-07-19)。
+    // 修理: この用途で修理できるアウトフィットの分類ホワイトリスト
+    // (小分類キーまたは大分類キー。大分類キー=その大分類全体)。
     // 選択済み=行表示(大分類/小分類ラベル)・追加=大分類 optgroup +（大分類全体）+ 小分類 option の1セレクト。
     // サービス大分類は故障/破壊しない(免疫)ため候補から除外する。
     context.isRepair = usage.type === "repair";
     if (context.isRepair) {
         const selected = new Set(usage.repairableCategories ?? []);
         context.repairCategoryRows = [...selected].map(k => ({ key: k, label: categoryKeyLabel(k) }));
-        // 選択肢の構造は共通ビルダー(outfit-categories.mjs・製作技能の対応分類と共用=フェーズ16-1)
+        // 選択肢の構造は共通ビルダー(outfit-categories.mjs・製作技能の対応分類と共用)
         context.repairCategoryChoices = buildCategoryKeyGroups({ excludeKeys: selected });
     }
 
-    // 破壊(17-3・2026-09-06): この用途で破壊できるアウトフィットの分類ホワイトリスト。
+    // 破壊: この用途で破壊できるアウトフィットの分類ホワイトリスト。
     // 器は修理と同じ(大分類キー/小分類キーの混在)。**空欄は許容しない**ため、行が1つのときは
     // 削除をグレーアウト＋クリック不能にする(_onRender の applyTriggerDisable)。
     context.isMiracleDestroy = usage.type === "miracleDestroy";
@@ -350,7 +349,7 @@ export async function prepareUsageContext(sheet, context) {
             ? null : { value: ALL_CATEGORIES_KEY, label: categoryKeyLabel(ALL_CATEGORIES_KEY) };
     }
 
-    // NPC取得(11-6・Troops.md。2026-12-06 タイプへ再分離)。取得先を用途で設定するのはアウトフィット
+    // NPC取得(Troops.md)。取得先を用途で設定するのはアウトフィット
     // (取得類型は明示選択・実行形式は取得類型で決まる=エキストラ=判定なし)。技能・組み合わせの
     // 取得先は参加したトループ取得技能が持ち(技能シートの「NPC取得」)、実効設定に内容を出す。
     // 小分類「エキストラ」のアウトフィット自身の用途は、エキストラモードの取得先が自分自身
@@ -383,8 +382,8 @@ export async function prepareUsageContext(sheet, context) {
                 const doc = r.uuid ? await fromUuid(r.uuid).catch(() => null) : null;
                 return { idx, uuid: r.uuid, name: doc?.name ?? (r.name ? `${r.name}（削除済み）` : "(不明)"), missing: !doc };
             }));
-        // 取得アクター参照(トループ/エニグマのみ・2026-07-07 裁定=対象は用途側で設定)。ライブ解決。
-        // 分身は対象を設定せずそのまま召喚(2026-07-08 裁定)＝参照欄の代わりに召喚数を設定する
+        // 取得アクター参照(トループ/エニグマのみ・対象は用途側で設定)。ライブ解決。
+        // 分身は対象を設定せずそのまま召喚＝参照欄の代わりに召喚数を設定する
         context.isAcquireBunshinMode = mode === "bunshin";
         context.isAcquireRefMode = mode === "troop" || mode === "enigma";
         const aRef = usage.acquireActorRef ?? {};
@@ -402,7 +401,7 @@ export async function prepareUsageContext(sheet, context) {
     if (context.showSkillParams) {
         const parentIsAction = sheet._item.system.isAction === true;
 
-        // 同輩技能(2026-07-18 是正): アクター所持だけでなく辞典/ワールド直下でも、同じ
+        // 同輩技能: アクター所持だけでなく辞典/ワールド直下でも、同じ
         // コレクションの技能でベース・組み合わせを解決する。アクションハンドラ(チェーン
         // enforcement 等)からも使うため直近レンダーのキャッシュとして持つ
         const siblingSkills = await resolveUsageSiblingSkills(sheet._item);
@@ -424,24 +423,24 @@ export async function prepareUsageContext(sheet, context) {
         let baseId = parentIsAction ? parentItemId : (usage.baseSkillRef?.itemId ?? "");
         // ロック時、現ベースが候補外(未設定含む)なら既定(指定技能・本体優先)へ寄せる
         if (baseCandidates && !baseCandidates.includes(baseId)) baseId = defaultBaseId ?? baseCandidates[0] ?? "";
-        // 非ロック・未設定は連鎖の解決ベース(指定技能があれば末端・無ければ親自身)を既定に(2026-07-18 統一)。
+        // 非ロック・未設定は連鎖の解決ベース(指定技能があれば末端・無ければ親自身)を既定に。
         // 親が技能のときのみ自己ベースを既定にする(アウトフィット親はユーザーがベース技能を明示設定)
         else if (!baseCandidates && !baseId && !chainRes?.manual && parentIsChainSkill && !usage.baseSkillCleared) {
             baseId = defaultBaseId || parentItemId;
         }
 
         const baseItem = skillById.get(baseId) ?? (baseId === parentItemId ? sheet._item : null);
-        // 技能名の表示は 〈〉 整形(2026-07-18 ユーザー確定: 名前欄・アクターシートの技能リスト以外)
+        // 技能名の表示は 〈〉 整形(名前欄・アクターシートの技能リスト以外)
         context.baseSkillName  = baseItem ? formatSkillName(baseItem.name) : (baseId ? `(削除済み: ${baseId})` : "");
         context.baseSkillId    = baseId;
         // 候補が1つだけ(代用なし)なら固定表示、複数(代用あり)なら選択可能
         context.baseSkillFixed = !!baseCandidates && baseCandidates.length <= 1;
 
-        // 非ロック候補: 親が技能なら自己(＝親をベース)を先頭に含める(2026-07-18: base=親を明示選択可能に)。
+        // 非ロック候補: 親が技能なら自己(＝親をベース)を先頭に含める(base=親を明示選択可能に)。
         // 指定技能があるスタイル技能の既定ベースは末端だが、自己選択の余地は残す(手動上書き)
         const selfBaseOption = parentIsChainSkill
             ? [{ id: parentItemId, name: formatSkillName(sheet._item.name) }] : [];
-        // 並びはシートのソート順(手動 sort→正規順→名前・orderSkills)＝2026-07-19 ユーザー指示
+        // 並びはシートのソート順(手動 sort→正規順→名前・orderSkills)
         context.availableBaseSkills = baseCandidates
             ? baseCandidates.map(id => {
                 const s = skillById.get(id) ?? (id === parentItemId ? sheet._item : null);
@@ -503,12 +502,12 @@ export async function prepareUsageContext(sheet, context) {
         const skillNames = await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]);
         const nameOf = (key) => skillNames[key] || key;
 
-        // 無視する指定技能(2026-07-10): この用途で設定した技能を指定「技能」とするスタイル技能は、
+        // 無視する指定技能: この用途で設定した技能を指定「技能」とするスタイル技能は、
         // 指定技能を自動追加せず単体で組み合わせに参加できる(〈技能AⅡ〉系の効果)。
         // 保存は辞典の識別キー・表示は逆引きした技能名(未収載キーはそのまま)
         const ignoreKeys = sheet._ignoreComboKeys();
         context.ignoreComboRows = ignoreKeys.map(key => ({ key, name: formatSkillName(nameOf(key)) || key }));
-        // 参加した技能が持つ一覧(2026-12-06 技能へ)も並べる。用途からは外せないので削除ボタンを出さない
+        // 参加した技能が持つ一覧(技能へ)も並べる。用途からは外せないので削除ボタンを出さない
         const participantSkills = [sheet._item, baseItem, ...usage.skillRefs.map(r => skillById.get(r.itemId))];
         const usedIgnore = new Set(ignoreKeys);
         for (const key of comboIgnoreKeys([], participantSkills)) {
@@ -522,11 +521,11 @@ export async function prepareUsageContext(sheet, context) {
             .map(([key, name]) => ({ key, name: formatSkillName(name) }));
     }
 
-    // 対決欄: **全タイプが持つ**(2026-07-18 ユーザー裁定: リアクション用途でも対決「なし」で
-    // 設定自体はされる。旧「判定・攻撃・移動・離脱のみ」のゲートは撤回)。行の見た目・構造は
+    // 対決欄: **全タイプが持つ**(リアクション用途でも対決「なし」で
+    // 設定自体はされる)。行の見た目・構造は
     // スタイル技能シートの対決セクション(tnx-combo-card/grid)を踏襲し、値は用途独自の選択肢
     // (手段行=リアクション用途タイプと1:1)。「不可」はマスクで下地の行と並存保存する
-    context.showConfrontation = !context.isFixedCheck && !isMiracleType(usage.type); // 神業は判定を行わない(17-2)
+    context.showConfrontation = !context.isFixedCheck && !isMiracleType(usage.type); // 神業は判定を行わない
     if (context.showConfrontation) {
         const cascadeData = await loadCascadeData();
         // スタイル技能と同じく最低1行を表示する(空=blank 行。保存されても無効行で無害)
@@ -581,7 +580,7 @@ export async function prepareUsageContext(sheet, context) {
             .map(w => ({ id: w.id, name: `${w.name}（受け値${effectiveGuardValue(w)}）` }));
     }
 
-    // 攻撃プロファイル(2026-07-17 再編: 攻撃は行動種別タイプ)。物理攻撃のみ武器・ダメージ種別を
+    // 攻撃プロファイル(攻撃は行動種別タイプ)。物理攻撃のみ武器・ダメージ種別を
     // 持ち、白兵/射撃の選択(attackWeaponKind)で使用武器の候補を区分フラグで絞り込む
     // (射撃攻撃は生身では行えない=射撃武器フラグの武器が無ければ実行時ブロック)
     if (context.isPhysicalAttack && !context.isFixedCheck) {
@@ -589,7 +588,7 @@ export async function prepareUsageContext(sheet, context) {
         const refs = usage.weaponRefs ?? [];
         const refIds = new Set(refs.map(r => r.itemId).filter(Boolean));
         const kindFlag = context.attackWeaponKind === "ranged" ? "isRangedWeapon" : "isMeleeWeapon";
-        // 一本目の武器=シートの「攻撃で使用」(戦闘タブ・空欄=生身。2026-07-13 ユーザー確定)。
+        // 一本目の武器=シートの「攻撃で使用」(戦闘タブ・空欄=生身)。
         // 用途の weaponRefs は2本目以降の追加分。表示もこの実体に合わせる
         const sheetActor = sheet._ownerActor;
         const sheetWeaponId = sheetActor?.system?.weaponRefs?.attackItemId || "";
@@ -603,7 +602,7 @@ export async function prepareUsageContext(sheet, context) {
             return `${atk.damageTypeTotal || atk.damageType || ""}${val >= 0 ? `+${val}` : val}`;
         };
         const base = sheetActor?.system?.baseAttack ?? {};
-        // 生身は白兵武器(2026-07-17 ユーザー確定)。一本目も区分の適格判定(攻撃フローと同じ
+        // 生身は白兵武器。一本目も区分の適格判定(攻撃フローと同じ
         // attackWeaponKindEligible)を通す——射撃では生身・白兵専用武器は使えず「武器なし」、
         // 白兵では射撃専用武器が選ばれていれば生身フォールバック(実行時と同じ解決)
         const sheetEligible = attackWeaponKindEligible(sheetWeapon, context.attackWeaponKind);
@@ -612,7 +611,7 @@ export async function prepareUsageContext(sheet, context) {
             : (context.attackWeaponKind === "ranged"
                 ? { name: "武器なし", attackLabel: "" }
                 : { name: "生身", attackLabel: `${base.damageTypeTotal || base.damageType || "I"}+${(base.value ?? 0) + (base.mod ?? 0)}` });
-        // 選択済みの追加武器(表示行・攻撃力ラベル付き)。攻撃力はシート武器と合算される(2026-07-09)
+        // 選択済みの追加武器(表示行・攻撃力ラベル付き)。攻撃力はシート武器と合算される
         context.selectedWeapons = refs.map((r, idx) => {
             const w = sheetActor?.items.get(r.itemId);
             return {
@@ -621,7 +620,7 @@ export async function prepareUsageContext(sheet, context) {
                 attackLabel: w ? atkLabel(w) : "",
             };
         });
-        // 追加候補: 白兵/射撃の区分フラグで絞り込む(2026-07-17。ヴィークル等もフラグがあれば候補)
+        // 追加候補: 白兵/射撃の区分フラグで絞り込む(ヴィークル等もフラグがあれば候補)
         context.availableWeapons = actorItems
             .filter(i => (i.type === "weapon" || i.type === "vehicle")
                 && i.system[kindFlag] === true
@@ -633,17 +632,17 @@ export async function prepareUsageContext(sheet, context) {
         ];
     }
 
-    // 判定ボーナス/ダメージ修正の行: 判定を行う用途すべて(2026-07-17 再編)
+    // 判定ボーナス/ダメージ修正の行: 判定を行う用途すべて
     if (context.isCheckType && !context.isFixedCheck) {
         // 判定ボーナス/ダメージ修正の行(式＋供給元)。供給元はチャットの帰属表示専用(識別キーを保存し
-        // 表示は逆引きした現在名)。式は @system.*・@item.<識別キー>.system.* を参照可(2026-07-10)。
+        // 表示は逆引きした現在名)。式は @system.*・@item.<識別キー>.system.* を参照可。
         // 供給元候補(グループ化): ベース技能＋組み合わせスタイル技能＋使用武器。値=識別キー・
         // 表示=現在のアイテム名。識別キーを持つものだけ(帰属できる供給元)を出す
-        // 技能は同輩キャッシュ(辞典/ワールド直下でも解決・2026-07-18)・武器はアクター所持のみ
+        // 技能は同輩キャッシュ(辞典/ワールド直下でも解決)・武器はアクター所持のみ
         const getItem = (id) => id === sheet._item.id ? sheet._item
             : sheet._siblingSkills?.find(i => i.id === id) ?? sheet._ownerActor?.items.get(id);
         const skillSourceOpts = buildSkillBonusSourceOptions(usage, context.baseSkillId, getItem);
-        // 使用武器=アウトフィットタブの1本目＋用途の追加分(2026-12-13)
+        // 使用武器=アウトフィットタブの1本目＋用途の追加分
         const weaponSourceOpts = weaponBonusSourceOptions(usageWeaponItems(sheet._ownerActor, usage, sheet._item));
         const sourceGroups = [];
         if (skillSourceOpts.length)  sourceGroups.push({ label: "組み合わせ技能", options: skillSourceOpts });
@@ -659,7 +658,7 @@ export async function prepareUsageContext(sheet, context) {
         // 用途自身の修正値(専用欄・供給元つきの追加行とは別枠。式で @item.self=親アイテムを参照可)
         context.checkBonusSelf  = usage.checkBonusSelf ?? "";
         context.damageBonusSelf = usage.damageBonusSelf ?? "";
-        // 対象条件(2026-09-01 承認・攻撃タイプのみ): ダメージ修正行・自身の修正値に付ける
+        // 対象条件(攻撃タイプのみ): ダメージ修正行・自身の修正値に付ける
         // 「ウェット/スタイル/ワークス × には無効/のみ有効」。key の候補はスタイル/組織の辞典
         // (識別キーを保存・表示は現在名)
         if (isAttackType(usage.type)) {
@@ -675,9 +674,9 @@ export async function prepareUsageContext(sheet, context) {
         }
     }
 
-    // 消費先設定(2026-07-18 再編・全用途タイプ共通。固定値判定は消費 UI を出さない)。
+    // 消費先設定(全用途タイプ共通。固定値判定は消費 UI を出さない)。
     // 三段選択: [アイテム / AR] → (アイテム時)[このアイテム自身 / 各アイテム] → [使用回数 / 残弾 / 個数]。
-    // アイテムの資源は使用回数・残弾・個数の3つ(2026-07-19 ユーザー裁定)。
+    // アイテムの資源は使用回数・残弾・個数の3つ。
     // 資源の段は**「使用回数だけ」のアイテムでは出さない**(1択の段を挟まないため)。
     // 逆に残弾/個数を持つアイテムでは、選択肢が1つでも必ず出す——出さないと残弾しか持たない
     // 武器の行が既定の「使用回数」のまま無消費に落ちて、残弾を選べなくなる。
@@ -705,9 +704,9 @@ export async function prepareUsageContext(sheet, context) {
                 .filter(i => i.id !== parentId && hasAnyRes(i))
                 .map(i => ({ id: i.id, name: itemDisplayName(i) })) // 技能は 〈〉 整形
                 .sort((a, b) => a.name.localeCompare(b.name, "ja")),
-            // この用途の使用回数(2026-12-13)
+            // この用途の使用回数
             { id: "@usage", name: USAGE_USES_TARGET["@usage"] },
-            // 物理攻撃は「その攻撃に使う武器」の残弾・個数を消費先にできる(2026-12-09・個数は 2026-12-13)
+            // 物理攻撃は「その攻撃に使う武器」の残弾・個数を消費先にできる(個数は)
             ...(usage.type === "physicalAttack"
                 ? Object.entries(ATTACK_WEAPON_TARGETS).map(([id, name]) => ({ id, name }))
                 : []),
@@ -718,7 +717,7 @@ export async function prepareUsageContext(sheet, context) {
         const keyTargetNames = (usage.consumeTargets ?? []).some(t => isKeyTarget(t?.itemId))
             ? await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]) : {};
         const TYPE_LABELS = { item: "アイテム", actionRank: "AR", bounty: "報酬点" };
-        // 消費行の解決前／解決後(2026-12-13): 判定を行う用途だけが選べる
+        // 消費行の解決前／解決後: 判定を行う用途だけが選べる
         const timingSelectable = consumeTimingSelectable(usage);
         context.consumeTimingSelectable = timingSelectable;
         context.consumeRows = (usage.consumeTargets ?? []).map((t, idx) => {
@@ -751,7 +750,7 @@ export async function prepareUsageContext(sheet, context) {
                 isActorResource,
                 isItem: !isActorResource,
                 itemId: t.itemId ?? "",
-                // 消費数は式(2026-12-13)。0/負値(=回復・獲得)も許容(2026-07-18 ユーザー確定)。空は 1
+                // 消費数は式。0/負値(=回復・獲得)も許容。空は 1
                 amount: String(t.amount ?? "").trim() || "1",
                 timingOptions: timingSelectable
                     ? [{ value: "before", label: "解決前" }, { value: "after", label: "解決後" }]
@@ -772,17 +771,17 @@ export async function prepareUsageContext(sheet, context) {
     }
 
     // エフェクト: 用途使用時に適用する ActiveEffect の参照。供給元は親アイテム(空 itemId)＋参加技能
-    // (ベース＋組み合わせ)＋使用武器(2026-07-10)。保存は {itemId, effectId}(親は itemId 空で互換)。
+    // (ベース＋組み合わせ)＋使用武器。保存は {itemId, effectId}(親は itemId 空で互換)。
     const parentId = sheet._item.id;
     const effActor = sheet._ownerActor;
     const getEffItem = (id) => (!id || id === parentId ? sheet._item : effActor?.items.get(id));
-    // 使用武器=アウトフィットタブの1本目＋用途の追加分(2026-12-13)
+    // 使用武器=アウトフィットタブの1本目＋用途の追加分
     const contribIds = usageEffectContributorIds(parentId, usage, usageWeaponItems(effActor, usage, sheet._item));
     const contribItems = contribIds.map(id => (id === parentId ? sheet._item : effActor?.items.get(id))).filter(Boolean);
     const addedKey = (itemId, effectId) => `${itemId || parentId}:${effectId}`;
     // 追加済みリストの行(保存値=itemId 空=親をそのまま remove ハンドラへ渡す)。
-    // 一般=effects と攻撃専用のダメージ時=damageEffects で共用(2026-07-18)
-    // 参加技能の「適用される効果」から導出が入れた行(autoEffects・2026-12-07)は、技能が持つ効果なので
+    // 一般=effects と攻撃専用のダメージ時=damageEffects で共用
+    // 参加技能の「適用される効果」から導出が入れた行(autoEffects)は、技能が持つ効果なので
     // 用途では外せない(削除ボタンを出さない。外すのは技能の一覧か組み合わせ)
     const buildAdded = (list, autoKeys) => (list ?? []).map(e => {
         const host = getEffItem(e.itemId);
@@ -793,7 +792,7 @@ export async function prepareUsageContext(sheet, context) {
             auto: (autoKeys ?? []).includes(`${fromParent ? "" : e.itemId}:${e.effectId}`),
             name: eff?.name ?? `(削除済み: ${e.effectId})`,
             sourceName: fromParent ? "" : (host?.name ?? ""),   // 親由来は帰属表示を省く
-            // 効果種別(AE 設定・2026-08-30 改名=旧「付与先」)。既定の通常効果は表示せず
+            // 効果種別(AE 設定の「付与先」)。既定の通常効果は表示せず
             // 代償効果だけタグを出す
             grantSelf: eff?.flags?.[SYSTEM_ID]?.grantTarget === "self",
         };

@@ -34,7 +34,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
         foundry.utils.mergeObject(context.options, TnxSkillUtils.getSkillOptions());
         const system = foundry.utils.deepClone(this.item.system);
         context.system = system;
-        // 固有名詞技能の区分・社会下位区分(2026-08-26 裁定)。区分はフィールド優先・プレフィックス導出
+        // 固有名詞技能の区分・社会下位区分。区分はフィールド優先・プレフィックス導出
         context.options.onomasticType = { "": "-", ...ONOMASTIC_TYPES };
         context.options.societyClass  = { "": "-", ...SOCIETY_CLASSES };
         const onomType = onomasticTypeOf(system);
@@ -54,7 +54,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
             // 始まらない旧い名前はそのまま出し、次にこの欄を編集したときだけ正規形へ合成される
             suffix: typeLabel ? stripSkillCategory(this.item.name ?? "", typeLabel) : (this.item.name ?? ""),
         };
-        // 製作技能の対応分類(フェーズ16-1): 大分類 optgroup＋（大分類全体）＋小分類の単一セレクト。
+        // 製作技能の対応分類: 大分類 optgroup＋（大分類全体）＋小分類の単一セレクト。
         // サービスとその配下は選択肢に存在しない(buildCategoryKeyGroups の既定)。
         if (context.onomastic.isCraft) {
             const current = system.craftCategory ?? "";
@@ -87,7 +87,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
             });
         }
 
-        // 固有名詞のアイテム名: プレフィックス(区分ラベル)＋固有名詞で合成して保存する(2026-08-26)。
+        // 固有名詞のアイテム名: プレフィックス(区分ラベル)＋固有名詞で合成して保存する。
         // 入力欄は name 属性を持たない(フォーム自動送信で固有名詞部分が素の名前として保存される
         // のを防ぐ)ため、ここで合成して明示 update する。空にされたら表示を戻すだけ(名前は消さない)
         this.element.querySelector("[data-onomastic-name]")?.addEventListener("change", (event) => {
@@ -156,7 +156,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
         }
 
         if (fieldName === "system.onomasticType") {
-            // 区分の切り替え(2026-08-26): ①識別キーが空ならプレフィックスをプレフィル
+            // 区分の切り替え: ①識別キーが空ならプレフィックスをプレフィル
             // ②固有名詞だけで新規作成した場合も、区分とフル名を同時に保存する。
             if (value && !this.item.system.identificationKey) {
                 updateData["system.identificationKey"] = `${value}_`;

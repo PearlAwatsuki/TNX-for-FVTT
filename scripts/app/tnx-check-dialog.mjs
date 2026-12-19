@@ -95,7 +95,7 @@ export class TnxCheckDialog extends HandlebarsApplicationMixin(ApplicationV2) {
             targetValue:    ctx.targetValue,
             hasTrump,
             trumpMode:      TnxCheckFlow.trumpMode,
-            // 状況ボーナス/ペナルティの手動入力(2026-07-14 ユーザー確定=全ての判定で入力可能に)。
+            // 状況ボーナス/ペナルティの手動入力(全ての判定で入力可能に)。
             // 通常判定=達成値へ加算・制御判定=制御値(成功条件)へ加算。代用判定・再判定の
             // 引き継ぎ値(ctx.manualMod)が初期値に入る
             manualMod:      ctx.manualMod ?? 0,

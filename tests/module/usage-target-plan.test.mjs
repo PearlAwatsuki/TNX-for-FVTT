@@ -4,7 +4,7 @@ import "../setup.mjs";
 const { usageTargetGroup, planUsageTargets } =
   await import("../../scripts/rules/usage-target-plan.mjs");
 
-describe("usageTargetGroup()（対象値の群分け・2026-07-18 決定表）", () => {
+describe("usageTargetGroup()（対象値の群分け・決定表）", () => {
   it("「-」「解説参照」「その他」= none（対象という概念がない）", () => {
     for (const t of ["blank", "explanation", "other", "", undefined]) {
       expect(usageTargetGroup(t)).toBe("none");
@@ -35,7 +35,7 @@ describe("planUsageTargets()（対象解決の決定表）", () => {
     expect(planUsageTargets({ target: "self", opposed: true }).mode).toBe("autoSelf");
   });
 
-  it("自身: ターゲット状態によらず常に autoSelf（2026-07-19 ブロック撤廃・値の意味どおり自分へ読み替え）", () => {
+  it("自身: ターゲット状態によらず常に autoSelf（値の意味どおり自分へ読み替え）", () => {
     expect(planUsageTargets({ target: "self", targetedOthers: true }).mode).toBe("autoSelf");
     expect(planUsageTargets({ target: "self", targetedSelf: true, targetedOthers: true }).mode).toBe("autoSelf");
     expect(planUsageTargets({ target: "self", targetedSelf: true }).mode).toBe("autoSelf");
@@ -60,7 +60,7 @@ describe("planUsageTargets()（対象解決の決定表）", () => {
     expect(planUsageTargets({ target: "self", cannotTargetSelf: true }).mode).toBe("dialog");
   });
 
-  it("「自身に適用できない」: 明示ターゲットは弾かない（2026-07-19 ブロック撤廃・効果は自動セルフ抑止のみ）", () => {
+  it("「自身に適用できない」: 明示ターゲットは弾かない（効果は自動セルフ抑止のみ）", () => {
     expect(planUsageTargets({ target: "single", cannotTargetSelf: true, targetedSelf: true }).mode).toBe("targets");
     expect(planUsageTargets({ target: "team", cannotTargetSelf: true, targetedSelf: true, targetedOthers: true }).mode).toBe("targets");
   });

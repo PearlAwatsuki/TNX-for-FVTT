@@ -1,14 +1,14 @@
 /**
- * @fileoverview 辞典カードのデータビルダー(フェーズ16-2)。
+ * @fileoverview 辞典カードのデータビルダー。
  *
  * 辞典ブラウザの種別別カードと、アクターシートのアイテム・ツールチップが**同じ部品**を使う
- * (2026-08-30 ユーザー指定=「辞典ブラウザ上と同じ形のカード型」)。描画テンプレートは
+ * (「辞典ブラウザ上と同じ形のカード型」)。描画テンプレートは
  * templates/app/dictionary-card.hbs(kind で出し分け)・本モジュールはそのデータ組み立て。
  *
  * 値の読みはすべて「実効値(total)があればそれ、無ければ素値」——所持アイテムのツールチップは
  * AE 込み実効値・辞典エントリ(AE 未適用)は素値になる(表示は全箇所実効値の規約)。
  *
- * 表示形式の裁定(2026-08-30・正本は Phase_16_Tasks_Detail):
+ * 表示形式:
  * - スタイル技能/アウトフィット = ルルブのデータカード形式の踏襲(名前ヘッダ＋略号パラメータ行＋解説)
  * - 一般技能 = D&D の状態異常ツールチップに近い形(タイトル＋種別タグ＋本文・横幅広め)
  * - スタイル = スタイルデータ形式の骨格(キャッチコピーなし・神業ライブ合成・能力値/制御値)
@@ -142,7 +142,7 @@ export function buildGeneralSkillCard(item) {
 }
 
 /**
- * 神業カード(2026-08-30 裁定: 名前(ふりがな)・使用回数・条件・解説。種別フラグは出さない)。
+ * 神業カード(名前(ふりがな)・使用回数・条件・解説。種別フラグは出さない)。
  * @param {{name: string, img?: string, system: object}} item
  * @returns {object}
  */
@@ -165,8 +165,7 @@ export function buildMiracleCard(item) {
 
 /**
  * スタイルカード(スタイルデータ形式の骨格: イラスト＋英名＋解説＋能力値/制御値。
- * キャッチコピーは持たない=2026-08-30 裁定。**神業は載せない**=2026-08-31 ユーザー指摘
- * 「神業タブが別にあるのに神業を載せる意味が分からない」・当初の合成案は撤回)。
+ * キャッチコピーは持たない。**神業は載せない**=神業タブが別にあるため)。
  * @param {{name: string, img?: string, system: object}} item
  * @returns {object}
  */
@@ -222,8 +221,8 @@ export async function buildDictionaryCard(item, opts = {}) {
         case "organization": card = buildOrganizationCard(item); break;
     }
     if (!card) return null;
-    // リッチテキストのエンリッチ(16-x): @UUID コンテンツリンク等を全カード面
-    // (辞典ブラウザ・ツールチップ)で解決する(16-2 の申し送りの統合)
+    // リッチテキストのエンリッチ: @UUID コンテンツリンク等を全カード面
+    // (辞典ブラウザ・ツールチップ)で解決する
     const enrich = (t) => foundry.applications.ux.TextEditor.enrichHTML(t ?? "", { async: true });
     card.description = await enrich(card.description);
     if (card.condition) card.condition = await enrich(card.condition);

@@ -65,7 +65,7 @@ describe("footerPlan()（フッター＝「次へ」＋フェーズ送り＋開�
     ]);
   });
 
-  it("メイン（RL）＝手番終了＋終了（メジャー未実行も「何もしないメジャー」＝分岐なし・2026-07-22 裁定）", () => {
+  it("メイン（RL）＝手番終了＋終了（メジャー未実行も「何もしないメジャー」＝分岐なし）", () => {
     expect(footerPlan({ ...base, phase: "main" })).toEqual([
       { action: "tnxAdvance", label: "手番終了", primary: true },
       { action: "tnxEndCombat", label: "カット進行の終了" },
@@ -116,7 +116,7 @@ describe("rowActions: interrupt without a grant", () => {
   });
 });
 
-describe("footerPlan()（挿入メイン中＝「割り込みを終了」1本・通常メインの手番終了は出さない・2026-07-26）", () => {
+describe("footerPlan()（挿入メイン中＝「割り込みを終了」1本・通常メインの手番終了は出さない）", () => {
   const base = {
     hasCombat: true, started: true, phase: "main", isGM: true,
     isMainOwner: false, isSpotOwner: false, candidateName: null, isInterruptMain: true,
