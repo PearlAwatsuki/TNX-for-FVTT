@@ -24,3 +24,24 @@ describe("故障・破壊したアウトフィットを使う", () => {
         expect(open).not.toHaveBeenCalled();
     });
 });
+
+describe("アウトフィットの効果の「この条件のとき使えない」", () => {
+    const setup = (wet) => {
+        vi.stubGlobal("game", { system: { id: "tokyo-nova-axleration" }, messages: new Map(), actors: new Map() });
+        const notice = vi.spyOn(Flow, "noticeBlocked").mockResolvedValue();
+        // 妖精の手袋「ウェットのみ使用可能」＝ウェットでないとき使えない
+        const effect = { name: "妖精の手袋（ウェットのみ）", disabled: false, flags: { "tokyo-nova-axleration": { unusableWhen: "self.wet==0" } } };
+        const item = { id: "g", type: "general", name: "妖精の手袋", effects: [effect], system: { identificationKey: "fairy_gloves", actions: [] } };
+        const actor = { id: "a", type: "cast", items: Object.assign([item], { get: () => item }), effects: [],
+            system: { isWet: wet }, getFlag: () => undefined };
+        item.actor = actor;
+        return { notice, item, actor };
+    };
+
+    it("当てはまる間は、理由のダイアログを出して止める（黙って止めない）", async () => {
+        const { notice, item, actor } = setup(false);
+        const result = await activate(actor, item);
+        expect(notice).toHaveBeenCalledWith("「妖精の手袋（ウェットのみ）」により、このアイテムは使用できません。");
+        expect(result).toBe(false);
+    });
+});

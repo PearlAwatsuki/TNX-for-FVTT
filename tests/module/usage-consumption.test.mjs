@@ -530,3 +530,35 @@ describe("識別キーで指した消費先の表示名", () => {
     expect(consumeKeyTargetName(null, "abc", {})).toBe("");
   });
 });
+
+describe("使用武器の使用回数（「この武器は1アクトに3回使用可能」）", async () => {
+  const { withAttackWeaponUses } = await import("../../scripts/flow/usage-consumption.mjs");
+  const onAttack = (w) => ({ ...w, system: { ...w.system, consumeUsesOnAttack: true } });
+  const limited = onAttack(weapon("w1", { uses: { isLimit: true, max: 3, spent: 1 }, name: "龍咆" }));
+  const plain = onAttack(weapon("w2", { name: "ナイフ" }));
+  // 使用回数が攻撃と別の使い方の回数（イージーローダーの弾倉交換・深化効果の用途など）
+  const other = weapon("w3", { uses: { isLimit: true, max: 1, spent: 0 }, name: "リスラッシュ" });
+
+  it("「攻撃に使うたびに使用回数を消費する」使用武器ごとに、その武器の使用回数を1消費する行を足す", () => {
+    const targets = withAttackWeaponUses([{ type: "item", itemId: "@weapons", resource: "ammo", amount: 1 }],
+      [limited, plain, other], skill("p1"));
+    expect(targets).toEqual([
+      { type: "item", itemId: "@weapons", resource: "ammo", amount: 1 },
+      { type: "item", itemId: "w1", resource: "uses", amount: 1 },
+    ]);
+    const rows = resolveConsumeRows(targets, { parentItem: skill("p1"), getItem: (id) => [limited, plain].find(w => w.id === id) });
+    expect(rows[1]).toMatchObject({ kind: "uses", itemId: "w1", label: "龍咆", remaining: 2 });
+  });
+
+  it("用途がすでにその武器の使用回数を消費するなら足さない（武器自身の用途）", () => {
+    expect(withAttackWeaponUses([{ type: "item", itemId: "", resource: "uses", amount: 1 }], [limited], limited))
+      .toHaveLength(1);
+    expect(withAttackWeaponUses([{ type: "item", itemId: "w1", amount: 1 }], [limited], skill("p1")))
+      .toHaveLength(1);
+  });
+
+  it("攻撃でなければ（使用武器が無ければ）そのまま返す", () => {
+    const targets = [{ type: "item", itemId: "", resource: "uses", amount: 1 }];
+    expect(withAttackWeaponUses(targets, undefined, skill("p1"))).toBe(targets);
+  });
+});

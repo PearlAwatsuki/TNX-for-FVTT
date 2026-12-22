@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const resolveTargets = vi.hoisted(() => vi.fn(async () => null));
 const effectPayload = vi.hoisted(() => vi.fn(async () => null));
 vi.mock("../../scripts/flow/target-resolution.mjs", () => ({ resolveUsageTargetRefs: resolveTargets }));
-vi.mock("../../scripts/flow/usage-consumption.mjs", () => ({ resolveConsumeRowsForActor: () => [], promptConsumption: async () => ({}) }));
+vi.mock("../../scripts/flow/usage-consumption.mjs", () => ({ resolveConsumeRowsForActor: () => [], promptConsumption: async () => ({}), withAttackWeaponUses: (targets) => targets ?? [] }));
 vi.mock("../../scripts/flow/usage-effects.mjs", () => ({ prepareUsageEffectPayload: effectPayload }));
 const { buildUsageCheckContext } = await import("../../scripts/flow/usage-check-context.mjs");
 

@@ -11,7 +11,7 @@
  */
 
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
-import { resolveConsumeRowsForActor, promptConsumption } from "./usage-consumption.mjs";
+import { resolveConsumeRowsForActor, promptConsumption, withAttackWeaponUses } from "./usage-consumption.mjs";
 import { prepareUsageEffectPayload } from "./usage-effects.mjs";
 import { resolveUsageTargetValue } from "../rules/usage-target-value.mjs";
 import { executionFormOf, effectiveBaseSkillId, usageDisplayName, isReactionType, isAttackType } from "../rules/usage-types.mjs";
@@ -206,7 +206,8 @@ export async function buildUsageCheckContext(actor, item, usage, {
     // 使用回数の消費を確認(用途の消費先設定＝consumeTargets 由来。残量不足でチェック時は
     // ブロック)。分身は本体側カウンターへ差し替えて共有(Troops.md)。確定した平プランは判定実行時に適用
     // 解決後の行は、解決前／解決後を選べる用途だけが持つ
-    const consumeRows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { attackWeapons, usage,
+    // 攻撃では、使用回数のある使用武器の使用回数も消費する(withAttackWeaponUses)
+    const consumeRows = resolveConsumeRowsForActor(actor, item, withAttackWeaponUses(usage.consumeTargets, attackWeapons, item), { attackWeapons, usage,
         allowAfter: consumeTimingSelectable(usage) });
     const usesPlan = await promptConsumption(actor, consumeRows, { name: item.name,
         majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });

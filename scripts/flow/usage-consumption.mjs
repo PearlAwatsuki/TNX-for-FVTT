@@ -286,6 +286,31 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
 }
 
 /**
+ * 攻撃の消費先に、使用武器の使用回数を足す(Foundry 非依存)。
+ * 「この武器は1アクトに3回使用可能」(龍咆・甲破など)の武器は、攻撃に使うたびに使用回数を1消費する。
+ * 攻撃は技能の用途から行うため、用途の消費先には武器の使用回数が無い。武器の「攻撃に使うたびに使用回数を
+ * 消費する」(consumeUsesOnAttack)がオンで使用回数のある使用武器ごとに行を足す(用途がすでにその武器の
+ * 使用回数を消費する=武器自身の用途なら足さない)。使用回数が攻撃と別の使い方の回数の武器(イージーローダーの
+ * 弾倉交換・リスラッシュの［故障］の無効・深化効果の用途など)はオフのまま。足した行は消費先の後ろに並ぶので、
+ * 用途の行番号(@consumed.<行番号>)は変わらない
+ * @param {Array<object>} targets 用途の consumeTargets
+ * @param {Array<{id:string, system:object}>|undefined} attackWeapons その攻撃に使う武器(攻撃のときだけ)
+ * @param {{id:string}|null} parentItem 用途を持つアイテム
+ * @returns {Array<object>}
+ */
+export function withAttackWeaponUses(targets, attackWeapons, parentItem) {
+    const list = targets ?? [];
+    if (!Array.isArray(attackWeapons) || !attackWeapons.length) return list;
+    const consumesUsesOf = (id) => list.some(t => (t.type || "item") === "item" && resourceKeyOf(t.resource) === "uses"
+        && (t.itemId ? t.itemId === id : parentItem?.id === id));
+    const extra = attackWeapons
+        .filter(w => w?.system?.consumeUsesOnAttack === true && ITEM_RESOURCES.uses.enabled(w.system)
+            && !consumesUsesOf(w.id))
+        .map(w => ({ type: "item", itemId: w.id, resource: "uses", amount: 1 }));
+    return extra.length ? [...list, ...extra] : list;
+}
+
+/**
  * 消費先設定の行を解決する(Foundry 非依存)。
  * @param {Array<{type?:string, itemId?:string, amount?:number}>} targets 用途の consumeTargets
  * @param {object} ctx

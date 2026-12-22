@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, gatherEffectUseBlocks, blocksMainProcess, actorCannotMainProcess, countBadStatuses }
+import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, gatherEffectUseBlocks, blocksMainProcess, actorCannotMainProcess, countBadStatuses, receivedSceneLabel }
   from "../../scripts/rules/conditions.mjs";
 
 /** 準備アウトフィット記述子の略記 */
@@ -661,5 +661,20 @@ describe("computeJammingPenalty と分類集合(複数分類)", () => {
     const outfits = [{ majorCategory: "item", minorCategory: "tool",
       additionalCategories: [{ major: "housing", minor: "" }], hack: 3 }];
     expect(computeJammingPenalty(5, outfits)).toBe(0);
+  });
+});
+
+describe("受けたシーンの表示（回復対象の選択）", () => {
+  it("アクトは ID でなく名前で出す", () => {
+    const journal = { get: (id) => (id === "xAa5WsdZ5pN6VKS4" ? { name: "第1アクト" } : null) };
+    expect(receivedSceneLabel({ act: "xAa5WsdZ5pN6VKS4", number: 1 }, journal)).toBe("（受けたシーン: 第1アクト / シーン1）");
+  });
+  it("アクトが見つからなければ、ID は出さずにシーンの番号だけ出す", () => {
+    const journal = { get: () => null };
+    expect(receivedSceneLabel({ act: "xAa5WsdZ5pN6VKS4", number: 3 }, journal)).toBe("（受けたシーン: シーン3）");
+  });
+  it("シーンの番号が無ければ何も出さない", () => {
+    expect(receivedSceneLabel(null, { get: () => null })).toBe("");
+    expect(receivedSceneLabel({ act: "a", number: null }, { get: () => null })).toBe("");
   });
 });

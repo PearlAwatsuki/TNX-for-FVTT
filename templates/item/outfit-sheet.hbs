@@ -988,6 +988,13 @@
                                 </div>
                             </div>
                             {{> "systems/tokyo-nova-axleration/templates/item/parts/uses-extra-limits.hbs"}}
+                            {{#if isWeapon}}
+                            {{!-- 使用回数が攻撃の回数の武器(龍咆など)。弾倉交換・深化効果の用途などの回数ならオフ --}}
+                            <div class="form-group">
+                                <label for="consumeUsesOnAttack-{{item._id}}">攻撃に使うたびに使用回数を消費する</label>
+                                <input type="checkbox" name="system.consumeUsesOnAttack" id="consumeUsesOnAttack-{{item._id}}" {{checked system.consumeUsesOnAttack}} {{#if usesSharedWithOwner}}disabled{{/if}}>
+                            </div>
+                            {{/if}}
                         {{/if}}
                     </div>
                 </fieldset>

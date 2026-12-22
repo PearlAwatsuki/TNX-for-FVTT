@@ -105,6 +105,9 @@ export class WeaponDataModel extends SystemDataModel.mixin(
           choices: WEAPON_RANGE_MAX_OPTIONS,
         }),
       }),
+      // 攻撃に使うたびに使用回数を消費する(「この武器は1アクトに3回使用可能」の龍咆など)。使用回数が攻撃と
+      // 別の使い方の回数(弾倉交換・深化効果の用途など)の武器はオフ。消費は flow/usage-consumption.mjs withAttackWeaponUses
+      consumeUsesOnAttack: new fields.BooleanField({ initial: false }),
       attackArea: new fields.StringField({
         required: true,
         blank: false,

@@ -14,7 +14,7 @@ import { findReactionCombination, resolveReactionQualification, effectsAllowUnop
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
-import { isOutfitUnusable, isOutfitDestroyed } from "../data/item/helpers.mjs";
+import { isOutfitUnusable, isOutfitDestroyed, weaponUseBlockNames } from "../data/item/helpers.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { useNpcAcquire } from "./npc-acquisition.mjs";
@@ -98,6 +98,16 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 技能の使用不可(負傷・効果の「この条件のとき使えない」＝〈八卦〉〈ヘヴィファイト〉など)。
     // 用途の無い技能の解説の表示も使うことなので、用途を選ぶ前に止める
     if (await noticeSkillUseBlock(actor, [item.id], { reaction: openExtra.reaction })) return false;
+
+    // アウトフィットの効果の「この条件のとき使えない」(妖精の手袋＝ウェットのみ使用可能 self.wet==0、
+    // 出前＝カット進行中は使用できない cut.active==1)。照合は武器と同じ(weaponUseBlockNames)
+    if (OUTFIT_ITEM_TYPES.has(item.type)) {
+        const blocks = weaponUseBlockNames(actor, [item.id]);
+        if (blocks.length) {
+            await TnxCheckFlow.noticeBlocked(`「${blocks.join("」「")}」により、このアイテムは使用できません。`);
+            return false;
+        }
+    }
 
     // 既定の挙動: 用途が無ければ、解説をそのままチャット表示する(アイテムの基本機能)。
     // 用途があればその実行に切り替わる(経路の漏れを作らない)。

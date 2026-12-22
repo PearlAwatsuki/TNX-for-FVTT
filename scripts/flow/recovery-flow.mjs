@@ -9,7 +9,7 @@ import { nowrap } from "../chat/chat-text.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { buildUsageCheckContext } from "./usage-check-context.mjs";
 import { resolveTargetedOrSelf } from "./target-resolution.mjs";
-import { CONDITION_KINDS, conditionDisplayName, getConditionKinds, readCondition, woundChartValue } from "../rules/conditions.mjs";
+import { CONDITION_KINDS, conditionDisplayName, getConditionKinds, readCondition, woundChartValue, receivedSceneLabel } from "../rules/conditions.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { executionFormOf } from "../rules/usage-types.mjs";
 import { buildPostTreatmentRest } from "./treatment-flow.mjs";
@@ -103,10 +103,7 @@ function recoveryOutcome(patientName, { conditionLabel = "", effectLabel = "" } 
 /** Choose conditions and effects together; neither group is preselected. */
 async function promptRecoverySelection(patient, candidates) {
     const esc = foundry.utils.escapeHTML;
-    const sceneLabel = e => {
-        const scene = e.flags?.[SYSTEM_ID]?.receivedScene;
-        return scene?.number === undefined || scene.number === null ? "" : `（受けたシーン: ${scene.act ?? ""} / ${scene.number}）`;
-    };
+    const sceneLabel = e => receivedSceneLabel(e.flags?.[SYSTEM_ID]?.receivedScene, game.journal);
     const conditions = candidates.filter(e => getConditionKinds(e)[0]);
     const effects = candidates.filter(e => !getConditionKinds(e)[0]);
 

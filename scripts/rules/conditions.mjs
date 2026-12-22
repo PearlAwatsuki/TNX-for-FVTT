@@ -94,6 +94,19 @@ const BS_AND_INCAPACITATION = {
 export const CONDITION_KINDS = Object.freeze({ ...BS_AND_INCAPACITATION, ...buildDamageStates() });
 
 /**
+ * 状態を受けたシーン(flags.receivedScene = {act: アクトのジャーナルの ID, number})の表示。回復対象の選択で出す。
+ * アクトは名前で出す。アクトが見つからなければ ID は出さず、シーンの番号だけにする。
+ * @param {?{act?:string, number?:?number}} scene
+ * @param {{get:(id:string)=>?{name:string}}} journal アクトを引く先(game.journal)
+ * @returns {string} 番号が無ければ空
+ */
+export function receivedSceneLabel(scene, journal) {
+  if (scene?.number === undefined || scene?.number === null) return "";
+  const actName = scene.act ? journal?.get?.(scene.act)?.name ?? "" : "";
+  return actName ? `（受けたシーン: ${actName} / シーン${scene.number}）` : `（受けたシーン: シーン${scene.number}）`;
+}
+
+/**
  * 状態の表示名。**戦闘不能のタグはルールブックの表記どおり ［］ でくくる**——［完全死亡］［精神崩壊］
  * ［抹殺］［気絶］［仮死］［支配］等。
  * BS・負傷(ダメージそのもの)は名前のまま。`quote` は文中で名前を区切る既存の書式(「恐慌」を付与 等)で、
