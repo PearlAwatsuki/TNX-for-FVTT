@@ -3,6 +3,8 @@
  * 例: 剣龍「受ける肉体ダメージの 17 腰部損傷を［BS：衰弱］を受けるに変更」= damage.replaceEntry.physical.17 = weakness。
  * ゲシュペンスト「この武器を使用した物理攻撃では 19 が［完全死亡］」= 武器の効果 damage.dealtReplaceEntry.physical.19 = dead。
  * 置き換えるのはその項目が付ける状態(inflicts)。負傷そのもの(番号・治療)は残る。
+ * キーの条件 [target.wet==0] / [target.wet==1] で、ダメージを受ける対象がウェットでない / ウェットのときだけに
+ * 限れる(キルナイン「ウェットには効果がない」)。集めるときは項目に印(@notWet / @wet)を付け、適用で選ぶ。
  */
 import { SYSTEM_ID } from "../constants.mjs";
 import { parseEffectTargetKey, effectAutoApplies } from "../data/item/helpers.mjs";
@@ -12,7 +14,7 @@ import { CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
  * 効果の一覧から、置き換えのキーを集める(純関数)。同じ項目は先のものを使う。
  * @param {Array<{active?:boolean, changes?:Array<{key:string, value:any}>}>} effects
  * @param {"taken"|"dealt"} side 受ける側 / 攻撃する側
- * @returns {Object<string, string[]>} "<チャート>-<番号>"(フラグに保存するため「.」を使わない) → 状態のキー
+ * @returns {Object<string, string[]>} "<チャート>-<番号>[@notWet|@wet]"(フラグに保存するため「.」を使わない) → 状態のキー
  */
 export function gatherChartEntryReplacements(effects, side) {
   const out = {};
@@ -22,7 +24,8 @@ export function gatherChartEntryReplacements(effects, side) {
       const p = parseEffectTargetKey(c?.key);
       if (p?.scope !== "chartEntry" || p.side !== side) continue;
       const kinds = String(c.value ?? "").split(",").map(s => s.trim()).filter(k => CONDITION_KINDS[k]);
-      const at = `${p.category}-${p.number}`;
+      const wet = (p.conditions ?? []).find(cd => cd.path === "target.wet" && cd.op === "==");
+      const at = `${p.category}-${p.number}${wet ? (wet.value === 1 ? "@wet" : "@notWet") : ""}`;
       if (kinds.length && !out[at]) out[at] = kinds;
     }
   }
@@ -43,14 +46,16 @@ export function weaponChartEntryEffects(items) {
  * そのダメージで当たる項目に置き換えがあれば、置き換えた後の状態のキーを返す(純関数)。攻撃する側を先に見る。
  * @param {string} category チャート
  * @param {number} value ダメージの値(21 を超えれば 21 の項目)
- * @param {{dealt?:Object<string,string[]>, taken?:Object<string,string[]>}} maps
+ * @param {{dealt?:Object<string,string[]>, taken?:Object<string,string[]>, isWet?:boolean}} maps
+ *   isWet=ダメージを受ける対象がウェットか(条件付きの置き換えを選ぶ)
  * @returns {?string[]}
  */
-export function resolveChartEntryReplacement(category, value, { dealt = {}, taken = {} } = {}) {
+export function resolveChartEntryReplacement(category, value, { dealt = {}, taken = {}, isWet = false } = {}) {
   const number = Math.max(0, Math.min(21, Math.trunc(Number(value) || 0)));
   if (!number) return null;
   const at = `${category}-${number}`;
-  return dealt?.[at] ?? taken?.[at] ?? null;
+  const pick = (map) => map?.[at] ?? map?.[`${at}@${isWet ? "wet" : "notWet"}`];
+  return pick(dealt) ?? pick(taken) ?? null;
 }
 
 /**

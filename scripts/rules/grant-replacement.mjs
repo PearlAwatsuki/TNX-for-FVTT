@@ -32,7 +32,13 @@ export function replaceGrantFormulaData(data, formulaData) {
         const value = evaluateFormulaSync(change.value, formulaData);
         change.value = String(Number.isFinite(value) ? value : 0);
     }
-    if (data.flags?.[SYSTEM_ID]) delete data.flags[SYSTEM_ID].grantReplacement;
+    // 重ねたときの上限の式(破砕剣の［レベル］回)も同じ値で数字にする
+    const f = data.flags?.[SYSTEM_ID];
+    if (typeof f?.stackMax === "string" && f.stackMax.includes("@")) {
+        const cap = evaluateFormulaSync(f.stackMax, formulaData);
+        f.stackMax = String(Number.isFinite(cap) ? cap : 0);
+    }
+    if (f) delete f.grantReplacement;
     return data;
 }
 

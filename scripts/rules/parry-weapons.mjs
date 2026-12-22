@@ -1,5 +1,6 @@
 import { weaponUnavailableReason } from "./attack-weapons.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
+import { applyChangeOps } from "./ae-change-types.mjs";
 
 /** パリー用途の使用武器と受け値を解決する。実行時の正本は usage.weaponRefs だけ。 */
 export function resolveParryWeapons(actor, usage, parentItem = null) {
@@ -19,12 +20,15 @@ export function resolveParryWeapons(actor, usage, parentItem = null) {
     return out;
 }
 
-/** 生身の実効受け値。攻撃側の生身と同じく Actor の基礎値+修正値を読む。 */
+/**
+ * 生身の実効受け値。Actor の基礎値+修正値に、効果による加算(system.fleshGuard)を足す。
+ * ダウングレード・アップグレード・上書き(system.finalValueRules.fleshGuard)は足した後の値に効かせる。
+ */
 export function effectiveUnarmedGuardValue(actor) {
     const guard = actor?.system?.baseGuard ?? {};
-    const value = Number(guard.value ?? 0);
-    const mod = Number(guard.mod ?? 0);
-    return (Number.isFinite(value) ? value : 0) + (Number.isFinite(mod) ? mod : 0);
+    const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const sum = num(guard.value ?? 0) + num(guard.mod ?? 0) + num(actor?.system?.fleshGuard ?? 0);
+    return applyChangeOps(sum, actor?.system?.finalValueRules?.fleshGuard);
 }
 
 export function effectiveGuardValue(item) {

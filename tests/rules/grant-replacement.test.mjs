@@ -39,6 +39,13 @@ describe("applyGrantReplacement()（付与時の値の置き換え・D&D 5e 6.0 
         expect(Object.values(GRANT_REPLACEMENTS)).toEqual(["なし", "使用者", "対象"]);
     });
 
+    it("重ねたときの上限の式も、使用者の値で数字にする(破砕剣の［レベル］回)", () => {
+        const data = effect("source", [{ key: "check.all", value: "-2" }]);
+        data.flags[SCOPE].stackMax = "@system.reason.total + @system.reason.total";
+        const out = applyGrantReplacement(data, { sourceActor: actorWith(3), targetActor: actorWith(1) });
+        expect(out.flags[SCOPE].stackMax).toBe("6");
+    });
+
     it("なし: 式のまま付与する(受け取った側で評価し続ける)", () => {
         const data = effect("", [{ key: "check.all", value: "@system.reason.total" }]);
         expect(applyGrantReplacement(data, { sourceActor: actorWith(4), targetActor: actorWith(1) })).toBe(data);

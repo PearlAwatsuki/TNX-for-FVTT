@@ -483,9 +483,10 @@
     padding: 3px 6px;
     border-radius: 2px;
     cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* 欄の幅に収まらない長い説明は折り返し、キー(sub)は次の行の右へ回す */
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: 0.95em;
 }
 .tnx-combobox__option .tnx-combobox__sub {

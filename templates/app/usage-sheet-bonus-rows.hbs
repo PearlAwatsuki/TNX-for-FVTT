@@ -39,6 +39,9 @@
             {{selectOptions this.cond.keyChoices selected=this.cond.key}}
         </select>
         {{/if}}
+        {{#if this.cond.needsText}}
+        <input type="text" class="usage-cond-key" name="{{../prefix}}CondKey-{{this.idx}}" value="{{this.cond.key}}" placeholder="例: target.damage.social&gt;=1" {{#unless ../editable}}disabled{{/unless}}>
+        {{/if}}
         {{#if this.cond.showDetail}}
         <select class="usage-cond-mode" name="{{../prefix}}CondMode-{{this.idx}}" {{#unless ../editable}}disabled{{/unless}}>
             {{#each this.cond.modeOptions}}

@@ -35,7 +35,7 @@ import { OUTFIT_STATUS_OPTIONS } from "../rules/outfit-status-grant.mjs";
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
 // 正本の配列から導く(値を直書きしない)
 const TARGET_COND_KIND_LABELS = {
-    none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス",
+    none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス", condition: "条件",
 };
 
 const TARGET_COND_MODE_LABELS = { exclude: "には無効", only: "のみ有効" };
@@ -64,6 +64,8 @@ function buildTargetConditionUi(cond, styleChoices, orgChoices) {
         kindOptions: TARGET_COND_KIND_OPTIONS.map(o => ({ ...o, selected: o.value === kind })),
         modeOptions: TARGET_COND_MODE_OPTIONS.map(o => ({ ...o, selected: o.value === mode })),
         needsKey: kind === "style" || kind === "works",
+        // 条件の文(効果のキーの [ ] の中と同じ書き方)
+        needsText: kind === "condition",
         showDetail: kind !== "none",
         keyChoices: kind === "style" ? styleChoices : (kind === "works" ? orgChoices : {}),
         key,

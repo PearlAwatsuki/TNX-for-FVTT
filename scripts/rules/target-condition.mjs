@@ -6,11 +6,12 @@
  * (damageBonuses)・自身の修正値(damageBonusSelf)に付く targetCondition を評価する。
  *
  * 条件 = { kind, mode, key }:
- * - kind: "none"(条件なし・既定) / "wet"(ウェット) / "style"(スタイル) / "works"(ワークス所属)
+ * - kind: "none"(条件なし・既定) / "wet"(ウェット) / "style"(スタイル) / "works"(ワークス所属) /
+ *   "condition"(条件の文。効果のキーの [ ] の中と同じ書き方。〈強制執行〉＝target.damage.social>=1)
  * - mode: "exclude"(該当対象には無効) / "only"(該当対象のみ有効)
- * - key:  kind=style/works のときの識別キー(スタイル識別キー / 組織識別キー)
+ * - key:  kind=style/works のときの識別キー(スタイル識別キー / 組織識別キー)、kind=condition のときの条件の文
  *
- * 対象コンテキスト ctx = { isWet, styles, works }(呼び出し側が対象アクターから解決する。
+ * 対象コンテキスト ctx = { isWet, styles, works, conditionMet(text) }(呼び出し側が対象アクターから解決する。
  * isWet の定義は conditions.mjs の isWetActor=電子妨害のウェット分岐と同一)。
  * **対象未解決(ctx=null)はゲートしない**(条件を検査できないため行は通常適用・注記なし)。
  *
@@ -22,7 +23,7 @@
  */
 
 /** 条件の種類(選択肢順)。 */
-export const TARGET_CONDITION_KINDS = ["none", "wet", "style", "works"];
+export const TARGET_CONDITION_KINDS = ["none", "wet", "style", "works", "condition"];
 
 /** 条件の極性: exclude=「〜には無効」 / only=「〜のみ有効」。 */
 export const TARGET_CONDITION_MODES = ["exclude", "only"];
@@ -36,7 +37,7 @@ export function hasTargetCondition(cond) {
     const kind = cond?.kind;
     if (!kind || kind === "none") return false;
     // style/works はキーが選ばれて初めて条件になる(未選択は条件なし扱い)
-    if ((kind === "style" || kind === "works") && !cond?.key) return false;
+    if ((kind === "style" || kind === "works" || kind === "condition") && !String(cond?.key ?? "").trim()) return false;
     return true;
 }
 
@@ -51,6 +52,7 @@ export function matchesTargetCondition(cond, ctx) {
         case "wet":   return ctx?.isWet === true;
         case "style": return (ctx?.styles ?? []).includes(cond?.key);
         case "works": return (ctx?.works ?? []).includes(cond?.key);
+        case "condition": return ctx?.conditionMet?.(cond?.key) === true;
         default:      return false;
     }
 }
@@ -76,6 +78,6 @@ export function targetConditionApplies(cond, ctx) {
  * @returns {string}
  */
 export function targetConditionNote(cond, keyLabel = "") {
-    const subject = cond?.kind === "wet" ? "ウェット" : (keyLabel || "指定対象");
+    const subject = cond?.kind === "wet" ? "ウェット" : cond?.kind === "condition" ? "条件に合う対象" : (keyLabel || "指定対象");
     return cond?.mode === "only" ? `${subject}のみ・対象外` : `${subject}無効`;
 }

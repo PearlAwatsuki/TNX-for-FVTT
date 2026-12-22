@@ -15,7 +15,7 @@
  * ルール正本: llm-wiki/01_Wiki/Game_Rules/Check_Rules.md
  */
 
-import { resolveReactionQualification, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
 import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
 import { weaponUnavailableReason, usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
@@ -27,11 +27,12 @@ import { isReactionType } from "../rules/usage-types.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { resolveUsageTargetValue } from "../rules/usage-target-value.mjs";
 import { forcedDeletion } from "../core/forced-deletion.mjs";
-import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
+import { ghostCanInteract, preparedVehicle, targetsIncludeVehicleCrew } from "../session/vehicle-state.mjs";
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherCheckBonusSources, gatherBountyCheckBonusSources, attackRecordContext, collectActorEffectBuffs, actorCardValueOverride, actorHasSuitChangeBuff, readFlag, skillStyleKeys } from '../data/item/helpers.mjs';
+import { gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, actorCardValueOverride, readFlag, skillStyleKeys, gatherConditionalUseBlocks } from '../data/item/helpers.mjs';
+import { actorSuitChangeSource } from '../rules/suit-change.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
 import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, moveActionBlockedBy } from '../rules/conditions.mjs';
@@ -104,16 +105,16 @@ export class TnxCheckFlow {
      * @param {CheckContext} context
      */
     static async open(context) {
-        // 判定起動時点のブロック(警告を出して開かない): 負傷の技能使用不可・重圧の能力値判定。
+        // 判定起動時点のブロック(警告のダイアログを出して開かない): 負傷の技能使用不可・重圧の能力値判定。
         const blockReason = TnxCheckFlow._activationBlockReason(context);
-        if (blockReason) { ui.notifications.warn(blockReason); return; }
+        if (blockReason) { await TnxCheckFlow.noticeBlocked(blockReason); return; }
 
         TnxCheckFlow.cancel();
         context = await prepareCheckContext(context);
         if (!context) return;
         const actor = game.actors.get(context.actorId);
         context.usageAllowsSuitChange ??= context.allowSuitChange === true;
-        context.suitChangePermitted = context.type !== "controlCheck" && (context.usageAllowsSuitChange || (actor && actorHasSuitChangeBuff(actor)));
+        context.suitChangePermitted = context.type !== "controlCheck" && (context.usageAllowsSuitChange || !!actorSuitChangeSource(actor));
         context.allowSuitChange = context.suitChangePermitted && (!context.isRecheck || context.allowSuitChange === true);
         TnxCheckFlow._refreshUsageModifiers(context, actor);
         TnxCheckFlow._context   = foundry.utils.deepClone(context);
@@ -185,6 +186,14 @@ export class TnxCheckFlow {
         return TnxCheckFlow._conditionBlockReason(context, actor);
     }
 
+    /**
+     * 使えない理由を警告のダイアログで知らせる(閉じるだけ)。灰色にするだけ・通知だけで黙って止めない。
+     * @param {string} reason _activationBlockReason・_conditionBlockReason の文
+     */
+    static async noticeBlocked(reason) {
+        await noticeDialog({ title: "使用できません", content: `<p>${foundry.utils.escapeHTML(reason)}</p>` });
+    }
+
     static _conditionBlockReason(context, actor) {
         if (!actor) return null;
         const conds = TnxCheckFlow._gatherConditions(actor, context);
@@ -195,8 +204,9 @@ export class TnxCheckFlow {
             const skillKeys = context.skillIds
                 .map(id => actor.items.get(id)?.system?.identificationKey)
                 .filter(Boolean);
-            const warns = gatherSkillUseWarnings(conds, skillKeys, gatherEffectUseBlocks(actor.effects));
-            if (warns.length) return `「${warns.join("」「")}」により、この判定に使う技能は使用不可です。`;
+            // 効果に持たせた使用不可と、技能の効果の「この条件のとき使えない」(〈八卦〉〈信念の剣〉)
+            const warns = gatherSkillUseWarnings(conds, skillKeys, [...gatherEffectUseBlocks(actor.effects), ...gatherConditionalUseBlocks(actor)]);
+            if (warns.length) return `「${warns.join("」「")}」により、使おうとした技能は使用できません。`;
         }
         if (context?.type === "abilityCheck") {
             const block = getCheckBlock(conds, { upward: true, ability: SUIT_TO_ABILITY[context.validSuits?.[0]] });
@@ -228,7 +238,7 @@ export class TnxCheckFlow {
         const candidate = { ...ctx, skillIds: candidateIds, validSuits };
         const blockReason = TnxCheckFlow._activationBlockReason(candidate);
         if (blockReason) {
-            ui.notifications.warn(blockReason);
+            await TnxCheckFlow.noticeBlocked(blockReason);
             return false;
         }
 
@@ -269,7 +279,7 @@ export class TnxCheckFlow {
         const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
             usageWeaponSettingsInput(actor, input, parent));
         const supplied = resolution.effective;
-        const permitted = ctx.type !== "controlCheck" && (supplied.allowSuitChange === true || actorHasSuitChangeBuff(actor));
+        const permitted = ctx.type !== "controlCheck" && (supplied.allowSuitChange === true || !!actorSuitChangeSource(actor));
         if (!permitted || !ctx.suitChangePermitted) ctx.allowSuitChange = permitted;
         ctx.usageAllowsSuitChange = supplied.allowSuitChange === true;
         ctx.suitChangePermitted = permitted;
@@ -477,7 +487,7 @@ export class TnxCheckFlow {
             const skills = (ctx.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
             const result = resolveReactionQualification({ base: actor.items.get(ctx.skillIds?.[0]), participants: skills, usage,
                 mode: ctx.reaction.selectionMode ?? (ctx.reaction.open ? "open" : ctx.reaction.mode),
-                rows: ctx.reaction.confrontation ?? active?.confrontation ?? [],
+                rows: reactionRowsFor(ctx.reaction.confrontation ?? active?.confrontation ?? [], actor.effects),
                 hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "", allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!result.ok) return result.reason;
         }
@@ -577,7 +587,7 @@ export class TnxCheckFlow {
         if (!ctx) return;
         const actor = ctx.actorId && game.actors.get(ctx.actorId);
         const reason = TnxCheckFlow._reactionBlockReason(ctx) || TnxCheckFlow._conditionBlockReason(ctx, actor);
-        if (reason) { ui.notifications.warn(reason); return false; }
+        if (reason) { await TnxCheckFlow.noticeBlocked(reason); return false; }
 
         const deck    = await TnxActionHandler.getActiveDeck();
         const discard = await TnxActionHandler.getActiveDiscardPile();
@@ -885,9 +895,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         return {
             ...rec,
             skillKeys: TnxCheckFlow._skillKeysOf(actor, ctx),
+            // 自分の判定に組み合わせたスタイル技能のスタイル(リアクションでも相手の攻撃のものではなく自分の)
+            skillStyles: skillStyleKeys((ctx?.skillIds ?? []).map(id => actor?.items?.get(id))),
             weaponIds: ctx?.attack?.isAttack ? rec.weaponIds : (ctx?.reaction?.parryWeapons ?? []).map(w => w.itemId).filter(Boolean),
             timing: ctx?.usageTiming ?? null,
             bountyUsed,
+            // 攻撃の対象にヴィークルの乗員がいる(ガーンデーヴァ)。自分の攻撃の判定でだけ見る
+            vehicleCrew: ctx?.attack?.isAttack ? targetsIncludeVehicleCrew(ctx.attack.targets) : false,
         };
     }
 
@@ -1091,7 +1105,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                     return false;
                 }
             }
-            ui.notifications.warn(conditionError);
+            await TnxCheckFlow.noticeBlocked(conditionError);
             return false;
         }
 
@@ -1130,6 +1144,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 消費行の解決前／解決後: 解決前の行だけを今払う。解決後の行は成否が決まって効果が
         // 確定した時(攻撃はダメージの確定時)に、判定の結果を入れて量を決め直して払う。再判定は解決後の消費を起こさない
         const beforeUses = (ctx.consumeUses ?? []).filter(r => !r.after);
+        // スートを変えたのが使用回数の制限のあるアイテムの効果なら、そのアイテムの使用回数を1消費する
+        // (フォーリングスター。用途の「スート変更可能」で変えたときは消費しない)
+        if (suitChangedFrom && !ctx.usageAllowsSuitChange) {
+            const consumeItemId = actorSuitChangeSource(actor)?.consumeItemId;
+            if (consumeItemId) beforeUses.push({ actorId: actor.id, itemId: consumeItemId, kind: "uses", amount: 1 });
+        }
         const afterUses = ctx.isRecheck ? [] : (ctx.consumeUses ?? []).filter(r => r.after);
         const afterConsume = afterUses.length ? { itemId: ctx.sourceItemId ?? "", usageId: ctx.sourceUsageId ?? "",
             rows: afterUses.map(r => ({ index: r.index, key: r.key, ...(Number.isFinite(r.anyValue) ? { anyValue: r.anyValue } : {}) })) } : null;
@@ -1317,6 +1337,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 攻撃の相手への修正: 攻撃する側の式をここで数値にし、攻撃の記録に載せる
         if (ctx.attack?.isAttack) ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result,
             actor.items?.get?.(ctx.sourceItemId) ?? null);
+        // 攻撃の目標値になる対象の制御値への修正(system.opposingControl・ヴォーパル)
+        if (ctx.attack?.isAttack) ctx.attack.opposingMods.control = gatherOpposingControlSources(collectActorEffectBuffs(actor),
+            createEffectBonusEvaluator(actor, { result }), TnxCheckFlow._checkContext(actor, ctx)).map(({ name, value }) => ({ name, value }));
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す
         // (成否保留・リアクション導線つき。attack-flow は本フローを import するため動的 import)。
@@ -1501,6 +1524,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const { buildAttackCardContent, rebuildRecheckedTargets } = await import("./attack-flow.mjs");
             const newTargets = await rebuildRecheckedTargets(prev.targets ?? [], {
                 achievement: result.achievement, fumble: result.fumble === true, suitMismatch, suit,
+                controlMods: ctx.attack.opposingMods?.control ?? prev.opposingMods?.control ?? [], usageType: prev.usageType,
                 controlOnly: !isOpposedConfrontation(ctx.attack.confrontation) || !!prev.insensibleBy,
                 isAttack: ctx.attack.isAttack !== false,
             });
@@ -2003,7 +2027,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             if (attackF.targets?.length) {
                 const { rebuildRecheckedTargets } = await import("./attack-flow.mjs");
                 patch[`flags.${SYSTEM_ID}.attackCheck.targets`] = await rebuildRecheckedTargets(attackF.targets, {
-                    achievement: newAch, suit: attackF.suit,
+                    achievement: newAch, suit: attackF.suit, controlMods: attackF.opposingMods?.control ?? [], usageType: attackF.usageType,
                     fumble: attackF.state === "fumble", suitMismatch: false,
                     ...(unlockMismatch ? { controlOnly: !opposed || !!attackF.insensibleBy, isAttack: attackF.isAttack !== false } : {}),
                 });

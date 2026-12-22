@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 vi.mock("../../scripts/ui/tnx-dialog.mjs", () => ({ TargetSelectionDialog: { prompt: vi.fn() } }));
 import { TargetSelectionDialog } from "../../scripts/ui/tnx-dialog.mjs";
 import { resolveUsageTargetRefs, currentTargetActors, promptTargetToken } from "../../scripts/flow/target-resolution.mjs";
-import { selectedCrew } from "../../scripts/session/vehicle-state.mjs";
+import { selectedCrew, crewTarget, targetsIncludeVehicleCrew } from "../../scripts/session/vehicle-state.mjs";
 import { buildDamageTargets } from "../../scripts/flow/damage-flow.mjs";
 import { vehicleDamageCategory } from "../../scripts/rules/vehicle.mjs";
 
@@ -77,6 +77,18 @@ describe("乗員の攻撃対象とドローン経路", () => {
         driver.system.isGhost = true;
         game.user.targets = new Set([{ actor: driver, isVisible: true }]);
         expect(await resolveUsageTargetRefs(attacker, usage)).toBeNull();
+    });
+    it("攻撃の対象にヴィークルの乗員(操縦者か同乗者)がいるか(ガーンデーヴァ)", () => {
+        const ref = (member) => crewTarget(vehicle, member);
+        const [d, p] = vehicle.system.crew;
+        const onFoot = { uuid: "Actor.x", name: "x" };
+        expect(targetsIncludeVehicleCrew([ref(d)])).toBe(true);
+        expect(targetsIncludeVehicleCrew([ref(p)])).toBe(true);
+        // 一人でも乗員がいればよい
+        expect(targetsIncludeVehicleCrew([onFoot, ref(p)])).toBe(true);
+        // ヴィークルに乗っていない相手だけ
+        expect(targetsIncludeVehicleCrew([onFoot])).toBe(false);
+        expect(targetsIncludeVehicleCrew([])).toBe(false);
     });
 });
 

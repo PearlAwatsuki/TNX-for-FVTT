@@ -546,6 +546,9 @@
                             {{selectOptions damageBonusSelfCond.keyChoices selected=damageBonusSelfCond.key}}
                         </select>
                         {{/if}}
+                        {{#if damageBonusSelfCond.needsText}}
+                        <input type="text" class="usage-cond-key" name="damageBonusSelfCondKey" value="{{damageBonusSelfCond.key}}" placeholder="例: target.damage.social&gt;=1" {{#unless editable}}disabled{{/unless}}>
+                        {{/if}}
                         {{#if damageBonusSelfCond.showDetail}}
                         <select class="usage-cond-mode" name="damageBonusSelfCondMode" {{#unless editable}}disabled{{/unless}}>
                             {{#each damageBonusSelfCond.modeOptions}}

@@ -20,9 +20,23 @@ import { UsageTemplate } from "../../item/common/usage.mjs";
 import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDisplayTotal, isActorInStartedCombat } from "../../helpers.mjs";
 import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
+import { planActorPartUnits } from "../../../rules/part-units.mjs";
 import { computeUsesMaxTotalForActor, clampUsesMaxTotalForActor } from "../../item/uses.mjs";
-import { getEffectiveConditions, gatherConditionControlPenalty, gatherPartSlotMods } from "../../../rules/conditions.mjs";
+import { getEffectiveConditions, gatherConditionControlPenalty, gatherPartSlotMods, countBadStatuses, countEffectBadStatuses } from "../../../rules/conditions.mjs";
 import { parsePlainNumber, evaluateFormulaSync, buildFormulaData } from "../../../rules/tnx-formula.mjs";
+import { changeTypeOf, changeTypePriority, isFinalChangeType } from "../../../rules/ae-change-types.mjs";
+
+/**
+ * 修正の欄に着地するキーの着地先(キャラクターの system からのパス)。ここへのダウングレード・アップグレード・
+ * 上書きは修正に効かせず、最後の値(【外界】＋修正、防具＋加算 等)に効く規則として残す。
+ * @param {string} totalPath
+ * @returns {boolean}
+ */
+export function isModifierTotalPath(totalPath) {
+  const p = String(totalPath ?? "");
+  return p === "bountyPreactMod" || p === "fleshGuard" || p === "combatSpeed.currentBuff"
+    || p.startsWith("characterDefence.") || p.startsWith("partSlotDeltas.");
+}
 
 /** 能力値キー(♠理性 / ♣感情 / ♥生命 / ♦外界) */
 export const ABILITY_KEYS = ["reason", "passion", "life", "mundane"];
@@ -146,8 +160,13 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotDeltas = {};
     // キャラクターの防御力への加算(system.characterDefence.<S|P|I>)。適用パスが積む
     this.characterDefence = { S: 0, P: 0, I: 0 };
+    // “生身”の受け値への加算(system.fleshGuard)。適用パスが積む
+    this.fleshGuard = 0;
     // プレアクトで獲得する報酬点への修正(system.bounty.preact)。適用パスが積む
     this.bountyPreactMod = 0;
+    // 上の修正の欄に着地するキーの、ダウングレード・アップグレード・上書き(着地先ごとの規則の配列)。
+    // 修正には効かせず、最後の値を出すところ(buildPreActInit 等)で applyChangeOps する
+    this.finalValueRules = {};
     // 使用回数の最大値(式可)をアクター文脈で確定してから AE を乗せる。**順序が意味を持つ**:
     // 式は AE 適用前の値を読む(「レベル回」は AE でレベルが上がっても増えない)。
     // AE(system.uses.max)は下の適用パスで実効値 uses.maxTotal へ着地する
@@ -162,8 +181,13 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // 実効部位スロット: base + AE デルタ + 負傷 partSlotMod。占有計算・装備先候補が読む。
     // 負傷の合成もここで行う(base の partSlots は編集用に不変)。
     // 無視ゲート済み(effectIgnored)の負傷の partSlotMod は効かない=getEffectiveConditions 経由。
-    this.partSlotsEffective = buildEffectivePartSlots(
-      this.partSlots, this.partSlotDeltas, gatherPartSlotMods(getEffectiveConditions(this.parent)));
+    const conditions = getEffectiveConditions(this.parent);
+    this.partSlotsEffective = buildEffectivePartSlots(this.partSlots, this.partSlotDeltas, gatherPartSlotMods(conditions), this.finalValueRules);
+    // 部位の置き換え・増えた分と、準備しているアウトフィットがどの部位を使っているか(装備先の選択肢・
+    // 「このアイテムが置き換えた部位に準備したもの」への効果の適用が読む)
+    this.partUnits = planActorPartUnits(this.parent);
+    // 受けているバッドステータスの数(修正の行の条件 bs.self が読む)。バッドステータスとして数える効果(〈破砕剣〉)も足す
+    this.badStatusCount = countBadStatuses(conditions) + countEffectBadStatuses(this.parent);
     // 表示中の CS(自動制御: カット進行中=カレント/それ以外=CS)。AE(cs.*)適用後に確定する。
     this.combatSpeed.inCombat     = isActorInStartedCombat(this.parent);
     this.combatSpeed.displayTotal = resolveCombatSpeedDisplayTotal(this.combatSpeed, this.combatSpeed.inCombat);
@@ -237,9 +261,11 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
    */
   _applyEffectBuffs() {
     const actor = this.parent;
+    // 効果で増やした部位と、増やしたアイテム(装備先の表記「片腕（アイテム名）」・rules/part-units.mjs)
+    this.partSlotSources = [];
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree"]);
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "opposingControl", "controlAgainst"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
     const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal"]);
@@ -322,15 +348,15 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       else formulaApps.push(app);
     }
 
-    const getModeNum = (c) => {
-      if (typeof c.mode === "number") return c.mode;
-      if (c.type === "multiply") return 1;
-      if (c.type === "add") return 2;
-      if (c.type === "downgrade") return 3;
-      if (c.type === "upgrade") return 4;
-      if (c.type === "override") return 5;
-      return 2;
+    // 修正の欄に着地するキーのダウングレード・アップグレード・上書きは、修正に効かせず規則として残す
+    // (最後の値を出すところで効かせる・isModifierTotalPath)
+    const recordFinalRule = (app) => {
+      const sys = app.doc.system ??= {};
+      const rules = (sys.finalValueRules ??= {});
+      (rules[app.totalPath] ??= []).push({ type: changeTypeOf(app.change), value: app.value, priority: changeTypePriority(app.change) });
     };
+    const isFinalRuleApp = (app) => app.doc?.documentName === "Actor" && isModifierTotalPath(app.totalPath)
+      && isFinalChangeType(changeTypeOf(app.change));
 
     const applyPhase = (phaseApps) => {
       // 同一効果の重複適用不可: 非 stackable は (対象, パス, モード, identity)ごとに最大値1つだけ。
@@ -346,11 +372,11 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         if (better) best.set(k, app);
       }
       for (const app of best.values()) finalApps.push(app);
-      // Foundry 既定の優先度(mode×10)で安定適用する
-      finalApps.sort((a, b) =>
-        ((a.change.priority ?? getModeNum(a.change) * 10) - (b.change.priority ?? getModeNum(b.change) * 10)));
+      // Foundry 既定の優先度(追加・減算20・ダウングレード30・アップグレード40・上書き50)で安定適用する
+      finalApps.sort((a, b) => changeTypePriority(a.change) - changeTypePriority(b.change));
       for (const app of finalApps) {
         const { change, doc, totalPath, value } = app;
+        if (!app.isBoolean && !app.isString && isFinalRuleApp(app)) { recordFinalRule(app); continue; }
         // 特性フラグは真偽値を直接代入(実効フィールドはスキーマ外・常に上書き)
         if (app.isBoolean) {
           foundry.utils.setProperty(doc, `system.${totalPath}`, value === true);
@@ -368,28 +394,32 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         const mappedChange = { ...change, key: `system.${totalPath}`, value: String(value) };
         if (change.type !== undefined) mappedChange.type = change.type;
         app.effect.apply(doc, mappedChange);
+        if (totalPath.startsWith("partSlotDeltas.") && app.bearer?.documentName === "Item"
+            && changeTypeOf(change) === "add" && value > 0) {
+          this.partSlotSources.push({ key: totalPath.slice("partSlotDeltas.".length), itemId: app.bearer.id, amount: value });
+        }
       }
     };
 
-    // 上限・下限(方式「下げる」「上げる」)は、数字の値・式の値の両方の段の後にまとめて効かせる
-    // (数字の上限の後に式の加算が来て上限を越えないように)
-    const isClamp = (app) => { const m = getModeNum(app.change); return m === 3 || m === 4; };
-    const clampApps = [...literalApps, ...formulaApps].filter(isClamp);
-    // フェーズ1: リテラル値を適用(base→total を確定)
-    applyPhase(literalApps.filter(a => !isClamp(a)));
+    // 種類は Foundry 既定の優先度の順に効かせる(追加・減算 → ダウングレード → アップグレード → 上書き)。
+    // 式の値は数字の値を適用した後の total を読むため、優先度20以下(乗算・追加・減算)は「数字→式」の2段、
+    // 優先度20を超えるもの(ダウングレード・アップグレード・上書き・手で後ろにした行)は数字・式を合わせて
+    // その後に優先度の順で効かせる(上書きの後に式の加算が乗らないように)
+    const isLate = (app) => changeTypePriority(app.change) > 20;
+    // フェーズ1: 優先度20以下のリテラル値を適用(base→total を確定)
+    applyPhase(literalApps.filter(a => !isLate(a)));
     // 文字列上書き(ダメージ種別等)はリテラルと同段で適用(式は数値のみ=文字列は式評価を通さない)
     applyPhase(stringApps);
-    // フェーズ2: リテラル適用後の total を参照して式値を評価 → 適用(評価不能・非数は 0)
+    // フェーズ2: リテラル適用後の total を参照して式値を評価 → 優先度20以下を適用(評価不能・非数は 0)
     for (const app of formulaApps) {
       const v = evaluateFormulaSync(app.change.value, buildFormulaData(actor, null, app.bearer));
       app.value = Number.isFinite(v) ? v : 0;
     }
-    applyPhase(formulaApps.filter(a => !isClamp(a)));
-    // フェーズ3: 上限・下限
-    applyPhase(clampApps);
+    applyPhase(formulaApps.filter(a => !isLate(a)));
+    // フェーズ3: 優先度20を超えるもの(数字・式とも)を優先度の順に
+    applyPhase([...literalApps, ...formulaApps].filter(isLate));
 
-    const byPriority = (a, b) =>
-      ((a.change.priority ?? getModeNum(a.change) * 10) - (b.change.priority ?? getModeNum(b.change) * 10));
+    const byPriority = (a, b) => changeTypePriority(a.change) - changeTypePriority(b.change);
 
     // 部位行の追加: 値=and/or[:消費数](数省略=1)。非 stackable は
     // (アイテム, 部位キー, 関係, identity)ごとに1回。実効 part(partAdded)へ積む(base 不変)
@@ -459,6 +489,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         // キャラクターの防御力への加算。防具の合計に足す(rules/damage.mjs addCharacterDefence)
         this.characterDefence ??= { S: 0, P: 0, I: 0 };
         return [{ doc: actor, totalPath: `characterDefence.${parsed.selector}` }];
+      case "fleshGuard":
+        // “生身”の受け値への加算。生身のパリーの受け値(rules/parry-weapons.mjs)に足す
+        this.fleshGuard ??= 0;
+        return [{ doc: actor, totalPath: "fleshGuard" }];
       case "bountyPreact":
         // プレアクトで獲得する報酬点への修正。rules/session.mjs buildPreActInit が【外界】に足す
         this.bountyPreactMod ??= 0;

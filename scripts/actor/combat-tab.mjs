@@ -13,7 +13,7 @@ import { aggregateDefence, addCharacterDefence } from "../rules/damage.mjs";
 import { vehicleDefenceItems, crewVehicle, isGhostAppearing, preparedDrone } from "../session/vehicle-state.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
 import { usageParentName } from "../core/usage-derivation.mjs";
-import { attackCandidateItems, parryCandidateItems } from "../rules/parry-weapons.mjs";
+import { attackCandidateItems, parryCandidateItems, effectiveUnarmedGuardValue } from "../rules/parry-weapons.mjs";
 
 /**
  * 戦闘タブの表示データ(表示中心)。正本は Outfits.md「生身・パラメータの適用宣言・
@@ -52,7 +52,7 @@ export function prepareCombatData(actor, context) {
         const a = sys.baseAttack ?? {};
         return `${a.damageTypeTotal || a.damageType || "I"}+${(a.value ?? 0) + (a.mod ?? 0)}`;
     };
-    const fleshGuard = () => String((sys.baseGuard?.value ?? 0) + (sys.baseGuard?.mod ?? 0));
+    const fleshGuard = () => String(effectiveUnarmedGuardValue(actor));
     const attackSrc = refs.attackItemId ? candidates.find(i => i.id === refs.attackItemId) : null;
     const parrySrc  = refs.parryItemId  ? parryCandidates.find(i => i.id === refs.parryItemId)  : null;
     const ghostAppearance = isGhostAppearing(actor);
@@ -80,7 +80,7 @@ export function prepareCombatData(actor, context) {
     // 防御力: 種別ごとの合計(準備済みの armor/cyborg/vehicle。防具・義体は合算適用・搭乗中
     // ヴィークルの防御力も加算する)。ダメージ算出でも同じ値を使うため、
     // 合算はダメージ算出と同一の aggregateDefence で行う(戦闘タブの合計)。
-    context.combatDefenceTotal = addCharacterDefence(aggregateDefence(vehicleDefenceItems(actor)), actor.system?.characterDefence);
+    context.combatDefenceTotal = addCharacterDefence(aggregateDefence(vehicleDefenceItems(actor)), actor.system?.characterDefence, actor.system?.finalValueRules);
 
 }
 

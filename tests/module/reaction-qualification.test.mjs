@@ -5,7 +5,7 @@ import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualif
     effectiveReactionQualifications, qualifiesForReaction, qualificationFlags } from "../../scripts/rules/action-qualifications.mjs";
 import { computeFlagEffectiveValues, resolveItemTotalPath } from "../../scripts/data/item/helpers.mjs";
 import { resolveReactionQualification, findReactionCombination, effectsAllowUnopposable, enumerateReactionOptions,
-    reactionMethodsFor, reactionModesFor } from "../../scripts/rules/reaction-qualification.mjs";
+    reactionMethodsFor, reactionModesFor, reactionRowsFor } from "../../scripts/rules/reaction-qualification.mjs";
 import { GeneralSkillDataModel } from "../../scripts/data/item/general-skill.mjs";
 import { StyleSkillDataModel } from "../../scripts/data/item/style-skill.mjs";
 import { USAGE_TYPE_DEFS } from "../../scripts/rules/usage-types.mjs";
@@ -177,6 +177,17 @@ describe("選択済みの手段と技能構成の資格", () => {
         expect(effectsAllowUnopposable([eff({ ignoresUnopposable: true }, { disabled: true })])).toBe(false);
         expect(effectsAllowUnopposable([eff({ ignoresUnopposable: true }, { active: false })])).toBe(false);
         expect(effectsAllowUnopposable(undefined)).toBe(false);
+    });
+    it("受けている効果が攻撃を対決：不可として扱わせていれば、対決欄に「不可」を足す(〈天命尽きる時〉)", () => {
+        const eff = (flags, extra = {}) => ({ flags: { "tokyo-nova-axleration": flags }, ...extra });
+        const rows = [row("dodge")];
+        const forced = reactionRowsFor(rows, [eff({ forcesUnopposable: true })]);
+        expect(forced.map(r => r.value)).toEqual(["dodge", "cannot"]);
+        expect(resolve(skill("dodge", ["dodge"]), [], { rows: forced }).ok).toBe(false);
+        // 対決不可へのリアクションを許す効果(〈運命の輪Ⅱ〉)があればリアクションできる
+        expect(resolve(skill("dodge", ["dodge"]), [], { rows: forced, allowsUnopposable: true }).ok).toBe(true);
+        expect(reactionRowsFor(rows, [eff({})])).toBe(rows);
+        expect(reactionRowsFor(rows, [eff({ forcesUnopposable: true }, { disabled: true })])).toBe(rows);
     });
     it("オープン入口はドッジを含む全手段の和集合", () => {
         expect(resolve(skill("a", ["dodge"]), [], { mode: "open" }).ok).toBe(true);

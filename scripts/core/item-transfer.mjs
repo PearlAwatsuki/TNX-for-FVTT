@@ -11,7 +11,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { defaultWeaponKindForCategory } from "../data/item/common/outfit-base.mjs";
 import { buildReplacedEntryEffectsData } from "../rules/chart-entry-replace.mjs";
 import { CONDITION_KINDS, getEffectiveConditions, getConditionKinds, buildInflictedEffectsData, applyDamageTagMods, readConditions, blocksMainProcess, actorCannotMainProcess } from "../rules/conditions.mjs";
-import { gatherDamageTagMods, parseEffectTargetKey, buildTransferredEffectData, planTransferCopySync, transferCopyIsCurrent, isOutfitItem, planCapabilityTransferCleanup } from "../data/item/helpers.mjs";
+import { gatherDamageTagMods, parseEffectTargetKey, buildTransferredEffectData, itemTransferSource, planTransferCopySync, transferCopyIsCurrent, isOutfitItem, planCapabilityTransferCleanup } from "../data/item/helpers.mjs";
 import { runSerial } from "./serial-queue.mjs";
 import { isActorInStartedCombat } from "../data/helpers.mjs";
 import { registerOutfitPreparationHooks } from "./outfit-preparation.mjs";
@@ -33,12 +33,16 @@ import { storedActionRank } from "../rules/combat-progression.mjs";
 async function materializeItemTransfers(actor, effect, bearer) {
     if (!actor || actor.documentName !== "Actor") return;
     const flags = effect.flags?.[SYSTEM_ID] ?? {};
-    // 実体化済みインスタンス(転送コピー/使用時付与コピー)は転送の供給元にならない
-    if (flags.transferredFrom || flags.grantedFrom) return;
-    const isAuto = effect.transfer !== false; // 自動適用ゲート(オフ=ペイロード)
+    // 転送コピー・アイテムに付いた付与コピーは転送の供給元にならない。キャラクターに付いた付与コピーは
+    // 供給元になる(itemTransferSource)
+    const { source, auto: isAuto } = itemTransferSource(effect, bearer);
+    if (!source) return;
     const toParent = flags.applyToParent === true && bearer?.documentName === "Item";
     const toTarget = flags.applyToTarget === true && !!flags.targetItemId && bearer?.documentName === "Item";
-    const hasItemTarget = isAuto && !toParent && !toTarget && (effect.changes ?? []).some(c => {
+    // このアイテムが置き換えた・増やした部位に準備したもの(派生の partUnits・rules/part-units.mjs)
+    const toEquipped = flags.applyToEquipped === true && bearer?.documentName === "Item";
+    const equippedIds = isAuto && toEquipped ? new Set(actor.system?.partUnits?.equippedBy?.[bearer.id] ?? []) : null;
+    const hasItemTarget = isAuto && !toParent && !toTarget && !toEquipped && (effect.changes ?? []).some(c => {
         const p = parseEffectTargetKey(c.key);
         return p && ["skill", "category"].includes(p.scope);
     });
@@ -49,7 +53,7 @@ async function materializeItemTransfers(actor, effect, bearer) {
         : "";
     const explicitTarget = explicitTargetId ? actor.items.get(explicitTargetId) : null;
     const targets = (item) => isOutfitItem(item) && (
-        explicitTargetId ? item === explicitTarget : hasItemTarget
+        equippedIds ? equippedIds.has(item.id) : explicitTargetId ? item === explicitTarget : hasItemTarget
     );
     // アクター単位で直列化する: 「コピーを探す→無ければ作る」は原子的でないため、
     // 複数アイテムの一括追加でフックが同時多発すると、どの発火も「まだ無い」と判断して
@@ -96,6 +100,21 @@ export async function cleanupCapabilityTransferCopies() {
     }
     if (removed) console.info(`TNX | 技能・神業の上に残っていた転送コピーを ${removed} 件除去しました(キャラクター付与への移行)`);
     await game.settings.set(SYSTEM_ID, "capabilityTransferCleanupScheme", CAPABILITY_TRANSFER_CLEANUP_SCHEME);
+}
+
+/**
+ * 「置き換えた・増やした部位に準備したものに適用」の効果を作り直す。装備先を選ばなかった
+ * アウトフィットの割り当ては、ほかのアウトフィットの準備・削除で変わるため。
+ */
+/** 部位スロットを増減する効果か(付け外しで、増えた部位への割り当てが変わる) */
+const changesPartSlots = (effect) => (effect.system?.changes ?? effect.changes ?? []).some(c => parseEffectTargetKey(c?.key)?.scope === "partSlot");
+
+async function rematerializeEquippedTransfers(actor) {
+    for (const it of actor.items) {
+        for (const e of it.effects) {
+            if (e.flags?.[SYSTEM_ID]?.applyToEquipped === true) await materializeItemTransfers(actor, e, it);
+        }
+    }
 }
 
 /** 供給元(uuid 群)由来の転送コピーをアクターの全アイテムから除去する。 */
@@ -249,6 +268,7 @@ export function registerItemTransferHooks() {
         const parent = effect.parent;
         const actor = parent?.documentName === "Actor" ? parent : parent?.actor;
         if (actor) await materializeItemTransfers(actor, effect, parent);
+        if (actor && changesPartSlots(effect)) await rematerializeEquippedTransfers(actor);
     });
 
     on("updateActiveEffect", async (effect, _changed, _options, userId) => {
@@ -258,15 +278,16 @@ export function registerItemTransferHooks() {
         if (!actor) return;
         // アイテム上の効果は、準備先・選択先・変更行のどれが変わっても同じ既存同期へ流す。
         if (parent?.documentName === "Item") await materializeItemTransfers(actor, effect, parent);
+        if (changesPartSlots(effect)) await rematerializeEquippedTransfers(actor);
     });
 
     // 供給元の効果が削除されたら転送コピーも除去する(供給元が正)
     on("deleteActiveEffect", async (effect, _options, userId) => {
         if (game.user.id !== userId) return;
-        const flags = effect.flags?.[SYSTEM_ID] ?? {};
-        if (flags.transferredFrom || flags.grantedFrom) return; // コピー自身の削除は独立
         const parent = effect.parent;
         const actor = parent?.documentName === "Actor" ? parent : parent?.actor;
+        if (actor && changesPartSlots(effect)) await rematerializeEquippedTransfers(actor);
+        if (!itemTransferSource(effect, parent).source) return; // コピー自身の削除は独立
         if (actor) await removeItemTransferCopies(actor, [effect.uuid]);
     });
 
@@ -277,6 +298,7 @@ export function registerItemTransferHooks() {
         if (!actor) return;
         const uuids = item.effects.map(e => e.uuid);
         if (uuids.length) await removeItemTransferCopies(actor, uuids);
+        await rematerializeEquippedTransfers(actor);
     });
 
     // アイテムがアクターに追加されたとき: 転送を実体化し直す。追加されたアイテムは**狙われる側**
@@ -339,7 +361,9 @@ export function registerItemTransferHooks() {
         const actor = item.actor;
         if (!actor) return;
         const sys = changed?.system ?? {};
-        if (!["parentItemId", "isPrepared", "identificationKey", "majorCategory", "minorCategory", "additionalCategories"].some(k => k in sys)) return;
+        // 部位(行の置き換える部位を含む)・装備先の変更は、置き換えた部位に準備したものへの転送を変える
+        if (!["parentItemId", "isPrepared", "identificationKey", "majorCategory", "minorCategory", "additionalCategories",
+            "part", "partOrChoice", "partAltChoice", "equipChoices"].some(k => k in sys)) return;
         for (const e of actor.effects) await materializeItemTransfers(actor, e, actor);
         for (const it of actor.items) {
             for (const e of it.effects) await materializeItemTransfers(actor, e, it);

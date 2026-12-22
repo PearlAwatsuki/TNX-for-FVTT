@@ -10,7 +10,7 @@
  */
 
 import { usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
-import { findReactionCombination, resolveReactionQualification, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { findReactionCombination, resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
@@ -50,6 +50,22 @@ function damageModifyTargetRefs(cc) {
 }
 
 /**
+ * 使う技能に使用不可のもの(負傷の使用不可・効果の「この条件のとき使えない」)があれば、理由を警告の
+ * ダイアログで知らせる。技能でないもの(アウトフィット・神業)は見ない。
+ * @param {Actor} actor
+ * @param {string[]} itemIds 使うアイテムの id
+ * @param {object} [ctx] 判定の文脈(reaction・usageType=リアクションでだけ無視するバッドステータス)
+ * @returns {Promise<boolean>} 止めたか
+ */
+async function noticeSkillUseBlock(actor, itemIds, ctx = {}) {
+    const skillIds = [...new Set(itemIds)].filter(id => ["generalSkill", "styleSkill"].includes(actor.items.get(id)?.type));
+    const reason = skillIds.length ? TnxCheckFlow._conditionBlockReason({ ...ctx, skillIds }, actor) : null;
+    if (!reason) return false;
+    await TnxCheckFlow.noticeBlocked(reason);
+    return true;
+}
+
+/**
  * 技能/アイテムの用途起動＝**唯一の起動関数**。シートの技能クリックだけで
  * なく、リアクション・治療・操縦移動・判定要求・アイテムシートの使用ボタンなど**あらゆる技能起動は
  * この 1 関数を通す**(入口は多くてよいが、起動処理を実際に行うのはここだけ)。用途選択→分岐
@@ -75,9 +91,13 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // (その武器を使う攻撃判定の禁止は useAttack 側)。サービス大分類は免疫(isOutfitUnusable=false)。
     if (OUTFIT_ITEM_TYPES.has(item.type) && isOutfitUnusable(item.system)) {
         const state = isOutfitDestroyed(item.system) ? "破壊" : "故障";
-        ui.notifications.warn(`「${item.name}」は${state}しているため使用できません。`);
+        await TnxCheckFlow.noticeBlocked(`「${item.name}」は${state}しているため使用できません。`);
         return;
     }
+
+    // 技能の使用不可(負傷・効果の「この条件のとき使えない」＝〈八卦〉〈ヘヴィファイト〉など)。
+    // 用途の無い技能の解説の表示も使うことなので、用途を選ぶ前に止める
+    if (await noticeSkillUseBlock(actor, [item.id], { reaction: openExtra.reaction })) return false;
 
     // 既定の挙動: 用途が無ければ、解説をそのままチャット表示する(アイテムの基本機能)。
     // 用途があればその実行に切り替わる(経路の漏れを作らない)。
@@ -111,7 +131,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     const reactionEligible = usage => !!findReactionCombination({
         base: item, skills: actor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type)), usage,
         mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
-        rows: reaction.confrontation ?? [], hasVehicle: !!preparedVehicle(actor),
+        rows: reactionRowsFor(reaction.confrontation ?? [], actor.effects), hasVehicle: !!preparedVehicle(actor),
         operateSkillKey: preparedVehicle(actor)?.system.operateSkillKey ?? "",
         allowsUnopposable: effectsAllowUnopposable(actor.effects),
     });
@@ -187,6 +207,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return false; }
     selectedUsage = resolution.effective;
+
+    // 組み合わせた技能の使用不可。判定は TnxCheckFlow.open でも止まるが、宣言はここでしか照合しない
+    if (await noticeSkillUseBlock(actor, [item.id, ...(selectedUsage.skillRefs ?? []).map(r => r?.itemId)],
+        { reaction: openExtra.reaction, usageType: selectedUsage.type })) return false;
 
     // カバー: 攻撃のカードの「カバーリング」から、
     // covering 文脈つきで本関数へ入る(下の通常判定へ合流)。アイテムから使ったときはボタンから使うよう知らせる
@@ -320,7 +344,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             const vehicle = preparedVehicle(actor);
             const legality = resolveReactionQualification({ base: participants[0], participants, usage: selectedUsage,
                 mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
-                rows: reaction.confrontation ?? [], hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "",
+                rows: reactionRowsFor(reaction.confrontation ?? [], actor.effects), hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "",
                 allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!legality.ok) { ui.notifications.warn(legality.reason); return; }
         }

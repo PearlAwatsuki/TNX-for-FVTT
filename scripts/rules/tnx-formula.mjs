@@ -15,11 +15,13 @@ import { resolveItemNameByKey } from "../core/identification.mjs";
 import { publicAbilityData } from "./ae-public-keys.mjs";
 import { formulaReferenceKeys } from "./formula-duplicates.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
-import { targetStyleWorksKeys } from "../data/item/helpers.mjs";
+import { targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countSkills, partSlotCount,
+    countOthersInCut } from "../data/item/helpers.mjs";
 import { isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 import { preparedVehicle } from "../session/vehicle-state.mjs";
+import { effectiveUnarmedGuardValue } from "./parry-weapons.mjs";
 
 /**
  * 判定結果(checkResult.result)から式評価用のデータオブジェクトを作る(Foundry 非依存)。
@@ -131,7 +133,7 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     const findItem = (id) => (id && typeof actor?.items?.find === "function" ? actor.items.find(i => i.id === id) : null);
     const flesh = {
         attack: { value: (Number(actor?.system?.baseAttack?.value) || 0) + (Number(actor?.system?.baseAttack?.mod) || 0) },
-        guard: { value: (Number(actor?.system?.baseGuard?.value) || 0) + (Number(actor?.system?.baseGuard?.mod) || 0) },
+        guard: { value: effectiveUnarmedGuardValue(actor) },
     };
     const weaponData = (item) => {
         if (!item) return flesh;
@@ -142,9 +144,39 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     };
     data.weapon = weaponData(findItem(refs.attackItemId));
     data["weapon-parry"] = weaponData(findItem(refs.parryItemId));
+    // 数: @prepared.<絞り込み>(準備しているアイテム)・@skills.<絞り込み>(取得している技能)・
+    // @partSlot.<部位キー>(部位の数)・@cut.others.prepared.<絞り込み>(カット進行に参加するほかの人数)。
+    // 条件の self.prepared.* などと同じ数え方
+    data.prepared = countReference(segs => countPreparedOutfits(actor, segs));
+    data.skills = countReference(segs => countSkills(actor, segs));
+    data.partSlot = countReference(segs => partSlotCount(actor, segs.join(".")));
+    data.cut = { others: { prepared: countReference(segs => countOthersInCut(actor, segs)) } };
     if (target) data.target = buildTargetData(target);
     if (target) data.target.abilities = publicAbilityData(target.system);
     return data;
+}
+
+/**
+ * 式の @ 参照で、ドットで区切った残りの語を受け取って数を返すもの。Foundry の式は参照を
+ * `in` で確かめながら1語ずつたどり、たどり着いたものを文字列にして使うため、どの語にも
+ * 「ある」と答えて語をためておき、文字列にするときに数える。読めない絞り込みは 0。
+ * @param {(segs:string[]) => number} count
+ * @param {string[]} [segs]
+ * @returns {object}
+ */
+function countReference(count, segs = []) {
+    const text = () => {
+        const n = count(segs);
+        return String(Number.isFinite(n) ? n : 0);
+    };
+    return new Proxy({}, {
+        get: (_o, k) => {
+            if (k === "toString" || k === "valueOf") return text;
+            if (k === Symbol.toPrimitive) return () => Number(text());
+            return typeof k === "string" ? countReference(count, [...segs, k]) : undefined;
+        },
+        has: (_o, k) => typeof k === "string",
+    });
 }
 
 /** アウトフィット参照の正準値。自身・準備先・識別キー参照で共用する。 */
@@ -173,11 +205,18 @@ function buildTargetData(target) {
     const { styles, works } = targetStyleWorksKeys(target);
     const flag = (list) => {
         const set = new Set(list);
-        return new Proxy({}, { get: (_o, k) => (typeof k === "string" && set.has(k)) ? 1 : 0 });
+        // Foundry の getProperty は値を読む前に `in` で有無を確かめるため、has でもどの名前も「ある」と答える
+        return new Proxy({}, {
+            get: (_o, k) => (typeof k === "string" && set.has(k)) ? 1 : 0,
+            has: (_o, k) => typeof k === "string",
+        });
     };
     td.style = flag(styles);
     td.works = flag(works);
     td.isWet = isWetActor(target) ? 1 : 0;
+    // 対象の受けているダメージ(条件 target.damage.* と同じ名前。エグゼキューター)
+    td.damage = Object.fromEntries(["physical", "mental", "social"]
+        .map(c => [c, Number(target.system?.[`${c}Damage`]?.value) || 0]));
     return td;
 }
 
@@ -187,9 +226,12 @@ function buildTargetData(target) {
  * @param {Actor|null} target
  * @returns {{isWet: boolean, styles: string[], works: string[]}|null}
  */
-function buildConditionContext(target) {
+function buildConditionContext(target, actor = null) {
     if (!target) return null;
-    return { isWet: isWetActor(target), ...targetStyleWorksKeys(target) };
+    // 対象条件「条件」: 条件の文を、修正を与える人(self.*)とこの対象(target.*)で読む
+    const facts = targetStateFacts(target, actor);
+    return { isWet: isWetActor(target), ...targetStyleWorksKeys(target),
+        conditionMet: (text) => conditionTextMet(text, { bearer: actor }, { target: facts }) };
 }
 
 /**
@@ -286,7 +328,7 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
     let total = 0;
     const sources = [];
     const data = buildFormulaData(actor, result, bearer, target); // @item/@target は全行で共通
-    const condCtx = buildConditionContext(target);                // 対象条件も全行で共通
+    const condCtx = buildConditionContext(target, actor);         // 対象条件も全行で共通
     for (const row of (rows ?? [])) {
         const val = await evaluateFormula(row?.formula, data);
         if (!Number.isFinite(val)) continue;
@@ -327,7 +369,7 @@ export async function evaluateSelfBonus(formula, actor, result = null, target = 
     const data = buildFormulaData(actor, result, bearer, target);
     const val = await evaluateFormula(formula, data);
     if (!Number.isFinite(val) || val === 0) return null;
-    if (!targetConditionApplies(condition, buildConditionContext(target))) {
+    if (!targetConditionApplies(condition, buildConditionContext(target, actor))) {
         const keyLabel = await conditionKeyLabel(condition, target, actor, null);
         return { name: bearer?.name || "用途", value: 0, note: targetConditionNote(condition, keyLabel) };
     }

@@ -12,7 +12,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { getCardCheckValue, normalizeSuit } from '../rules/tnx-check-engine.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
-import { CONDITION_KINDS, conditionDisplayName, readConditions } from '../rules/conditions.mjs';
+import { CONDITION_KINDS, conditionDisplayName, readConditions, isWetActor } from '../rules/conditions.mjs';
 import { cardField, cardResult } from '../chat/chat-card.mjs';
 import { getDamageChartKind } from '../data/damage-chart.mjs';
 import { collectActorEffectBuffs } from '../data/item/helpers.mjs';
@@ -44,7 +44,7 @@ export async function applyDamageChartResult(actor, category, value, { persuade 
   // 項目の置き換え: 攻撃に使った武器の効果(entryDealt)→受ける側の効果の順。負傷に記し、
   // 付ける状態はフック(item-transfer)が置き換える
   const entryReplacedBy = resolveChartEntryReplacement(category, value, {
-    dealt: entryDealt ?? {}, taken: gatherChartEntryReplacements(collectActorEffectBuffs(actor), "taken") });
+    dealt: entryDealt ?? {}, taken: gatherChartEntryReplacements(collectActorEffectBuffs(actor), "taken"), isWet: isWetActor(actor) });
   // extraFlags: 神業由来の印(fromMiracle)等を負傷に刻む。カスケード(createActiveEffect フック)が
   // 付与する戦闘不能・BS にも同じ印が伝わる
   // 治療の目標値算出(「それ以外＝そのダメージの数値」)のため、発生時のダメージ値と系統を負傷に保存する。

@@ -45,7 +45,8 @@ import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { TnxActionHandler } from "../cards/tnx-action-handler.mjs";
 import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { formatAttackLabel } from "../rules/attack-flow.mjs";
-import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext } from "../data/item/helpers.mjs";
+import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext,
+    targetStateFacts, gatherContextCharacterDefence } from "../data/item/helpers.mjs";
 import { splitEffectsByTiming } from "./usage-effects.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { rlGrantAmount, rlGrantLedgerRow, rlGrantTypeLabel, buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
@@ -205,7 +206,7 @@ export async function openDamageRollDialog(attackMessage) {
  * (先頭の命中対象での近似はしない)。
  *
  * 対象ごとに変わりうるもの: 用途のダメージ修正行と自身の修正値(**対象条件**・`@target.*` の式)、
- * AE の `damage.vsStyle`/`vsWorks`/`vsWet`/`vsNotWet`。対象に依らないもの(`damage.dealt`)は
+ * AE の `damage.vsStyle`/`vsWorks`/`vsWet`/`vsNotWet` と、条件 `target.*` を持つ行。対象に依らないもの(`damage.dealt`)は
  * 1 回だけ集計して全対象に同じ行として乗せる(表示側が共有行として畳む)。
  *
  * 対象が 0 体(RL 手動運用の対象なし攻撃)のときは、対象なしで評価した行を返す
@@ -221,13 +222,14 @@ async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, pare
     const weaponKind = f.attackWeaponKind ?? null;
     // 対象非依存の AE(与えるダメージ +値)は 1 回だけ集計する
     const evaluateFor = async (targetActor) => {
+        // 修正の行の条件: 組み合わせた技能・攻撃に使った武器・ダメージを与えるこの対象
+        const context = { ...attackRecordContext(f), target: targetStateFacts(targetActor, attacker) };
         const dealtRows = gatherDamageDealtSources(collectActorEffectBuffs(attacker), category,
-            createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true }), weaponKind,
-            attackRecordContext(f)); // 修正の行の条件: 組み合わせた技能・攻撃に使った武器
+            createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true }), weaponKind, context);
         const self = await evaluateSelfBonus(f.damageBonusSelf, attacker, result, targetActor, parentItem,
             f.damageBonusSelfCondition ?? null, { withReferences: true, stackable: f.damageBonusSelfStackable === true });
         const { sources } = await evaluateBonusRows(f.damageBonuses, attacker, result, null, targetActor, parentItem, { withReferences: true });
-        const vsRows = targetActor ? collectDamageVsBonuses(attacker, targetActor, category, result) : [];
+        const vsRows = targetActor ? collectDamageVsBonuses(attacker, targetActor, category, result, context) : [];
         return selectFormulaContributions([...(self ? [self] : []), ...sources, ...dealtRows, ...vsRows]).sources;
     };
     if (!damageTargets.length) return { noTargetRows: await evaluateFor(null) };
@@ -301,6 +303,8 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackWeaponIds: f.attackWeaponIds ?? [],
                     attackWeaponLaser: f.attackWeaponLaser === true,
                     attackWeaponFlesh: f.attackWeaponFlesh === true,
+                    attackWeaponHack: f.attackWeaponHack === true,
+                    attackTarget: f.attackTarget ?? "",   // 攻撃の用途の「対象」(条件 attack.single)
                     // 攻撃に使った武器の効果による、相手のダメージチャートの項目の置き換え(damage.dealtReplaceEntry)
                     // 使用武器に準備したオプション(キルナイン)の効果も読む
                     chartEntryReplace: gatherChartEntryReplacements(weaponChartEntryEffects(((weapons) => [...weapons, ...attachedOptionItems(attacker, weapons)])(
@@ -1058,13 +1062,13 @@ async function resolveTargetActor(targetUuid) {
  * @param {"physical"|"mental"|"social"} [category] 攻撃の系統(wet 系の系統セレクタ用)
  * @returns {Array<{name:string, value:number}>}
  */
-function collectDamageVsBonuses(attacker, target, category, result = null) {
+function collectDamageVsBonuses(attacker, target, category, result = null, context = null) {
     if (!attacker || !target?.items) return [];
     const { styles, works } = targetStyleWorksKeys(target);
     // wet 系(vsWet/vsNotWet)は対象がウェットか否か+攻撃の系統で照合する
     return gatherDamageVsSources(collectActorEffectBuffs(attacker), {
         styles, works, isWet: isWetActor(target), category: category || "physical",
-    }, createEffectBonusEvaluator(attacker, { result, target, withReferences: true }));
+    }, createEffectBonusEvaluator(attacker, { result, target, withReferences: true }), context); // 修正の行の条件(浄血＝“生身”の攻撃)
 }
 
 /**
@@ -1089,8 +1093,30 @@ function collectDamageTakenRows(defender, f, row = null) {
         // 攻撃に使ったスタイル技能のスタイル。記録の無い古いカードは空
         attackSkillStyles: f.attackSkillStyles ?? [],
     }, createEffectBonusEvaluator(defender, { target: attacker, withReferences: true }),
-    { ...attackRecordContext(f), coverItemIds: row?.coveringFor ? (row.coverSkillIds ?? []) : null }); // 修正の行の条件
+    damageTakenContext(f, row, attacker)); // 修正の行の条件
     return selectFormulaContributions(rows, { pick: "min" }).sources;
+}
+
+/** 受ける側の修正の行の条件に使う、この攻撃の文脈(カバーで受けたか・攻撃した人も) */
+function damageTakenContext(f, row, attacker) {
+    return { ...attackRecordContext(f), coverItemIds: row?.coveringFor ? (row.coverSkillIds ?? []) : null, attacker };
+}
+
+/**
+ * 受ける側のキャラクターの防御力(system.characterDefence)に、この攻撃の条件で足す分(バーチャルアーマー＝
+ * 電制のある武器による攻撃にだけ)を足したもの。
+ * @param {?Actor} defender
+ * @param {object} f damageRoll フラグ
+ * @param {?object} row その対象の行
+ * @returns {{S:number, P:number, I:number}}
+ */
+function characterDefenceAgainst(defender, f, row = null) {
+    const base = defender?.system?.characterDefence ?? {};
+    if (!defender) return base;
+    const attacker = resolveSync(f.attackerUuid);
+    const extra = gatherContextCharacterDefence(collectActorEffectBuffs(defender), damageTakenContext(f, row, attacker),
+        createEffectBonusEvaluator(defender, { target: attacker, withReferences: false }));
+    return { S: (Number(base.S) || 0) + extra.S, P: (Number(base.P) || 0) + extra.P, I: (Number(base.I) || 0) + extra.I };
 }
 
 /**
@@ -1173,7 +1199,7 @@ function targetPlannedPreview(f, t) {
     // 防御力・受け値は「ダメージ算出」の一部＝各キャラの最終ダメージに含めて表示する
     let defence = 0;
     if (actor && category === "physical") {
-        const dv = defenceAgainstAttack(vehicleDefenceItems(actor), actor.system?.characterDefence, f.damageType, f.opposingDefence ?? {});
+        const dv = defenceAgainstAttack(vehicleDefenceItems(actor), characterDefenceAgainst(actor, f, t), f.damageType, f.opposingDefence ?? {}, actor.system?.finalValueRules);
         if (dv) defence = dv;
     }
     const parry = Number(t.parryGuard) || 0;
@@ -1325,7 +1351,7 @@ async function openMitigationDialog(message, applyCategory = null) {
                 wetNullified: true, ownBonusRows: [] };
         }
         if (category === "physical") {
-            const dv = defenceAgainstAttack(vehicleDefenceItems(r.actor), r.actor.system?.characterDefence, f.damageType, f.opposingDefence ?? {});
+            const dv = defenceAgainstAttack(vehicleDefenceItems(r.actor), characterDefenceAgainst(r.actor, f, r), f.damageType, f.opposingDefence ?? {}, r.actor.system?.finalValueRules);
             if (dv) { auto += dv; parts.push(`防御力(${f.damageType || "?"}) −${dv}`); }
         }
         if (r.parryGuard) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }

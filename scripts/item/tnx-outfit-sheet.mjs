@@ -12,6 +12,7 @@ import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import {
     PART_HOST_FEATURE_LABELS, PART_REQUIREMENTS, partRequirement, partIsOptional, selectedPartRows,
     findPartKeyByLabel,
+    findPartLabelByKey,
     matchesHostDescriptor,
     OUTFIT_NAME_SLOT_KIND,
 } from "../data/item/part-helpers.mjs";
@@ -108,7 +109,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         return {
             rowId: newOutfitRowId(), kind: "bodyPart", value: "", slots: 1, requirement: "and", optional: false,
             hostMajor: "", hostMinor: "", hostMinorExclude: false,
-            hostFeature: "", hostKey: "", refSubKind: "none",
+            hostFeature: "", hostKey: "", refSubKind: "none", replaces: [],
         };
     }
 
@@ -270,10 +271,12 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
 
         // 武器の判定修正・ダメージ修正。対象条件の選択肢は技能の画面と同じ
         if (context.isWeapon) {
-            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
+            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス", condition: "条件" };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
             const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
             context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);
+            // 条件の文(効果のキーの [ ] の中と同じ書き方。〈強制執行〉＝target.damage.social>=1)
+            context.damageConditionNeedsText = conditionKind === "condition";
             context.damageConditionHasMode = conditionKind !== "none";
             context.damageConditionKeys = context.damageConditionNeedsKey
                 ? await loadSkillChoices([conditionKind === "style" ? STYLE_PACK : ORGANIZATION_PACK]) : {};
@@ -719,6 +722,39 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             });
         }
 
+        // 装備先: 部位キーごとの選択を equipChoices へ。空(自動)は行を消す
+        for (const sel of this.element.querySelectorAll("select[data-equip-key]")) {
+            sel.addEventListener("change", (event) => {
+                event.stopPropagation();
+                const key = event.currentTarget.dataset.equipKey;
+                const choice = event.currentTarget.value;
+                const rows = (this.item._source.system.equipChoices ?? []).filter(c => c?.key !== key);
+                if (choice) rows.push({ key, choice });
+                this._update({ "system.equipChoices": rows });
+            });
+        }
+        // 置き換える部位(行ごと): プルダウンで足し、× で外す
+        for (const sel of this.element.querySelectorAll("select[data-replace-add]")) {
+            sel.addEventListener("change", (event) => {
+                event.stopPropagation();
+                const key = event.currentTarget.value;
+                if (!key) return;
+                this._updatePartRow(Number(event.currentTarget.dataset.index), (row) => {
+                    const keys = Array.isArray(row.replaces) ? row.replaces : [];
+                    if (!keys.includes(key)) row.replaces = [...keys, key];
+                });
+            });
+        }
+        for (const btn of this.element.querySelectorAll("[data-replace-del]")) {
+            btn.addEventListener("click", (event) => {
+                event.preventDefault();
+                const key = event.currentTarget.dataset.replaceDel;
+                this._updatePartRow(Number(event.currentTarget.dataset.index), (row) => {
+                    row.replaces = (Array.isArray(row.replaces) ? row.replaces : []).filter(k => k !== key);
+                });
+            });
+        }
+
         // 候補の選択(partOrChoice)は name= の名前付きフィールドなので
         // フォームの submitOnChange で自動保存される(カスタムハンドラ不要)。
 
@@ -1144,6 +1180,29 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         // アイテム名(hostKey)の解決/フォールバック用: 全アウトフィット辞典の {識別キー: 名前}
         const outfitDictNames = await loadOutfitDictNames();
 
+        // 置き換える部位(行ごと・rules/part-units.mjs): 選んだ部位を並べ、プルダウンで足す
+        const replacesOf = (p) => {
+            const keys = (Array.isArray(p.replaces) ? p.replaces : []).map(k => String(k ?? "").trim()).filter(Boolean);
+            return {
+                list: keys.map(key => ({ key, label: findPartLabelByKey(partSlotsCtx, key) || key })),
+                choices: { "": "部位を足す…", ...Object.fromEntries(partSlotsCtx
+                    .filter(sl => sl?.key && !keys.includes(sl.key)).map(sl => [sl.key, sl.value || sl.key])) },
+            };
+        };
+        // 装備先(キャラクター所属時): 部位ごとの選択肢は派生の partUnits.choices
+        const unitChoices = isActorOwned ? (this.item.parent.system?.partUnits?.choices ?? {}) : null;
+        const equipOf = (p, label) => {
+            if (!unitChoices) return null;
+            const key = String(p.partKey ?? "").trim() || findPartKeyByLabel(partSlotsCtx, p.value) || String(p.value ?? "").trim();
+            const choices = unitChoices[key] ?? [];
+            if (choices.length >= 2) {
+                const selected = (system.equipChoices ?? []).find(c => c?.key === key)?.choice ?? "";
+                return { key, selected, options: { "": "自動（生身を先に使う）", ...Object.fromEntries(choices.map(c => [c.value, c.label])) } };
+            }
+            // 選ぶ余地が無くても、置き換えた部位なら名前入りの表記を見せる(両手持ち（グリフォン）など)
+            return choices.length === 1 && choices[0].label !== label ? { key, text: choices[0].label } : null;
+        };
+
         context.partRows = await Promise.all((system.part ?? []).map(async (p, idx) => {
             // 解説参照は refSubKind を実効種別として欄を出し分ける(表示ラベルは常に「解説参照」)
             const effKind = p.kind === "reference" ? (p.refSubKind ?? "none") : p.kind;
@@ -1194,6 +1253,8 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 bodyPresetSelected: !bodyPresetSet ? "" : (bodyPresetSet.has(p.value) ? p.value : (p.value ? "__other__" : "")),
                 minorChoices,
                 hostKeyChoices,
+                equip: effKind === "bodyPart" ? equipOf(p, bodyLabel) : null,
+                replaces: effKind === "bodyPart" ? replacesOf(p) : null,
             };
         }));
     }

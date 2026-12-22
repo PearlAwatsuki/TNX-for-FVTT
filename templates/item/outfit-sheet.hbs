@@ -395,6 +395,9 @@
                             {{#if damageConditionNeedsKey}}
                             <select name="system.damageBonusSelfCondition.key">{{selectOptions damageConditionKeys selected=system.damageBonusSelfCondition.key}}</select>
                             {{/if}}
+                            {{#if damageConditionNeedsText}}
+                            <input type="text" name="system.damageBonusSelfCondition.key" value="{{system.damageBonusSelfCondition.key}}" placeholder="例: target.damage.social&gt;=1">
+                            {{/if}}
                             {{#if damageConditionHasMode}}
                             <select name="system.damageBonusSelfCondition.mode">{{selectOptions damageConditionModes selected=system.damageBonusSelfCondition.mode}}</select>
                             {{/if}}
@@ -1058,6 +1061,33 @@
                                     </div>
                                 </div>
                             </div>
+                            {{!-- 置き換える部位: この行の部位(片腕など)に準備して丸ごと置き換えるアウトフィット(グリフォンなど)が置き換える部位 --}}
+                            <div class="tnx-part-field tnx-part-replaces" title="この部位に準備して、その部位を丸ごと置き換えるアウトフィットのときに選びます。置き換えた部位は、ほかのアウトフィットの装備先に「片手持ち（このアイテム名）」のように出ます。">
+                                <label>置き換える部位</label>
+                                <div class="tnx-part-replaces-list">
+                                    {{#each row.replaces.list as |r|}}
+                                    <span class="tnx-part-replace-chip">{{r.label}}<a data-replace-del="{{r.key}}" data-index="{{row.idx}}" title="外す"><i class="fas fa-times"></i></a></span>
+                                    {{/each}}
+                                    <select data-replace-add data-index="{{row.idx}}">
+                                        {{selectOptions row.replaces.choices}}
+                                    </select>
+                                </div>
+                            </div>
+                            {{!-- 装備先(キャラクター所属時): 置き換えた・増やした部位があるときに、どれに準備するかを選ぶ --}}
+                            {{#if row.equip}}
+                            <div class="tnx-part-equip">
+                                <div class="tnx-part-field">
+                                    <label>装備先</label>
+                                    {{#if row.equip.options}}
+                                    <select data-equip-key="{{row.equip.key}}">
+                                        {{selectOptions row.equip.options selected=row.equip.selected}}
+                                    </select>
+                                    {{else}}
+                                    <span class="tnx-part-equip-text">{{row.equip.text}}</span>
+                                    {{/if}}
+                                </div>
+                            </div>
+                            {{/if}}
                             {{/if}}
 
                             {{#if row.showOption}}

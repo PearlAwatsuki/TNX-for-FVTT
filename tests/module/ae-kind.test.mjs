@@ -64,3 +64,27 @@ describe("通常AEの準備ゲート", () => {
     expect(collectActorEffectBuffs(actor).map(row => row.bearer.id)).toEqual(["on", "free"]);
   });
 });
+
+describe("このアイテムが置き換えた・増やした部位に準備したものに適用(一覧 B-3)", () => {
+    const bearer = (equippedBy) => ({ documentName: "Item", id: "gr", system: { isPrepared: true }, actor: { system: { partUnits: { equippedBy } } } });
+    const source = (changes) => ({ ...make({ applyToEquipped: true }), id: "e", uuid: "Actor.a.Item.gr.ActiveEffect.e", name: "グリフォン", changes });
+    it("自動適用の適用先は、準備先・指定対象・置き換えた部位のうち一つだけ", () => {
+        expect(normalizeEffectKindData(make({ applyToEquipped: true })).flags[SYSTEM_ID]).toMatchObject({ applyToEquipped: true, applyToParent: false, applyToTarget: false });
+        expect(() => normalizeEffectKindData(make({ applyToEquipped: true, applyToParent: true }))).toThrow();
+    });
+    it("自動適用オフでは保持しない(使用時付与の適用先は別に決める)", () => {
+        expect(normalizeEffectKindData(make({ applyToEquipped: true }, false)).flags[SYSTEM_ID].applyToEquipped).toBe(false);
+    });
+    it("置き換えた部位に準備したアイテムへ写し、キーの条件は写した先で見る", () => {
+        const copy = buildTransferredEffectData(source([{ key: "system.attack.value[melee==1]", type: "add", value: "2" }]), { id: "sw" }, bearer({ gr: ["sw"] }));
+        expect(copy.changes.map(c => c.key)).toEqual(["system.attack.value[melee==1]"]);
+        expect(copy.flags[SYSTEM_ID]).toMatchObject({ applyToEquipped: false, applyToSelf: true });
+    });
+    it("置き換えた部位に準備していないアイテムには写さない", () => {
+        expect(buildTransferredEffectData(source([{ key: "system.attack.value", type: "add", value: "2" }]), { id: "other" }, bearer({ gr: ["sw"] }))).toBe(null);
+    });
+    it("用途で付けた写しは、置き換えた部位への適用を持たない", () => {
+        const copy = buildGrantedEffectDataFrom({ ...make({ applyToEquipped: true }), _id: "e", system: { changes: [] } }, "Item.gr.ActiveEffect.e");
+        expect(copy.flags[SYSTEM_ID].applyToEquipped).toBe(false);
+    });
+});

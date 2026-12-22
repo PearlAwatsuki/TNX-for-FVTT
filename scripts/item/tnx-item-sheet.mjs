@@ -192,10 +192,12 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             // 行動(templates/item/parts/skill-actions.hbs)の攻撃方法と、判定(skill-check-effects.hbs)のダメージ
             context.attackMethods = SKILL_ATTACK_METHODS;
             context.damageTypes = ATTACK_DAMAGE_TYPES;
-            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス" };
+            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス", condition: "条件" };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
             const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
             context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);
+            // 条件の文(効果のキーの [ ] の中と同じ書き方。〈強制執行〉＝target.damage.social>=1)
+            context.damageConditionNeedsText = conditionKind === "condition";
             context.damageConditionHasMode = conditionKind !== "none";
             context.damageConditionKeys = context.damageConditionNeedsKey
                 ? await loadSkillChoices([conditionKind === "style" ? STYLE_PACK : ORGANIZATION_PACK]) : {};

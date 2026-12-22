@@ -249,8 +249,12 @@ class Combobox {
         const placeAbove = spaceBelow < 140 && spaceAbove > spaceBelow;
         const maxH = Math.max(80, Math.min(cap, placeAbove ? spaceAbove : spaceBelow));
         this.list.style.maxHeight = `${maxH}px`;
-        this.list.style.left = `${Math.round(rect.left)}px`;
-        this.list.style.width = `${Math.round(rect.width)}px`;
+        // 幅は入力欄以上、中身に合わせて広げる(長い説明が切れないように。画面からははみ出さない)
+        this.list.style.minWidth = `${Math.round(rect.width)}px`;
+        this.list.style.width = "max-content";
+        this.list.style.maxWidth = `${Math.round(Math.max(rect.width, Math.min(720, window.innerWidth - 16)))}px`;
+        const w = this.list.offsetWidth;
+        this.list.style.left = `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - 8 - w)))}px`;
         const h = this.list.offsetHeight;
         this.list.style.top = placeAbove
             ? `${Math.round(rect.top - gap - h)}px`

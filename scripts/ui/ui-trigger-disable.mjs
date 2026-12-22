@@ -18,9 +18,11 @@ export const DISABLED_TRIGGER_CLASS = "tnx-trigger-disabled";
  * @param {string} selector 対象トリガーの CSS セレクタ(例 '[data-action="startSkillCheck"][data-item-id]')
  * @param {(el:HTMLElement) => ({reason?:string}|null|false|undefined)} evaluate
  *        無効化する要素に `{reason}`(tooltip 文言)を返す。有効のままにするなら falsy を返す。
+ * @param {{keepAction?:boolean}} [opts] keepAction=見た目だけ無効にしてクリックは通す
+ *        (押したときに使えない理由を警告ダイアログで知らせる。技能・能力値の判定はこちら)
  * @returns {number} 無効化した要素数
  */
-export function applyTriggerDisable(root, selector, evaluate) {
+export function applyTriggerDisable(root, selector, evaluate, { keepAction = false } = {}) {
   if (!root?.querySelectorAll || typeof evaluate !== "function") return 0;
   let count = 0;
   for (const el of root.querySelectorAll(selector)) {
@@ -28,8 +30,10 @@ export function applyTriggerDisable(root, selector, evaluate) {
     if (!res) continue;
     el.classList.remove("check-trigger");     // 起動トリガーの見た目・pointer カーソルを外す
     el.classList.add(DISABLED_TRIGGER_CLASS);
-    el.removeAttribute("data-action");          // Foundry のアクション発火を止める＝クリック不能
-    el.setAttribute("aria-disabled", "true");
+    if (!keepAction) {
+      el.removeAttribute("data-action");        // Foundry のアクション発火を止める＝クリック不能
+      el.setAttribute("aria-disabled", "true");
+    }
     if (res.reason) el.title = res.reason;
     count += 1;
   }

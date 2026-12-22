@@ -32,7 +32,7 @@ import { isEnchantment, normalizeEffectKindData } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
 import { currentTargetActors } from "./target-resolution.mjs";
-import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, collectActorEffectBuffs } from "../data/item/helpers.mjs";
+import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext } from "../data/item/helpers.mjs";
 import { isWetActor, applyConditionMagnitudeMods } from "../rules/conditions.mjs";
 import { createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
@@ -119,6 +119,7 @@ export function buildGrantedEffectDataFrom(source, sourceUuid = null) {
         if (!f.effectId) f.effectId = source?._id || sourceUuid;
     }
     delete f.applyToParent; // 付与コピーに準備先転送は無関係
+    delete f.applyToEquipped; // 置き換えた部位への転送も無関係
     // 受けた場面は付与先で生成する時点に刻む(effect-config-inject.mjs の preCreateActiveEffect)。
     // 供給元(辞典の技能など)に作成時の場面が刻まれていても引き継がない
     delete f.receivedScene;
@@ -523,6 +524,9 @@ function usageEffectTrayContext(message) {
         mode = "local";
         hasTargetRows = true;
     }
+    // 付ける条件(flags.grantConditions)を攻撃の記録で見て、合わない効果は出さない・付けない(〈雷電〉＝“生身”の攻撃だけ)
+    const record = damageF ?? attackF;
+    if (record) entries = entries.filter(e => !e?.data || grantConditionsMet(e.data, attackRecordContext(record)));
     // 相手のアウトフィットを［故障］／［破壊］にするのはダメージのカードだけ
     const outfitStatus = damageF && OUTFIT_STATUS_GRANTS[payload.outfitStatus] ? payload.outfitStatus : "";
     if (!entries.some(e => e?.data) && !outfitStatus) return null;

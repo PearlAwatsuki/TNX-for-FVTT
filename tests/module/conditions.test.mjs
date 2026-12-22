@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, gatherEffectUseBlocks, blocksMainProcess, actorCannotMainProcess }
+import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, gatherEffectUseBlocks, blocksMainProcess, actorCannotMainProcess, countBadStatuses }
   from "../../scripts/rules/conditions.mjs";
 
 /** 準備アウトフィット記述子の略記 */
@@ -362,9 +362,14 @@ describe("computeJammingPenalty()（電子妨害）", () => {
   });
 
   it("ウェットなら該当1個以上で1、0個なら0", () => {
-    const wet = pf("service", "background", null, "background_wet"); // 実値
-    expect(computeJammingPenalty(3, [wet, pf("weapon", "melee", 2)])).toBe(1);
+    const wet = pf("service", "background", null, "wet"); // 辞典のアウトフィット「ウェット」の実値
+    expect(computeJammingPenalty(3, [wet, pf("weapon", "melee", 2), pf("weapon", "melee", 1)])).toBe(1); // ウェットでなければ2
     expect(computeJammingPenalty(3, [wet, pf("weapon", "melee", 9)])).toBe(0); // 電制9>3
+  });
+
+  it("旧識別キー background_wet のウェットもウェットとして扱う", () => {
+    const wet = pf("service", "background", null, "background_wet");
+    expect(computeJammingPenalty(3, [wet, pf("weapon", "melee", 2), pf("weapon", "melee", 1)])).toBe(1);
   });
 });
 
@@ -372,8 +377,13 @@ describe("isWetActor()（ウェット判定）", () => {
   /** アイテム所持アクターのモック(system だけ見る) */
   const actorWith = (...systems) => ({ items: systems.map(system => ({ system })) });
 
-  it("準備中のウェット(識別キー background_wet)を持てば true", () => {
-    expect(isWetActor(actorWith({ identificationKey: WET_IDENT_KEY, isPrepared: true }))).toBe(true);
+  it("準備中のウェット(辞典の識別キー wet)を持てば true", () => {
+    expect(isWetActor(actorWith({ identificationKey: "wet", isPrepared: true }))).toBe(true);
+    expect(WET_IDENT_KEY).toBe("wet");
+  });
+
+  it("旧識別キー background_wet のウェットも true", () => {
+    expect(isWetActor(actorWith({ identificationKey: "background_wet", isPrepared: true }))).toBe(true);
   });
 
   it("準備不要フラグ(部位「-」)のウェットも true＝電子妨害の準備判定と同一定義", () => {
@@ -515,6 +525,14 @@ describe("コンディション効果の無視ゲート（ignore.*）", () => {
         { scope: "ignore", mode: "damage", category: "physical", conditions: [] },
       ]);
     });
+
+    it("キーの条件は効果を持つアイテム自身の値で見る(〈シェイクオフ〉レベル3)", () => {
+      const shakeOff = (levelTotal) => [{ active: true, bearer: { system: { level: 1, levelTotal } },
+        changes: [{ key: "system.ignore.bs.doped-major.reaction[level==3]", value: "" }] }];
+      expect(gatherIgnoreRules(shakeOff(2), { reaction: true })).toEqual([]);
+      expect(gatherIgnoreRules(shakeOff(3), { reaction: true })).toHaveLength(1);
+      expect(gatherIgnoreRules(shakeOff(3), { reaction: false })).toEqual([]);
+    });
   });
 
   describe("getEffectiveConditions()（effectIgnored 注釈・woundCategory 解決）", () => {
@@ -524,6 +542,18 @@ describe("コンディション効果の無視ゲート（ignore.*）", () => {
     });
     const ignoreEff = (id, key) => ({ id, disabled: false, active: true, statuses: new Set(), name: "ig", changes: [{ key, value: "" }], flags: {} });
     const flagOf = (conds, kind) => conds.find(c => c.kind === kind)?.effectIgnored;
+
+    it("受けているバッドステータスの数: BS だけを数え、負傷・無効にした効果は数えない", () => {
+      const off = { ...eff("c", "panic"), disabled: true };
+      const actor = { effects: [eff("b", "poison"), eff("w", "phys-7"), off], items: [] };
+      expect(countBadStatuses(getEffectiveConditions(actor))).toBe(1);
+      expect(countBadStatuses(getEffectiveConditions({ effects: [eff("w", "phys-7")], items: [] }))).toBe(0);
+    });
+
+    it("受けているバッドステータスの数: 効果を無視しているBSも、受けているうちに数える", () => {
+      const actor = { effects: [ignoreEff("ig", "ignore.bs"), eff("b", "poison")], items: [] };
+      expect(countBadStatuses(getEffectiveConditions(actor))).toBe(1);
+    });
 
     it("ignore なし → 全て effectIgnored=false", () => {
       const actor = { effects: [eff("b", "poison")], items: [] };

@@ -21,9 +21,12 @@ describe("post-card number and suit controls", () => {
         vi.spyOn(Flow, "_gatherConditions").mockReturnValue(type === "abilityCheck"
             ? [{ active: true, name: "重圧", def: { type: "block", block: "abilityCheck" }, targetAbility: "reason" }]
             : [{ active: true, kind: "soc-13", name: "口座凍結", def: { skillBlock: { skillKey: "stature" } } }]);
+        const notice = vi.spyOn(Flow, "noticeBlocked").mockResolvedValue();
         Flow._context = { actorId: "a", type, validSuits: ["spade"], skillIds: type === "skillCheck" ? ["s"] : [] };
         expect(await Flow.executeFromDeck()).toBe(false);
         expect(deck).not.toHaveBeenCalled();
+        // 黙って止めず、理由を警告のダイアログで知らせる
+        expect(notice).toHaveBeenCalledWith(expect.stringContaining(type === "abilityCheck" ? "重圧" : "口座凍結"));
     });
     it("重圧で山札判定を拒否した場合、引いた1枚だけを元の位置に戻す", async () => {
         const card = { id: "c", suit: "spade", value: 7, recall: vi.fn().mockResolvedValue({ id: "c" }) };
@@ -36,9 +39,11 @@ describe("post-card number and suit controls", () => {
         vi.spyOn(Flow, "_gatherConditions").mockReturnValue([{ kind: "pressure", targetAbility: "reason", active: true,
             name: "重圧", def: { type: "block", block: "abilityCheck" } }]);
         vi.spyOn(Flow, "_cardValueOverride").mockReturnValue(null);
+        const notice = vi.spyOn(Flow, "noticeBlocked").mockResolvedValue();
         const ctx = Flow._context = { actorId: "a", type: "skillCheck", validSuits: ["spade", "heart"] };
         expect(await Flow.executeFromDeck()).toBe(false);
         expect(card.recall).toHaveBeenCalledOnce();
+        expect(notice).toHaveBeenCalledWith(expect.stringContaining("重圧"));
         expect(Flow.context).toBe(ctx);
     });
     it("applies jamming to an upward check only", () => {

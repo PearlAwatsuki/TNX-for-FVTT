@@ -23,6 +23,64 @@ import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey, parseEnchantmentAttrib
 import { syncEnchantmentRowEditor } from "../ui/enchantment-rows.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
 import { itemDisplayName } from "./identification.mjs";
+import { conditionSuggestions } from "../rules/ae-condition-suggestions.mjs";
+import { SKILL_PACKS, STYLE_PACK } from "../dictionary/skill-dictionary.mjs";
+import { OUTFIT_PACKS } from "../dictionary/outfit-dictionary.mjs";
+
+const SKILL_TYPES = ["generalSkill", "styleSkill"];
+const MIRACLE_PACK = `${SYSTEM_ID}.miracles`;
+/** 辞典から読んだ識別キーの一覧(キーの条件の候補に使う)。一度読めば使い回す */
+let dictionaryConditionKeys = null;
+let dictionaryConditionKeysLoading = null;
+
+/** 辞典の技能・スタイル・アウトフィット・神業の識別キーを読む(index だけ。文書は開かない) */
+function loadDictionaryConditionKeys() {
+    if (dictionaryConditionKeys || dictionaryConditionKeysLoading) return;
+    const read = async (packName) => {
+        const pack = game.packs?.get(packName);
+        if (!pack) return [];
+        const index = await pack.getIndex({ fields: ["system.identificationKey"] });
+        return [...index].map(e => ({ key: String(e.system?.identificationKey ?? "").trim(), name: e.name, type: e.type }))
+            .filter(e => e.key);
+    };
+    dictionaryConditionKeysLoading = (async () => {
+        const [skills, styles, outfits, miracles] = await Promise.all([
+            Promise.all(Object.values(SKILL_PACKS).map(read)).then(lists => lists.flat()),
+            read(STYLE_PACK),
+            Promise.all(Object.values(OUTFIT_PACKS).map(read)).then(lists => lists.flat()),
+            read(MIRACLE_PACK),
+        ]);
+        dictionaryConditionKeys = { skills, styles, outfits, miracles };
+    })().catch(err => {
+        console.warn("TNX | キーの条件の候補: 辞典の識別キーを読めませんでした", err);
+        dictionaryConditionKeys = { skills: [], styles: [], outfits: [], miracles: [] };
+    });
+}
+
+/**
+ * キーの条件の候補に出す識別キー。効果を持つキャラクターの技能・アイテムを先に、辞典のものを後に並べる。
+ * @param {?Actor} actor
+ */
+function conditionKeyCatalog(actor) {
+    loadDictionaryConditionKeys();
+    const dict = dictionaryConditionKeys ?? { skills: [], styles: [], outfits: [], miracles: [] };
+    const own = [...(actor?.items ?? [])].map(i => ({ key: String(i.system?.identificationKey ?? "").trim(), name: i.name, type: i.type }))
+        .filter(e => e.key);
+    const shown = (e) => ({ key: e.key, name: SKILL_TYPES.includes(e.type) ? `〈${e.name}〉` : e.name });
+    const unique = (list) => {
+        const seen = new Set();
+        return list.filter(e => !seen.has(e.key) && seen.add(e.key)).map(shown);
+    };
+    const ownSkills = own.filter(e => SKILL_TYPES.includes(e.type));
+    return {
+        skills: unique([...ownSkills, ...dict.skills]),
+        styles: unique([...own.filter(e => e.type === "style"), ...dict.styles]),
+        effectSources: unique([...own, ...dict.skills, ...dict.outfits, ...dict.miracles]),
+        outfits: unique([...own.filter(e => !SKILL_TYPES.includes(e.type) && e.type !== "style"), ...dict.outfits]),
+        // 部位(条件 part.<部位キー>)。部位のプリセットの並び
+        parts: [...new Map(getPartSlotPreset().filter(r => r?.key).map(r => [r.key, { key: r.key, name: r.value }])).values()],
+    };
+}
 
 /** AE 設定シートへの注入を登録する(init から呼ぶ)。 */
 export function registerEffectConfigInjection() {
@@ -120,7 +178,7 @@ export function registerEffectConfigInjection() {
             const catKeys = [
                 ...Object.keys(OUTFIT_CATEGORIES),
                 ...Object.values(OUTFIT_CATEGORIES).flatMap(m => Object.keys(m.minors)),
-                "generalSkill", "styleSkill",
+                "generalSkill", "styleSkill", "outfit", // outfit=すべてのアウトフィット
             ];
             // アイテムの着地パラメータ(§2.3 型別全数)＋特性フラグ(§2.3c・AE_FLAG_PARAMS)。素のキー・
             // アイテム狙い・分類狙いで共通の「乗り先アイテムの属性」軸。
@@ -162,7 +220,10 @@ export function registerEffectConfigInjection() {
                 // 【CSカレント】・【AR】そのものを変える(用途で対象に付ける持続「カット中」の上書き)
                 "system.combatSpeed.current", "system.actionRank.value",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
+                "system.fleshGuard",
                 "system.guard.parry",
+                // 攻撃を受けるときの自分の制御値への修正(護部)
+                "system.controlAgainst.physical", "system.controlAgainst.mental", "system.controlAgainst.social",
                 // プレアクトで獲得する報酬点への修正
                 "system.bounty.preact",
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
@@ -280,10 +341,10 @@ export function registerEffectConfigInjection() {
         root.addEventListener("input", validateAttributeValues);
         root.addEventListener("change", validateAttributeValues);
         validateAttributeValues();
-        root.addEventListener("tnx:combobox-open", () => {
+        root.addEventListener("tnx:combobox-open", (ev) => {
             const list = root.querySelector("#tnx-ae-key-suggestions");
             if (!list) return;
-            list.querySelectorAll("[data-tnx-actor-key]").forEach(option => option.remove());
+            list.querySelectorAll("[data-tnx-actor-key], [data-tnx-condition]").forEach(option => option.remove());
             const owner = app.document?.parent;
             const actor = owner?.documentName === "Actor" ? owner : owner?.actor ?? owner?.parent;
             for (const { key, label } of actorEffectKeySuggestions(actor)) {
@@ -294,6 +355,19 @@ export function registerEffectConfigInjection() {
                 list.appendChild(option);
             }
             filterKeySuggestions();
+            // キーに [ を打ったら、候補を [ ] に書ける条件に切り替える
+            const input = ev.target;
+            if (typeof input?.name !== "string" || !input.name.endsWith(".key")) return;
+            const conditions = conditionSuggestions(input.value, conditionKeyCatalog(actor));
+            if (!conditions.length) return;
+            for (const option of list.options) option.disabled = true;
+            for (const { value, label } of conditions) {
+                const option = document.createElement("option");
+                option.value = value;
+                option.label = label;
+                option.dataset.tnxCondition = "true";
+                list.appendChild(option);
+            }
         });
 
         function filterKeySuggestions() {
@@ -317,6 +391,28 @@ export function registerEffectConfigInjection() {
         const anchor = root.querySelector('[name="transfer"], [name="disabled"]')?.closest(".form-group");
         if (anchor) anchor.after(group);
         else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(group);
+        // 重ねたときの上限: 同じ効果を重ねたときの合計の大きさの上限(数字か式。空=上限なし)。
+        // 用途で付けるときの置き換えがあれば、式は付けたときの値で数字になる
+        const capGroup = document.createElement("div");
+        capGroup.classList.add("form-group", "tnx-stack-max-field");
+        capGroup.innerHTML = `
+            <label>重ねたときの上限</label>
+            <div class="form-fields">
+                <input type="text" name="flags.${SYSTEM_ID}.stackMax" placeholder="空なら上限なし">
+            </div>`;
+        capGroup.querySelector("input").value = app.document?.getFlag?.(SYSTEM_ID, "stackMax") ?? "";
+        group.after(capGroup);
+        // 付ける条件: 用途で付けるとき、攻撃の記録で見る条件(キーの [ ] の中と同じ書き方。空=いつでも付ける)。
+        // 合わないと攻撃・ダメージのカードの効果の欄に出さない(〈雷電〉＝weapon.flesh==1)
+        const condGroup = document.createElement("div");
+        condGroup.classList.add("form-group", "tnx-grant-conditions-field");
+        condGroup.innerHTML = `
+            <label>付ける条件</label>
+            <div class="form-fields">
+                <input type="text" name="flags.${SYSTEM_ID}.grantConditions" placeholder="例 weapon.flesh==1（空ならいつでも）">
+            </div>`;
+        condGroup.querySelector("input").value = app.document?.getFlag?.(SYSTEM_ID, "grantConditions") ?? "";
+        capGroup.after(condGroup);
 
         // 持続時間タブに TNX の持続を注入する。Foundry 標準のラウンド/秒は
         // 本システムでは機能しない——TNX は持続を実時間で測らず、本システムは worldTime に一切
@@ -366,6 +462,7 @@ export function registerEffectConfigInjection() {
         }
         let parentGroup = null;
         let selfGroup = null;
+        let equippedGroup = null;
         if (app.document?.parent?.documentName === "Item") {
             const cur = app.document.getFlag?.(SYSTEM_ID, "applyToParent") === true;
             parentGroup = document.createElement("div");
@@ -403,6 +500,15 @@ export function registerEffectConfigInjection() {
                     </select>
                 </div>`;
             selfGroup.after(targetGroup);
+            // このアイテムが置き換えた・増やした部位(片手持ち（グリフォン）など)に準備したアウトフィットへ適用。
+            // 自動適用のときだけ(rules/part-units.mjs)
+            equippedGroup = document.createElement("div");
+            equippedGroup.classList.add("form-group", "tnx-apply-equipped-field");
+            const equippedCur = app.document.getFlag?.(SYSTEM_ID, "applyToEquipped") === true;
+            equippedGroup.innerHTML = `<label>置き換えた・増やした部位に準備したものに適用</label><div class="form-fields">
+                <input type="checkbox" name="flags.${SYSTEM_ID}.applyToEquipped" ${equippedCur ? "checked" : ""}></div>
+                <p class="hint">このアイテムが置き換えた部位・増やした部位を装備先にしているアウトフィットへ適用します。白兵武器だけなどの絞り込みは、キーの条件（[melee==1] など）で書きます。</p>`;
+            targetGroup.after(equippedGroup);
         }
 
         // 効果種別: 使用時付与でこの効果が果たす役割。通常効果(既定・値 "target")=カードの効果
@@ -479,11 +585,26 @@ export function registerEffectConfigInjection() {
                     console.warn("Tokyo NOVA: 使用不可の技能の欄を作れませんでした。", e);
                 }
             }
+            // この条件のとき、この効果を持つ技能を使えない(〈八卦〉＝self.wet==0・〈信念の剣〉＝bs.self>=1)。
+            // 書き方はキーの [ ] の中と同じ。照合は gatherConditionalUseBlocks
+            if (onItem) {
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-use-block-field", "tnx-unusable-when-field");
+                g.innerHTML = `<label>この条件のとき、この技能を使えない</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.unusableWhen" placeholder="例: self.wet==0（; で区切るとすべて）"></div>`;
+                g.querySelector("input").value = flagsNow.unusableWhen ?? "";
+                blockGroups.push(g);
+            }
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-bounty-block-field", "報酬点を使用できない", "bountyBlock"));
+            // バッドステータスとして数える(〈破砕剣〉): 受けているバッドステータスの数(条件 bs.self)に足す
+            if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-counts-as-bs-field", "バッドステータスとして数える", "countsAsBadStatus"));
             // 対決不可へのリアクションの許可(〈運命の輪Ⅱ〉〈コールディフェンス〉): 受けている
             // キャラクターは対決不可にもリアクションできる(技能の同名の欄と同じ意味。照合は effectsAllowUnopposable)
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-ignores-unopposable-field", "対決不可にもリアクション可", "ignoresUnopposable"));
-            const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-stackable-field");
+            // 攻撃を対決：不可として扱う(〈天命尽きる時〉): 受けているキャラクターはリアクションの対決欄に「不可」が
+            // 足される。対決不可へのリアクションを許す効果・技能は効く(照合は reactionRowsFor)
+            if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-forces-unopposable-field", "攻撃を対決：不可として扱う", "forcesUnopposable"));
+            const after = root.querySelector(".tnx-grant-replacement-field") ?? root.querySelector(".tnx-stack-max-field") ?? root.querySelector(".tnx-stackable-field");
             let prev = after;
             for (const g of blockGroups) {
                 if (prev) prev.after(g); else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(g);
@@ -493,6 +614,7 @@ export function registerEffectConfigInjection() {
 
         const parentInput = parentGroup?.querySelector("input");
         const selfInput = selfGroup?.querySelector("input");
+        const equippedInput = equippedGroup?.querySelector("input");
         const targetCheckbox = root.querySelector(`[name="flags.${SYSTEM_ID}.applyToTarget"]`);
         const targetSelect = root.querySelector(`[name="flags.${SYSTEM_ID}.targetItemId"]`);
         const targetGroup = root.querySelector(".tnx-apply-target-field");
@@ -510,9 +632,15 @@ export function registerEffectConfigInjection() {
                 selfGroup.querySelectorAll("input, select").forEach(el => { el.disabled = !enchantment || auto; });
             }
             if (auto && selfInput) selfInput.checked = false;
+            if (equippedGroup) {
+                equippedGroup.hidden = !enchantment || !auto;
+                equippedGroup.querySelectorAll("input").forEach(el => { el.disabled = !enchantment || !auto; });
+                if (!auto && equippedInput) equippedInput.checked = false;
+            }
             if (targetCheckbox && targetSelect) targetSelect.disabled = !targetCheckbox.checked || !enchantment;
-            const invalidAutoDestination = enchantment && auto && (parentInput?.checked === targetCheckbox?.checked);
-            parentInput?.setCustomValidity(invalidAutoDestination ? "自動適用する付与AEは、準備先または対象アウトフィットのどちらか一方を選択してください。" : "");
+            const invalidAutoDestination = enchantment && auto
+                && [parentInput, targetCheckbox, equippedInput].filter(el => el?.checked).length !== 1;
+            parentInput?.setCustomValidity(invalidAutoDestination ? "自動適用する付与AEは、準備先・対象アウトフィット・置き換えた部位のうち一つを選択してください。" : "");
             if (targetSelect) targetSelect.setCustomValidity(enchantment && targetCheckbox?.checked && !targetSelect.value ? "対象アウトフィットを選択してください。" : "");
             const status = root.querySelector('[name="statuses"]');
             if (status) {
@@ -525,7 +653,7 @@ export function registerEffectConfigInjection() {
                 group.querySelectorAll("input, select, button").forEach(el => { el.disabled = enchantment; });
             }
         };
-        const destinationInputs = [parentInput, targetCheckbox, selfInput].filter(Boolean);
+        const destinationInputs = [parentInput, targetCheckbox, selfInput, equippedInput].filter(Boolean);
         for (const input of destinationInputs) input.addEventListener("change", () => {
             if (input.checked) for (const other of destinationInputs) if (other !== input) other.checked = false;
             syncModeFields();

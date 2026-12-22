@@ -51,6 +51,15 @@ describe("applyTriggerDisable()", () => {
     expect(el.title).toBe("");
   });
 
+  it("keepAction ならグレーアウトだけしてクリックは通す(押すと理由のダイアログを出すため)", () => {
+    const el = fakeEl();
+    applyTriggerDisable(fakeRoot([el]), "sel", () => ({ reason: "使用不可" }), { keepAction: true });
+    expect(el.classList.contains(DISABLED_TRIGGER_CLASS)).toBe(true);
+    expect(el.getAttribute("data-action")).toBe("startSkillCheck");
+    expect(el.getAttribute("aria-disabled")).toBeNull();
+    expect(el.title).toBe("使用不可");
+  });
+
   it("root が querySelectorAll を持たない/evaluate が関数でないなら 0(例外を投げない)", () => {
     expect(applyTriggerDisable(null, "sel", () => ({}))).toBe(0);
     expect(applyTriggerDisable(fakeRoot([fakeEl()]), "sel", "notfn")).toBe(0);

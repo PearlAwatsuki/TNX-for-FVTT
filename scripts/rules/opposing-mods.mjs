@@ -33,6 +33,16 @@ export async function evaluateOpposingMods(attack, actor, result, bearer = null)
 }
 
 /**
+ * 攻撃の目標値になる対象の制御値に、攻撃する側の修正(system.opposingControl)を加える。結果は最低0。
+ * @param {number} control 対象の制御値
+ * @param {Array<{value:number}>|undefined} rows 攻撃の記録の opposingMods.control
+ * @returns {number}
+ */
+export function opposingControlValue(control, rows) {
+    return Math.max(0, (Number(control) || 0) + sum(rows));
+}
+
+/**
  * 相手のパリーの受け値に攻撃の修正を加える。結果は最低0。
  * @param {number} guard パリーの受け値
  * @param {Array<{value:number}>} rows 攻撃の記録の opposingMods.parryGuard

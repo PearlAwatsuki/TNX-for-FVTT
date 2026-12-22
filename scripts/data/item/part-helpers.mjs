@@ -17,6 +17,7 @@ import {
   getMajorCategoryLabel, getMinorCategoryLabel, isMajorLevelSlotMajor, SLOT_KIND_MINOR_HOSTS,
   outfitClassifications,
 } from "./outfit-categories.mjs";
+import { applyChangeOps } from "../../rules/ae-change-types.mjs";
 
 /**
  * 便宜スロット「アイテム名」の種別キー。SLOT_KINDS.outfitName(extensible.mjs)と同値だが、
@@ -461,9 +462,11 @@ export function computePartOccupancy(partSlots = [], outfits = []) {
  * @param {PartSlotDef[]} baseSlots
  * @param {Record<string, number>} [aeDeltas] 部位キー -> 増減
  * @param {Map<string, number>|Record<string, number>} [woundMods] キーまたはラベル -> 増減
+ * @param {object} [finalRules] アクターの system.finalValueRules。`partSlotDeltas.<部位キー>` の
+ *   ダウングレード・アップグレード・上書きを、AE デルタを足した後の数に効かせる(負傷の増減はその後)
  * @returns {PartSlotDef[]}
  */
-export function buildEffectivePartSlots(baseSlots = [], aeDeltas = {}, woundMods = new Map()) {
+export function buildEffectivePartSlots(baseSlots = [], aeDeltas = {}, woundMods = new Map(), finalRules = null) {
   const rows = (Array.isArray(baseSlots) ? baseSlots : []).map((r) => ({ ...r }));
   const findRow = (token) => {
     if (!token) return null;
@@ -485,6 +488,17 @@ export function buildEffectivePartSlots(baseSlots = [], aeDeltas = {}, woundMods
     }
   };
   for (const [k, d] of Object.entries(aeDeltas ?? {})) apply(k, d);
+  for (const [path, rules] of Object.entries(finalRules ?? {})) {
+    if (!path.startsWith("partSlotDeltas.") || !Array.isArray(rules) || !rules.length) continue;
+    const token = path.slice("partSlotDeltas.".length);
+    const row = findRow(token);
+    if (row) {
+      if (!row.occupiesOther) row.count = Math.max(0, applyChangeOps(Number(row.count) || 0, rules));
+    } else {
+      const count = Math.max(0, applyChangeOps(0, rules));
+      if (count > 0) rows.push({ key: token, value: token, count, occupiesOther: false, targetPart: "", targetKey: "", targetCount: 1 });
+    }
+  }
   const wm = woundMods instanceof Map ? woundMods : new Map(Object.entries(woundMods ?? {}));
   for (const [k, d] of wm) apply(k, d);
   return rows;

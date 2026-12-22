@@ -11,6 +11,7 @@
  */
 
 import { confirmMain } from "./combat-turn-order.mjs";
+import { applyChangeOps } from "./ae-change-types.mjs";
 
 /**
  * 「次へ」(nextTurn)1本の前進計画。現フェーズと参加者の状態から、次に起こることを返す。
@@ -147,14 +148,16 @@ export function buildWaitUpdate() {
 
 /**
  * セットアップ末の CSカレント確定(§3・「一度計算して凍結」モデル)。
- * `current ← CS実効値(valueTotal) ＋ CSカレントへのバフ(currentBuff)` を焼き込む。
+ * `current ← CS実効値(valueTotal) ＋ CSカレントへのバフ(currentBuff)` を焼き込む。バフのダウングレード・
+ * アップグレード・上書き(system.finalValueRules の combatSpeed.currentBuff)は足した後の値に効かせる。
  * @param {{combatSpeed?:{valueTotal?:number, currentBuff?:number}}} system
  * @returns {Record<string, number>}
  */
 export function buildSetupConfirmUpdate(system) {
   const cs = system?.combatSpeed;
   if (!cs) return {};
-  return { "system.combatSpeed.current": (cs.valueTotal ?? 0) + (cs.currentBuff ?? 0) };
+  return { "system.combatSpeed.current":
+    applyChangeOps((cs.valueTotal ?? 0) + (cs.currentBuff ?? 0), system?.finalValueRules?.["combatSpeed.currentBuff"]) };
 }
 
 // ─── 割り込み(挿入メイン)＝サスペンド／レジューム＋consumesAr ─────────

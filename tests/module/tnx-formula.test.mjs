@@ -87,6 +87,38 @@ describe("buildFormulaData()（AE と同じ system.* / @item.<識別キー> を�
     // target を渡さなければ @target は無い（判定・AE 値では非供給）
     expect(buildFormulaData(actor).target).toBeUndefined();
   });
+
+  it("@target.damage.<系統> は対象の受けているダメージ(エグゼキューター)", () => {
+    const target = { getRollData: () => ({}), items: [],
+      system: { physicalDamage: { value: 2 }, mentalDamage: { value: 0 }, socialDamage: { value: 9 } } };
+    const d = buildFormulaData(actor, null, null, target);
+    expect(d.target.damage).toEqual({ physical: 2, mental: 0, social: 9 });
+  });
+
+  it("@target.style/works は Foundry の getProperty（各段を `in` で確かめる）でも 1/0 を返す", () => {
+    // Foundry 14 の foundry.utils.getProperty と同じ辿り方（Roll.replaceFormulaData が使う）
+    const getProperty = (object, key) => {
+      if (key in object) return object[key];
+      let t = object;
+      for (const p of key.split(".")) {
+        if (!t || (typeof t !== "object" && typeof t !== "function")) return undefined;
+        if (p in t) t = t[p]; else return undefined;
+      }
+      return t;
+    };
+    const target = {
+      getRollData: () => ({}),
+      items: [
+        { type: "style", system: { identificationKey: "ayakashi" } },
+        { type: "styleSkill", system: { special: { works: { organization: "kabuki" } } } },
+      ],
+    };
+    const d = buildFormulaData(actor, null, null, target);
+    expect(getProperty(d, "target.style.ayakashi")).toBe(1);
+    expect(getProperty(d, "target.style.tatara")).toBe(0);
+    expect(getProperty(d, "target.works.kabuki")).toBe(1);
+    expect(getProperty(d, "target.works.union")).toBe(0);
+  });
 });
 
 describe("normalizeFormulaItemRefs()（識別キーが数値始まり／非識別子でも式内参照可能にする）", () => {

@@ -56,7 +56,7 @@ export class TokyoNovaActiveEffect extends ActiveEffect {
       for (const key of Object.keys(data)) if (key.startsWith(`${path}.`)) delete data[key];
       data[path] = changes;
       data.statuses = [];
-      for (const key of ["applyToParent", "applyToTarget", "applyToSelf", "targetItemId"]) data[`flags.${SYSTEM_ID}.${key}`] = normalized.flags[SYSTEM_ID][key];
+      for (const key of ["applyToParent", "applyToTarget", "applyToEquipped", "applyToSelf", "targetItemId"]) data[`flags.${SYSTEM_ID}.${key}`] = normalized.flags[SYSTEM_ID][key];
       for (const key of ENCHANTMENT_STATUS_FLAGS) {
         if (data.flags?.[SYSTEM_ID]) delete data.flags[SYSTEM_ID][key];
         for (const path of Object.keys(data)) {
@@ -72,6 +72,7 @@ export class TokyoNovaActiveEffect extends ActiveEffect {
         ...(data.flags[SYSTEM_ID] ?? {}),
         applyToParent: forcedDeletion(),
         applyToTarget: forcedDeletion(),
+        applyToEquipped: forcedDeletion(),
         applyToSelf: forcedDeletion(),
         targetItemId: forcedDeletion(),
       };

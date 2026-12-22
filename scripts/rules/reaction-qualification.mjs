@@ -28,6 +28,24 @@ export function effectsAllowUnopposable(effects) {
 }
 
 /**
+ * リアクションする本人が受けている効果のどれかが、攻撃を「対決：不可」として扱わせているなら、対決欄に「不可」を
+ * 足した行を返す(〈天命尽きる時〉。効果の印 forcesUnopposable)。対決不可へのリアクションを許す効果・技能は
+ * 今までどおり効く。無効化・抑止された効果は数えない(純関数)。
+ * @param {Array<object>} rows 攻撃の対決欄
+ * @param {Iterable<object>} effects リアクションする本人の効果
+ * @returns {Array<object>} 足すものが無ければ rows そのもの
+ */
+export function reactionRowsFor(rows, effects) {
+    const list = rows ?? [];
+    if (confrontationHasCannot(list)) return list;
+    for (const e of (effects ?? [])) {
+        if (!e || e.disabled || e.active === false) continue;
+        if (e.flags?.[SYSTEM_ID]?.forcesUnopposable === true) return [...list, { value: "cannot" }];
+    }
+    return list;
+}
+
+/**
  * 選んだ手段で資格を問うリアクションの種類(純関数)。
  * - "reaction": 対決欄のドッジ・パリー以外の手段。ドッジかパリーの行があれば(物理攻撃)、物理攻撃への
  *   リアクションを加える(物理攻撃へのリアクションも「リアクション」一つに統一)

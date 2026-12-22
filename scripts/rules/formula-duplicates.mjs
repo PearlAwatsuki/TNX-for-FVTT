@@ -1,3 +1,5 @@
+import { settleFinalRuleRows } from "./ae-change-types.mjs";
+
 /** 式の直接参照だけを照合する。参照値の算出元は展開しない。 */
 const docKey = (doc, fallback) => doc?.uuid ?? doc?.id ?? fallback;
 const itemsOf = actor => Array.from(actor?.items ?? []);
@@ -112,6 +114,8 @@ export function selectFormulaContributions(rows, { baseline = [], pick = "max" }
         }
         for (const key of keys) used.add(key);
     }
+    // 乗算・ダウングレード・アップグレード・上書きは、重複を除いた後の合計に効かせる
+    settleFinalRuleRows(results);
     return { total: results.reduce((sum, row) => sum + row.value, 0), sources: results };
 }
 

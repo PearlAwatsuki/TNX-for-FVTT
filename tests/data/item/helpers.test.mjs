@@ -473,6 +473,13 @@ describe("物理転送（itemChangeTargets / buildTransferredEffectData）", () 
     expect(itemChangeTargets(pk("system.category.styleSkill.level"), genSkill)).toBe(false);
   });
 
+  it("疑似分類: system.category.outfit はすべてのアウトフィット(サイバーコート「携帯しているアウトフィット」)", () => {
+    const pk = (k) => parseEffectTargetKey(k);
+    expect(itemChangeTargets(pk("system.category.outfit.hack[carried==1]"), weapon)).toBe(true);
+    expect(itemChangeTargets(pk("system.category.outfit.hack"), { ...weapon, type: "armor", system: { majorCategory: "armor" } })).toBe(true);
+    expect(itemChangeTargets(pk("system.category.outfit.hack"), genSkill)).toBe(false);
+  });
+
   it("転送コピー: 向く変更だけを素のキー（system.*）に書き換えて生成（由来フラグつき）", () => {
     const e = effect([
       { key: "item.buki.system.attack.damageType", mode: 5, value: "S" },

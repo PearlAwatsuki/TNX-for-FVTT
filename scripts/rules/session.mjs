@@ -12,6 +12,7 @@
 import { TNX_HOOKS } from "./combat-events.mjs";
 import { formatDesignatedSkills } from "../dictionary/skill-dictionary.mjs";
 import { normalizeAppearanceActors, sceneAppearanceMode } from "./appearance.mjs";
+import { applyChangeOps } from "./ae-change-types.mjs";
 
 /** メインアクトのフェイズ順(台本の走査順・シーン開始時の phase stamp に使う)。 */
 export const PHASE_ORDER = Object.freeze(["opening", "research", "climax", "ending"]);
@@ -543,6 +544,19 @@ export function stageCandidateActorIds({ scenePlayerActorId = "", appearanceActo
 }
 
 /**
+ * プレアクトで獲得する報酬点＝【外界】＋修正(system.bounty.preact の追加・減算)に、ダウングレード・
+ * アップグレード・上書き(system.finalValueRules.bountyPreactMod)を効かせた値。0未満にはしない。
+ * アクト開始の自動設定とシートの表示で共用する。
+ * @param {number} mundane 【外界】の実効値
+ * @param {{bountyPreactMod?:number, finalValueRules?:object}} system キャストの actor.system
+ * @returns {number}
+ */
+export function preActBountyValue(mundane, system) {
+    const base = (Number(mundane) || 0) + (Number(system?.bountyPreactMod) || 0);
+    return Math.max(0, applyChangeOps(base, system?.finalValueRules?.bountyPreactMod));
+}
+
+/**
  * アクト開始の自動設定(対象はハンドアウトの actorId キャスト)の update patch。
  * - 報酬点: `bountyBase` ← 外界点実効値・`bounty` ← 0(ポストアクトの清算を兼ねる)
  * - CS: シートの「プレアクト初期化」ボタンと同一計算(CSベース=floor((理性+感情+生命)÷2) を
@@ -554,8 +568,9 @@ export function buildPreActInit(system) {
     const s = system ?? {};
     return {
         ...buildCombatSpeedInit(s),
-        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact)。0未満にはしない
-        "system.bountyBase": Math.max(0, (s.mundane?.total ?? 0) + (Number(s.bountyPreactMod) || 0)),
+        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact)。ダウングレード・アップグレード・上書きは
+        // この値に効かせる(フォーリングスターの上書き 0)。0未満にはしない
+        "system.bountyBase": preActBountyValue(s.mundane?.total, s),
         "system.bounty":     0,
     };
 }

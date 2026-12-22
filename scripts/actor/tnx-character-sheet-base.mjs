@@ -18,6 +18,7 @@ import { EffectsSheetMixin } from "../ui/effects-sheet-mixin.mjs";
 import { OUTFIT_CATEGORIES, getMinorCategoryLabel } from '../data/item/outfit-categories.mjs';
 import { getPartSlotPreset, PartSlotPresetApp } from '../app/part-slot-preset-app.mjs';
 import { findDepartmentSkillName } from '../data/helpers.mjs';
+import { gatherConditionalUseBlocks } from '../data/item/helpers.mjs';
 import { applyOutfitFlagToggle } from '../core/outfit-flags.mjs';
 import { setForcedDeletion } from "../core/forced-deletion.mjs";
 import { TnxCheckFlow } from '../flow/tnx-check-flow.mjs';
@@ -32,7 +33,7 @@ import { calcSkillInsertSort } from '../core/identification.mjs';
 import { resolveHousingAreaMods } from '../core/residence-area.mjs';
 import { asOtherCopyUpdate } from "../flow/miracle-flow.mjs";
 import { TargetSelectionDialog } from "../ui/tnx-dialog.mjs";
-import { buildCombatSpeedInit } from "../rules/session.mjs";
+import { buildCombatSpeedInit, preActBountyValue } from "../rules/session.mjs";
 import { baseLevelFromEffectiveInput, baseLevelAfterSuitChange, temporarySuitStateAfterChange } from "../rules/skill-level-edit.mjs";
 // 用途の起動は唯一の起動関数(flow/item-activation.mjs)。シートは入口を提供するだけ
 import { activateItemCheck } from "../flow/item-activation.mjs";
@@ -480,22 +481,24 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             header.prepend(toggleBtn);
         }
 
-        // 使用不可の判定トリガーをグレーアウト＋クリック不能に(再利用: applyTriggerDisable)。
+        // 使用不可の判定トリガーをグレーアウトする(再利用: applyTriggerDisable)。クリックは通し、
+        // 押すと使えない理由を警告のダイアログで知らせる(黙って使えなくしない)。
         // ・技能: 負傷の使用不可(skillBlock)に該当する技能(造反/人脈消失/口座凍結 等)と、
         //   効果に持たせた使用不可(付与時に選んだ技能)。
         // ・能力値判定: 重圧の対象能力値(制御判定トリガーは対象外=重圧でも制御は可)。
         const blockConds = TnxCheckFlow._gatherConditions(this.actor);
-        const effectBlocks = gatherEffectUseBlocks(this.actor.effects);
+        // 技能の効果の「この条件のとき使えない」(〈八卦〉〈信念の剣〉)も
+        const effectBlocks = [...gatherEffectUseBlocks(this.actor.effects), ...gatherConditionalUseBlocks(this.actor)];
         applyTriggerDisable(el, '[data-action="startSkillCheck"][data-item-id]', (t) => {
             const key = this.actor.items.get(t.dataset.itemId)?.system?.identificationKey;
             if (!key) return null;
             const names = gatherSkillUseWarnings(blockConds, [key], effectBlocks);
             return names.length ? { reason: `「${names.join("」「")}」により使用不可` } : null;
-        });
+        }, { keepAction: true });
         applyTriggerDisable(el, '[data-action="startAbilityCheck"][data-ability-key]', (t) => {
             const b = getCheckBlock(blockConds, { upward: true, ability: t.dataset.abilityKey });
             return b.blocked ? { reason: `「${b.by}」により、この能力値を使う判定はできません` } : null;
-        });
+        }, { keepAction: true });
 
         // スキルプロパティ変更(EXP 連動あり、data-action 外で処理)
         for (const input of el.querySelectorAll(".skill-property-change")) {
@@ -1282,9 +1285,9 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
 
     static async _onRecalculateBounty(event, _target) {
         event.preventDefault();
-        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact)
-        await this._update({ "system.bountyBase": Math.max(0,
-            TnxCharacterSheetBase._computeMundaneTotalValue(this.actor) + (Number(this.actor.system.bountyPreactMod) || 0)) });
+        // プレアクトの報酬点＝【外界】＋修正(system.bounty.preact)。上書き等はこの値に効く(アクト開始と同じ計算)
+        await this._update({ "system.bountyBase":
+            preActBountyValue(TnxCharacterSheetBase._computeMundaneTotalValue(this.actor), this.actor.system) });
     }
 
     /**

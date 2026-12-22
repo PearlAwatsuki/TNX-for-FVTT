@@ -18,6 +18,9 @@
                 {{#if damageConditionNeedsKey}}
                 <select name="system.damageBonusSelfCondition.key">{{selectOptions damageConditionKeys selected=system.damageBonusSelfCondition.key}}</select>
                 {{/if}}
+                {{#if damageConditionNeedsText}}
+                <input type="text" name="system.damageBonusSelfCondition.key" value="{{system.damageBonusSelfCondition.key}}" placeholder="例: target.damage.social&gt;=1">
+                {{/if}}
                 {{#if damageConditionHasMode}}
                 <select name="system.damageBonusSelfCondition.mode">{{selectOptions damageConditionModes selected=system.damageBonusSelfCondition.mode}}</select>
                 {{/if}}

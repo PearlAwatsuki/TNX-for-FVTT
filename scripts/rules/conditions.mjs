@@ -12,7 +12,8 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { buildDamageStates, getDamageChartValue } from "../data/damage-chart.mjs";
-import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, readFlag, gatherConditionMagnitudeSources } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, evalEffectConditions,
+  WET_IDENT_KEY, isWetIdentKey, isWetActor } from "../data/item/helpers.mjs";
 import { conditionNeedsDraw } from "./condition-resolution.mjs";
 import { outfitClassifications } from "../data/item/outfit-categories.mjs";
 
@@ -281,6 +282,7 @@ export function ignoreRuleMatches(rule, { group, kind, damageCategory } = {}) {
 /**
  * 正規形の effects(collectActorEffectBuffs 相当)から ignore.* ルールを集める(純関数)。
  * 各ルールに供給元(効果名 `source`)を添える(バッヂ tooltip「『〈供給元〉』により無視」用)。
+ * キーの条件は効果を持つアイテム自身(bearer)の値で評価し、満たさない行は規則にしない。
  * @param {Array<{name?:string, active?:boolean, changes?:Array<{key:string}>}>} effectBuffs
  * @returns {Array<object>} parseEffectTargetKey の scope:"ignore" 結果 + { source }
  */
@@ -290,7 +292,10 @@ export function gatherIgnoreRules(effectBuffs, { reaction = false } = {}) {
     if (e?.active === false) continue;
     for (const c of (e?.changes ?? [])) {
       const p = parseEffectTargetKey(c?.key);
-      if (p?.scope === "ignore" && (!p.reactionOnly || reaction)) rules.push({ ...p, source: e?.name });
+      if (p?.scope !== "ignore" || (p.reactionOnly && !reaction)) continue;
+      // キーの条件([level==3] 等)は効果を持つアイテム自身の値で見る(〈シェイクオフ〉レベル3)
+      if (p.conditions?.length && !evalEffectConditions(e?.bearer?.system ?? {}, p.conditions)) continue;
+      rules.push({ ...p, source: e?.name });
     }
   }
   return rules;
@@ -341,6 +346,31 @@ export function getEffectiveConditions(actor, { reaction = false } = {}) {
     }
   }
   return out;
+}
+
+/**
+ * 受けているバッドステータスの数(条件 bs.self)。効果を無視しているBSも、受けているうちに数える。
+ * @param {Array<object>} conditions getEffectiveConditions の行
+ * @returns {number}
+ */
+export function countBadStatuses(conditions) {
+  return (conditions ?? []).filter(c => c.active && c.def?.group === "bs").length;
+}
+
+/**
+ * バッドステータスとして数える効果(flags.countsAsBadStatus。〈破砕剣〉の「この効果はバッドステータスとして扱い」)の数。
+ * 重ねて受けていれば重ねた数だけ数える。無効にした効果は数えない(無視しているバッドステータスと同じく、
+ * 抑止されていても受けてはいるので数える)。
+ * @param {?{effects?:Iterable<object>}} actor
+ * @returns {number}
+ */
+export function countEffectBadStatuses(actor) {
+  let n = 0;
+  for (const e of (actor?.effects ?? [])) {
+    if (!e || e.disabled === true) continue;
+    if (e.flags?.[SYSTEM_ID]?.countsAsBadStatus === true) n++;
+  }
+  return n;
 }
 
 /**
@@ -624,10 +654,8 @@ export function gatherConditionControlPenalty(conditions) {
 /** 電子妨害がアウトフィット個数を数えるカテゴリ(武器/サイバーウェア/トロン=大、アーマーギア/サイコアプリ=小)。 */
 const JAMMING_MAJOR = ["weapon", "cyberware", "tron"];
 const JAMMING_MINOR = ["armorGear", "psychoApp"];
-/** ウェットのアウトフィット識別キー(辞典の実値に合わせる)。 */
-// ウェット(サイバーウェア非所持を表すバックグラウンド系アウトフィット)の識別キー。
-// 被りづらく堅牢な値にしてある。辞典側のウェットのアイテムはこの識別キーで入力する=検出条件
-export const WET_IDENT_KEY = "background_wet";
+// ウェットの識別キーと判定は helpers.mjs(修正の行の条件 self.wet も読む)
+export { WET_IDENT_KEY, isWetActor };
 
 /**
  * 電子妨害(強度 n)による全(上方)判定へのマイナス量を算出する(正の値)。Conditions §3③。
@@ -663,28 +691,12 @@ export function computeJammingPenalty(n, preparedOutfits, { isGhost = false } = 
   if (heavy) return 10;
 
   // ウェット分岐
-  const isWet = list.some(o => o.identKey === WET_IDENT_KEY);
+  const isWet = list.some(o => isWetIdentKey(o.identKey));
   if (isWet) return count >= 1 ? 1 : 0;
 
   return Math.min(count, 10);
 }
 
-/**
- * アクターがウェットか。検出定義は電子妨害のウェット分岐と同一:
- * 準備中(または準備不要=部位「-」)のアウトフィットに識別キー {@link WET_IDENT_KEY} を持つ。
- * 消費者: ダメージ修正の対象条件(target-condition.mjs)・式の `@target.isWet`・
- * `damage.vsWet` 系 AE・用途の「ウェットの対象には効果がない」トグル。
- * @param {Actor|null} actor
- * @returns {boolean}
- */
-export function isWetActor(actor) {
-  for (const item of (actor?.items ?? [])) {
-    const s = item.system;
-    if (!s || !(s.isPrepared === true || readFlag(s, "noPrepareRequired"))) continue;
-    if (s.identificationKey === WET_IDENT_KEY) return true;
-  }
-  return false;
-}
 
 /**
  * 上方判定が condition により禁止されているかを返す(重圧)。

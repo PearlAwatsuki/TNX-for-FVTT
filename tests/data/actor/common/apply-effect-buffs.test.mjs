@@ -393,3 +393,95 @@ describe("プレアクトで獲得する報酬点への修正", () => {
     expect(effect.apply.mock.calls.map(c => c[1]?.key)).toEqual(["system.bountyPreactMod"]);
   });
 });
+
+describe("AE の種類は選んだ文言どおりに効く(既定の順: 追加・減算 → ダウングレード → アップグレード → 上書き)", () => {
+  globalThis.Roll ??= class { constructor(f) { this.f = f; this.isDeterministic = true; } evaluateSync() { this.total = Number(Function(`return (${this.f})`)()); return this; } };
+  /** 数値の種類を実際に計算する apply */
+  const arith = (doc, ch) => {
+    const cur = Number(foundry.utils.getProperty(doc, ch.key) ?? 0);
+    const v = Number(ch.value);
+    const next = { add: cur + v, subtract: cur - v, downgrade: Math.min(cur, v), upgrade: Math.max(cur, v), override: v }[ch.type] ?? cur + v;
+    foundry.utils.setProperty(doc, ch.key, next);
+  };
+  const run = (startTotal, changes) => {
+    const effect = effectMock({ changes });
+    effect.apply = vi.fn(arith);
+    const weapon = weaponMock([effect]);
+    weapon.system.attack.total = startTotal;
+    runBuffs([weapon]);
+    return weapon.system.attack.total;
+  };
+  it("数字の上書き 0 の後に、式の加算 1+2 は乗らない", () => {
+    expect(run(4, [
+      { key: "system.attack.value", value: "0", type: "override" },
+      { key: "system.attack.value", value: "1+2", type: "add" },
+    ])).toBe(0);
+  });
+  it("優先度を手で入れれば、上書きの後に式の加算を乗せられる", () => {
+    expect(run(4, [
+      { key: "system.attack.value", value: "0", type: "override" },
+      { key: "system.attack.value", value: "1+2", type: "add", priority: 60 },
+    ])).toBe(3);
+  });
+  it("ダウングレードはアップグレードより先、上書きより先", () => {
+    expect(run(4, [
+      { key: "system.attack.value", value: "5", type: "upgrade" },
+      { key: "system.attack.value", value: "2", type: "downgrade" },
+    ])).toBe(5);
+  });
+});
+
+describe("修正の欄に着地するキーの、ダウングレード・アップグレード・上書きは最後の値に効く", () => {
+  const runActor = (changes) => {
+    const effect = effectMock({ changes });
+    const actor = { documentName: "Actor", effects: [effect], items: Object.assign([], { get: () => undefined }), system: {} };
+    effect.parent = actor;
+    const self = Object.create(CharacterBaseDataModel.prototype);
+    self.parent = actor;
+    self._applyEffectBuffs();
+    return { actor, effect };
+  };
+  it("プレアクトの報酬点の上書き 0 は、修正に足さず規則として残す", () => {
+    const { actor, effect } = runActor([
+      { key: "system.bounty.preact", value: "0", type: "override" },
+      { key: "system.bounty.preact", value: "2", type: "add" },
+    ]);
+    expect(effect.apply.mock.calls.map(c => [c[1]?.key, c[1]?.type])).toEqual([["system.bountyPreactMod", "add"]]);
+    expect(actor.system.finalValueRules.bountyPreactMod).toEqual([{ type: "override", value: 0, priority: 50 }]);
+  });
+  it("キャラクターの防御力・“生身”の受け値・部位スロット・CSカレントのバフも同じ", () => {
+    const { actor, effect } = runActor([
+      { key: "system.characterDefence.S", value: "3", type: "downgrade" },
+      { key: "system.fleshGuard", value: "1", type: "upgrade" },
+      { key: "system.partSlot.hand", value: "0", type: "override" },
+      { key: "system.cs.current", value: "0", type: "override" },
+    ]);
+    expect(effect.apply).not.toHaveBeenCalled();
+    expect(Object.keys(actor.system.finalValueRules).sort()).toEqual(
+      ["characterDefence.S", "combatSpeed.currentBuff", "fleshGuard", "partSlotDeltas.hand"]);
+  });
+  it("値そのものに着地するキー(【AR】)の上書きは今までどおり値に効かせる", () => {
+    const { actor, effect } = runActor([{ key: "system.ar.max", value: "2", type: "override" }]);
+    expect(effect.apply.mock.calls.map(c => c[1]?.key)).toEqual(["system.actionRank.maxTotal"]);
+    expect(actor.system.finalValueRules ?? {}).toEqual({});
+  });
+});
+
+describe("部位スロットを増やした効果は、増やしたアイテムを記録する(装備先の表記「片腕（アイテム名）」用)", () => {
+  const run = (items) => {
+    const actor = { documentName: "Actor", effects: [], items: Object.assign(items, { get: (id) => items.find(i => i.id === id) }) };
+    const self = Object.create(CharacterBaseDataModel.prototype);
+    self.parent = actor;
+    self.partSlotDeltas = {};
+    self._applyEffectBuffs();
+    return self;
+  };
+  it("アイテムの効果で足した部位は、アイテムと数を partSlotSources に残す", () => {
+    const item = weaponMock([effectMock({ changes: [{ key: "system.partSlot.one-arm", value: "1", type: "add" }] })]);
+    expect(run([item]).partSlotSources).toEqual([{ key: "one-arm", itemId: "w1", amount: 1 }]);
+  });
+  it("減らす効果・キャラクターに付いた効果は残さない", () => {
+    const item = weaponMock([effectMock({ changes: [{ key: "system.partSlot.one-arm", value: "-1", type: "add" }] })]);
+    expect(run([item]).partSlotSources).toEqual([]);
+  });
+});

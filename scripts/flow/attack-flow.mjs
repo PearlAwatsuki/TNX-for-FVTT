@@ -21,7 +21,7 @@
  */
 
 import { REACTION_METHOD_LABELS } from "../rules/action-qualifications.mjs";
-import { enumerateReactionOptions, effectsAllowUnopposable } from "../rules/reaction-qualification.mjs";
+import { enumerateReactionOptions, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { SUIT_TO_ABILITY } from "../rules/tnx-check-engine.mjs";
@@ -36,7 +36,7 @@ import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
-import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext } from "../data/item/helpers.mjs";
+import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
@@ -55,7 +55,7 @@ import { cardField, cardResult } from "../chat/chat-card.mjs";
 // ※物理攻撃が与えるのは肉体ダメージ(攻撃名とダメージ名がずれるのは物理のみ)。
 import { restoreReactionDefense, reactionEffectPatch } from "../rules/reaction-effects.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
-import { opposingParryGuard } from "../rules/opposing-mods.mjs";
+import { opposingParryGuard, opposingControlValue } from "../rules/opposing-mods.mjs";
 
 export const ATTACK_CATEGORY_LABELS = Object.freeze({
     physical: "物理攻撃",
@@ -191,9 +191,13 @@ export async function useAttack(item, usage) {
             attackWeaponLaser: attackWeaponItems.some(w => readFlag(w.system, "isLaser")),
             attackWeaponFlesh: category === "physical"
                 && (!attackWeaponItems.length || attackWeaponItems.some(w => readFlag(w.system, "isFleshChange"))),
+            // 修正の行の条件 weapon.hack: 攻撃に使った武器に電制がある(「－」は無い・0 は有る。バーチャルアーマー)
+            attackWeaponHack: attackWeaponItems.some(w => w.system?.hack?.mode === "value"),
             weaponCanStun,
             stunCapable,
             stunDeclared: false,               // 判定ダイアログのトグルで宣言される
+            // 修正の行の条件 attack.single: この攻撃の用途の「対象」(〈ファイアファイター〉)
+            attackTarget: usage.target ?? "",
             skillLabel: base.skillLabel,
             usageName: usageDisplayName(usage, item.name),
             usageEffects: base.usageEffects,   // 付与効果ペイロード(null=効果なし)。攻撃カードのフラグへ
@@ -287,7 +291,8 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
     const targets = [];
     for (const t of (payload.targets ?? [])) {
         targets.push(await initialTargetEntry(t, { state, suit, isAttack, opposed,
-            achievement: result.achievement, insensibleBy: result.insensibleBy }));
+            achievement: result.achievement, insensibleBy: result.insensibleBy, controlMods: payload.opposingMods?.control,
+            usageType: payload.usageType }));
     }
 
     // ダメージカードは命中判定のカードとは別に出す(Damage_Rules)ため、攻撃カードは
@@ -467,7 +472,9 @@ export async function buildAttackCardContent({ payload, result, suit, card, from
  * 成否・差分を再解決する(リアクションのやり直しはしない=resolveAttackRecheckState)。
  * 仕切り直し(pending へ戻る)対象は、対決系の保存値を初期化し、新スートの制御値を取り直す。
  * @param {Array<object>} prevTargets 元の attackCheck.targets
- * @param {{achievement:number, fumble:boolean, suitMismatch:boolean, suit:string}} next 再判定結果
+ * @param {{achievement:number, fumble:boolean, suitMismatch:boolean, suit:string, controlMods?:Array}} next 再判定結果
+ *   (controlMods=攻撃の記録の opposingMods.control。取り直した制御値に足す。usageType=攻撃の用途のタイプ。
+ *   攻撃される側の制御値への修正 system.controlAgainst の系統を決める)
  * @returns {Promise<Array<object>>} 置き換え後の targets
  */
 export async function rebuildRecheckedTargets(prevTargets, next) {
@@ -502,7 +509,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
         if (st.targetValue !== undefined) {
             // 仕切り直し(リアクション未実施へ戻る): 対決系の保存値を初期化し、新スートの制御値を取り直す
             const actor = await fromUuid(t.uuid).catch(() => null);
-            nt.controlValue = actor?.system?.[ability]?.totalControl ?? t.controlValue ?? 0;
+            nt.controlValue = actor ? targetControlValue(actor, ability, next.controlMods, next.usageType) : (t.controlValue ?? 0);
             nt.reactionAchievement = null;
             nt.parryGuard = 0;
             nt.damageReduction = 0;
@@ -522,13 +529,14 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
  * @param {{state:string, suit:string, isAttack:boolean, opposed:boolean, achievement:number, insensibleBy?:object}} ctx
  * @returns {Promise<object>}
  */
-async function initialTargetEntry(t, { state, suit, isAttack, opposed, achievement, insensibleBy = null }) {
+async function initialTargetEntry(t, { state, suit, isAttack, opposed, achievement, insensibleBy = null, controlMods = [], usageType = "" }) {
     const targetActor = await fromUuid(t.uuid).catch(() => null);
     const ability = SUIT_TO_ABILITY[suit];
     const entry = {
         uuid: t.uuid, name: t.name,
         ...(t.vehicleRoute ? { vehicleRoute: t.vehicleRoute } : {}),
-        controlValue: isAttack ? (targetActor?.system?.[ability]?.totalControl ?? 0) : 0,
+        // 攻撃する側の修正(opposingMods.control・ヴォーパル)と、攻撃される側の修正(controlAgainst・護部)を足す。最低0
+        controlValue: isAttack ? targetControlValue(targetActor, ability, controlMods, usageType) : 0,
         state: (state === "fumble" || state === "miss") ? "miss" : "pending",
         resolution: null, reactionAchievement: null, diff: null, parryGuard: 0,
         // リアクション判定の成立(一般定義=ファンブル/スート不一致でなければ成立・勝敗不問・
@@ -547,6 +555,23 @@ async function initialTargetEntry(t, { state, suit, isAttack, opposed, achieveme
         Object.assign(entry, noReactionOutcome(achievement, entry.controlValue, isAttack));
     }
     return entry;
+}
+
+/**
+ * リアクションしなければ攻撃の目標値になる、対象の制御値。攻撃する側の修正(攻撃の記録の opposingMods.control)と、
+ * 攻撃される側の効果の system.controlAgainst.<攻撃の系統>(護部)を足す。最低0。
+ * @param {?Actor} targetActor
+ * @param {string} ability 攻撃のスートの能力値
+ * @param {?Array<{value:number}>} controlMods
+ * @param {string} usageType 攻撃の用途のタイプ
+ * @returns {number}
+ */
+function targetControlValue(targetActor, ability, controlMods, usageType) {
+    const category = attackCategoryOf(usageType);
+    const own = targetActor && category
+        ? gatherControlAgainstSources(collectActorEffectBuffs(targetActor), category, createEffectBonusEvaluator(targetActor))
+        : [];
+    return opposingControlValue(targetActor?.system?.[ability]?.totalControl, [...(controlMods ?? []), ...own]);
 }
 
 function noReactionOutcome(achievement, controlValue, isAttack) {
@@ -1164,7 +1189,8 @@ const REACTION_OPTION_PREFIX = Object.freeze({ dodge: "ドッジ：", parry: "�
  */
 export async function selectReactionSkill(reactor, confrontationRows, scope) {
     const vehicle = preparedVehicle(reactor);
-    const rows = confrontationRows ?? [];
+    // 受けている効果が攻撃を対決：不可として扱わせていれば「不可」を足す(〈天命尽きる時〉)
+    const rows = reactionRowsFor(confrontationRows ?? [], reactor.effects);
     const skills = reactor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type));
     // 受けている効果が対決不可へのリアクションを許していれば、対決不可でも候補に出す(〈運命の輪Ⅱ〉など)
     const allowsUnopposable = effectsAllowUnopposable(reactor.effects);
@@ -1680,6 +1706,7 @@ export async function editAttackTargets(message) {
             state: latest.state, suit: latest.suit, isAttack: latest.isAttack !== false,
             opposed: isOpposedConfrontation(latest.confrontation),
             achievement: latest.achievement, insensibleBy: latest.insensibleBy ?? null,
+            controlMods: latest.opposingMods?.control, usageType: latest.usageType,
         }));
     }
     const { targets, remap } = planTargetChange(foundry.utils.deepClone(current), keep, added);

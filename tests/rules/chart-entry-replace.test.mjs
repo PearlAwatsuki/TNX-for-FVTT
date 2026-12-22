@@ -100,3 +100,22 @@ describe("攻撃に使った武器から読む効果", () => {
         expect(weaponChartEntryEffects([w]).map(e => e.name)).toEqual(["深化(付与)", "常に"]);
     });
 });
+
+describe("対象がウェットかどうかの条件(キルナイン「ウェットには効果がない」)", () => {
+    const killnine = eff("キルナイン", "system.damage.dealtReplaceEntry.physical.9[target.wet==0]", "doped-major");
+    it("条件付きの置き換えは印を付けて集める", () => {
+        expect(gatherChartEntryReplacements([killnine], "dealt")).toEqual({ "physical-9@notWet": ["doped-major"] });
+        expect(gatherChartEntryReplacements([eff("x", "system.damage.dealtReplaceEntry.physical.9[target.wet==1]", "dead")], "dealt"))
+            .toEqual({ "physical-9@wet": ["dead"] });
+    });
+    it("ウェットでない対象には置き換え、ウェットの対象には置き換えない", () => {
+        const dealt = gatherChartEntryReplacements([killnine], "dealt");
+        expect(resolveChartEntryReplacement("physical", 9, { dealt, isWet: false })).toEqual(["doped-major"]);
+        expect(resolveChartEntryReplacement("physical", 9, { dealt, isWet: true })).toBeNull();
+        expect(resolveChartEntryReplacement("physical", 9, { dealt })).toEqual(["doped-major"]);
+    });
+    it("条件の無い置き換えは今までどおりウェットにも効く", () => {
+        const dealt = gatherChartEntryReplacements([eff("ゲシュペンスト", "damage.dealtReplaceEntry.physical.19", "dead")], "dealt");
+        expect(resolveChartEntryReplacement("physical", 19, { dealt, isWet: true })).toEqual(["dead"]);
+    });
+});

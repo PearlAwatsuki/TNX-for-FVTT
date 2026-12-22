@@ -192,6 +192,10 @@ export class OutfitBaseTemplate extends SystemDataModel {
           value:            new fields.StringField({ initial: "" }),
           partKey:          new fields.StringField({ initial: "" }),
           slots:            new fields.NumberField({ initial: 1, min: 0, integer: true }),
+          // 置き換える部位(部位キー)。この行の部位(片腕など)に準備して丸ごと置き換えるアウトフィット(グリフォン等)が、
+          // この行で使う部位と同じ数だけ置き換える(rules/part-units.mjs)。行ごとに持つのは、ベーシックフレームの
+          // 「片腕／片脚」のように、使う行で置き換える部位が違うため
+          replaces:         new fields.ArrayField(new fields.StringField({ initial: "" })),
           hostMajor:        new fields.StringField({ initial: "" }),
           hostMinor:        new fields.StringField({ initial: "" }),
           hostMinorExclude: new fields.BooleanField({ initial: false }),
@@ -210,6 +214,12 @@ export class OutfitBaseTemplate extends SystemDataModel {
       // AE の or 追加部位(system.part.<キー> 値=or)を選んだときの装備先(部位キー)。
       // 空文字=本来の部位(base part)を占有。効果が失効すれば自動的に base へ戻る。
       partAltChoice: new fields.StringField({ initial: "" }),
+      // 装備先: 部位キーごとに、どの部位に準備するか。choice は "body"(生身)か "g:<識別キー>"
+      // (そのアウトフィットが置き換えた・増やした部位)。行が無い部位は自動(生身を先に使う)
+      equipChoices: new fields.ArrayField(new fields.SchemaField({
+        key:    new fields.StringField({ initial: "" }),
+        choice: new fields.StringField({ initial: "" }),
+      })),
       partOptional: new fields.BooleanField({ initial: false }),
       // 部位「-」品など、準備していなくても使用可能な例外フラグ
       noPrepareRequired: new fields.BooleanField({ initial: false }),

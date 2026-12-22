@@ -189,6 +189,16 @@ export function crewTarget(vehicle, member) {
     };
 }
 
+/**
+ * 攻撃の対象に、ヴィークルの乗員(操縦者か同乗者)が一人でもいるか(ガーンデーヴァ)。
+ * 乗員を狙った対象は、乗っているヴィークルの経路(vehicleRoute)を持つ。
+ * @param {Array<{uuid:string, vehicleRoute?:object}>} targets 攻撃の対象
+ * @returns {boolean}
+ */
+export function targetsIncludeVehicleCrew(targets) {
+    return (targets ?? []).some(t => !!t?.vehicleRoute?.vehicleUuid || !!crewVehicle(lookup(t?.uuid)));
+}
+
 export function toggleCrewTarget(vehicle, member) {
     const target = crewTarget(vehicle, member);
     if (!target) return ui.notifications.warn("この乗員は現在ターゲットにできません。");

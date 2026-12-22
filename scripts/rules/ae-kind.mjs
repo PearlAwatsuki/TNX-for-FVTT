@@ -27,13 +27,15 @@ export function normalizeEffectKindData(source) {
     const parent = flags.applyToParent === true;
     const target = flags.applyToTarget === true;
     const self = !auto && flags.applyToSelf === true;
+    // このアイテムが置き換えた・増やした部位に準備したものに適用(rules/part-units.mjs)。自動適用のときだけ
+    const equipped = auto && flags.applyToEquipped === true;
     const selected = [parent, target, self].filter(Boolean).length;
-    if (auto && parent === target) throw new Error("自動適用する付与AEは「準備先に適用」「対象を選択して適用」のどちらか一方を選択してください。");
+    if (auto && [parent, target, equipped].filter(Boolean).length !== 1) throw new Error("自動適用する付与AEは「準備先に適用」「対象を選択して適用」「置き換えた・増やした部位に準備したものに適用」のうち一つを選択してください。");
     if (!auto && selected > 1) throw new Error("付与先は一つだけ選択してください。");
     if (target && !String(flags.targetItemId ?? "").trim()) throw new Error("対象を選択して適用する場合は、対象アウトフィットを選択してください。");
     data.statuses = [];
     data.flags ??= {};
-    const nextFlags = data.flags[SYSTEM_ID] = { ...flags, applyToParent: parent, applyToTarget: target, applyToSelf: self, targetItemId: target ? String(flags.targetItemId ?? "").trim() : "" };
+    const nextFlags = data.flags[SYSTEM_ID] = { ...flags, applyToParent: parent, applyToTarget: target, applyToEquipped: equipped, applyToSelf: self, targetItemId: target ? String(flags.targetItemId ?? "").trim() : "" };
     for (const key of ENCHANTMENT_STATUS_FLAGS) delete nextFlags[key];
     return data;
 }

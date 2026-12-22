@@ -19,6 +19,7 @@
  */
 
 import { readFlag } from "../data/item/helpers.mjs";
+import { applyChangeOps } from "./ae-change-types.mjs";
 
 /**
  * 種別ごとの防御力を集計する(戦闘タブの合計 combatDefenceTotal と同一・Foundry 非依存)。
@@ -46,11 +47,15 @@ export function aggregateDefence(items) {
 /**
  * 防具の合計にキャラクターの防御力への加算(system.characterDefence)を足す(純関数)。
  * @param {{S:number,P:number,I:number}} defence aggregateDefence の結果
+ * ダウングレード・アップグレード・上書き(system.finalValueRules の characterDefence.<S|P|I>)は、足した後の
+ * 防御力に効かせる。
  * @param {{S?:number,P?:number,I?:number}|undefined} characterDefence アクターの system.characterDefence
+ * @param {object} [finalRules] アクターの system.finalValueRules
  * @returns {{S:number,P:number,I:number}}
  */
-export function addCharacterDefence(defence, characterDefence) {
-    const add = (k) => (Number(defence?.[k]) || 0) + (Number(characterDefence?.[k]) || 0);
+export function addCharacterDefence(defence, characterDefence, finalRules = null) {
+    const add = (k) => applyChangeOps((Number(defence?.[k]) || 0) + (Number(characterDefence?.[k]) || 0),
+        finalRules?.[`characterDefence.${k}`]);
     return { S: add("S"), P: add("P"), I: add("I") };
 }
 
@@ -62,13 +67,14 @@ export function addCharacterDefence(defence, characterDefence) {
  * @param {{S?:number,P?:number,I?:number}|undefined} characterDefence アクターの system.characterDefence
  * @param {string} damageType
  * @param {{all?:Array<{value:number}>, vehicle?:Array<{value:number}>}} [mods]
+ * @param {object} [finalRules] アクターの system.finalValueRules(キャラクターの防御力の上書き等)
  * @returns {number}
  */
-export function defenceAgainstAttack(items, characterDefence, damageType, { all = [], vehicle = [] } = {}) {
+export function defenceAgainstAttack(items, characterDefence, damageType, { all = [], vehicle = [] } = {}, finalRules = null) {
     const list = [...(items ?? [])];
     const add = rows => (rows ?? []).reduce((s, r) => s + (Number(r?.value) || 0), 0);
     const vehicles = list.filter(i => i.type === "vehicle");
-    const rest = defenceForType(addCharacterDefence(aggregateDefence(list.filter(i => i.type !== "vehicle")), characterDefence), damageType);
+    const rest = defenceForType(addCharacterDefence(aggregateDefence(list.filter(i => i.type !== "vehicle")), characterDefence, finalRules), damageType);
     if (!["S", "P", "I"].includes(damageType)) return 0;
     let vehicleDefence = defenceForType(aggregateDefence(vehicles), damageType);
     const hasVehicle = vehicles.some(i => i.system?.isPrepared || readFlag(i.system ?? {}, "noPrepareRequired"));

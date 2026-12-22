@@ -16,6 +16,8 @@ import { isEnchantment } from "../../rules/ae-kind.mjs";
 import { OUTFIT_TYPES, hasClassification, getMajorCategoryLabel, getMinorCategoryLabel } from "./outfit-categories.mjs";
 import { QUALIFICATION_LABELS, QUALIFICATION_FLAG_ROOT } from "../../rules/action-qualifications.mjs";
 import { largerEffect } from "../../rules/formula-duplicates.mjs";
+import { changeTypeOf, changeTypePriority, isModifierRuleChange, settleFinalRuleRows, CHANGE_TYPE_LABELS } from "../../rules/ae-change-types.mjs";
+import { isActorInStartedCombat } from "../helpers.mjs";
 
 /**
  * 旧 uses.value（残り回数）→ uses.spent（消費済み回数）へのデータ移行。
@@ -519,26 +521,351 @@ export function checkChangeMatches(key, criteria) {
 /**
  * 修正の行の条件のうち、この判定・この攻撃のこと。キーの [ ] に書く。値は当てはまれば1、でなければ0。
  * - combined.<識別キー>(末尾 * で前方一致): この判定・攻撃に、その技能が組み合わされている
+ * - style.<スタイルの識別キー>: この判定・攻撃に、そのスタイルのスタイル技能が組み合わされている(受ける側では相手の攻撃)
+ *   combined・style は | で区切るとどれか(style.vasara|mayakashi)
  * - weapon.self: この効果を持つアイテムが、この行動(攻撃・パリー)に使った武器
+ * - weapon.parent: この効果を持つアイテム(オプション)の準備先が、この行動に使った武器
+ * - weapon.origin: 用途で付けたこの効果の元のアイテムが、この行動に使った武器
  * - weapon.laser / weapon.flesh: 攻撃に使った武器がレーザー武器 / “生身”(受ける側では相手の攻撃の武器)
  * - timing.<アクション名>: この判定のタイミング(major はイニシアチブのメジャーを含む)
  * - bounty.used: この判定で報酬点を使った
+ * - stun.declared: この攻撃でスタン攻撃を宣言した
+ * - attack.single: この攻撃(受ける側では相手の攻撃)の対象が「単体」
+ * - attack.vehicleCrew: この攻撃の対象に、ヴィークルの乗員(操縦者か同乗者)が一人でもいる。攻撃の判定で見る
+ *   (ガーンデーヴァ＝乗員がいなければ－5。targetsIncludeVehicleCrew)
  * - covering.self: このダメージをカバーで代わりに受けていて、そのカバーの判定にこの効果を持つ技能を組み合わせた
+ * - effect.<識別キー>(末尾 * で前方一致): この効果を持つキャラクターが、その識別キーの技能・アイテムの用途で
+ *   付けた効果を受けている(〈狙撃体勢〉の効果中など)。誰が付けたかは問わない
+ * - bs.self: この効果を持つキャラクターが受けているバッドステータスの数(効果を無視しているもの・
+ *   バッドステータスとして数える効果〈破砕剣〉も数える)
+ * - self.wet: この効果を持つキャラクターがウェット
+ * - self.damage.<系統>: この効果を持つキャラクターが受けているダメージ(physical / mental / social。| で区切ると合計。
+ *   降魔刀・浄土＝self.damage.physical|mental>=1)
+ * - self.skill.<識別キー>: この効果を持つキャラクターが取得しているその技能のレベル(取得していなければ 0)
+ * - cut.active: この効果を持つキャラクターがカット進行に参加している
+ * - target.troop / target.troopClass / target.wet: ダメージを与える対象がトループ(種類がトループのものだけ) /
+ *   トループのアクター(エニグマ・分身も) / ウェット。ダメージの算出で対象ごとに見る。対象が決まっていなければ乗らない
+ * - target.damage.<系統>: ダメージを与える対象が受けているダメージ(| で区切ると合計)
+ * - target.effectBySelf.<識別キー>(末尾 * で前方一致): ダメージを与える対象が、攻撃する人がその識別キーの技能・アイテムで
+ *   付けた効果を受けている(〈ハンターズクオリ〉＝あなたの〈マーキング〉)
+ * - attacker.granter: このダメージを与えたのが、この効果を付けたキャラクター(受ける側。〈マーキング〉)
+ * - weapon.hack: 攻撃に使った武器に電制がある(「－」なら無い。0 は有る。バーチャルアーマー)
+ * effect・bs・self・cut はキャラクターの状態なので、判定・攻撃の文脈が無いところでも見る。
+ * self・cut はアイテムの値を書き換えるキー(降魔刀・浄土の攻撃力)でも読む(evalEffectConditions)。
  */
-const CHECK_CONTEXT_PATH = /^(combined|weapon|timing|bounty|covering)\./;
+const CHECK_CONTEXT_PATH = /^(combined|style|weapon|timing|bounty|covering|stun|attack|effect|bs|target|self|cut|attacker)\./;
+const ACTOR_STATE_PATH = /^(effect|bs|self|cut)\./;
+/** キャラクターの値の段(準備の計算)でも読める状態の条件 */
+const PREPARED_STATE_PATH = /^(self|cut)\./;
+
+/** ウェット(サイバーウェア非所持を表すバックグラウンド系アウトフィット)の識別キー。辞典のアウトフィット「ウェット」の値。 */
+export const WET_IDENT_KEY = "wet";
+/** 以前の識別キー。これで入力されたワールドのアイテムもウェットとして扱う。 */
+const LEGACY_WET_IDENT_KEY = "background_wet";
+/** @param {?string} key @returns {boolean} 識別キーがウェットのものか */
+export const isWetIdentKey = (key) => key === WET_IDENT_KEY || key === LEGACY_WET_IDENT_KEY;
+
+/**
+ * アクターがウェットか。検出定義は電子妨害のウェット分岐と同一:
+ * 準備中(または準備不要=部位「-」)のアウトフィットに識別キー {@link WET_IDENT_KEY} を持つ。
+ * 消費者: ダメージ修正の対象条件(target-condition.mjs)・式の `@target.isWet`・
+ * `damage.vsWet` 系 AE・用途の「ウェットの対象には効果がない」トグル・条件 self.wet / target.wet。
+ * @param {Actor|null} actor
+ * @returns {boolean}
+ */
+export function isWetActor(actor) {
+  for (const item of (actor?.items ?? [])) {
+    const s = item.system;
+    if (!s || !(s.isPrepared === true || readFlag(s, "noPrepareRequired"))) continue;
+    if (isWetIdentKey(s.identificationKey)) return true;
+  }
+  return false;
+}
+
+const DAMAGE_CATEGORIES = ["physical", "mental", "social"];
+
+/** 受けているダメージ。系統を | で区切ると合計。知らない系統なら NaN */
+function damageSum(byCategory, names) {
+  const cats = String(names ?? "").split("|");
+  if (!cats.length || cats.some(c => !DAMAGE_CATEGORIES.includes(c))) return NaN;
+  return cats.reduce((sum, c) => sum + (Number(byCategory?.[c]) || 0), 0);
+}
+
+/** キャラクターが受けているダメージ(系統ごと) */
+function actorDamageOf(actor) {
+  return Object.fromEntries(DAMAGE_CATEGORIES.map(c => [c, Number(actor?.system?.[`${c}Damage`]?.value) || 0]));
+}
+
+/** 同じキャラクターか(トークンのキャラクターは uuid で見る) */
+function sameActor(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.uuid && b.uuid) return a.uuid === b.uuid;
+  return !!a.id && a.id === b.id;
+}
+
+/** 識別キーが合うか(末尾 * で前方一致) */
+const keyMatches = (pattern, key) => (pattern.endsWith("*") ? String(key ?? "").startsWith(pattern.slice(0, -1)) : key === pattern);
+
+/**
+ * キャラクターの状態の条件(self.* / cut.active)の値。読めないものは NaN。
+ * @param {string} path
+ * @param {?Actor} actor
+ * @returns {number}
+ */
+function actorStateValue(path, actor) {
+  if (!actor) return NaN;
+  const yes = (v) => (v ? 1 : 0);
+  if (path === "cut.active") return yes(isActorInStartedCombat(actor));
+  if (path === "self.wet") return yes(isWetActor(actor));
+  if (path.startsWith("self.damage.")) return damageSum(actorDamageOf(actor), path.slice("self.damage.".length));
+  if (path.startsWith("self.skill.")) {
+    const key = path.slice("self.skill.".length);
+    const skill = [...(actor.items ?? [])].find(i => SKILL_TYPES.includes(i?.type) && i.system?.identificationKey === key);
+    return skill ? (Number(skill.system?.levelTotal ?? skill.system?.level) || 0) : 0;
+  }
+  const segs = path.split(".");
+  if (segs[0] === "self" && segs[1] === "prepared") return countPreparedOutfits(actor, segs.slice(2));
+  if (segs[0] === "self" && segs[1] === "skills") return countSkills(actor, segs.slice(2));
+  if (segs[0] === "self" && segs[1] === "partSlot" && segs.length > 2) return partSlotCount(actor, segs.slice(2).join("."));
+  if (segs[0] === "cut" && segs[1] === "others" && segs[2] === "prepared") return countOthersInCut(actor, segs.slice(3));
+  return NaN;
+}
+
+const SKILL_TYPES = ["generalSkill", "styleSkill"];
+
+/**
+ * 数えるときの絞り込み。ドットで区切った語の並びで、名前と値の組か、1語のもの。
+ * 組: key.<識別キー>・cat.<分類キー>・part.<部位キー>・style.<スタイルの識別キー>(技能)
+ *     (この4つは | で区切るとどれか)、guard.<数>・hide.<数>・exp.<数>・hack.<数>
+ *     (受・隠匿値・常備化経験点・電制がその数以上)。
+ * 1語: melee(白兵武器)・ranged(射撃武器)・defence(防御力を持つもの)・shiki(式神装備)。
+ * @param {string[]} segs
+ * @returns {?Array<{name:string, arg?:string|number}>} 読めなければ null
+ */
+function parseCountFilters(segs) {
+  const out = [];
+  for (let i = 0; i < segs.length; i++) {
+    const name = segs[i];
+    if (["melee", "ranged", "defence", "shiki"].includes(name)) { out.push({ name }); continue; }
+    const arg = segs[i + 1];
+    if (!arg) return null;
+    i++;
+    if (["key", "cat", "part", "style"].includes(name)) { out.push({ name, arg: arg.split("|") }); continue; }
+    if (["guard", "hide", "exp", "hack"].includes(name)) {
+      const n = Number(arg);
+      if (!Number.isFinite(n)) return null;
+      out.push({ name, arg: n });
+      continue;
+    }
+    return null;
+  }
+  return out;
+}
+
+/** 「ー」でない数値の欄の値(効果込みの total があればそれ)。「ー」なら NaN */
+function outfitNumber(field) {
+  if (!field || typeof field !== "object" || field.mode === "none") return NaN;
+  const v = Number(field.total ?? field.value);
+  return Number.isFinite(v) ? v : NaN;
+}
+
+function outfitMatchesFilter(system, { name, arg }) {
+  switch (name) {
+    case "key": return arg.includes(system?.identificationKey);
+    case "cat": return arg.some(c => hasClassification(system, c));
+    case "part": return (system?.part ?? []).some(p => p?.kind === "bodyPart" && (arg.includes(p.partKey) || arg.includes(p.value)));
+    case "guard": return outfitNumber(system?.guardValue) >= arg;
+    case "hide": return outfitNumber(system?.hide) >= arg;
+    case "exp": return outfitNumber(system?.preserveExp) >= arg;
+    case "hack": return outfitNumber(system?.hack) >= arg;
+    case "shiki": return readFlag(system, "isShiki");
+    case "melee": return readFlag(system, "isMeleeWeapon");
+    case "ranged": return readFlag(system, "isRangedWeapon");
+    case "defence": return system?.defence?.mode === "value";
+    default: return false;
+  }
+}
+
+/** 準備しているアウトフィットか(準備の要らないものを含む。壊れたものは除く) */
+function isPreparedOutfit(item) {
+  const s = item?.system;
+  if (!OUTFIT_TYPES.has(item?.type) || !s) return false;
+  if (readFlag(s, "isDestroyed")) return false;
+  return s.isPrepared === true || readFlag(s, "noPrepareRequired");
+}
+
+/**
+ * アイテムの値で見る条件のうち、名前で決まっているもの(分類・識別キーで乗せる効果が、乗せる先を絞る)。
+ * prepared(準備している。準備の要らないものも)・carried(携帯している)・melee・ranged、
+ * cat.<分類>・part.<部位>・company.<企業名>(| で区切るとどれか)。当てはまれば 1、当てはまらなければ 0。
+ * @param {object} system
+ * @param {string} path
+ * @returns {number|undefined} この語でなければ undefined
+ */
+function itemConditionValue(system, path) {
+  const yes = (v) => (v ? 1 : 0);
+  if (path === "prepared") return yes((system.isPreparedEffective ?? system.isPrepared) === true || readFlag(system, "noPrepareRequired"));
+  if (path === "carried") return yes(system.isCarrying === true);
+  if (path === "melee") return yes(readFlag(system, "isMeleeWeapon"));
+  if (path === "ranged") return yes(readFlag(system, "isRangedWeapon"));
+  const dot = path.indexOf(".");
+  if (dot < 0) return undefined;
+  const head = path.slice(0, dot);
+  const names = path.slice(dot + 1).split("|").map(n => n.trim()).filter(Boolean);
+  if (!names.length) return undefined;
+  if (head === "cat" || head === "part") return yes(outfitMatchesFilter(system, { name: head, arg: names }));
+  if (head === "company") return yes(names.includes(String(system.company ?? "").trim()));
+  if (head === "key") return yes(names.includes(String(system.identificationKey ?? "").trim()));
+  return undefined;
+}
+
+/**
+ * 準備しているアウトフィットのうち、絞り込みに合うものの数(連慶・岩掌・勝負眼・五針 など)。
+ * 条件 self.prepared.<絞り込み>・式 @prepared.<絞り込み> が読む。
+ * @param {?Actor} actor
+ * @param {string[]} segs 絞り込み({@link parseCountFilters})
+ * @returns {number} 絞り込みが読めなければ NaN
+ */
+export function countPreparedOutfits(actor, segs) {
+  const filters = parseCountFilters(segs);
+  if (!filters || filters.some(f => f.name === "style")) return NaN;
+  return [...(actor?.items ?? [])].filter(i => isPreparedOutfit(i) && filters.every(f => outfitMatchesFilter(i.system, f))).length;
+}
+
+/**
+ * 取得している技能(一般技能・スタイル技能)のうち、絞り込み(key・style)に合うものの数(〈信念の剣〉)。
+ * 条件 self.skills.<絞り込み>・式 @skills.<絞り込み> が読む。
+ * @param {?Actor} actor
+ * @param {string[]} segs
+ * @returns {number} 絞り込みが読めなければ NaN
+ */
+export function countSkills(actor, segs) {
+  const filters = parseCountFilters(segs);
+  if (!filters || filters.some(f => !["key", "style"].includes(f.name))) return NaN;
+  const matches = (s, { name, arg }) => arg.includes(name === "key" ? s?.identificationKey : s?.style);
+  return [...(actor?.items ?? [])].filter(i => SKILL_TYPES.includes(i?.type) && filters.every(f => matches(i.system, f))).length;
+}
+
+/**
+ * キャラクターの部位の数(効果込み。〈アタックアーム〉＝片腕の数)。部位キーか部位の名前で引く。無い部位は 0。
+ * @param {?Actor} actor
+ * @param {string} key
+ * @returns {number}
+ */
+export function partSlotCount(actor, key) {
+  const rows = actor?.system?.partSlotsEffective ?? actor?.system?.partSlots ?? [];
+  const row = rows.find(r => r?.key === key) ?? rows.find(r => r?.value === key);
+  return Number(row?.count) || 0;
+}
+
+/**
+ * 今のカット進行に参加している、自分以外のキャラクターのうち、絞り込みに合うアイテムを準備している人数(護部)。
+ * 自分が参加していなければ 0。条件 cut.others.prepared.<絞り込み>・式 @cut.others.prepared.<絞り込み> が読む。
+ * @param {?Actor} actor
+ * @param {string[]} segs
+ * @returns {number} 絞り込みが読めなければ NaN
+ */
+export function countOthersInCut(actor, segs) {
+  if (!parseCountFilters(segs)) return NaN;
+  const combat = globalThis.game?.combat;
+  if (!combat?.started || !isActorInStartedCombat(actor)) return 0;
+  const counted = [];
+  for (const c of (combat.combatants ?? [])) {
+    const other = c?.actor;
+    if (!other || sameActor(other, actor) || counted.some(a => sameActor(a, other))) continue;
+    if (countPreparedOutfits(other, segs) >= 1) counted.push(other);
+  }
+  return counted.length;
+}
+
+/**
+ * キャラクターが受けている効果のうち、granter がその技能・アイテムの用途で付けたものの、付けた元の識別キー。
+ * @param {?Actor} actor 効果を受けているキャラクター
+ * @param {?Actor} granter 付けたキャラクター
+ * @returns {string[]}
+ */
+function effectKeysGrantedBy(actor, granter) {
+  if (!actor || !granter) return [];
+  const all = [...(actor.effects ?? [])];
+  for (const item of (actor.items ?? [])) all.push(...(item.effects ?? []));
+  const keys = [];
+  for (const e of all) {
+    if (e?.active === false || e?.disabled === true) continue;
+    const source = grantSourceItem(actor, e.flags?.[SYSTEM_ID]?.grantedFrom);
+    const key = source?.system?.identificationKey;
+    if (key && sameActor(source.actor ?? source.parent, granter)) keys.push(key);
+  }
+  return keys;
+}
+
+/**
+ * 修正の行の条件 target.* に使う、ダメージを与える対象のこと。対象が無ければ null(target.* の行は乗らない)。
+ * トループ=種類がトループのものだけ(エニグマ・分身はトループ級キャラクター)。
+ * @param {?Actor} target ダメージを与える対象
+ * @param {?Actor} [attacker] 攻撃する人(target.effectBySelf が読む)
+ * @returns {?{troop:boolean, troopClass:boolean, isWet:boolean, damage:Object<string,number>, effectsBySelf:string[]}}
+ */
+export function targetStateFacts(target, attacker = null) {
+  if (!target) return null;
+  const troopClass = target.type === "troop";
+  return {
+    troop: troopClass && (target.system?.troopMode ?? "troop") === "troop", troopClass, isWet: isWetActor(target),
+    damage: actorDamageOf(target), effectsBySelf: effectKeysGrantedBy(target, attacker),
+  };
+}
+
+/** この効果を持つキャラクター(アイテムの効果なら持ち主) */
+function bearerActor(eff) {
+  const bearer = eff?.bearer;
+  return bearer?.documentName === "Actor" ? bearer : (bearer?.actor ?? bearer?.parent ?? null);
+}
+
+/** 用途で付けたコピーの元の効果を持つアイテム。別のキャラクターが付けたものは uuid から引く */
+function grantSourceItem(actor, grantedFrom) {
+  if (!grantedFrom) return null;
+  try {
+    const src = globalThis.fromUuidSync?.(grantedFrom, { strict: false });
+    if (src?.parent?.documentName === "Item") return src.parent;
+  } catch { /* 引けないときは持ち主のアイテムから探す */ }
+  const itemId = /\.Item\.([^.]+)\.ActiveEffect\./.exec(grantedFrom)?.[1];
+  return itemId ? (actor?.items?.get?.(itemId) ?? null) : null;
+}
+
+/** キャラクターが、その識別キーの技能・アイテムで付けた効果を受けているか(キャラクター・アイテムに付いたもの) */
+function actorUnderEffectFrom(actor, name, scope = SYSTEM_ID) {
+  if (!actor) return false;
+  const matches = (k) => (name.endsWith("*") ? String(k ?? "").startsWith(name.slice(0, -1)) : k === name);
+  const all = [...(actor.effects ?? [])];
+  for (const item of (actor.items ?? [])) all.push(...(item.effects ?? []));
+  return all.some(e => e.active !== false && e.disabled !== true
+    && matches(grantSourceItem(actor, e.flags?.[scope]?.grantedFrom)?.system?.identificationKey));
+}
 
 function checkContextValue(path, eff, context) {
   const [head, ...rest] = path.split(".");
   const name = rest.join(".");
   const yes = (v) => (v ? 1 : 0);
+  // combined・style は | で区切って「どれか」(電心聖歌＝style.vasara|mayakashi)
   if (head === "combined") {
     const keys = context.skillKeys ?? [];
-    return yes(name.endsWith("*") ? keys.some(k => String(k).startsWith(name.slice(0, -1))) : keys.includes(name));
+    return yes(name.split("|").some(n => (n.endsWith("*") ? keys.some(k => String(k).startsWith(n.slice(0, -1))) : keys.includes(n))));
   }
+  if (head === "style") return yes(name.split("|").some(n => (context.skillStyles ?? []).includes(n)));
   if (head === "weapon") {
     if (name === "self") return yes(!!eff?.bearer?.id && (context.weaponIds ?? []).includes(eff.bearer.id));
+    if (name === "parent") {
+      const host = eff?.bearer?.system?.parentItemId;
+      return yes(!!host && (context.weaponIds ?? []).includes(host));
+    }
+    if (name === "origin") {
+      // 用途で付けたコピーなら、付けた元の効果を持つアイテム(デモンサイズなど、武器の宣言で自分に付ける)
+      const origin = /\.Item\.([^.]+)\.ActiveEffect\./.exec(eff?.grantedFrom ?? "")?.[1];
+      return yes(!!origin && (context.weaponIds ?? []).includes(origin));
+    }
     if (name === "laser") return yes(context.weaponLaser === true);
     if (name === "flesh") return yes(context.weaponFlesh === true);
+    if (name === "hack") return yes(context.weaponHack === true);
     return NaN;
   }
   if (head === "timing") {
@@ -547,7 +874,31 @@ function checkContextValue(path, eff, context) {
     return yes(t?.value === "action" && t?.actionName === name);
   }
   if (head === "bounty" && name === "used") return yes(context.bountyUsed === true);
+  if (head === "stun" && name === "declared") return yes(context.stunDeclared === true);
+  if (head === "attack" && name === "single") return yes(context.attackTarget === "single");
+  if (head === "attack" && name === "vehicleCrew") return yes(context.vehicleCrew === true);
   if (head === "covering" && name === "self") return yes(!!eff?.bearer?.id && (context.coverItemIds ?? []).includes(eff.bearer.id));
+  if (head === "effect" && name) return yes(actorUnderEffectFrom(bearerActor(eff), name));
+  if (head === "bs" && name === "self") return Number(bearerActor(eff)?.system?.badStatusCount ?? 0);
+  if (head === "self" || head === "cut") return actorStateValue(path, bearerActor(eff));
+  if (head === "attacker" && name === "granter") {
+    if (!context.attacker) return NaN;
+    const source = grantSourceItem(bearerActor(eff), eff?.grantedFrom);
+    return yes(!!source && sameActor(source.actor ?? source.parent, context.attacker));
+  }
+  if (head === "target") {
+    const t = context.target;
+    if (!t) return NaN;
+    if (name === "troop") return yes(t.troop === true);
+    if (name === "troopClass") return yes(t.troopClass === true);
+    if (name === "wet") return yes(t.isWet === true);
+    if (name.startsWith("damage.")) return damageSum(t.damage, name.slice("damage.".length));
+    if (name.startsWith("effectBySelf.")) {
+      const pattern = name.slice("effectBySelf.".length);
+      return yes((t.effectsBySelf ?? []).some(k => keyMatches(pattern, k)));
+    }
+    return NaN;
+  }
   return NaN;
 }
 
@@ -556,15 +907,96 @@ function checkContextValue(path, eff, context) {
  * 判定の文脈が無いところでは、その条件を持つ行は乗らない。
  * @param {string} key change.key
  * @param {{bearer?:object}} eff 正規形の効果
- * @param {?{skillKeys?:string[], weaponIds?:string[], weaponLaser?:boolean, weaponFlesh?:boolean, timing?:object, bountyUsed?:boolean}} context
+ * @param {?{skillKeys?:string[], weaponIds?:string[], weaponLaser?:boolean, weaponFlesh?:boolean, skillStyles?:string[], timing?:object, bountyUsed?:boolean, stunDeclared?:boolean}} context
  * @returns {boolean}
  */
 export function checkContextConditionsMet(key, eff, context) {
-  const conds = (parseEffectTargetKey(key)?.conditions ?? []).filter(c => CHECK_CONTEXT_PATH.test(c.path));
+  return contextConditionsMet(parseEffectTargetKey(key)?.conditions ?? [], eff, context);
+}
+
+/**
+ * 用途で付ける効果の「付ける条件」(flags.grantConditions。キーの [ ] の中と同じ書き方)が、攻撃の記録の文脈で
+ * 満たされるか。条件が無ければ付ける(〈雷電〉＝weapon.flesh==1)。
+ * @param {object} data 付ける効果のデータ
+ * @param {?object} context 攻撃の記録の文脈(attackRecordContext)
+ * @returns {boolean}
+ */
+export function grantConditionsMet(data, context) {
+  const raw = data?.flags?.[SYSTEM_ID]?.grantConditions;
+  if (!raw || !String(raw).trim()) return true;
+  return contextConditionsMet(parseEffectConditions(String(raw)), null, context);
+}
+
+/**
+ * 条件の文(キーの [ ] の中と同じ書き方)が満たされるか。技能のダメージ修正の対象条件「条件」が使う
+ * (〈強制執行〉＝target.damage.social>=1)。
+ * @param {string} text
+ * @param {?{bearer?:object}} eff この条件を持つもの(self.* はその持ち主を見る)
+ * @param {?object} context 判定・攻撃の文脈(target は targetStateFacts)
+ * @returns {boolean}
+ */
+export function conditionTextMet(text, eff, context) {
+  const conditions = parseEffectConditions(String(text ?? ""));
+  if (!conditions.length) return true;
+  // 読めない条件(書き間違い)は当てはまらない
+  if (conditions.some(c => !CHECK_CONTEXT_PATH.test(c.path))) return false;
+  return contextConditionsMet(conditions, eff, context);
+}
+
+/**
+ * 技能の効果に持たせた「この条件のとき、この技能を使えない」(flags.unusableWhen。〈八卦〉＝self.wet==0、
+ * 〈信念の剣〉＝bs.self>=1)のうち、今当てはまるもの。使えなくなるのは、その効果を持つ技能そのもの。
+ * 結果は gatherEffectUseBlocks と同じ形(使用不可の技能の照合にそのまま足せる)。
+ * @param {?Actor} actor
+ * @returns {Array<{name:string, skills:string[], bounty:boolean}>}
+ */
+export function gatherConditionalUseBlocks(actor) {
+  const out = [];
+  for (const item of (actor?.items ?? [])) {
+    const key = item?.system?.identificationKey;
+    if (!key) continue;
+    for (const e of (item.effects ?? [])) {
+      if (!e || e.disabled === true || e.active === false) continue;
+      const text = e.flags?.[SYSTEM_ID]?.unusableWhen;
+      if (!text || !String(text).trim()) continue;
+      if (conditionTextMet(text, { bearer: item }, null)) out.push({ name: e.name || item.name || "(無名効果)", skills: [key], bounty: false });
+    }
+  }
+  return out;
+}
+
+/**
+ * キャラクターの防御力への加算(system.characterDefence.<S|P|I>)のうち、攻撃の条件を持つもの
+ * (バーチャルアーマー＝weapon.hack==1)を、この攻撃の文脈で集める。条件の無いもの・キャラクターの状態だけの
+ * 条件のものはキャラクターの値(system.characterDefence)に入っているので足さない。
+ * @param {Array<object>} buffs 受ける側の効果(collectActorEffectBuffs)
+ * @param {?object} context 攻撃の記録の文脈(attackRecordContext。attacker も持てる)
+ * @param {(value:any, effect:object)=>number} evaluate 値の評価
+ * @returns {{S:number, P:number, I:number}}
+ */
+export function gatherContextCharacterDefence(buffs, context, evaluate) {
+  const out = { S: 0, P: 0, I: 0 };
+  for (const e of (buffs ?? [])) {
+    if (e?.active === false) continue;
+    for (const c of (e.changes ?? [])) {
+      const parsed = parseEffectTargetKey(c?.key);
+      if (parsed?.scope !== "characterDefence" || !(parsed.selector in out)) continue;
+      const conds = parsed.conditions ?? [];
+      if (!conds.some(cd => CHECK_CONTEXT_PATH.test(cd.path) && !PREPARED_STATE_PATH.test(cd.path))) continue;
+      if (!contextConditionsMet(conds, e, context)) continue;
+      const v = Number(evaluate(c.value, e));
+      if (Number.isFinite(v)) out[parsed.selector] += v;
+    }
+  }
+  return out;
+}
+
+function contextConditionsMet(conditions, eff, context) {
+  const conds = conditions.filter(c => CHECK_CONTEXT_PATH.test(c.path));
   if (!conds.length) return true;
-  if (!context) return false;
+  if (!context && !conds.every(c => ACTOR_STATE_PATH.test(c.path))) return false;
   for (const { path, op, value } of conds) {
-    const actual = checkContextValue(path, eff, context);
+    const actual = checkContextValue(path, eff, context ?? {});
     if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
     if (op === ">=" && !(actual >= value)) return false;
     if (op === "<=" && !(actual <= value)) return false;
@@ -578,15 +1010,20 @@ export function checkContextConditionsMet(key, eff, context) {
 
 /**
  * 攻撃の記録(攻撃カード・ダメージカードのフラグ)から、修正の行の条件に使う文脈を作る。
- * @param {?object} rec attackSkillKeys / attackWeaponIds / attackWeaponLaser / attackWeaponFlesh を持つ記録
- * @returns {{skillKeys:string[], weaponIds:string[], weaponLaser:boolean, weaponFlesh:boolean}}
+ * @param {?object} rec attackSkillKeys / attackWeaponIds / attackWeaponLaser / attackWeaponFlesh / attackWeaponHack /
+ *   stunDeclared(攻撃カード)・stun(ダメージカード) / attackTarget / attackSkillStyles を持つ記録
+ * @returns {{skillKeys:string[], skillStyles:string[], weaponIds:string[], weaponLaser:boolean, weaponFlesh:boolean, stunDeclared:boolean, attackTarget:string}}
  */
 export function attackRecordContext(rec) {
   return {
     skillKeys: rec?.attackSkillKeys ?? [],
+    skillStyles: rec?.attackSkillStyles ?? [],
     weaponIds: rec?.attackWeaponIds ?? [],
     weaponLaser: rec?.attackWeaponLaser === true,
     weaponFlesh: rec?.attackWeaponFlesh === true,
+    weaponHack: rec?.attackWeaponHack === true,
+    stunDeclared: rec?.stunDeclared === true || rec?.stun === true,
+    attackTarget: rec?.attackTarget ?? "",
   };
 }
 
@@ -627,6 +1064,9 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
   // damage.taken 系=min=最も負)。stackable(重複可)は例外で、当たった行を全て足し、付与された分だけ累積する。
   const byIdentity = new Map();
   const stackables = [];
+  const caps = new Map(); // 修正 → 重ねたときの上限
+  const ruleRows = []; // 修正の合計に効かせる規則の行(finalRule)
+  const seenRules = new Set();
   const better = (a, b) => largerEffect(a, b, pick);
   for (const eff of (effects ?? [])) {
     if (eff.active === false) continue;
@@ -635,8 +1075,23 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
     for (const change of (eff.changes ?? [])) {
       if (!predicate(change.key)) continue;
       if (!checkContextConditionsMet(change.key, eff, context)) continue; // この判定・攻撃の条件
+      // 乗算・ダウングレード・アップグレード・上書き(と優先度を後ろにした行)は修正の合計に効かせる規則として
+      // 別に集める(AE の種類は選んだ文言どおりに効く)。同じ効果からは種類ごとに1つ(重複可は全部)
+      if (isModifierRuleChange(change)) {
+        const ruleValue = Number(evaluateValue(change.value, eff));
+        if (!Number.isFinite(ruleValue)) continue;
+        const type = changeTypeOf(change);
+        const ruleKey = `${eff.identity}|${type}`;
+        if (!eff.stackable && seenRules.has(ruleKey)) continue;
+        seenRules.add(ruleKey);
+        ruleRows.push({ name: `${eff.name || "(無名効果)"}（${CHANGE_TYPE_LABELS[type] ?? type} ${ruleValue}）`, value: 0,
+          finalRule: { type, value: ruleValue, priority: changeTypePriority(change) }, stackable: true });
+        continue;
+      }
       // 式はアクター文脈を持つ呼び出し側で評価する。重複排除は評価後の合計で行う。
-      const value = evaluateValue(change.value, eff);
+      // 減算は値を引く(減算にマイナスの値なら実質の追加)
+      const raw = evaluateValue(change.value, eff);
+      const value = changeTypeOf(change) === "subtract" && Number.isFinite(raw) ? -raw : raw;
       const finite = Number.isFinite(value) ? value : 0;
       const row = Number.isFinite(value) && evaluateValue.describe ? {
         name: eff.name || "(無名効果)", value, ...evaluateValue.describe(change.value, eff),
@@ -653,6 +1108,8 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
     }
     if (total === null) continue;
     const entry = { name: eff.name || "(無名効果)", value: total, ...(evaluateValue.describe ? { formulaRows } : {}) };
+    const cap = stackCapOf(eff, evaluateValue);
+    if (cap !== null) caps.set(entry, { identity: eff.identity, cap });
     // 式の重複判定をする経路では、基礎値との競合を除いてから同一AEを選ぶ。
     if (evaluateValue.describe) { stackables.push(entry); continue; }
     if (eff.stackable) {
@@ -662,7 +1119,52 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
       if (!prev || better(total, prev.value)) byIdentity.set(eff.identity, entry);
     }
   }
-  return [...byIdentity.values(), ...stackables];
+  const entries = applyStackCaps([...byIdentity.values(), ...stackables], caps);
+  if (!ruleRows.length) return entries;
+  // 式の内訳を持つ経路は、重複を除いた後(selectFormulaContributions)で合計に効かせる
+  if (evaluateValue.describe) return [...entries, ...ruleRows];
+  // それ以外はここで合計に効かせ、合計との差を規則の行に入れる(変わらなければ行を出さない)
+  return settleFinalRuleRows([...entries, ...ruleRows]).filter(r => !r.finalRule || r.value !== 0);
+}
+
+/** 効果の重ねたときの上限(flags.stackMax)。数字か式。無ければ null */
+function stackCapOf(eff, evaluateValue) {
+  const raw = eff?.stackMax;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  const n = Number(raw);
+  const cap = Number.isFinite(n) ? n : Number(evaluateValue(String(raw), eff));
+  return Number.isFinite(cap) ? Math.max(0, Math.abs(cap)) : null;
+}
+
+/**
+ * 重ねたときの上限: 同じ効果(identity)の修正の合計の大きさを上限までにする。
+ * 上限を超えた分はその修正から削り、0 になった修正は外す。式の内訳の行も同じだけ削る。
+ */
+function applyStackCaps(entries, caps) {
+  if (!caps.size) return entries;
+  const used = new Map();
+  const out = [];
+  for (const entry of entries) {
+    const c = caps.get(entry);
+    if (!c) { out.push(entry); continue; }
+    const room = Math.max(0, c.cap - (used.get(c.identity) ?? 0));
+    const size = Math.min(Math.abs(entry.value), room);
+    used.set(c.identity, (used.get(c.identity) ?? 0) + size);
+    if (size === 0) continue;
+    if (size === Math.abs(entry.value)) { out.push(entry); continue; }
+    const value = Math.sign(entry.value) * size;
+    const next = { ...entry, value };
+    if (entry.formulaRows) {
+      let left = size;
+      next.formulaRows = entry.formulaRows.map(r => {
+        const s = Math.min(Math.abs(r.value), left);
+        left -= s;
+        return { ...r, value: Math.sign(r.value) * s };
+      }).filter(r => r.value !== 0);
+    }
+    out.push(next);
+  }
+  return out;
 }
 
 /**
@@ -716,8 +1218,8 @@ export function damageVsChangeMatches(key, criteria) {
  * @param {{styles?:string[], works?:string[]}} criteria  攻撃対象の持つスタイル/組織
  * @returns {Array<{name:string, value:number}>}
  */
-export function gatherDamageVsSources(effects, criteria, evaluateValue = Number) {
-  return _gatherBonusSources(effects, (key) => damageVsChangeMatches(key, criteria), { evaluateValue });
+export function gatherDamageVsSources(effects, criteria, evaluateValue = Number, context = null) {
+  return _gatherBonusSources(effects, (key) => damageVsChangeMatches(key, criteria), { evaluateValue, context });
 }
 
 /**
@@ -809,6 +1311,32 @@ export function gatherConditionMagnitudeSources(effects, scope, kind, evaluateVa
 
 export function gatherParryGuardSources(effects, evaluateValue = Number, context = null) {
   return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "parryGuard", { evaluateValue, context });
+}
+
+/**
+ * 攻撃の目標値になる対象の制御値への修正(system.opposingControl)の寄与一覧。攻撃する側の effects から、
+ * 攻撃の判定のときに集計する(ヴォーパル)。
+ * @param {Array<object>} effects 攻撃する側の effects(正規形・{@link collectActorEffectBuffs})
+ * @returns {Array<{name:string, value:number}>}
+ */
+export function gatherOpposingControlSources(effects, evaluateValue = Number, context = null) {
+  return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "opposingControl", { evaluateValue, context });
+}
+
+/**
+ * 攻撃を受けるときの自分の制御値への修正(system.controlAgainst.<系統>)の寄与一覧。攻撃される側の effects から、
+ * 攻撃の系統(物理・精神・社会)に合う行を集める(護部)。
+ * @param {Array<object>} effects 攻撃される側の effects(正規形・{@link collectActorEffectBuffs})
+ * @param {string} category 攻撃の系統(physical/mental/social)
+ * @param {Function} [evaluateValue]
+ * @param {?object} [context]
+ * @returns {Array<{name:string, value:number}>}
+ */
+export function gatherControlAgainstSources(effects, category, evaluateValue = Number, context = null) {
+  return _gatherBonusSources(effects, (key) => {
+    const p = parseEffectTargetKey(key);
+    return p?.scope === "controlAgainst" && p.selector === category;
+  }, { evaluateValue, context });
 }
 
 /**
@@ -937,10 +1465,31 @@ export function itemChangeTargets(parsed, item) {
   if (parsed.scope === "category") {
     // 疑似分類: 一般技能/スタイル技能はアウトフィット分類を持たないためアイテムタイプで照合する
     if (PSEUDO_CATEGORY_TYPES.includes(parsed.selector)) return item.type === parsed.selector;
+    // 疑似分類 outfit: すべてのアウトフィット(サイバーコート「携帯しているアウトフィットの電制」)
+    if (parsed.selector === "outfit") return isOutfitItem(item);
     // 分類集合で照合(主分類＋副分類=「両方の分類として扱う」)
     return hasClassification(item.system ?? {}, parsed.selector);
   }
   return false;
+}
+
+/**
+ * 効果が、アイテムへ写す元になるか(source)と、自動で写すか(auto)。
+ * 写したコピー・アイテムに付いた付与コピーは写す元にならない。用途でキャラクターに付けた付与コピーは、
+ * その場で効いている効果なので、自動適用の設定に関わらず写す元にする(ゾーンキャッスル「シーンの間、
+ * タップとソフトウェアの電制に＋3」)。それ以外は自動適用(transfer)がオンのときだけ自動で写す。
+ * @param {object} effect
+ * @param {?Document} bearer 効果を持つドキュメント
+ * @returns {{source:boolean, auto:boolean}}
+ */
+export function itemTransferSource(effect, bearer, scope = SYSTEM_ID) {
+  const f = effect?.flags?.[scope] ?? {};
+  if (f.transferredFrom) return { source: false, auto: false };
+  if (f.grantedFrom) {
+    const onActor = bearer?.documentName === "Actor";
+    return { source: onActor, auto: onActor };
+  }
+  return { source: true, auto: effect?.transfer !== false };
 }
 
 /**
@@ -964,18 +1513,41 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
   const toTarget = srcFlags.applyToTarget === true && !!srcFlags.targetItemId;
   if (toParent && (bearer?.documentName !== "Item" || bearer.system?.parentItemId !== targetItem.id)) return null;
   if (toParent && bearer.system?.isPrepared === false) return null;
+  // applyToEquipped: このアイテムが置き換えた・増やした部位に準備したもの(actor.system.partUnits・rules/part-units.mjs)
+  const toEquipped = srcFlags.applyToEquipped === true;
+  if (toEquipped && (bearer?.documentName !== "Item" || bearer.system?.isPrepared === false
+    || !(bearer.actor?.system?.partUnits?.equippedBy?.[bearer.id] ?? []).includes(targetItem.id))) return null;
   // applyToTarget: 選択アイテムへの明示転送。同一アクター内の指定アイテムへ素のキーを転送
   if (toTarget && targetItem.id !== srcFlags.targetItemId) return null;
+  // 分類・識別キーで写す効果も、ほかの効果と同じく、効果を持つアウトフィットを準備しているとき(準備の要らない
+  // ものを含む)だけ写す(サイバーコートを携帯しているだけでは乗らない)
+  if (!toParent && !toTarget && !toEquipped && !normalEffectSourceIsAvailable(effect, bearer, scope)) return null;
   const changes = [];
   for (const c of (effect.system?.changes ?? effect.changes ?? [])) {
     const parsed = parseEffectTargetKey(c.key);
     if (!parsed) continue;
-    if (toParent || toTarget) {
-      // 準備先転送・選択先転送は素のキーのみ(混在非対応)。partAdd(system.part.<キー>)と name も素のキー形
+    if (toParent || toTarget || toEquipped) {
+      // 準備先転送・選択先転送・置き換えた部位への転送は素のキーのみ(混在非対応)。partAdd(system.part.<キー>)と name も素のキー形
       if (!["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
     } else if (!itemChangeTargets(parsed, targetItem)) continue;
+    // キーの条件は写した先のキーに残し、乗せる先の値で毎回見る。source(乗せる先が効果を持つアイテム
+    // 自身か)だけは、ここで見て写した先には残さない
+    const kept = [];
+    let sourceMet = true;
+    for (const raw of String(c.key ?? "").match(/\[([^\]]*)\]/)?.[1]?.split(";") ?? []) {
+      const text = raw.trim();
+      if (!text) continue;
+      const [cond] = parseEffectConditions(text);
+      if (cond?.path === "source") {
+        if (!compareCondition(targetItem.id === bearer?.id ? 1 : 0, cond.op, cond.value)) sourceMet = false;
+        continue;
+      }
+      kept.push(text);
+    }
+    if (!sourceMet) continue;
+    const suffix = kept.length ? `[${kept.join(";")}]` : "";
     // 名前装飾はドキュメント直下の `name` へ。それ以外は素の system.<パス>
-    changes.push({ ...c, key: (parsed.scope === "itemName" || parsed.path === "name") ? "name" : `system.${parsed.path}` });
+    changes.push({ ...c, key: `${(parsed.scope === "itemName" || parsed.path === "name") ? "name" : `system.${parsed.path}`}${suffix}` });
   }
   if (!changes.length) return null;
   return {
@@ -988,7 +1560,7 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
     ...(Array.isArray(effect.system?.changes) ? { system: { changes } } : { changes }),
     flags: { [scope]: {
       transferredFrom: effect.uuid,
-      ...(isEnchantment(effect) ? { applyToSelf: true, applyToParent: false } : {}),
+      ...(isEnchantment(effect) ? { applyToSelf: true, applyToParent: false, applyToEquipped: false } : {}),
       // 表示用の供給元名(「転送された効果」セクションで名前に添える)。供給元の効果更新時に取り直される
       transferredSourceName: bearer?.name ?? "",
       ...(srcFlags.stackable === true ? { stackable: true } : {}),
@@ -1127,23 +1699,6 @@ export function actorCardValueOverride(actor) {
 }
 
 /**
- * スート変更 AE(`check.suitChange`)を持つか。
- * 失効は手動(「1回の判定」Duration の自動失効は持たない。
- * 持続時間と AE キーは独立=キーは付与できる)。
- * @param {Actor} actor
- * @returns {boolean}
- */
-export function actorHasSuitChangeBuff(actor) {
-  for (const e of collectActorEffectBuffs(actor)) {
-    if (!e.active) continue;
-    for (const c of (e.changes ?? [])) {
-      if (parseEffectTargetKey(c.key)?.scope === "suitChange") return true;
-    }
-  }
-  return false;
-}
-
-/**
  * 自動適用ゲート: ネイティブ transfer チェック=
  * 「効果を対象に自動適用」。オフのアイテム上の効果は**使用時付与用ペイロード**であり、
  * 値バフ・実行時系統(判定/ダメージ)・物理転送のいずれにも自動では乗らない。
@@ -1181,6 +1736,8 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
     active:    e.active,
     changes:   e.changes,
     bearer, // 式の @item.self / @item.parent は実際に効果を持つドキュメントを参照する
+    grantedFrom: e.flags?.[scope]?.grantedFrom ?? "", // 用途で付けたコピーの元の効果(条件 weapon.origin)
+    stackMax: e.flags?.[scope]?.stackMax ?? "", // 重ねたときの上限(同じ効果の合計の大きさ)
   });
   for (const e of (actor?.effects ?? [])) if (!isEnchantment(e)) push(e, actor);
   for (const item of (actor?.items ?? [])) {
@@ -1604,6 +2161,19 @@ export function parseEffectTargetKey(key) {
       if (after[1] === "modifier") return { scope: "conditionModifier", selector: after[0], conditions };
       return null;
     }
+    // “生身”の受け値への加算: system.fleshGuard。生身のパリーの受け値に足す(バンブーボーン)。
+    // 素のキー system.guard.value は効果が乗るアイテム自身の受け値なので、別の名前にする
+    case "fleshGuard":
+      return after.length === 0 ? { scope: "fleshGuard", conditions } : null;
+    // 攻撃の目標値になる対象の制御値への修正: system.opposingControl。リアクションしない対象の
+    // 制御値に足す(最低0)。攻撃する側の効果から読む(ヴォーパル)
+    case "opposingControl":
+      return after.length === 0 ? { scope: "opposingControl", conditions } : null;
+    // 攻撃を受けるときの自分の制御値への修正: system.controlAgainst.<系統>。リアクションしない(制御値で
+    // 受ける)ときと、対決欄の無い攻撃の目標値になる制御値に足す。攻撃される側の効果から読む(護部)
+    case "controlAgainst":
+      return after.length === 1 && DAMAGE_CATEGORIES.includes(after[0])
+        ? { scope: "controlAgainst", selector: after[0], conditions } : null;
     case "characterDefence": {
       return after.length === 1 && ["S", "P", "I"].includes(after[0])
         ? { scope: "characterDefence", selector: after[0], conditions } : null;
@@ -1660,16 +2230,21 @@ export function parseEffectTargetKey(key) {
 export function evalEffectConditions(system, conditions) {
   if (!conditions?.length) return true;
   for (const { path, op, value } of conditions) {
-    const actual = resolveConditionValue(system, path);
-    if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
-    if (op === ">=" && !(actual >= value)) return false;
-    if (op === "<=" && !(actual <= value)) return false;
-    if (op === ">"  && !(actual >  value)) return false;
-    if (op === "<"  && !(actual <  value)) return false;
-    if (op === "==" && !(actual === value)) return false;
-    if (op === "!=" && !(actual !== value)) return false;
+    if (!compareCondition(resolveConditionValue(system, path), op, value)) return false;
   }
   return true;
+}
+
+/** 条件の値の比べ方。どちらかが数でなければ当てはまらない */
+function compareCondition(actual, op, value) {
+  if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
+  if (op === ">=") return actual >= value;
+  if (op === "<=") return actual <= value;
+  if (op === ">")  return actual >  value;
+  if (op === "<")  return actual <  value;
+  if (op === "==") return actual === value;
+  if (op === "!=") return actual !== value;
+  return false;
 }
 
 /**
@@ -1729,8 +2304,19 @@ export function resolveItemTotalPath(param, system = {}) {
 
 /** 条件パスの数値を解決する。`X.total`(派生実効値)があれば優先、無ければ `X.value` / 素の値。 */
 function resolveConditionValue(system, path) {
+  // キャラクターの状態(self.* / cut.active): アイテムなら持ち主を見る(降魔刀・浄土の攻撃力)
+  if (PREPARED_STATE_PATH.test(path)) {
+    const doc = system?.parent;
+    return actorStateValue(path, doc?.documentName === "Actor" ? doc : (doc?.actor ?? null));
+  }
+  const own = itemConditionValue(system ?? {}, path);
+  if (own !== undefined) return own;
   const field = system?.[path];
+  // オン/オフの特性(isFullAuto など)は 1/0。効果込みの値(<名前>Total)があればそれ
+  if (typeof field === "boolean" || typeof system?.[`${path}Total`] === "boolean") return readFlag(system, path) ? 1 : 0;
   if (field && typeof field === "object") {
+    // 「ー」の欄は、どの数の条件にも当てはまらない
+    if (field.mode === "none") return NaN;
     if (typeof field.total === "number") return field.total;
     if (typeof field.value === "number") return field.value;
     return NaN;
