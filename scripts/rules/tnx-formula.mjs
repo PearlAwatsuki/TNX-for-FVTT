@@ -321,10 +321,13 @@ export function createEffectBonusEvaluator(actor, { result = null, target = null
  * @param {Record<string,string>|null} [dictNames] 辞典フォールバック名
  * @param {Actor|null} [target] 攻撃対象(ダメージ修正で `@target.*` を参照する場合。判定では null)
  * @param {object|null} [bearer] 用途の親アイテム(`@item.self` を式で参照可にする)
+ * @param {{withReferences?: boolean, when?: (text: string, row: object) => boolean}} [options]
+ *   when=行の条件(row.when。武器の欄の「条件」。効果のキーの [ ] の中と同じ書き方)の確かめ方。判定・ダメージの
+ *   文脈を持つ呼ぶ側が渡す。渡されなければ、条件のある行は乗らない(文脈の無いところの効果の条件と同じ)
  * @returns {Promise<{total:number, sources:Array<{name:string, value:number, note?:string}>}>}
- *   note=対象条件で無効化された理由(あれば。表示側が名前と併せて出す)
+ *   note=対象条件・行の条件で無効化された理由(あれば。表示側が名前と併せて出す)
  */
-export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false } = {}) {
+export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false, when = null } = {}) {
     let total = 0;
     const sources = [];
     const data = buildFormulaData(actor, result, bearer, target); // @item/@target は全行で共通
@@ -335,6 +338,11 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
         // label=そのまま表示する固定ラベル(システム供給の行・例=登場判定の危険値)。
         // source=識別キー(逆引きした現在名で帰属)
         const name = row?.label || resolveItemNameByKey(actor, row?.source, dictNames) || "用途";
+        const text = String(row?.when ?? "").trim();
+        if (text && !(when?.(text, row) === true)) {
+            sources.push({ name, value: 0, note: "条件に合わない" });
+            continue;
+        }
         if (!targetConditionApplies(row?.targetCondition, condCtx)) {
             // 無効化された行は落とさず 0 で残し、理由を note に添える(表示側が名前と組んで出す)
             const keyLabel = await conditionKeyLabel(row?.targetCondition, target, actor, dictNames);

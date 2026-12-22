@@ -31,11 +31,11 @@ import { ghostCanInteract, preparedVehicle, targetsIncludeVehicleCrew } from "..
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, actorCardValueOverride, readFlag, skillStyleKeys, gatherConditionalUseBlocks } from '../data/item/helpers.mjs';
+import { gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, actorCardValueOverride, readFlag, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet } from '../data/item/helpers.mjs';
 import { actorSuitChangeSource } from '../rules/suit-change.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
-import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, moveActionBlockedBy } from '../rules/conditions.mjs';
+import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, preparedOutfitDescriptors, moveActionBlockedBy } from '../rules/conditions.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
 import { getUserFlagData } from '../core/user-flag-schema.mjs';
@@ -208,6 +208,11 @@ export class TnxCheckFlow {
             const warns = gatherSkillUseWarnings(conds, skillKeys, [...gatherEffectUseBlocks(actor.effects), ...gatherConditionalUseBlocks(actor)]);
             if (warns.length) return `「${warns.join("」「")}」により、使おうとした技能は使用できません。`;
         }
+        // 武器の効果の「この条件のとき使えない」(タイガーハウル)。攻撃の武器と受けの武器
+        const weaponIds = context?.attack?.attackWeaponIds
+            ?? (context?.reaction?.parryWeapons ?? []).filter(w => !w.unarmed).map(w => w.itemId);
+        const weaponWarns = weaponUseBlockNames(actor, weaponIds);
+        if (weaponWarns.length) return `「${weaponWarns.join("」「")}」により、使おうとした武器は使用できません。`;
         if (context?.type === "abilityCheck") {
             const block = getCheckBlock(conds, { upward: true, ability: SUIT_TO_ABILITY[context.validSuits?.[0]] });
             if (block.blocked) return `「${block.by}」により、その能力値を使う判定はできません。`;
@@ -975,17 +980,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const jammers = (conditions ?? []).filter(c => c.active && c.kind === "interference");
         if (!jammers.length) return null;
         const n = Math.max(...jammers.map(c => c.magnitude || 0));
-        const prepared = [];
-        for (const item of (actor.items ?? [])) {
-            const s = item.system;
-            if (!s || !(s.isPrepared === true || readFlag(s, "noPrepareRequired"))) continue; // 準備中(または準備不要=部位「-」)のみ
-            const hack = s.hack?.mode === "value" ? (s.hack.total ?? s.hack.value ?? null) : null;
-            prepared.push({
-                majorCategory: s.majorCategory, minorCategory: s.minorCategory,
-                additionalCategories: s.additionalCategories,
-                hack, identKey: s.identificationKey,
-            });
-        }
+        // 準備中(または準備不要=部位「-」)のアウトフィット。コンバインした2つは1つとして数える
+        const prepared = preparedOutfitDescriptors(actor.items ?? []);
         const penalty = computeJammingPenalty(n, prepared, { isGhost: actor.system?.isGhost === true });
         if (!penalty) return null;
         return { name: jammers.find(c => c.name)?.name || "電子妨害", value: -penalty };
@@ -1221,7 +1217,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 checkInfo.sources.push({ ...self, name: `判定ボーナス（${self.name}）` });
             }
             if (ctx.checkBonuses?.length) {
-                const { total, sources } = await evaluateBonusRows(ctx.checkBonuses, actor, partial, null, null, parentItem, { withReferences: true });
+                // 武器の欄の「条件」は、効果の条件と同じくこの判定の文脈で確かめる(self.* は武器の持ち主)
+                const checkContext = TnxCheckFlow._checkContext(actor, ctx);
+                const when = (text, row) => conditionTextMet(text, { bearer: actor.items.get(row.origin?.itemId) ?? actor }, checkContext);
+                const { total, sources } = await evaluateBonusRows(ctx.checkBonuses, actor, partial, null, null, parentItem, { withReferences: true, when });
                 checkBonus += total;
                 for (const s of sources) checkInfo.sources.push({ ...s, name: `判定ボーナス（${s.name}）` });
             }

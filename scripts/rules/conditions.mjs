@@ -15,6 +15,8 @@ import { buildDamageStates, getDamageChartValue } from "../data/damage-chart.mjs
 import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, evalEffectConditions,
   WET_IDENT_KEY, isWetIdentKey, isWetActor } from "../data/item/helpers.mjs";
 import { conditionNeedsDraw } from "./condition-resolution.mjs";
+import { applyChangeOps } from "./ae-change-types.mjs";
+import { combinedValueItems } from "./combine-values.mjs";
 import { outfitClassifications } from "../data/item/outfit-categories.mjs";
 
 
@@ -202,6 +204,8 @@ export function readConditions(effect) {
 /**
  * 付ける状態の強度に、与える側(system.condition.dealt.<種別>)と受ける側(system.condition.taken.<種別>)の
  * 加算を足したデータを返す。強度の欄がある種別だけ。結果は0未満にしない。
+ * ダウングレード・アップグレード・上書きの行は、もとの強度に加算を足した後の値に効く
+ * (PPスキン「邪毒の強度に－1(最低1)」＝加算 -1 とアップグレード 1)。
  * 数字がまだ決まっていない状態(カードを引いて決める衰弱)には足さない。元のデータは書き換えない。
  * @param {object} data 付ける効果のデータ
  * @param {{dealt?:Array<object>, taken?:Array<object>, evaluateDealt?:Function, evaluateTaken?:Function}} buffs
@@ -209,14 +213,16 @@ export function readConditions(effect) {
  * @returns {object}
  */
 export function applyConditionMagnitudeMods(data, { dealt = [], taken = [], evaluateDealt = Number, evaluateTaken = Number } = {}) {
-  const sum = rows => rows.reduce((s, r) => s + (Number(r.value) || 0), 0);
+  const sum = rows => rows.reduce((s, r) => s + (r.finalRule ? 0 : (Number(r.value) || 0)), 0);
   let copy = null;
   for (const kind of getConditionKinds(data)) {
     const def = CONDITION_KINDS[kind];
     if (!def?.magnitudeField || def.fixedMagnitude !== undefined) continue;
-    const delta = sum(gatherConditionMagnitudeSources(dealt, "conditionDealt", kind, evaluateDealt))
-      + sum(gatherConditionMagnitudeSources(taken, "conditionTaken", kind, evaluateTaken));
-    if (!delta) continue;
+    const rows = [...gatherConditionMagnitudeSources(dealt, "conditionDealt", kind, evaluateDealt),
+      ...gatherConditionMagnitudeSources(taken, "conditionTaken", kind, evaluateTaken)];
+    const delta = sum(rows);
+    const finalRules = rows.filter(r => r.finalRule).map(r => r.finalRule);
+    if (!delta && !finalRules.length) continue;
     const f = data.flags?.[SYSTEM_ID] ?? {};
     const v = f.conditions?.[kind] ?? {};
     const base = Number(v.magnitude ?? f.magnitude ?? 0) || 0;
@@ -224,7 +230,8 @@ export function applyConditionMagnitudeMods(data, { dealt = [], taken = [], eval
     copy ??= (globalThis.foundry?.utils?.deepClone ?? structuredClone)(data);
     copy.flags ??= {};
     const cf = copy.flags[SYSTEM_ID] ??= {};
-    cf.conditions = { ...(cf.conditions ?? {}), [kind]: { ...(cf.conditions?.[kind] ?? {}), magnitude: Math.max(0, base + delta) } };
+    cf.conditions = { ...(cf.conditions ?? {}), [kind]: { ...(cf.conditions?.[kind] ?? {}),
+      magnitude: Math.max(0, applyChangeOps(base + delta, finalRules)) } };
   }
   return copy ?? data;
 }
@@ -656,6 +663,30 @@ const JAMMING_MAJOR = ["weapon", "cyberware", "tron"];
 const JAMMING_MINOR = ["armorGear", "psychoApp"];
 // ウェットの識別キーと判定は helpers.mjs(修正の行の条件 self.wet も読む)
 export { WET_IDENT_KEY, isWetActor };
+
+/**
+ * 電子妨害で数える、準備しているアウトフィット(準備の要らないものを含む)の記述子({@link computeJammingPenalty} の入力)。
+ * コンバインした2つは1つのアウトフィットとして数え、分類は両方、電制は高い方にする(準備は見た目の元)。
+ * @param {Iterable<{type?:string, uuid?:string, system:object}>} items キャラクターのアイテム
+ * @returns {Array<{majorCategory:?string, minorCategory:?string, additionalCategories:Array<object>, hack:?number, identKey:?string}>}
+ */
+export function preparedOutfitDescriptors(items) {
+  const out = [];
+  for (const item of combinedValueItems(items)) {
+    const s = item?.system;
+    if (!s || s.combineHidden === true) continue;
+    const noPrepare = typeof s.noPrepareRequiredTotal === "boolean" ? s.noPrepareRequiredTotal : s.noPrepareRequired === true;
+    if (!(s.isPrepared === true || noPrepare)) continue;
+    const hack = s.combinedHack !== undefined ? s.combinedHack
+      : s.hack?.mode === "value" ? (s.hack.total ?? s.hack.value ?? null) : null;
+    out.push({
+      majorCategory: s.majorCategory, minorCategory: s.minorCategory,
+      additionalCategories: s.combinedCategories ?? s.additionalCategories ?? [],
+      hack, identKey: s.identificationKey,
+    });
+  }
+  return out;
+}
 
 /**
  * 電子妨害(強度 n)による全(上方)判定へのマイナス量を算出する(正の値)。Conditions §3③。

@@ -56,6 +56,20 @@ describe("checkContextConditionsMet", () => {
         expect(checkContextConditionsMet(key, e, attackRecordContext({ attackTarget: "area" }))).toBe(true);
         expect(checkContextConditionsMet(key, e, attackRecordContext({ attackTarget: "areaSelect" }))).toBe(true);
     });
+    it("攻撃の対象が「範囲」か「範囲（選択）」(マズルフィンガー)", () => {
+        const e = eff("マズルフィンガー", "", 0, weapon);
+        const key = "system.check.physicalAttack[weapon.self==1;attack.area==1]";
+        expect(checkContextConditionsMet(key, e, { ...attackRecordContext({ attackTarget: "area" }), weaponIds: ["w1"] })).toBe(true);
+        expect(checkContextConditionsMet(key, e, { ...attackRecordContext({ attackTarget: "areaSelect" }), weaponIds: ["w1"] })).toBe(true);
+        expect(checkContextConditionsMet(key, e, { ...attackRecordContext({ attackTarget: "scene" }), weaponIds: ["w1"] })).toBe(false);
+        expect(checkContextConditionsMet(key, e, { ...attackRecordContext({ attackTarget: "single" }), weaponIds: ["w1"] })).toBe(false);
+    });
+    it("フルオート射撃の攻撃(ラトルスネーク)。攻撃の記録の attackFullAuto から読む", () => {
+        const e = eff("ラトルスネーク", "", 0, weapon);
+        const key = "system.check.physicalAttack[weapon.self==1;attack.fullAuto==1]";
+        expect(checkContextConditionsMet(key, e, { ...attackRecordContext({ attackFullAuto: true }), weaponIds: ["w1"] })).toBe(true);
+        expect(checkContextConditionsMet(key, e, { ...attackRecordContext({ attackFullAuto: false }), weaponIds: ["w1"] })).toBe(false);
+    });
     it("スタン攻撃の宣言はダメージカードの記録(stun)からも読む", () => {
         const e = eff("x", "", 0);
         expect(checkContextConditionsMet("system.damage.taken[stun.declared==1]", e, attackRecordContext({ stun: true }))).toBe(true);

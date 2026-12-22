@@ -11,11 +11,13 @@
  *   行ごとに持つのは、ベーシックフレーム(片腕／片脚の選択候補)のように、使う行で置き換える部位が違うため。
  * - 装備先(equipChoices)を選ばなかったアウトフィットは、生身の部位を先に使う。生身が
  *   空いていなければ、プルダウンで上にある方(アイテムの並び順)から空いている部位を使う。
- * - 2つ以上を使う部位(両手持ち=片手持ち2)は、同じ順で選んだ部位すべてを使う。
+ * - 2つ以上を使う部位(両手持ち=片手持ち2)は、同じ順で選んだ部位すべてを使う。装備先を選べば、
+ *   その部位を先に使い、残りを生身→プルダウンの順で使う。
  * - 装備先のプルダウンの表記: 生身は部位名だけ、ほかは「片手持ち（グリフォン）」。
  *   同じアウトフィット(識別キーが同じ)の分は1つにまとめ、生身が残っていなければ部位名だけの
- *   選択肢は出さない。両手持ちのように2つ以上を使う部位は、使う部位の名前を並べた1つだけ
- *   (「両手持ち（ロングボウ・グリフォン）」)。
+ *   選択肢は出さない。両手持ちのように2つ以上を使う部位は、使う部位の名前を並べる
+ *   (「両手持ち（ロングボウ・グリフォン）」)。使う先が使う数より多い(片手持ちが3つ以上)ときだけ、
+ *   どれを先に使うかの選択肢が分かれる。
  * 部位の数そのものは変わらない(占有の計算は computePartOccupancy のまま)。
  */
 
@@ -126,8 +128,8 @@ export function planPartUnits({ slots = [], addedSources = [], outfits = [] } = 
         for (const r of added.filter(r => r?.relation === "and")) push(String(r.key ?? "").trim(), "", Math.max(0, Number(r.slots) || 0));
         return refs;
     };
-    const choiceOf = (o, ref) => ref.alias ? ""
-        : String((o.equipChoices ?? []).find(c => String(c?.key ?? "").trim() === ref.choiceKey)?.choice ?? "").trim();
+    const choiceOf = (o, ref) =>
+        String((o.equipChoices ?? []).find(c => String(c?.key ?? "").trim() === ref.choiceKey)?.choice ?? "").trim();
 
     const assignments = {};
     /** 選んだ装備先を先に、無ければ生身→プルダウンの順で空いている部位を使う */
@@ -189,12 +191,25 @@ export function planPartUnits({ slots = [], addedSources = [], outfits = [] } = 
             choices[token].push({ value, label: unit.origin === "body" ? def.label : `${def.label}（${unit.name}）` });
         }
     }
+    // 2つ以上を使う部位: 使う先の部位のどれを先に使うか(その部位の選択肢の値)ごとに、使う部位の名前を
+    // 並べる。使う先が使う数より多い(片手持ちが3つ以上)ときだけ選ぶ余地がある
     for (const [token, alias] of aliases) {
         const target = resolve(alias.targetKey, alias.targetPart);
         if (!real.has(target)) continue;
-        const used = [...(units.get(target) ?? [])].sort(byRank).slice(0, alias.targetCount);
-        const names = [...new Set(used.filter(u => u.origin !== "body").map(u => u.name))];
-        choices[token] = [{ value: "", label: names.length ? `${alias.label}（${names.join("・")}）` : alias.label }];
+        const all = [...(units.get(target) ?? [])].sort(byRank);
+        const labelFor = (choice) => {
+            const ordered = choice ? [...all.filter(u => groupOf(u) === choice), ...all.filter(u => groupOf(u) !== choice)] : all;
+            const names = [...new Set(ordered.slice(0, alias.targetCount).filter(u => u.origin !== "body").map(u => u.name))];
+            return names.length ? `${alias.label}（${names.join("・")}）` : alias.label;
+        };
+        const options = [];
+        if (all.length > alias.targetCount) {
+            for (const value of new Set(all.map(groupOf))) {
+                const label = labelFor(value);
+                if (!options.some(o => o.label === label)) options.push({ value, label });
+            }
+        }
+        choices[token] = options.length >= 2 ? options : [{ value: "", label: labelFor("") }];
     }
 
     const equippedBy = {};

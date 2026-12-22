@@ -531,6 +531,8 @@ export function checkChangeMatches(key, criteria) {
  * - bounty.used: この判定で報酬点を使った
  * - stun.declared: この攻撃でスタン攻撃を宣言した
  * - attack.single: この攻撃(受ける側では相手の攻撃)の対象が「単体」
+ * - attack.area: この攻撃の対象が「範囲」か「範囲（選択）」(マズルフィンガー)
+ * - attack.fullAuto: この攻撃がフルオート射撃(用途の消費先に「使用武器（フルオート射撃）」がある。ラトルスネーク)
  * - attack.vehicleCrew: この攻撃の対象に、ヴィークルの乗員(操縦者か同乗者)が一人でもいる。攻撃の判定で見る
  *   (ガーンデーヴァ＝乗員がいなければ－5。targetsIncludeVehicleCrew)
  * - covering.self: このダメージをカバーで代わりに受けていて、そのカバーの判定にこの効果を持つ技能を組み合わせた
@@ -876,6 +878,8 @@ function checkContextValue(path, eff, context) {
   if (head === "bounty" && name === "used") return yes(context.bountyUsed === true);
   if (head === "stun" && name === "declared") return yes(context.stunDeclared === true);
   if (head === "attack" && name === "single") return yes(context.attackTarget === "single");
+  if (head === "attack" && name === "area") return yes(context.attackTarget === "area" || context.attackTarget === "areaSelect");
+  if (head === "attack" && name === "fullAuto") return yes(context.attackFullAuto === true);
   if (head === "attack" && name === "vehicleCrew") return yes(context.vehicleCrew === true);
   if (head === "covering" && name === "self") return yes(!!eff?.bearer?.id && (context.coverItemIds ?? []).includes(eff.bearer.id));
   if (head === "effect" && name) return yes(actorUnderEffectFrom(bearerActor(eff), name));
@@ -966,6 +970,30 @@ export function gatherConditionalUseBlocks(actor) {
 }
 
 /**
+ * 判定で使う武器(攻撃の武器・受けの武器)のうち、効果の「この条件のとき使えない」(flags.unusableWhen)が
+ * 今当てはまるものの効果の名前。タイガーハウル＝「部位：片腕」のサイバーウェアを準備していない限り使用できない
+ * (self.prepared.cat.cyberware.part.one-arm==0)。
+ * @param {?Actor} actor
+ * @param {string[]} weaponIds 使う武器のアイテム id
+ * @returns {string[]}
+ */
+export function weaponUseBlockNames(actor, weaponIds) {
+  const ids = new Set(weaponIds ?? []);
+  if (!ids.size) return [];
+  const out = [];
+  for (const item of (actor?.items ?? [])) {
+    if (!ids.has(item?.id)) continue;
+    for (const e of (item.effects ?? [])) {
+      if (!e || e.disabled === true || e.active === false) continue;
+      const text = e.flags?.[SYSTEM_ID]?.unusableWhen;
+      if (!text || !String(text).trim()) continue;
+      if (conditionTextMet(text, { bearer: item }, null)) out.push(e.name || item.name || "(無名効果)");
+    }
+  }
+  return out;
+}
+
+/**
  * キャラクターの防御力への加算(system.characterDefence.<S|P|I>)のうち、攻撃の条件を持つもの
  * (バーチャルアーマー＝weapon.hack==1)を、この攻撃の文脈で集める。条件の無いもの・キャラクターの状態だけの
  * 条件のものはキャラクターの値(system.characterDefence)に入っているので足さない。
@@ -1012,7 +1040,7 @@ function contextConditionsMet(conditions, eff, context) {
  * 攻撃の記録(攻撃カード・ダメージカードのフラグ)から、修正の行の条件に使う文脈を作る。
  * @param {?object} rec attackSkillKeys / attackWeaponIds / attackWeaponLaser / attackWeaponFlesh / attackWeaponHack /
  *   stunDeclared(攻撃カード)・stun(ダメージカード) / attackTarget / attackSkillStyles を持つ記録
- * @returns {{skillKeys:string[], skillStyles:string[], weaponIds:string[], weaponLaser:boolean, weaponFlesh:boolean, stunDeclared:boolean, attackTarget:string}}
+ * @returns {{skillKeys:string[], skillStyles:string[], weaponIds:string[], weaponLaser:boolean, weaponFlesh:boolean, stunDeclared:boolean, attackTarget:string, attackFullAuto:boolean}}
  */
 export function attackRecordContext(rec) {
   return {
@@ -1024,6 +1052,7 @@ export function attackRecordContext(rec) {
     weaponHack: rec?.attackWeaponHack === true,
     stunDeclared: rec?.stunDeclared === true || rec?.stun === true,
     attackTarget: rec?.attackTarget ?? "",
+    attackFullAuto: rec?.attackFullAuto === true,
   };
 }
 
@@ -1055,7 +1084,7 @@ export function gatherUsesFreeKeys(effects, context = null) {
   return out;
 }
 
-function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue = Number, context = null } = {}) {
+function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue = Number, context = null, settle = true } = {}) {
   // 同じ元AE IDの二重適用を禁止する。表示名では照合しない。
   // 1つの効果から1回の判定(またはダメージの算出)が受ける修正は1回分。「重複可」の無い効果は、当たった行のうち
   // 最も効果の大きい1行だけを採る(技能を組み合わせても1回の判定)。同一 identity(同名効果)の
@@ -1121,8 +1150,9 @@ function _gatherBonusSources(effects, predicate, { pick = "max", evaluateValue =
   }
   const entries = applyStackCaps([...byIdentity.values(), ...stackables], caps);
   if (!ruleRows.length) return entries;
-  // 式の内訳を持つ経路は、重複を除いた後(selectFormulaContributions)で合計に効かせる
-  if (evaluateValue.describe) return [...entries, ...ruleRows];
+  // 式の内訳を持つ経路は、重複を除いた後(selectFormulaContributions)で合計に効かせる。
+  // settle=false(BSの強度)は、もとの値に足した後で呼び出し側が効かせる
+  if (evaluateValue.describe || !settle) return [...entries, ...ruleRows];
   // それ以外はここで合計に効かせ、合計との差を規則の行に入れる(変わらなければ行を出さない)
   return settleFinalRuleRows([...entries, ...ruleRows]).filter(r => !r.finalRule || r.value !== 0);
 }
@@ -1298,17 +1328,27 @@ export function skillStyleKeys(skills) {
 }
 
 /**
- * 自分がパリーしたときの受け値への加算(system.guard.parry)の寄与一覧。受け手の effects から集計する。
- * @param {Array<object>} effects 受け手の effects(正規形・{@link collectActorEffectBuffs})
- * @returns {Array<{name:string, value:number}>}
+ * 与える・受けるBSの強度への修正(system.condition.dealt|taken.<種別>)の寄与一覧。
+ * ダウングレード・アップグレード・上書きの行は、修正の合計でなく、もとの強度に足した後の値に効くので、
+ * 合計に効かせずに finalRule を持つ行のまま返す(applyConditionMagnitudeMods が効かせる。PPスキン「最低1」)。
+ * @param {Array<object>} effects effects(正規形・{@link collectActorEffectBuffs})
+ * @param {"conditionDealt"|"conditionTaken"} scope
+ * @param {string} kind BSの種別
+ * @param {Function} [evaluateValue]
+ * @returns {Array<{name:string, value:number, finalRule?:object}>}
  */
 export function gatherConditionMagnitudeSources(effects, scope, kind, evaluateValue = Number) {
   return _gatherBonusSources(effects, (key) => {
     const p = parseEffectTargetKey(key);
     return p?.scope === scope && p.selector === kind;
-  }, { evaluateValue });
+  }, { evaluateValue, settle: false });
 }
 
+/**
+ * 自分がパリーしたときの受け値への加算(system.guard.parry)の寄与一覧。受け手の effects から集計する。
+ * @param {Array<object>} effects 受け手の effects(正規形・{@link collectActorEffectBuffs})
+ * @returns {Array<{name:string, value:number}>}
+ */
 export function gatherParryGuardSources(effects, evaluateValue = Number, context = null) {
   return _gatherBonusSources(effects, (key) => parseEffectTargetKey(key)?.scope === "parryGuard", { evaluateValue, context });
 }
@@ -1474,6 +1514,22 @@ export function itemChangeTargets(parsed, item) {
 }
 
 /**
+ * 乗せる先が、効果を持つアイテムとコンバインしているか(自身を含む。条件 combine・マイティシルエット
+ * 「この防具をコンバインした場合、コンバイン後の防具の制御値修正に＋1」)。コンバイナーが動いていなければ
+ * コンバインしていない(持ち主が分からないときは combineGroupId だけで見る)。
+ * @param {object} targetItem
+ * @param {?object} bearer 効果を持つアイテム
+ * @returns {boolean}
+ */
+function combinedWithBearer(targetItem, bearer) {
+  const group = bearer?.system?.combineGroupId;
+  if (!group) return false;
+  const combiner = bearer?.actor?.items?.get?.(group);
+  if (bearer?.actor && combiner?.system?.isCombineActive !== true) return false;
+  return targetItem?.id === bearer.id || targetItem?.system?.combineGroupId === group;
+}
+
+/**
  * 効果が、アイテムへ写す元になるか(source)と、自動で写すか(auto)。
  * 写したコピー・アイテムに付いた付与コピーは写す元にならない。用途でキャラクターに付けた付与コピーは、
  * その場で効いている効果なので、自動適用の設定に関わらず写す元にする(ゾーンキャッスル「シーンの間、
@@ -1531,7 +1587,8 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       if (!["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
     } else if (!itemChangeTargets(parsed, targetItem)) continue;
     // キーの条件は写した先のキーに残し、乗せる先の値で毎回見る。source(乗せる先が効果を持つアイテム
-    // 自身か)だけは、ここで見て写した先には残さない
+    // 自身か)・combine(乗せる先が効果を持つアイテムとコンバインしているか。自身を含む)だけは、
+    // 効果を持つアイテムと比べるので、ここで見て写した先には残さない
     const kept = [];
     let sourceMet = true;
     for (const raw of String(c.key ?? "").match(/\[([^\]]*)\]/)?.[1]?.split(";") ?? []) {
@@ -1540,6 +1597,10 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       const [cond] = parseEffectConditions(text);
       if (cond?.path === "source") {
         if (!compareCondition(targetItem.id === bearer?.id ? 1 : 0, cond.op, cond.value)) sourceMet = false;
+        continue;
+      }
+      if (cond?.path === "combine") {
+        if (!compareCondition(combinedWithBearer(targetItem, bearer) ? 1 : 0, cond.op, cond.value)) sourceMet = false;
         continue;
       }
       kept.push(text);

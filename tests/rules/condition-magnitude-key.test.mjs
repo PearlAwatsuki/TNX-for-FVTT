@@ -40,6 +40,23 @@ describe("system.condition.dealt / taken.<種別>", () => {
         applyConditionMagnitudeMods(data, { dealt: [buff("テクノマンサー", "system.condition.dealt.interference", 1)] });
         expect(magOf(data)).toBe(2);
     });
+    it("受ける強度のアップグレードは、足した後の強度に効く(PPスキン: 邪毒の強度に－1・最低1)", () => {
+        const poison = (magnitude) => ({ name: "邪毒", statuses: ["poison"],
+            flags: { [SYS]: { conditionKind: "poison", conditions: { poison: { magnitude } } } } });
+        const ppSkin = { identity: "PPスキン", name: "PPスキン", active: true, changes: [
+            { key: "system.condition.taken.poison", type: "add", value: "-1" },
+            { key: "system.condition.taken.poison", type: "upgrade", value: "1" }] };
+        const mag = (data) => data.flags[SYS].conditions.poison.magnitude;
+        expect(mag(applyConditionMagnitudeMods(poison(1), { taken: [ppSkin] }))).toBe(1);
+        expect(mag(applyConditionMagnitudeMods(poison(3), { taken: [ppSkin] }))).toBe(2);
+    });
+    it("与える強度のダウングレードも、足した後の強度に効く", () => {
+        const cap = { identity: "上限", name: "上限", active: true, changes: [
+            { key: "system.condition.dealt.interference", type: "add", value: "3" },
+            { key: "system.condition.dealt.interference", type: "downgrade", value: "4" }] };
+        expect(magOf(applyConditionMagnitudeMods(jamming(2), { dealt: [cap] }))).toBe(4);
+        expect(magOf(applyConditionMagnitudeMods(jamming(5), { dealt: [cap] }))).toBe(4);
+    });
     it("数字がまだ決まっていない衰弱(カードで決める)には足さない", () => {
         const weak = { name: "衰弱", statuses: ["weakness"], flags: { [SYS]: { conditionKind: "weakness" } } };
         const out = applyConditionMagnitudeMods(weak, { dealt: [buff("x", "system.condition.dealt.weakness", 1)] });

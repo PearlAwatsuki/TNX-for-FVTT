@@ -363,7 +363,9 @@ export function registerItemTransferHooks() {
         const sys = changed?.system ?? {};
         // 部位(行の置き換える部位を含む)・装備先の変更は、置き換えた部位に準備したものへの転送を変える
         if (!["parentItemId", "isPrepared", "identificationKey", "majorCategory", "minorCategory", "additionalCategories",
-            "part", "partOrChoice", "partAltChoice", "equipChoices"].some(k => k in sys)) return;
+            "part", "partOrChoice", "partAltChoice", "equipChoices",
+            // コンバインした・解いた: コンバインの相手に乗せる効果(条件 combine)が変わる
+            "combineGroupId", "isCombineActive", "combine"].some(k => k in sys)) return;
         for (const e of actor.effects) await materializeItemTransfers(actor, e, actor);
         for (const it of actor.items) {
             for (const e of it.effects) await materializeItemTransfers(actor, e, it);

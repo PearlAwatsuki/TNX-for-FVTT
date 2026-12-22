@@ -172,6 +172,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // AE(system.uses.max)は下の適用パスで実効値 uses.maxTotal へ着地する
     computeUsesMaxTotalForActor(this.parent);
     this._applyEffectBuffs();
+    this._settleOutfitAggregates();
     this._applyConditionControlPenalty();
     for (const key of ABILITY_KEYS) {
       this[key].total        = Math.max(0, this[key].total);
@@ -551,6 +552,25 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.outfitMod.life    = 0;
     this.outfitMod.mundane = 0;
     this.appearanceModifier = appearance;
+  }
+
+  /**
+   * 効果を当てたあとで、アウトフィットの合計を数え直す。アウトフィットの制・CS 修正・危険値を変える効果
+   * (マイティシルエット・メンテナンスピット・社支給武器など)は、効果を当てる段(_applyEffectBuffs)で
+   * アイテムの total に乗るため、その前に数えた合計(_prepareOutfitAggregates)には入っていない。
+   * 増えた分・減った分だけを、合計と、それを足した能力値の制御値・CS へ足す。
+   */
+  _settleOutfitAggregates() {
+    const before = { ...this.outfitMod };
+    this._prepareOutfitAggregates();
+    const dControl = (this.outfitMod.control ?? 0) - (before.control ?? 0);
+    if (dControl) for (const key of ABILITY_KEYS) this[key].totalControl += dControl;
+    const dCombatSpeed = ((this.outfitMod.combatSpeed ?? 0) + (this.outfitMod.combatSpeedGhostIgnorable ?? 0))
+      - ((before.combatSpeed ?? 0) + (before.combatSpeedGhostIgnorable ?? 0));
+    if (this.combatSpeed) {
+      if (dCombatSpeed) this.combatSpeed.baseTotal = (this.combatSpeed.baseTotal ?? 0) + dCombatSpeed;
+      if ("ghostIgnorable" in this.combatSpeed) this.combatSpeed.ghostIgnorable = this.outfitMod.combatSpeedGhostIgnorable ?? 0;
+    }
   }
 
   /**

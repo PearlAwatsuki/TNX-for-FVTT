@@ -3,7 +3,7 @@ import "../setup.mjs";
 
 // 準備しているアイテム・取得している技能を数えて、式や条件で読む(一覧 B-2)
 const { countPreparedOutfits, countSkills, partSlotCount, countOthersInCut, checkContextConditionsMet, evalEffectConditions,
-    parseEffectTargetKey, gatherControlAgainstSources, gatherConditionalUseBlocks } = await import("../../scripts/data/item/helpers.mjs");
+    parseEffectTargetKey, gatherControlAgainstSources, gatherConditionalUseBlocks, weaponUseBlockNames } = await import("../../scripts/data/item/helpers.mjs");
 const { SYSTEM_ID } = await import("../../scripts/constants.mjs");
 const { buildFormulaData } = await import("../../scripts/rules/tnx-formula.mjs");
 
@@ -205,6 +205,25 @@ describe("ヴィークルを準備している間のみ使用できる技能(〈
         expect(gatherConditionalUseBlocks(makeActor({ items: [heavyFight(), outfit({ type: "vehicle", major: "vehicle" })] }))).toEqual([]);
         expect(gatherConditionalUseBlocks(makeActor({ items: [heavyFight(), outfit({ type: "vehicle", major: "vehicle", prepared: false })] })))
             .toHaveLength(1);
+    });
+});
+
+describe("「部位：片腕」のサイバーウェアを準備していない限り使用できない武器(タイガーハウル)", () => {
+    const tigerHowl = () => ({ ...outfit({ key: "tiger_howl", type: "weapon", major: "weapon", minor: "ranged" }),
+        effects: [{ name: "タイガーハウル（「部位：片腕」のサイバーウェアを準備していない限り使用できない）",
+            disabled: false, active: true, flags: { [SYSTEM_ID]: { unusableWhen: "self.prepared.cat.cyberware.part.one-arm==0" } } }] });
+    it("使う武器の名前と理由を返す", () => {
+        const th = tigerHowl();
+        expect(weaponUseBlockNames(makeActor({ items: [th] }), [th.id])).toEqual([th.effects[0].name]);
+    });
+    it("片腕のサイバーウェアを準備していれば使える。両腕・準備していないものは数えない", () => {
+        const th = tigerHowl();
+        expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["one-arm"] })] }), [th.id])).toEqual([]);
+        expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["two-arms"] })] }), [th.id])).toHaveLength(1);
+        expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["one-arm"], prepared: false })] }), [th.id])).toHaveLength(1);
+    });
+    it("使わない武器の条件は見ない", () => {
+        expect(weaponUseBlockNames(makeActor({ items: [tigerHowl()] }), [])).toEqual([]);
     });
 });
 

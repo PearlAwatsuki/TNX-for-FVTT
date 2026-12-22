@@ -8,6 +8,7 @@
  */
 
 import { getMinorCategoryLabel, getMajorCategoryLabel, isMajorLevelSlotMajor } from "../data/item/outfit-categories.mjs";
+import { pickCombineSource } from "../rules/combine-values.mjs";
 import { formatWeaponRangeLabel, attackLabel } from "../ui/outfit-view.mjs";
 import { selectedPartRows, partIsOptional } from "../data/item/part-helpers.mjs";
 import { formatPartDesignation, joinPartDesignations, computePartOccupancy, computeHostOccupancy, resolvePartRowsForDisplay, resolvePartAdditions, OUTFIT_NAME_SLOT_KIND } from "../data/item/part-helpers.mjs";
@@ -190,8 +191,9 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
     const appearIs1 = csys.combine.appearance !== "2";
     const appearSys = appearIs1 ? s1sys : s2sys;
 
-    /** params[paramKey] に従って source1 または source2 の system を返す */
-    const chosenSys = (paramKey) => (params[paramKey] === "2" ? s2sys : s1sys);
+    /** パラメータを採るコンバイン元の system。両方に欄があれば params[paramKey] で選んだ方、
+     *  片方にしか欄が無ければある方(ルール「片方にしかなければそのまま適用」・pickCombineSource) */
+    const chosenSys = (paramKey) => (pickCombineSource(s1sys, s2sys, paramKey, params[paramKey]) === "2" ? s2sys : s1sys);
 
     // {mode,value,effectMod} の実効値。_computeColValue と同じ規約
     // (表示は AE 込み実効値・編集入力は base のまま)。素値 .value を読むとコンバイン行に AE が乗らない

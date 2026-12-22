@@ -83,8 +83,8 @@ export function deriveUsageSettings(usage, parent, getItem = () => null, options
  * @param {{id:string, type?:string, system?:object}} parent 用途の親
  * @param {(id: string) => ?object} [getItem] 参加技能の解決(アクター所持・辞典)
  * @param {{weapons?: object[]}} [options] weapons=この用途の使用武器(usageWeaponItems)。武器の「判定修正」
- *   「ダメージ修正」の欄を修正行として加える。判定修正は使用武器のある用途(攻撃・パリー)の判定に、
- *   ダメージ修正は攻撃の用途だけに乗る
+ *   「ダメージ修正」の欄を修正行として加える。判定修正は攻撃の判定に(パリーの判定には「パリーの判定にも
+ *   加える」武器だけ)、ダメージ修正は攻撃の用途だけに乗る
  */
 export function resolveUsageSettings(usage, parent, getItem = () => null, { weapons = [], weaponOptions = [] } = {}) {
     const local = copy(usage.usageSettingsInput ?? usage);
@@ -139,6 +139,9 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
         for (const self of ["checkBonusSelf", "damageBonusSelf"]) {
             const damage = self === "damageBonusSelf";
             if (damage && (reaction || !isAttackType(local.type))) continue;
+            // 判定修正は攻撃の判定に乗る。パリーの判定には「パリーの判定にも加える」武器だけ
+            // (本文が「この武器による〈白兵〉の達成値」のストームレイド)
+            if (!damage && !isAttackType(local.type) && data.checkBonusSelfParry !== true) continue;
             const formula = String(data[self] ?? "").trim();
             if (!formula) continue;
             if (!source && /@item\.self\b/.test(formula)) {
@@ -147,9 +150,12 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
                 continue;
             }
             const resolved = formula.replace(/@item\.self\b/g, () => `@item.${source}`);
+            // 欄の「条件」(効果のキーの [ ] の中と同じ書き方)。判定・ダメージの評価で、その文脈で確かめる
+            const when = String(data[`${self}When`] ?? "").trim();
             contributions[damage ? "damageBonuses" : "checkBonuses"].push({ source, label: item.name ?? item.id,
                 formula: resolved, stackable: data[`${self}Stackable`] === true,
                 origin: { kind: "weapon", itemId: item.id, field: self },
+                ...(when ? { when } : {}),
                 ...(damage ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }),
                     categories: { physical: true, mental: false, social: false }, manual: false, skillKind: "" } : {}) });
         }

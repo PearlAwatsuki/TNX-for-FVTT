@@ -170,6 +170,21 @@ describe("evaluateBonusRows()（判定/ダメージの行を評価＋供給元�
     expect(total).toBe(0);
     expect(sources).toEqual([]);
   });
+
+  it("行の条件(when)は渡された確かめ方で見る。当てはまれば足し、当てはまらなければ 0 と理由で残す(武器の欄の条件)", async () => {
+    const rows = [{ formula: "2", label: "ナイトフォース", when: "attack.fullAuto==1" }, { formula: "1", label: "剣" }];
+    const met = await evaluateBonusRows(rows, actor, null, null, null, null, { when: () => true });
+    expect(met.total).toBe(3);
+    const unmet = await evaluateBonusRows(rows, actor, null, null, null, null, { when: (text, row) => text !== row.when });
+    expect(unmet.total).toBe(1);
+    expect(unmet.sources).toEqual([{ name: "ナイトフォース", value: 0, note: "条件に合わない" }, { name: "剣", value: 1 }]);
+  });
+
+  it("確かめ方が渡されないところでは、条件のある行は乗らない(効果の条件と同じ)", async () => {
+    const { total, sources } = await evaluateBonusRows([{ formula: "2", label: "ナイトフォース", when: "attack.fullAuto==1" }], actor);
+    expect(total).toBe(0);
+    expect(sources).toEqual([{ name: "ナイトフォース", value: 0, note: "条件に合わない" }]);
+  });
 });
 
 describe("evaluateSelfBonus()（用途自身の修正値・専用欄・親アイテム名で帰属）", () => {

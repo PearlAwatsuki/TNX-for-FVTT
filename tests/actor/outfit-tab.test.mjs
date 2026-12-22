@@ -107,8 +107,12 @@ describe("computeCombinedColValue()（コンバイン合成後の列の値）", 
     expect(computeCombinedColValue("guard", combiner({ guardValue: "1" }), s1, s2, null)).toBe("2");
   });
 
-  it("選んだ側が値を持たなければ「-」（もう一方の値を借りない）", () => {
-    expect(computeCombinedColValue("guard", combiner({ guardValue: "2" }), s1, src({}), null)).toBe("-");
+  it("片方にしか欄が無ければ、選択に関わらずある方の値（ルール「片方にしかなければそのまま適用」）", () => {
+    expect(computeCombinedColValue("guard", combiner({ guardValue: "2" }), s1, src({}), null)).toBe("2");
+    expect(computeCombinedColValue("control", combiner(), src({}), src({ controlMod: mv(-1) }), null)).toBe("-1");
+  });
+  it("両方に欄があれば、選んだ側が「-」でも選んだ側", () => {
+    expect(computeCombinedColValue("guard", combiner({ guardValue: "2" }), s1, src({ guardValue: { mode: "none", value: 0 } }), null)).toBe("-");
   });
 
   it("実効値(total)は合成行でも効く（AE がコンバイン行にだけ乗らない不具合の再発防止）", () => {

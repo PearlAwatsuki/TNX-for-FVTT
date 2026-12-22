@@ -198,6 +198,8 @@ export async function useAttack(item, usage) {
             stunDeclared: false,               // 判定ダイアログのトグルで宣言される
             // 修正の行の条件 attack.single: この攻撃の用途の「対象」(〈ファイアファイター〉)
             attackTarget: usage.target ?? "",
+            // 修正の行の条件 attack.fullAuto: 消費先に「使用武器（フルオート射撃）」がある用途の攻撃(ラトルスネーク)
+            attackFullAuto: (usage.consumeTargets ?? []).some(c => c?.itemId === "@weaponsFA"),
             skillLabel: base.skillLabel,
             usageName: usageDisplayName(usage, item.name),
             usageEffects: base.usageEffects,   // 付与効果ペイロード(null=効果なし)。攻撃カードのフラグへ

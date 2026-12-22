@@ -34,4 +34,15 @@ describe("ゴースト登場の実効状態", () => {
     };
     expect(aggregateDefence(vehicleDefenceItems(actor))).toEqual({ S: 3, P: 4, I: 5 });
   });
+
+  it("ゴースト登場中も、コンバインした全身義体2つ(ボディユニオン)は選んだ方の防御力を1つ分だけ足す", () => {
+    vi.stubGlobal("game", { actors: { contents: [] } });
+    const union = { id: "union", uuid: "Actor.a.Item.union", type: "combiner", system: { isCombineActive: true, isPrepared: false,
+      combine: { source1: "Actor.a.Item.body1", source2: "Actor.a.Item.body2", appearance: "1", params: { defence: "2" } } } };
+    const actor = {
+      system: { isGhost: true }, getFlag: () => true,
+      items: [outfit("body1", "cyborg", "fullCyborg", defence(3, 4, 5)), outfit("body2", "cyborg", "fullCyborg", defence(6, 6, 6)), union],
+    };
+    expect(aggregateDefence(vehicleDefenceItems(actor))).toEqual({ S: 6, P: 6, I: 6 });
+  });
 });

@@ -20,6 +20,7 @@
 
 import { readFlag } from "../data/item/helpers.mjs";
 import { applyChangeOps } from "./ae-change-types.mjs";
+import { combinedValueItems } from "./combine-values.mjs";
 
 /**
  * 種別ごとの防御力を集計する(戦闘タブの合計 combatDefenceTotal と同一・Foundry 非依存)。
@@ -31,7 +32,8 @@ import { applyChangeOps } from "./ae-change-types.mjs";
  */
 export function aggregateDefence(items) {
     const out = { S: 0, P: 0, I: 0 };
-    for (const i of (items ?? [])) {
+    // コンバインした2つは、選んだ方の防御力を1つ分だけ足す(準備は見た目の元)
+    for (const i of combinedValueItems(items)) {
         if (i.type !== "armor" && i.type !== "cyborg" && i.type !== "vehicle") continue;
         const s = i.system ?? {};
         if (!(s.isPrepared || readFlag(s, "noPrepareRequired"))) continue;

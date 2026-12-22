@@ -2,6 +2,7 @@
 import { planInvalidOutfitPreparation } from "../rules/outfit-preparation.mjs";
 import { runSerial } from "./serial-queue.mjs";
 import { isOutfitUnusable } from "../data/item/helpers.mjs";
+import { planCombinePreparationSync } from "../rules/combine-values.mjs";
 
 export async function reconcileOutfitPreparation(actor, preparedItemIds = []) {
     return runSerial(actor.uuid, async () => {
@@ -52,6 +53,49 @@ export function registerOutfitPreparationHooks() {
     Hooks.on("createItem", (item, options, userId) => {
         if (item.system?.isPrepared) schedule(item, options, userId, item.id);
     });
+    // コンバインした2つは1つのアウトフィット: 準備・携帯を変えた方に、もう一方を合わせる。
+    // コンバインした・見た目を変えたときは、もう一方を見た目の元に合わせる(planCombinePreparationSync)
+    Hooks.on("updateItem", (item, changed, _options, userId) => {
+        if (game.user.id !== userId || !item.actor) return;
+        const sys = changed.system ?? {};
+        const has = (key) => Object.hasOwn(sys, key) || Object.hasOwn(changed, `system.${key}`);
+        const relevant = item.type === "combiner"
+            ? ["isCombineActive", "combine"].some(has)
+            : !!item.system?.combineGroupId && ["isPrepared", "isCarrying", "combineGroupId"].some(has);
+        if (!relevant) return;
+        const updates = planCombinePreparationSync(item.actor.items, item);
+        if (updates.length) {
+            void item.actor.updateEmbeddedDocuments("Item", updates).catch(error =>
+                console.error("TNX | コンバイン元の準備をそろえられませんでした", error));
+        }
+    });
+    // 装備先のプルダウン(派生の partUnits.choices)は、同じキャラクターのほかのアウトフィットの準備・部位・
+    // 並びで変わる。変えたアイテム以外の、開いているアウトフィットのシートも描き直す
+    const refreshing = new Set();
+    const refreshOutfitSheets = (item) => {
+        const actor = item?.actor;
+        if (!actor || refreshing.has(actor.uuid)) return;
+        refreshing.add(actor.uuid);
+        setTimeout(() => {
+            refreshing.delete(actor.uuid);
+            for (const app of foundry.applications?.instances?.values() ?? []) {
+                const doc = app.document;
+                if (!app.rendered || doc?.documentName !== "Item" || doc === item || doc.parent !== actor) continue;
+                if (Array.isArray(doc.system?.part)) app.render();
+            }
+        }, 0);
+    };
+    Hooks.on("createItem", refreshOutfitSheets);
+    Hooks.on("deleteItem", refreshOutfitSheets);
+    Hooks.on("updateItem", refreshOutfitSheets);
+    // 部位を増やす効果(partSlotDeltas)の出し入れでも変わる
+    for (const hook of ["createActiveEffect", "deleteActiveEffect", "updateActiveEffect"]) {
+        Hooks.on(hook, (effect) => {
+            const parent = effect?.parent;
+            if (parent?.documentName === "Item") refreshOutfitSheets(parent);
+            else if (parent?.documentName === "Actor") refreshOutfitSheets({ actor: parent });
+        });
+    }
     Hooks.on("updateItem", (item, changed, options, userId) => {
         const keys = ["isPrepared", "parentItemId", "parentSlotKind", "part", "partOptional", "partRelation", "partOrChoice", "majorCategory", "minorCategory", "additionalCategories", "slots"];
         if (keys.some(key => Object.hasOwn(changed.system ?? {}, key) || Object.hasOwn(changed, `system.${key}`))) {

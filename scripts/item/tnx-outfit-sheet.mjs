@@ -269,9 +269,11 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         // 区分は搭載兵器・生体装備にもあるため)。ammo スキーマは weapon のみが持つ
         context.hasAmmo = type === "weapon" && system.isRangedWeapon === true;
 
-        // 武器の判定修正・ダメージ修正。対象条件の選択肢は技能の画面と同じ
+        // 武器の判定修正・ダメージ修正。対象条件の選択肢は技能の画面と同じだが、条件の文は「ダメージ修正の条件」の欄に
+        // 一本化する(判定・攻撃の文脈も読める)。前に「条件」を選んで保存した武器だけ、その選択肢を残す
         if (context.isWeapon) {
-            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス", condition: "条件" };
+            context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス",
+                ...(system.damageBonusSelfCondition?.kind === "condition" ? { condition: "条件" } : {}) };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
             const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
             context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);

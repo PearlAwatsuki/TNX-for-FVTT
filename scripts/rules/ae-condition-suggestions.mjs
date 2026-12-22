@@ -58,6 +58,8 @@ const CONTEXT_CONDITIONS = [
   { path: "bounty.used", on: ["check"], yes: "この判定で報酬点を使った", no: "この判定で報酬点を使っていない" },
   { path: "stun.declared", on: ["check", "dealt"], yes: "この攻撃でスタン攻撃を宣言した", no: "この攻撃でスタン攻撃を宣言していない" },
   { path: "attack.single", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「単体」", no: "攻撃の対象が「単体」でない" },
+  { path: "attack.area", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「範囲」か「範囲（選択）」", no: "攻撃の対象が「範囲」「範囲（選択）」でない" },
+  { path: "attack.fullAuto", on: ["check", "dealt", "taken"], yes: "この攻撃がフルオート射撃", no: "この攻撃がフルオート射撃でない" },
   { path: "attack.vehicleCrew", on: ["check"],
     yes: "攻撃の対象にヴィークルの乗員がいる", no: "攻撃の対象にヴィークルの乗員がいない" },
   { path: "covering.self", on: ["taken"],
@@ -107,6 +109,8 @@ const ITEM_TARGET_CONDITIONS = [
 
 /** 乗せる先が、この効果を持つアイテム自身か。分類・識別キーで乗せるキーのときだけ出す(ルックアウト「このアウトフィット以外」) */
 const SOURCE_CONDITION = { path: "source", yes: "乗せる先が、この効果を持つアイテム自身", no: "乗せる先が、この効果を持つアイテム自身でない" };
+/** 乗せる先が、この効果を持つアイテムとコンバインしているか(自身を含む。マイティシルエット「コンバイン後の防具」) */
+const COMBINE_CONDITION = { path: "combine", yes: "乗せる先が、この効果を持つアイテムとコンバインしている(自身を含む)", no: "乗せる先が、この効果を持つアイテムとコンバインしていない" };
 
 /** 識別キーで指す判定・攻撃の条件。catalog のどの一覧から識別キーを出すか。on が "item" のものは値を変えるアイテムの条件 */
 const KEYED_CONDITIONS = [
@@ -202,7 +206,7 @@ export function conditionSuggestions(input, catalog = {}) {
   if (!kind) {
     for (const [path, label] of ITEM_VALUE_CONDITIONS) push(`${path}>=1`, `アイテムの${label}が1以上(数と比べ方は書き換えて使う)`);
     for (const c of ITEM_TARGET_CONDITIONS) pushEach(c);
-    if (/^(system\.category\.|item\.)/.test(toRuntimeEffectKey(base.trim()))) pushEach(SOURCE_CONDITION);
+    if (/^(system\.category\.|item\.)/.test(toRuntimeEffectKey(base.trim()))) { pushEach(SOURCE_CONDITION); pushEach(COMBINE_CONDITION); }
   }
   for (const c of CONTEXT_CONDITIONS) if (kind && c.on.includes(kind)) pushEach(c);
   for (const c of STATE_CONDITIONS) pushEach(c);

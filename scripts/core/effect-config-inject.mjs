@@ -585,12 +585,13 @@ export function registerEffectConfigInjection() {
                     console.warn("Tokyo NOVA: 使用不可の技能の欄を作れませんでした。", e);
                 }
             }
-            // この条件のとき、この効果を持つ技能を使えない(〈八卦〉＝self.wet==0・〈信念の剣〉＝bs.self>=1)。
-            // 書き方はキーの [ ] の中と同じ。照合は gatherConditionalUseBlocks
+            // この条件のとき、この効果を持つ技能・武器を使えない(〈八卦〉＝self.wet==0・〈信念の剣〉＝bs.self>=1・
+            // タイガーハウル＝self.prepared.cat.cyberware.part.one-arm==0)。
+            // 書き方はキーの [ ] の中と同じ。照合は gatherConditionalUseBlocks(技能)・weaponUseBlockNames(武器)
             if (onItem) {
                 const g = document.createElement("div");
                 g.classList.add("form-group", "tnx-use-block-field", "tnx-unusable-when-field");
-                g.innerHTML = `<label>この条件のとき、この技能を使えない</label><div class="form-fields">
+                g.innerHTML = `<label>この条件のとき、この技能・武器を使えない</label><div class="form-fields">
                     <input type="text" name="flags.${SYSTEM_ID}.unusableWhen" placeholder="例: self.wet==0（; で区切るとすべて）"></div>`;
                 g.querySelector("input").value = flagsNow.unusableWhen ?? "";
                 blockGroups.push(g);

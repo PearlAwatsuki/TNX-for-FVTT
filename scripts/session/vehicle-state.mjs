@@ -99,6 +99,8 @@ export function vehicleDefenceItems(actor) {
             isFullCyborg(i) && i.system.isCarrying && i.system.isPrepared && !isOutfitUnusable(i.system));
         if (relation?.item && isDrone(relation.item) && relation.item.system.isCarrying
             && relation.item.system.isPrepared && !isOutfitUnusable(relation.item.system)) own.push(relation.item);
+        // コンバインした全身義体(ボディユニオン)を1つ分として数えるため、コンバイナーも渡す(aggregateDefence)
+        own.push(...[...(actor?.items ?? [])].filter(i => i.type === "combiner" && i.system?.isCombineActive));
         return [...new Map(own.map(i => [i.uuid ?? i.id, i])).values()];
     }
     const own = [...(actor?.items ?? [])].filter(i => {

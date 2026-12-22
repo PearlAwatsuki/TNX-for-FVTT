@@ -5,6 +5,8 @@
  * 新しいパターンが増えたらここに追加する。
  */
 
+import { combinedValueItems } from "../rules/combine-values.mjs";
+
 /**
  * ダメージ量を表す { value, min, max } の SchemaField を返す。
  *
@@ -103,6 +105,8 @@ export function modeValueTotal(field) {
  *   - フラグ ON: 携帯起点で別枠に加算(combatSpeedGhostIgnorable)。ゴースト登場中の
  *     読み飛ばしは呼び出し側(CastDataModel)が行う(決定値に触れない「修正項の条件付き除外」)。
  * - 危険値(appearancePenalty): 携帯中のアウトフィットを合算(登場判定用)。
+ * - コンバインした2つは1つのアウトフィットとして、選んだ方の値を1つ分だけ足す(準備・携帯は見た目の元。
+ *   combinedValueItems)。
  *
  * Item に依存しないよう、items は { type, system } を持つ素オブジェクト配列で受け取る。
  *
@@ -111,7 +115,7 @@ export function modeValueTotal(field) {
  */
 export function computeOutfitAggregates(items) {
   let control = 0, combatSpeed = 0, combatSpeedGhostIgnorable = 0, appearance = 0;
-  for (const item of items) {
+  for (const item of combinedValueItems(items)) {
     if (!OUTFIT_ITEM_TYPES.has(item.type)) continue;
     const s = item.system;
     if (!s?.isCarrying) continue;

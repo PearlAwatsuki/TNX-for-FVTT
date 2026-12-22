@@ -35,6 +35,20 @@ describe("乗せる先に写すとき、キーの条件を残す", () => {
         expect(buildTransferredEffectData(e, lookout, lookout)).toBeNull();
         expect(buildTransferredEffectData(e, other, lookout).changes.map(c => c.key)).toEqual(["system.hack[prepared==1]"]);
     });
+    it("combine(乗せる先が、効果を持つアイテムとコンバインしているか。自分自身を含む)は写すときに見て、写した先には残さない(マイティシルエット)", () => {
+        const union = { id: "u", type: "combiner", system: { isCombineActive: true } };
+        const actor = { items: { get: (id) => (id === "u" ? union : null) } };
+        const mighty = { ...outfit("src", "general", { majorCategory: "armor", isPrepared: true, combineGroupId: "u", controlMod: { mode: "value", value: 0 } }), actor };
+        const partner = outfit("p", "armor", { majorCategory: "armor", combineGroupId: "u", controlMod: { mode: "value", value: -2 } });
+        const other = outfit("o", "armor", { majorCategory: "armor", controlMod: { mode: "value", value: -2 } });
+        const e = effect([{ key: "system.category.outfit.controlMod[combine==1;controlMod<=0]", type: "add", value: "1" }]);
+        expect(buildTransferredEffectData(e, partner, mighty).changes.map(c => c.key)).toEqual(["system.controlMod[controlMod<=0]"]);
+        expect(buildTransferredEffectData(e, mighty, mighty).changes.map(c => c.key)).toEqual(["system.controlMod[controlMod<=0]"]);
+        expect(buildTransferredEffectData(e, other, mighty)).toBeNull();
+        // コンバインを解いた(コンバイナーが動いていない)なら、相手にも写さない
+        union.system.isCombineActive = false;
+        expect(buildTransferredEffectData(e, partner, mighty)).toBeNull();
+    });
     it("準備先に適用する効果も、条件を準備先の値で見る(ウェポンマウント「その武器を準備していない時のみ」)", () => {
         const host = outfit("w", "weapon", { majorCategory: "weapon" });
         const mount = outfit("src", "weapon", { majorCategory: "weapon", parentItemId: "w", isPrepared: true });

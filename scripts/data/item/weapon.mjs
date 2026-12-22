@@ -135,12 +135,18 @@ export class WeaponDataModel extends SystemDataModel.mixin(
       isFleshChange: new fields.BooleanField({ initial: false }),
       identificationKey: new fields.StringField({ initial: "" }),
       // 判定修正・ダメージ修正: この武器が用途の使用武器のとき、用途の修正行として加わる
-      // (rules/usage-skill-sync.mjs resolveUsageSettings)。判定修正は攻撃・パリーの判定に、ダメージ修正は
-      // 攻撃だけに乗る。技能の欄と同じ名前・同じ形。武器のダメージは物理攻撃なので適用系統は持たない
+      // (rules/usage-skill-sync.mjs resolveUsageSettings)。判定修正は攻撃の判定に(パリーの判定には
+      // checkBonusSelfParry の武器だけ)、ダメージ修正は攻撃だけに乗る。技能の欄と同じ名前・同じ形。
+      // 武器のダメージは物理攻撃なので適用系統は持たない
       checkBonusSelf: new fields.StringField({ initial: "" }),
       checkBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      checkBonusSelfParry: new fields.BooleanField({ initial: false }),
+      // 条件: 効果のキーの [ ] の中と同じ書き方(ナイトフォースE／NM＝attack.fullAuto==1)。判定・ダメージの文脈で
+      // 確かめ、当てはまらなければ乗らない(rules/tnx-formula.mjs evaluateBonusRows の when)
+      checkBonusSelfWhen: new fields.StringField({ initial: "" }),
       damageBonusSelf: new fields.StringField({ initial: "" }),
       damageBonusSelfStackable: new fields.BooleanField({ initial: false }),
+      damageBonusSelfWhen: new fields.StringField({ initial: "" }),
       damageBonusSelfCondition: new fields.SchemaField({
         kind: new fields.StringField({ initial: "none" }),
         mode: new fields.StringField({ initial: "exclude" }),

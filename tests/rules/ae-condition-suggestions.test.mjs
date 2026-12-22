@@ -33,6 +33,8 @@ describe("キーの条件の候補", () => {
   it("書き終えた条件のあとに ; で続ける", () => {
     const v = values("system.check.physicalAttack[weapon.self==1;");
     expect(v).toContain("system.check.physicalAttack[weapon.self==1;attack.vehicleCrew==0]");
+    expect(v).toContain("system.check.physicalAttack[weapon.self==1;attack.area==1]");
+    expect(v).toContain("system.check.physicalAttack[weapon.self==1;attack.fullAuto==1]");
   });
 
   it("打ちかけの条件は置き換える(残すのは ; までの書き終えた条件)", () => {
@@ -172,6 +174,9 @@ describe("乗せる先のアイテムの条件の候補(分類などで乗せる
     it("source(このアイテム自身か)は、分類・識別キーで乗せるキーのときだけ出す", () => {
         expect(values("system.category.cyberware.hack[")).toContain("system.category.cyberware.hack[source==0]");
         expect(values("system.hack[")).not.toContain("system.hack[source==0]");
+        // コンバインの相手(マイティシルエット)
+        expect(values("system.category.outfit.controlMod[")).toContain("system.category.outfit.controlMod[combine==1]");
+        expect(values("system.controlMod[")).not.toContain("system.controlMod[combine==1]");
     });
     it("分類と部位は、入口を出し、打ち始めたら一覧から出す", () => {
         expect(values("system.category.armor.defence.S[")).toContain("system.category.armor.defence.S[cat.");

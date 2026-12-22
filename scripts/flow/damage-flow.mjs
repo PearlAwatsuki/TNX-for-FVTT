@@ -46,7 +46,7 @@ import { TnxActionHandler } from "../cards/tnx-action-handler.mjs";
 import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { formatAttackLabel } from "../rules/attack-flow.mjs";
 import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext,
-    targetStateFacts, gatherContextCharacterDefence } from "../data/item/helpers.mjs";
+    targetStateFacts, gatherContextCharacterDefence, conditionTextMet } from "../data/item/helpers.mjs";
 import { splitEffectsByTiming } from "./usage-effects.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { rlGrantAmount, rlGrantLedgerRow, rlGrantTypeLabel, buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
@@ -228,7 +228,9 @@ async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, pare
             createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true }), weaponKind, context);
         const self = await evaluateSelfBonus(f.damageBonusSelf, attacker, result, targetActor, parentItem,
             f.damageBonusSelfCondition ?? null, { withReferences: true, stackable: f.damageBonusSelfStackable === true });
-        const { sources } = await evaluateBonusRows(f.damageBonuses, attacker, result, null, targetActor, parentItem, { withReferences: true });
+        // 武器の欄の「条件」は、効果の条件と同じくこの攻撃・この対象の文脈で確かめる(self.* は武器の持ち主)
+        const when = (text, row) => conditionTextMet(text, { bearer: attacker?.items?.get?.(row.origin?.itemId) ?? attacker }, context);
+        const { sources } = await evaluateBonusRows(f.damageBonuses, attacker, result, null, targetActor, parentItem, { withReferences: true, when });
         const vsRows = targetActor ? collectDamageVsBonuses(attacker, targetActor, category, result, context) : [];
         return selectFormulaContributions([...(self ? [self] : []), ...sources, ...dealtRows, ...vsRows]).sources;
     };
@@ -305,6 +307,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackWeaponFlesh: f.attackWeaponFlesh === true,
                     attackWeaponHack: f.attackWeaponHack === true,
                     attackTarget: f.attackTarget ?? "",   // 攻撃の用途の「対象」(条件 attack.single)
+                    attackFullAuto: f.attackFullAuto === true,   // フルオート射撃の攻撃(条件 attack.fullAuto)
                     // 攻撃に使った武器の効果による、相手のダメージチャートの項目の置き換え(damage.dealtReplaceEntry)
                     // 使用武器に準備したオプション(キルナイン)の効果も読む
                     chartEntryReplace: gatherChartEntryReplacements(weaponChartEntryEffects(((weapons) => [...weapons, ...attachedOptionItems(attacker, weapons)])(

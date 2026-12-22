@@ -149,6 +149,31 @@ describe("部位を増やすアウトフィット", () => {
     });
 });
 
+describe("片手持ちが3つ以上あるときの両手持ちの装備先", () => {
+    const arm3 = [s("one-hand", "片手持ち", 3), a("two-hands", "両手持ち", "one-hand", "片手持ち", 2), s("one-arm", "片腕", 3)];
+    const added = [{ key: "one-arm", itemId: "aa", amount: 1 }, { key: "one-hand", itemId: "aa", amount: 1 }];
+    const attackArm = { id: "aa", name: "アタックアーム", groupKey: "アタックアーム", isPrepared: true, part: [] };
+    const bow = (extra = {}) => outfit("弓", "弓", "two-hands", "両手持ち", extra);
+    it("どの片手持ちを先に使うかで選択肢が分かれる", () => {
+        const plan = planPartUnits({ slots: arm3, addedSources: added, outfits: [attackArm, bow()] });
+        expect(plan.choices["two-hands"]).toEqual([
+            { value: "body", label: "両手持ち" },
+            { value: "g:アタックアーム", label: "両手持ち（アタックアーム）" },
+        ]);
+    });
+    it("選ばなければ生身の両手を使い、増えた腕を選べばその腕と生身の片手を使う", () => {
+        expect(planPartUnits({ slots: arm3, addedSources: added, outfits: [attackArm, bow()] }).equippedBy).toEqual({});
+        const pick = { equipChoices: [{ key: "two-hands", choice: "g:アタックアーム" }] };
+        const plan = planPartUnits({ slots: arm3, addedSources: added, outfits: [attackArm, bow(pick)] });
+        expect(plan.equippedBy).toEqual({ aa: ["弓"] });
+        expect(plan.assignments["弓"].map(x => x.group).sort()).toEqual(["body", "g:アタックアーム"]);
+    });
+    it("片手持ちが2つだけなら、選ぶ余地が無いので選択肢は1つ", () => {
+        const plan = planPartUnits({ slots: SLOTS, outfits: [griffon(), bow()] });
+        expect(plan.choices["two-hands"]).toEqual([{ value: "", label: "両手持ち（グリフォン）" }]);
+    });
+});
+
 describe("キャラクターのアイテムから割り当てを作る", () => {
     const item = (id, name, type, system) => ({ id, name, type, sort: 0, system: { identificationKey: "", ...system } });
     it("アウトフィットだけを、並び順(sort)で渡す。識別キーが無ければ名前でまとめる", () => {

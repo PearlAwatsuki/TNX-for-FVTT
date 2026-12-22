@@ -25,6 +25,26 @@ describe("武器の修正欄を、使用武器のとき用途の修正行に加�
         expect(weaponRows(parry.damageBonuses ?? [])).toEqual([]);
         expect(weaponRows(parry.damageReductions ?? [])).toEqual([]);
     });
+    it("判定修正はパリーの用途では加わらない(本文の多くは「この武器による攻撃」)", () => {
+        const A = weapon("A", { checkBonusSelf: "1" });
+        const parry = resolveUsageSettings(usage("reaction"), parent, () => null, { weapons: [A] }).effective;
+        expect(weaponRows(parry.checkBonuses)).toEqual([]);
+    });
+    it("「パリーの判定にも加える」がオンの武器は、パリーの用途でも判定修正が加わる(ストームレイド)", () => {
+        const A = weapon("A", { checkBonusSelf: "1", checkBonusSelfParry: true });
+        const parry = resolveUsageSettings(usage("reaction"), parent, () => null, { weapons: [A] }).effective;
+        expect(weaponRows(parry.checkBonuses).map(r => r.formula)).toEqual(["1"]);
+    });
+    it("武器の欄の条件を行に写す(判定修正・ダメージ修正のそれぞれ)。条件が空なら写さない", () => {
+        const A = weapon("A", { checkBonusSelf: "2", checkBonusSelfWhen: "attack.fullAuto==1",
+            damageBonusSelf: "3", damageBonusSelfWhen: " stun.declared==1 " });
+        const eff = resolveUsageSettings(usage("physicalAttack"), parent, () => null, { weapons: [A] }).effective;
+        expect(weaponRows(eff.checkBonuses)[0].when).toBe("attack.fullAuto==1");
+        expect(weaponRows(eff.damageBonuses)[0].when).toBe("stun.declared==1");
+        const B = weapon("B", { checkBonusSelf: "1" });
+        const plain = resolveUsageSettings(usage("physicalAttack"), parent, () => null, { weapons: [B] }).effective;
+        expect("when" in weaponRows(plain.checkBonuses)[0]).toBe(false);
+    });
     it("武器を2本渡すと、両方の行が加わる", () => {
         const A = weapon("A", { checkBonusSelf: "1" }), B = weapon("B", { checkBonusSelf: "2" });
         const { effective } = resolveUsageSettings(usage("physicalAttack"), parent, () => null, { weapons: [A, B] });
