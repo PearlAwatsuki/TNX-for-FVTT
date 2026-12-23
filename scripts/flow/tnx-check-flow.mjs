@@ -15,7 +15,7 @@
  * ルール正本: llm-wiki/01_Wiki/Game_Rules/Check_Rules.md
  */
 
-import { resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
+import { resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor, confrontationWithEffects } from "../rules/reaction-qualification.mjs";
 import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
 import { weaponUnavailableReason, usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
@@ -31,13 +31,13 @@ import { ghostCanInteract, preparedVehicle, targetsIncludeVehicleCrew } from "..
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill } from '../data/item/helpers.mjs';
+import { gatherUsesFreeKeys, gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill } from '../data/item/helpers.mjs';
 import { CHECK_KINDS, checkKindOf, controlTargetForKind, identityDetectTargetValue } from '../rules/check-kinds.mjs';
 import { actorCanChangeSuit } from '../rules/suit-change.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
 import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, preparedOutfitDescriptors, moveActionBlockedBy, conditionDisplayName, CONDITION_KINDS } from '../rules/conditions.mjs';
-import { controlAutoSuccessSources } from '../rules/control-auto-success.mjs';
+import { controlAutoSuccessSources, controlAutoFailSources } from '../rules/control-auto-success.mjs';
 import { usageRangeBonusesOf, shiftUsageRange, usageRangeText, weaponUsageRange } from '../rules/usage-range.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
 import { TnxSocketHandler } from '../core/tnx-socket-handler.mjs';
@@ -160,11 +160,11 @@ export class TnxCheckFlow {
                     .map(k => [k, classByKey.get(k)?.societyClass ?? ""]));
         }
 
-        // 制御判定に自動成功する効果(ブラックシープ・スタミナシード・ハードパッション・ギガントバトル):
-        // 知らせてから、カードを使わずに成功として結果を出す(判定のダイアログは開かない)
+        // 制御判定に自動成功する効果(ブラックシープ・スタミナシード・ハードパッション・ギガントバトル)と、自動的に失敗する
+        // 効果(クロックアッパー・〈乱気〉): 知らせてから、カードを使わずに結果を出す(判定のダイアログは開かない)
         if (TnxCheckFlow._context.type === "controlCheck" && !TnxCheckFlow._context.isRecheck) {
-            const auto = TnxCheckFlow._controlAutoSuccess(actor, TnxCheckFlow._context);
-            if (auto) return TnxCheckFlow._executeAutoSuccess(TnxCheckFlow._context, actor, auto);
+            const auto = TnxCheckFlow._controlAutoResult(actor, TnxCheckFlow._context);
+            if (auto) return TnxCheckFlow._executeAutoResult(TnxCheckFlow._context, actor, auto);
         }
         // 固定の達成値の攻撃(銃座「攻撃の達成値は12」): カードを出さず、判定のダイアログも開かずに攻撃のカードを出す
         if (Number.isFinite(TnxCheckFlow._context.fixedAchievement) && !TnxCheckFlow._context.isRecheck) {
@@ -285,7 +285,8 @@ export class TnxCheckFlow {
         // 組み合わせた技能の「使うときに選ぶ」欄(全弾集中「判定を行なう時に…搭載兵器をひとつ選択」)。やめたら組み合わせない
         if (!(await ensureUseChoices(skill)) || TnxCheckFlow._context !== ctx) return false;
 
-        const rows = resolveConsumeRowsForActor(actor, skill, deriveConsumeTargets(skill.id, [skill]))
+        const rows = resolveConsumeRowsForActor(actor, skill, deriveConsumeTargets(skill.id, [skill]),
+            { checkContext: TnxCheckFlow._checkContext(actor, candidate) }) // 足した技能も含めて「消費しない」を見る(〈霞斬りⅡ〉)
             .filter(row => !(ctx.baseConsumeUses ?? []).some(p => p.actorId === (row.targetActorId ?? actor.id)
                 && p.itemId === row.itemId && p.kind === row.kind && p.amount >= row.amount));
         const plan = rows.length ? await promptConsumption(actor, rows, { name: skill.name }) : [];
@@ -766,34 +767,40 @@ export class TnxCheckFlow {
     }
 
     /**
-     * この制御判定に自動成功させる効果。能力値がひとつに決まっている制御判定だけ(スートがひとつ)。
-     * @returns {?{ability:string, suit:string, sources:Array<{name:string, status:string}>}}
+     * この制御判定の結果を決める効果。能力値がひとつに決まっている制御判定だけ(スートがひとつ)。自動成功と自動失敗の
+     * どちらの効果もあれば成功(〈乱気〉「この効果を適用した後、スタイル技能によって成功に変更は可能である」)。
+     * @returns {?{ability:string, suit:string, success:boolean, sources:Array<{name:string, status?:string}>}}
      */
-    static _controlAutoSuccess(actor, ctx) {
+    static _controlAutoResult(actor, ctx) {
         if (!actor || ctx?.type !== "controlCheck" || (ctx.validSuits ?? []).length !== 1) return null;
         const suit = ctx.validSuits[0];
         const ability = SUIT_TO_ABILITY[suit];
         if (!ability) return null;
-        const sources = controlAutoSuccessSources(collectActorEffectBuffs(actor), ability, TnxCheckFlow._checkContext(actor, ctx));
-        return sources.length ? { ability, suit, sources } : null;
+        const buffs = collectActorEffectBuffs(actor);
+        const context = TnxCheckFlow._checkContext(actor, ctx);
+        const success = controlAutoSuccessSources(buffs, ability, context);
+        if (success.length) return { ability, suit, success: true, sources: success };
+        const wound = TnxCheckFlow._controlWoundFlags(actor, ctx);
+        const fail = [...controlAutoFailSources(buffs, ability, context), ...(wound.controlFail ? [{ name: wound.controlFail.by }] : [])];
+        return fail.length ? { ability, suit, success: false, sources: fail } : null;
     }
 
     /**
-     * 制御判定に自動成功する。カードは使わない。結果カード・判定の要求への返答・ダメージで受けた状態を消す処理・
-     * 次の判定まで効く効果の消去は、カードを出した判定と同じ。自動成功のたびに受ける BS(ブラックシープ＝［BS：衰弱］)を付ける。
+     * 制御判定に自動成功する・自動的に失敗する。カードは使わない。結果カード・判定の要求への返答・ダメージで受けた状態を消す
+     * 処理・次の判定まで効く効果の消去は、カードを出した判定と同じ。自動成功のたびに受ける BS(ブラックシープ＝［BS：衰弱］)を付ける。
      */
-    static async _executeAutoSuccess(ctx, actor, { ability, suit, sources }) {
+    static async _executeAutoResult(ctx, actor, { ability, suit, sources, success }) {
         const names = sources.map(s => s.name);
         const statuses = [...new Set(sources.map(s => s.status).filter(k => CONDITION_KINDS[k]))];
         const esc = foundry.utils.escapeHTML;
         const ABILITY_LABELS = { reason: "理性", passion: "感情", life: "生命", mundane: "外界" };
-        await noticeDialog({ title: "制御判定に自動成功",
-            content: `<p>${esc(names.join("、"))}の効果で、この【${ABILITY_LABELS[ability] ?? ability}】の制御判定に自動成功します（カードは使いません）。</p>`
+        await noticeDialog({ title: success ? "制御判定に自動成功" : "制御判定に自動的に失敗",
+            content: `<p>${esc(names.join("、"))}の効果で、この【${ABILITY_LABELS[ability] ?? ability}】の制御判定に${success ? "自動成功します" : "自動的に失敗します"}（カードは使いません）。</p>`
                 + (statuses.length ? `<p>この効果を受けたので、${esc(statuses.map(k => conditionDisplayName(k)).join("・"))}を受けます。</p>` : "") });
         TnxCheckFlow._context = null;
         TnxCheckFlow._trumpMode = false;
         TnxCheckFlow._closeDialog();
-        const result = { fumble: false, success: true, autoSuccess: names, abilityKey: ability, cardValue: null, controlVal: null,
+        const result = { fumble: false, success, ...(success ? { autoSuccess: names } : { autoFail: names }), abilityKey: ability, cardValue: null, controlVal: null,
             checkBonus: 0, manualMod: 0, effectiveControl: null, achievement: null, suit, suitMismatch: false };
         const nextCheckExpiry = { actorUuid: actor.uuid,
             entries: matchNextCheckEffects(actor, ctx.nextCheckCandidates, TnxCheckFlow._checkCriteria(actor, ctx, ability),
@@ -828,6 +835,8 @@ export class TnxCheckFlow {
      * カードのスートが無いので、リアクションしない相手には命中する(制御値の能力値が決まらない)。
      */
     static async _executeFixedAchievement(ctx, actor) {
+        ctx.consumeUses = TnxCheckFlow._consumeUsesOf(ctx, actor);
+        TnxCheckFlow._settleConfrontation(ctx, actor);
         const beforeUses = (ctx.consumeUses ?? []).filter(r => !r.after);
         if (beforeUses.length) {
             try { await applyConsumptionPlan(beforeUses); }
@@ -893,12 +902,17 @@ export class TnxCheckFlow {
         return { text, extendedBy: changed ? bonuses.map(b => b.name).filter(Boolean).join("・") : "" };
     }
 
+    /** この制御判定で消そうとしている負傷(負傷が付けた状態なら、付けた負傷)の印。ダメージによるものでなければ空。 */
+    static _controlWoundFlags(actor, ctx) {
+        const id = ctx?.controlNegate?.effectId;
+        if (!id) return {};
+        const flags = actor?.effects?.get?.(id)?.flags?.[SYSTEM_ID] ?? {};
+        return flags.woundCategory ? flags : (actor?.effects?.get?.(flags.woundSource ?? "")?.flags?.[SYSTEM_ID] ?? {});
+    }
+
     /** 肉体・精神ダメージで受けた状態(負傷そのもの、または負傷が付けた状態)を消すための制御判定か。 */
     static _controlFromDamage(actor, ctx) {
-        const id = ctx?.controlNegate?.effectId;
-        if (!id) return false;
-        const flags = actor?.effects?.get?.(id)?.flags?.[SYSTEM_ID] ?? {};
-        const wound = flags.woundCategory ? flags : (actor?.effects?.get?.(flags.woundSource ?? "")?.flags?.[SYSTEM_ID] ?? {});
+        const wound = TnxCheckFlow._controlWoundFlags(actor, ctx);
         return wound.woundCategory === "physical" || wound.woundCategory === "mental";
     }
 
@@ -1188,6 +1202,25 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // この判定で回復しようとしている、自分の状態(キー ignore.recovering。〈獅子心〉)
             recoveringIds: (ctx?.recovery?.patients ?? []).filter(p => p?.patientUuid === actor?.uuid).flatMap(p => p.removeIds ?? []),
         };
+    }
+
+    /**
+     * この判定で払う消費の計画。使用回数や【AR】を消費しない技能(〈霞斬りⅡ〉〈挑発Ⅲ〉)を組み合わせていれば、その行を
+     * 外す(判定の画面で足した技能で決まることもあるので、判定を行うときに決める)。
+     * @returns {Array<object>}
+     */
+    static _consumeUsesOf(ctx, actor) {
+        const plan = ctx?.consumeUses ?? [];
+        if (!plan.length) return plan;
+        const free = gatherUsesFreeKeys(collectActorEffectBuffs(actor), TnxCheckFlow._checkContext(actor, ctx));
+        return free.size ? plan.filter(r => Number(r?.amount) < 0 || !((r?.kind === "ar" && free.has("@ar"))
+            || (r?.kind === "uses" && free.has(actor.items?.get?.(r.itemId)?.system?.identificationKey)))) : plan;
+    }
+
+    /** 判定した人の効果で、攻撃・対決の対決欄を変える(対決不可・リアクションの組み合わせの禁止)。カードを出す前に決める */
+    static _settleConfrontation(ctx, actor) {
+        if (!ctx?.attack) return;
+        ctx.attack.confrontation = confrontationWithEffects(ctx.attack.confrontation ?? [], collectActorEffectBuffs(actor), TnxCheckFlow._checkContext(actor, ctx));
     }
 
     /**
@@ -1505,6 +1538,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack?.stunDeclared && ctx.attack.targets?.length > 1) {
             ctx.attack.targets = ctx.attack.targets.slice(0, 1);
         }
+        // 使用回数を消費しない技能・対決欄を変える効果は、判定の画面で足した技能も含めてここで決める
+        if (!ctx.isRecheck) ctx.consumeUses = TnxCheckFlow._consumeUsesOf(ctx, actor);
+        TnxCheckFlow._settleConfrontation(ctx, actor);
         // メジャーアクションは、その分の AR と同時に払う用途のコストの AR を合わせて0未満にならないこと
         //。起動時にも確かめているが、カードを出すまでに AR が変わることがある
         if (!ctx.isRecheck && !ctx.majorChecked && isMajorActionTiming(ctx.usageTiming)) {

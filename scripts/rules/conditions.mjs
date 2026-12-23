@@ -82,7 +82,7 @@ const BS_AND_INCAPACITATION = {
   "incapable":  { label: "行動不可", group: "incapacitation", img: "icons/svg/pill.svg", type: "block", block: "mainProcess", blocksAppearance: true, blocksBackstage: true, stackable: false },
   // 支配: 特殊な精神ダメージのタグ。支配されたキャラクターは RL 操作に
   // なる=自動化なしで運用できる範囲(type なし=行動ブロックもロスト処理も持たないマーカー)。
-  // 付与は主にタグ改変 AE(damage.replaceTag/addTag)経由: 昏睡/精神崩壊の上書き・抹殺への追加。
+  // 付与は、攻撃した人の効果(damage.dealtReplaceTag/dealtAddTag)経由: 昏睡/精神崩壊の置き換え・抹殺への追加。
   // 解除: 上書き由来=昏睡と同じ(治療目標値20・replacedFrom フラグが根拠)/追加由来=追加元の
   // チャートの治療と同時(woundSource 紐づきで除去)。
   "dominated":  { label: "支配",     group: "incapacitation", img: "icons/svg/paralysis.svg",     stackable: false },
@@ -595,9 +595,9 @@ export function woundChartValue(effect) {
 }
 
 /**
- * ダメージチャートのタグ改変(支配タグの導入)を inflicts 生成データへ
- * 適用する(Foundry 非依存・純関数)。対象側の AE(damage.replaceTag.<元タグ>/damage.addTag.<元タグ>・
- * 値=CONDITION_KINDS のタグキー)で:
+ * ダメージチャートの項目が付ける状態を、攻撃した人の効果で変える(Foundry 非依存・純関数)。
+ * 攻撃した人の AE(damage.dealtReplaceTag.<元の状態>/damage.dealtAddTag.<元の状態>・値=CONDITION_KINDS のキー。
+ * 〈洗脳〉〈憑依〉)を、ダメージのカードと負傷の印 tagMods で運ぶ:
  * - replace: 付与されようとするタグを別のタグへ置き換える(例 昏睡/精神崩壊→支配)。
  *   置換後の効果に `replacedFrom`(元タグ)を記録する=上書き由来の支配は治療で「昏睡と同じ」
  *   (目標値20)とする根拠。チャート項目由来の条件(controlNegate 等)は新タグへ引き継ぐ
@@ -607,7 +607,7 @@ export function woundChartValue(effect) {
  *   同時に解除される。
  * 未知のタグキー(CONDITION_KINDS に無い値)は無視する。
  * @param {Array<object>} dataList buildInflictedEffectsData の結果
- * @param {{replace?: Map<string,string>, add?: Map<string,string[]>}|null} mods
+ * @param {{replace?: Record<string,string>, add?: Record<string,string[]>}|null} mods gatherDamageTagMods の結果
  * @returns {Array<object>}
  */
 export function applyDamageTagMods(dataList, mods) {
@@ -616,7 +616,7 @@ export function applyDamageTagMods(dataList, mods) {
   for (const d of (dataList ?? [])) {
     const orig = d.statuses?.[0];
     let entry = d;
-    const to = mods.replace?.get?.(orig);
+    const to = mods.replace?.[orig];
     if (to && to !== orig && CONDITION_KINDS[to]) {
       const ndef = CONDITION_KINDS[to];
       const f = d.flags?.[SYSTEM_ID] ?? {};
@@ -635,7 +635,7 @@ export function applyDamageTagMods(dataList, mods) {
       };
     }
     out.push(entry);
-    for (const addTo of (mods.add?.get?.(orig) ?? [])) {
+    for (const addTo of (mods.add?.[orig] ?? [])) {
       const adef = CONDITION_KINDS[addTo];
       if (!adef || addTo === entry.statuses?.[0]) continue;
       out.push({

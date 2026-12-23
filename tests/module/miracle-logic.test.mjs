@@ -7,7 +7,7 @@ import {
     miracleUseGate, miracleConsumeUpdate, withDefaultMiracleConsumption,
     miracleOriginOf, isMiracleOrigin, buildMiracleCardData,
     defencePreventPlan, unprotectedTargetIndices, negateCheckGate, negatedCheckMods, evadePlan, recoveryCandidateAllowed,
-    terminalKindFor, buildMiracleDamageFlag, miracleResultLabel, miracleTargetOutcome,
+    terminalKindFor, buildMiracleDamageFlag, miracleResultLabel, miracleTargetOutcome, miracleTerminalEffects,
     withoutConsumption, interferenceCandidates, addUseEffectSource,
     renameMiracleInText, miracleLogCandidates, buildMiracleUseLogEntry, miracleUseFromMessageFlags,
     miracleUsePending, markMiracleUseApplied, conditionSwapPlan, miracleRemovalUpdate, miracleIdentityMatches,
@@ -332,6 +332,29 @@ describe("buildMiracleDamageFlag()（神業版ダメージカードのフラグ�
         expect(f.cards).toEqual([]);
         expect(f.applied).toBe(false);
         expect(f.attackPower).toBe(0);
+        expect(f).not.toHaveProperty("tagMods");
+    });
+    it("与える状態の置き換え(〈洗脳〉「あなたの《神の御言葉》によって」)を控える", () => {
+        const tagMods = { replace: { "mind-break": "dominated" }, add: {} };
+        expect(buildMiracleDamageFlag({ by, category: "mental", targets: [], result: { kind: "terminal" }, tagMods }).tagMods).toEqual(tagMods);
+    });
+});
+
+describe("miracleTerminalEffects()（神業がそのまま与える状態の効果）", () => {
+    const SYS = "tokyo-nova-axleration";
+    it("終端状態ひとつ。神業由来の印と、同じ適用で二度付けないための印を持つ", () => {
+        const [e, ...rest] = miracleTerminalEffects("mind-break", { application: "m1:0" });
+        expect(rest).toEqual([]);
+        expect(e.statuses).toEqual(["mind-break"]);
+        expect(e.flags[SYS]).toEqual({ conditionKind: "mind-break", hideFromList: true, fromMiracle: true, damageApplication: "m1:0" });
+    });
+    it("置き換え(精神崩壊→支配)と追加(抹殺に支配を足す)。足した分にも同じ印", () => {
+        const [e] = miracleTerminalEffects("mind-break", { application: "m1:0", tagMods: { replace: { "mind-break": "dominated" }, add: {} } });
+        expect(e.statuses).toEqual(["dominated"]);
+        expect(e.flags[SYS]).toMatchObject({ conditionKind: "dominated", replacedFrom: "mind-break", fromMiracle: true, damageApplication: "m1:0" });
+        const both = miracleTerminalEffects("erased", { application: "m1:0", tagMods: { replace: {}, add: { erased: ["dominated"] } } });
+        expect(both.map(d => d.statuses[0])).toEqual(["erased", "dominated"]);
+        expect(both[1].flags[SYS]).toMatchObject({ addedFrom: "erased", fromMiracle: true, damageApplication: "m1:0" });
     });
 });
 

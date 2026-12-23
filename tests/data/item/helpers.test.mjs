@@ -811,11 +811,11 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("controlCheck.suitChange")).toBeNull();
   });
 
-  it("ダメージタグ改変: damage.replaceTag.<タグ> / damage.addTag.<タグ>（支配タグ）", () => {
-    expect(parseEffectTargetKey("damage.replaceTag.stupor")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "stupor" });
-    expect(parseEffectTargetKey("damage.replaceTag.mind-break")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "mind-break" });
-    expect(parseEffectTargetKey("damage.addTag.erased")).toMatchObject({ scope: "damageTag", mode: "add", tag: "erased" });
-    expect(parseEffectTargetKey("damage.replaceTag")).toBeNull(); // タグ無し
+  it("与える状態の置き換え: damage.dealtReplaceTag.<タグ> / damage.dealtAddTag.<タグ>（支配）", () => {
+    expect(parseEffectTargetKey("damage.dealtReplaceTag.stupor")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "stupor" });
+    expect(parseEffectTargetKey("damage.dealtReplaceTag.mind-break")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "mind-break" });
+    expect(parseEffectTargetKey("damage.dealtAddTag.erased")).toMatchObject({ scope: "damageTag", mode: "add", tag: "erased" });
+    expect(parseEffectTargetKey("damage.dealtReplaceTag")).toBeNull(); // タグ無し
   });
 
   it("ダメージ対象バフ: damage.vsStyle.<キー> / damage.vsWorks.<キー>", () => {

@@ -215,11 +215,13 @@ export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
 }
 
 export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage, anyValues = {}, allowAfter = false,
-    formulaResult = null, targetCount = null } = {}) {
+    formulaResult = null, targetCount = null, checkContext = null } = {}) {
     // 使用回数を消費しない技能(uses.free.<識別キー>・〈霞斬りⅡ〉): その技能の使用回数の行を外す(0でも使える)
-    const freeKeys = actor ? gatherUsesFreeKeys(collectActorEffectBuffs(actor)) : new Set();
+    const freeKeys = actor ? gatherUsesFreeKeys(collectActorEffectBuffs(actor), checkContext) : new Set();
     if (freeKeys.size) targets = (targets ?? []).filter(t => {
-        if (resourceKeyOf(t.resource) !== "uses") return true;
+        // 【AR】を消費しない: 消費する行だけを外し、得る行(負の量)は残す
+        if (t.type === "actionRank") return !(freeKeys.has("@ar") && !(Number(t.amount) < 0));
+        if (t.type === "bounty" || resourceKeyOf(t.resource) !== "uses") return true;
         const item = t.itemId ? consumeTargetItem(actor, t.itemId) : parentItem;
         return !freeKeys.has(item?.system?.identificationKey);
     });
@@ -597,10 +599,11 @@ export function consumptionTitle(rows) {
  * 題は行う行から組み立て(consumptionTitle)、name を添える。
  * @param {Actor} actor 実行アクター
  * @param {Array<object>} rows resolveConsumeRows の結果
- * @param {{name?: string, majorAction?: boolean}} options
+ * @param {{name?: string, majorAction?: boolean, freeArSkills?: Array<string>}} options freeArSkills=組み合わせれば【AR】を
+ *   消費しなくなる技能の名前(断るダイアログで案内する)
  * @returns {Promise<Array<object>|null>} 消費プラン(空=消費なし)。null=キャンセル/ブロック
  */
-export async function promptConsumption(actor, rows, { name = "", majorAction = false } = {}) {
+export async function promptConsumption(actor, rows, { name = "", majorAction = false, freeArSkills = [] } = {}) {
     // 任意の点数(@any): 先に行ごとの点数を決める(使用武器ごとに開いた行は同じ点数)
     const anyByIndex = new Map();
     for (const r of (rows ?? []).filter(r => r.needsAny && !r.inert && !r.problem && r.kind)) {
@@ -630,10 +633,11 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     // AR の消費は0未満にできない(基本原則)。行えない場合はダイアログを出して止める
     // (消費チェックを外して実行する経路にはしない)。メインプロセスの行動者は、その手番中は AR をコストにする
     // 用途を使えない。メジャーアクション(majorAction)は、その分の AR も合わせて0未満にならないこと。
+    const freeArHint = freeArSkills.length ? `<p>用途の「組み合わせ技能」に${foundry.utils.escapeHTML(freeArSkills.map(n => `〈${n}〉`).join("か"))}を加えておくと、【AR】を消費せずに使用できます。</p>` : "";
     const arRow = consumable.find(r => r.kind === "ar" && !r.after && r.amount > 0 && !r.outOfCombat);
     if (arRow?.asMain) {
         await noticeDialog({ title: "AR を消費できません",
-            content: "<p>メインプロセス中は、AR を消費する能力を使用できません。</p>" });
+            content: "<p>メインプロセス中は、AR を消費する能力を使用できません。</p>" + freeArHint });
         return null;
     }
     if (majorAction && game.combat?.constructor?.canPerformMajorAction?.(actor, { arCost: arRow?.amount ?? 0 }) === false) {
@@ -643,7 +647,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     }
     if (arRow && arRow.remaining < arRow.amount) {
         await noticeDialog({ title: "AR を消費できません",
-            content: `<p>AR が足りないため、この能力は使用できません（現在の AR ${arRow.current}・必要 ${arRow.amount + arRow.pending}）。</p>` });
+            content: `<p>AR が足りないため、この能力は使用できません（現在の AR ${arRow.current}・必要 ${arRow.amount + arRow.pending}）。</p>${freeArHint}` });
         return null;
     }
     if (!consumable.length && !problems.length) return [];

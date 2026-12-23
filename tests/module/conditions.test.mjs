@@ -429,11 +429,11 @@ describe("applyDamageTagMods()（ダメージタグ改変・支配タグ）", ()
   it("mods 無し/空はそのまま返す", () => {
     const list = stuporData();
     expect(applyDamageTagMods(list, null)).toBe(list);
-    expect(applyDamageTagMods(list, { replace: new Map(), add: new Map() })).toEqual(list);
+    expect(applyDamageTagMods(list, { replace: {}, add: {} })).toEqual(list);
   });
 
   it("replace: 昏睡→支配（名前/statuses/conditionKind を置換・replacedFrom を記録）", () => {
-    const [d] = applyDamageTagMods(stuporData(), { replace: new Map([["stupor", "dominated"]]) });
+    const [d] = applyDamageTagMods(stuporData(), { replace: { stupor: "dominated" } });
     expect(d.statuses).toEqual(["dominated"]);
     expect(d.name).toBe("［支配］"); // 戦闘不能のタグは ［］ つき
     expect(d.flags[SCOPE].conditionKind).toBe("dominated");
@@ -441,18 +441,18 @@ describe("applyDamageTagMods()（ダメージタグ改変・支配タグ）", ()
   });
 
   it("replace: チャート項目由来の条件(controlNegate)は新タグへ引き継ぐ", () => {
-    const [d] = applyDamageTagMods(stuporData(), { replace: new Map([["stupor", "dominated"]]) });
+    const [d] = applyDamageTagMods(stuporData(), { replace: { stupor: "dominated" } });
     expect(d.flags[SCOPE].conditions.dominated.pendingControlNegate).toBeDefined();
     expect(d.flags[SCOPE].conditions.stupor).toBeUndefined();
   });
 
   it("replace: 未知のタグキーは無視（元のまま）", () => {
-    const [d] = applyDamageTagMods(stuporData(), { replace: new Map([["stupor", "unknownTag"]]) });
+    const [d] = applyDamageTagMods(stuporData(), { replace: { stupor: "unknownTag" } });
     expect(d.statuses).toEqual(["stupor"]);
   });
 
   it("add: 抹殺に支配を追加（元タグは残る・addedFrom を記録）", () => {
-    const out = applyDamageTagMods(erasedData(), { add: new Map([["erased", ["dominated"]]]) });
+    const out = applyDamageTagMods(erasedData(), { add: { erased: ["dominated"] } });
     expect(out.map(d => d.statuses[0])).toEqual(["erased", "dominated"]);
     expect(out[1].name).toBe("［支配］");
     expect(out[1].flags[SCOPE].addedFrom).toBe("erased");
@@ -460,9 +460,9 @@ describe("applyDamageTagMods()（ダメージタグ改変・支配タグ）", ()
   });
 
   it("add: 対象外のタグには追加されない・未知の追加タグは無視", () => {
-    const none = applyDamageTagMods(stuporData(), { add: new Map([["erased", ["dominated"]]]) });
+    const none = applyDamageTagMods(stuporData(), { add: { erased: ["dominated"] } });
     expect(none).toHaveLength(1);
-    const bad = applyDamageTagMods(erasedData(), { add: new Map([["erased", ["unknownTag"]]]) });
+    const bad = applyDamageTagMods(erasedData(), { add: { erased: ["unknownTag"] } });
     expect(bad).toHaveLength(1);
   });
 });

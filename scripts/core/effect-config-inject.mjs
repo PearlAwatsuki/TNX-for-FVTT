@@ -202,6 +202,10 @@ export function registerEffectConfigInjection() {
                 ...abilities.map(a => `controlCheck.${a}`),
                 // その能力値の制御判定に自動成功する(ブラックシープ・スタミナシード)
                 ...abilities.map(a => `controlCheck.autoSuccess.${a}`),
+                // その能力値の制御判定に自動的に失敗する(クロックアッパー)
+                ...abilities.map(a => `controlCheck.autoFail.${a}`),
+                // あなたの判定・攻撃を「対決：不可」にする(〈ジェノサイドモード〉)
+                "check.unopposable",
                 ...abilities.map(a => `check.withAbility.${a}`),
                 "check.<key>", "check.style.<key>", "check.works.<key>", "check.unique.<key>", "check.comboSkill.single", "check.general.alone",
                 "check.society.nation", "check.society.city",
@@ -253,8 +257,8 @@ export function registerEffectConfigInjection() {
                 "damage.vsStyle.<key>", "damage.vsWorks.<key>", "damage.fromStyle.<key>", "damage.fromStyleSkill.<key>", "damage.fromWorks.<key>",
                 "damage.vsWet", "damage.vsWet.physical", "damage.vsWet.mental", "damage.vsWet.social",
                 "damage.vsNotWet", "damage.vsNotWet.physical", "damage.vsNotWet.mental", "damage.vsNotWet.social",
-                ...condKinds.map(k => `damage.replaceTag.${k}`),
-                ...condKinds.map(k => `damage.addTag.${k}`),
+                ...condKinds.map(k => `damage.dealtReplaceTag.${k}`),
+                ...condKinds.map(k => `damage.dealtAddTag.${k}`),
                 // 攻撃手段別ダメージ加算
                 "damage.dealt.meleeAttack", "damage.dealt.rangedAttack",
                 // ［ダメージ軽減技能］の軽減量

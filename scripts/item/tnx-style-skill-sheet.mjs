@@ -1,5 +1,6 @@
 import { TokyoNovaItemSheet } from "./tnx-item-sheet.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
+import { bindCombinedRuleEditor, prepareCombinedRuleContext } from "../ui/combined-rule-editor.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK, SOCIETY_CLASSES } from "../dictionary/skill-dictionary.mjs";
 import { MIRACLE_PACK } from "../dictionary/dictionary-browser-data.mjs";
 import { STAND_IN_KINDS } from "../rules/designation-response.mjs";
@@ -50,6 +51,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         // 「技能」(comboSkill)の識別キー→技能名の逆引き用に全技能辞典を読み込み、view へ渡す
         const comboSkillNames = await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]);
         context.view = TnxSkillUtils.prepareStyleSkillView(system, context.options, comboSkillNames);
+
+        prepareCombinedRuleContext(this.item, context, comboSkillNames);
 
         // 代用対象の選択肢: 一般技能辞典(compendium)を identificationKey→名前 で読み込む(辞典内/直下でも選択可)
         context.substituteSkillChoices = await loadSkillChoices([SKILL_PACKS.general]);
@@ -272,6 +275,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     /** @override */
     _onRender(context, options) {
         super._onRender(context, options);
+        bindCombinedRuleEditor(this);
 
         // 自動取得ボタンの閲覧/編集/削除コンテキストメニュー(editable に関わらず閲覧可)
         if (this.element.querySelector('[data-context-menu="acquire-ref"]')) this._setupAcquireMenu();

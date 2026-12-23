@@ -91,6 +91,26 @@ describe("recheck runtime choices", () => {
         Flow._context = null;
         block.mockRestore(); refresh.mockRestore(); vi.unstubAllGlobals();
     });
+    it("先に足した技能が「使用回数を消費しない」なら、使用回数0の技能も消費を尋ねずに足せる(〈霞斬りⅡ〉と〈霞斬り〉)", async () => {
+        const a = skill("a", { suits: { spade: true } });
+        const b = skill("b", { suits: { spade: true }, uses: { isLimit: true, max: 1, spent: 1 } });
+        const free = { ...skill("free", { suits: { spade: true }, combinedRules: [{ _id: "r", kind: "freeUses", skill: "b", condition: "" }] }), name: "Ⅱ" };
+        const items = new Map([["a", a], ["b", b], ["free", free]]);
+        items[Symbol.iterator] = () => items.values();
+        const actor = { id: "actor", system: {}, items };
+        vi.stubGlobal("game", { actors: new Map([["actor", actor]]), packs: new Map(), items: [], tnx: {} });
+        const block = vi.spyOn(Flow, "_activationBlockReason").mockReturnValue(null);
+        const refresh = vi.spyOn(Flow, "_refreshDialog").mockImplementation(() => {});
+        const prompt = vi.spyOn(ListSelectionDialog, "prompt").mockResolvedValue(null);
+        Flow._context = { actorId: "actor", type: "skillCheck", sourceItemId: "a", baseSkillIds: ["a"], skillIds: ["a"],
+            dialogAddedSkillIds: [], baseConsumeUses: [], usageSettingsInput: { settingsVersion: 1, type: "check", skillRefs: [] } };
+        expect(await Flow.addDialogSkill("free")).toBe(true);
+        expect(await Flow.addDialogSkill("b")).toBe(true);
+        expect(prompt).not.toHaveBeenCalled();
+        expect(Flow._context.consumeUses).toEqual([]);
+        Flow._context = null;
+        prompt.mockRestore(); block.mockRestore(); refresh.mockRestore(); vi.unstubAllGlobals();
+    });
     it("preserves legacy recheck values without inferring their provenance", async () => {
         const a = skill("a", { suits: { spade: true } });
         const actor = { id: "actor", system: {}, items: new Map([["a", a]]) };

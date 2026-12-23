@@ -32,6 +32,7 @@
 import { targetRank, rangeRank, RANGE_PHYSICAL } from "./usage-autofill.mjs";
 import { isAttackType, attackCategoryOf, isReactionType, defaultConfrontationForType } from "./usage-types.mjs";
 import { mergeConfrontationRows } from "./confrontation.mjs";
+import { readFlag } from "../data/item/helpers.mjs";
 
 /** 上書きのフラグを持つ項目(usage.overrides のキー)。 */
 export const USAGE_OVERRIDE_FIELDS = Object.freeze(["timing", "target", "range", "targetValue", "confrontation"]);
@@ -139,7 +140,7 @@ export const timingConflictMessage = names =>
 /** 対象: 優先度の最上位が一つの値に決まるときだけ導く。 */
 export function deriveTarget(skills) {
     if (!hasParameterSupplier(skills)) return null;
-    const entries = skills.map(s => ({ target: s.system?.target, isFixed: !!s.system?.isFixedTarget, otherText: s.system?.targetOther ?? "" }));
+    const entries = skills.map(s => ({ target: s.system?.targetTotal || s.system?.target, isFixed: readFlag(s.system, "isFixedTarget"), otherText: s.system?.targetOther ?? "" }));
     const best = Math.max(0, ...entries.map(e => targetRank(e.target, e.isFixed)));
     if (best <= 0) return blank("target");
     const top = entries.filter(e => targetRank(e.target, e.isFixed) === best).map(e => isFallback(e.target)
@@ -156,7 +157,7 @@ export function deriveTarget(skills) {
 export function deriveRange(usage, skills, resolveWeaponRange = null) {
     if (!hasParameterSupplier(skills)) return null;
     const nonPhysicalAttack = isAttackType(usage.type) && attackCategoryOf(usage.type) !== "physical";
-    const valid = skills.map(s => ({ range: s.system?.range, isFixed: !!s.system?.isFixedRange, otherText: s.system?.rangeOther ?? "" }))
+    const valid = skills.map(s => ({ range: s.system?.rangeTotal || s.system?.range, isFixed: readFlag(s.system, "isFixedRange"), otherText: s.system?.rangeOther ?? "" }))
         .filter(e => !(nonPhysicalAttack && e.range === "weapon"))
         .filter(e => rangeRank(e.range, e.isFixed) > 0);
     if (!valid.length) return blank("range");

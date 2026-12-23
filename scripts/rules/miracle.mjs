@@ -10,7 +10,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { usesMaxTotalOf, usesMaxBaseOf, usesRemainingOf } from "../data/item/uses.mjs";
-import { conditionDisplayName } from "./conditions.mjs";
+import { applyDamageTagMods, CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
 import { isOutfitDestroyed, isOutfitServiceImmune } from "../data/item/helpers.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 
@@ -288,8 +288,9 @@ export function terminalKindFor(category) {
  * @param {{by: object, category: string, targets: Array<{uuid: string, name: string}>, result: object}} arg
  * @returns {object}
  */
-export function buildMiracleDamageFlag({ by, category, targets, result }) {
+export function buildMiracleDamageFlag({ by, category, targets, result, tagMods = null }) {
     return {
+        ...(tagMods ? { tagMods } : {}), // 与える状態の置き換え・追加(〈洗脳〉〈憑依〉。gatherDamageTagMods)
         miracle: by,
         miracleResult: result,
         category,
@@ -349,6 +350,21 @@ export function miracleTargetOutcome(result, targetType, category) {
     const value = Math.max(0, Number(result?.value) || 0);
     if (targetType === "troop") return terminal ? { op: "annihilate" } : { op: "heads", value };
     return terminal ? { op: "terminal", kind: terminalKindFor(category) } : { op: "chart", value };
+}
+
+/**
+ * 神業がそのまま与える状態(完全死亡・精神崩壊・抹殺)の効果データ。使う人の効果による置き換え・追加
+ * (〈洗脳〉＝精神崩壊の代わりに支配、〈憑依〉＝抹殺に支配を足す)を済ませ、どれにも神業由来の印と、
+ * 同じ対象行の適用で二度付けないための印を付ける。
+ * @param {string} kind 状態のキー(terminalKindFor)
+ * @param {{application:string, tagMods?:?object}} opts
+ * @returns {Array<object>}
+ */
+export function miracleTerminalEffects(kind, { application, tagMods = null }) {
+    const base = { name: conditionDisplayName(kind), img: CONDITION_KINDS[kind]?.img, statuses: [kind],
+        flags: { [SYSTEM_ID]: { conditionKind: kind, hideFromList: true } } };
+    return applyDamageTagMods([base], tagMods).map(d => ({ ...d,
+        flags: { [SYSTEM_ID]: { ...d.flags[SYSTEM_ID], fromMiracle: true, damageApplication: application } } }));
 }
 
 /** 回復の選択に並べてよいか。神業による状態は神業でしか消せない(ほかは卓が選ぶ)。 */

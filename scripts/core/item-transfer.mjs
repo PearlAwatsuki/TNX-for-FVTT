@@ -11,7 +11,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { defaultWeaponKindForCategory } from "../data/item/common/outfit-base.mjs";
 import { buildReplacedEntryEffectsData } from "../rules/chart-entry-replace.mjs";
 import { CONDITION_KINDS, getEffectiveConditions, getConditionKinds, buildInflictedEffectsData, applyDamageTagMods, readConditions, blocksMainProcess, actorCannotMainProcess } from "../rules/conditions.mjs";
-import { gatherDamageTagMods, parseEffectTargetKey, buildTransferredEffectData, itemTransferSource, planTransferCopySync, transferCopyIsCurrent, isOutfitItem, planCapabilityTransferCleanup } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, buildTransferredEffectData, itemTransferSource, planTransferCopySync, transferCopyIsCurrent, isOutfitItem, planCapabilityTransferCleanup } from "../data/item/helpers.mjs";
 import { runSerial } from "./serial-queue.mjs";
 import { isActorInStartedCombat } from "../data/helpers.mjs";
 import { registerOutfitPreparationHooks } from "./outfit-preparation.mjs";
@@ -185,9 +185,9 @@ export function registerItemTransferHooks() {
         //   woundSource を辿って負傷を消してはならない(BS を回復してもダメージは治療されない=)。
         const srcKind = getConditionKinds(effect)[0];
         const srcIsWound = CONDITION_KINDS[srcKind]?.type === "wound";
-        // タグ改変(支配タグ): 負傷(ダメージチャート)由来の付与のみ、対象自身の AE
-        // (damage.replaceTag/addTag)でタグを置換/追加する(例 昏睡/精神崩壊→支配・抹殺に支配を追加)
-        const tagMods = srcIsWound ? gatherDamageTagMods(actor) : null;
+        // 負傷が付ける状態の置き換え・追加: 攻撃した人の効果(〈洗脳〉＝昏睡・精神崩壊の代わりに支配、〈憑依〉＝抹殺に
+        // 支配を足す)を、ダメージの適用が負傷の印に控えている
+        const tagMods = srcIsWound ? (effect.flags?.[SYSTEM_ID]?.tagMods ?? null) : null;
         // 説得: 精神攻撃の説得は、精神ダメージの「効果タグ」＝戦闘不能
         // (incapacitation グループ・支配含む)を付けず「説得に応じる」形にする。BS は通常どおり付与する。
         const persuade = effect.flags?.[SYSTEM_ID]?.persuade === true;

@@ -147,3 +147,22 @@ it.each(["complete", "empty", "cancel", "bad rank", "rejected"])("複数枚の�
     if (scenario === "complete") expect(result).toEqual({ total: 21, drawn: ["Q=10", "A=11"] });
     else expect(result).toBeNull();
 });
+
+it("負傷に控えた置き換えで、その負傷が付ける状態を変える(〈洗脳〉＝［精神崩壊］の代わりに［支配］・〈憑依〉＝［抹殺］に［支配］を足す)", async () => {
+    const { actor } = damagedActor(3);
+    actor.createEmbeddedDocuments = async function (_type, list) {
+        const made = list.map(data => ({ ...data, id: "w" + this.effects.length + Math.random(), parent: this }));
+        this.effects.push(...made);
+        for (const effect of made) for (const fn of hooks.get("createActiveEffect") ?? []) await fn(effect, {}, "u");
+        return made;
+    };
+    const tagMods = { replace: { "mind-break": "dominated" }, add: { erased: ["dominated"] } };
+    await applyDamageChartResult(actor, "mental", 16, { extraFlags: { tagMods } });
+    expect(actor.effects.map(e => e.statuses[0])).toEqual(["ment-16", "dominated"]);
+    actor.effects = [];
+    await applyDamageChartResult(actor, "social", 11, { extraFlags: { tagMods } });
+    expect(actor.effects.map(e => e.statuses[0]).filter(s => ["erased", "dominated"].includes(s))).toEqual(["erased", "dominated"]);
+    actor.effects = [];
+    await applyDamageChartResult(actor, "mental", 16);
+    expect(actor.effects.map(e => e.statuses[0])).toEqual(["ment-16", "mind-break"]);
+});

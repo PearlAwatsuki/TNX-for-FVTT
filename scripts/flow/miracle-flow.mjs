@@ -19,6 +19,7 @@ import {
     miracleRewriteCandidates, miracleRewriteVia, miracleCardTextPlan,
 } from "../rules/miracle.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
+import { collectActorEffectBuffs, gatherDamageTagMods } from "../data/item/helpers.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { applyConsumptionPlan, resolveConsumeRowsForActor, promptConsumption } from "./usage-consumption.mjs";
@@ -120,6 +121,8 @@ export async function useMiracleDamage(actor, item, usage, { asOther = null } = 
     await applyConsumptionPlan(plan);
     const flag = buildMiracleDamageFlag({
         by: { ...miracleOriginOf(item, asOther), actorId: actor.id }, category, targets: refs, result,
+        // 与える状態を変える技能(〈洗脳〉「あなたの《神の御言葉》によって」・〈憑依〉「神業の効果で」)
+        tagMods: gatherDamageTagMods(collectActorEffectBuffs(actor), { skillKeys: [item.system?.identificationKey].filter(Boolean), checkKind: "miracle" }),
     });
     // カードの見出しは系統(肉体/精神/社会/壊滅)。壊滅もダメージなので種別タグは「ダメージ」のまま
     const content = await foundry.applications.handlebars.renderTemplate(

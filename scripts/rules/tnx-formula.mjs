@@ -23,6 +23,7 @@ import { targetConditionApplies, targetConditionNote } from "./target-condition.
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 import { preparedVehicle } from "../session/vehicle-state.mjs";
 import { effectiveUnarmedGuardValue } from "./parry-weapons.mjs";
+import { choiceValues, substituteChoiceChanges } from "./item-choices.mjs";
 
 /**
  * 判定結果(checkResult.result)から式評価用のデータオブジェクトを作る(Foundry 非依存)。
@@ -219,7 +220,10 @@ function chosenFormulaData(actor, bearer) {
     for (const d of defs) {
         if (!d?.key) continue;
         const ids = [].concat(d.value ?? []);
-        const chosen = ids.map(id => [...(actor?.items ?? [])].find(i => i?.id === id)).filter(Boolean);
+        // 選んだ能力値(〈離れ業〉「＋［あなたの選択した能力値］」)
+        if (d.kind === "ability") { out[d.key] = { value: Number(publicAbilityData(actor?.system)?.[ids[0]]?.value) || 0 }; continue; }
+        // 技能の欄が持つ値は識別キー
+        const chosen = ids.map(id => [...(actor?.items ?? [])].find(i => (d.kind === "skill" ? i?.system?.identificationKey : i?.id) === id)).filter(Boolean);
         const sysOf = (it) => it.getRollData?.()?.system ?? it.system ?? {};
         const it = chosen[0];
         const f = it ? outfitFormulaData(sysOf(it)) : {};
@@ -228,7 +232,12 @@ function chosenFormulaData(actor, bearer) {
         const penalty = (p) => (p?.mode === "none" ? 0 : n(p?.total ?? p?.value));
         out[d.key] = { ...f, attack: { ...f.attack, value: n(f.attack?.value) }, guard: { ...f.guard, value: n(f.guard?.value) },
             defence: { S: n(f.defence?.S), P: n(f.defence?.P), I: n(f.defence?.I) },
-            appearancePenaltySum: chosen.reduce((sum, c) => sum + penalty(sysOf(c).appearancePenalty), 0) };
+            appearancePenaltySum: chosen.reduce((sum, c) => sum + penalty(sysOf(c).appearancePenalty), 0),
+            // 選んだもの全部の攻撃力・受け値の合計(〈多重攻撃〉・〈八重垣〉)
+            attackSum: chosen.reduce((sum, c) => sum + n(outfitFormulaData(sysOf(c)).attack?.value), 0),
+            guardSum: chosen.reduce((sum, c) => sum + n(outfitFormulaData(sysOf(c)).guard?.value), 0),
+            // 選んだ技能のレベル(〈パトロン〉「［組み合わせた〈コネ〉のレベル＋3］」)
+            ...(d.kind === "skill" ? { level: n(it ? sysOf(it).levelTotal ?? sysOf(it).level : 0) } : {}) };
     }
     return out;
 }
@@ -279,12 +288,22 @@ function buildTargetData(target) {
  * @param {Actor|null} target
  * @returns {{isWet: boolean, styles: string[], works: string[]}|null}
  */
-function buildConditionContext(target, actor = null) {
+function buildConditionContext(target, actor = null, context = null) {
     if (!target) return null;
     // 対象条件「条件」: 条件の文を、修正を与える人(self.*)とこの対象(target.*)で読む
     const facts = targetStateFacts(target, actor);
     return { isWet: isWetActor(target), ...targetStyleWorksKeys(target),
-        conditionMet: (text) => conditionTextMet(text, { bearer: actor }, { target: facts }) };
+        conditionMet: (text) => conditionTextMet(text, { bearer: actor }, { ...(context ?? {}), targets: null, target: facts }) };
+}
+
+/**
+ * 対象条件の文の {choice.<欄>} を、その行を出した技能の選択項目で置き換える(〈ハンター〉＝選んだスタイル)。
+ * 選んでいなければ、どの対象にも合わない条件にする。
+ */
+function resolveConditionChoice(cond, item) {
+    if (cond?.kind !== "condition" || !/\{choice\./.test(String(cond.key ?? ""))) return cond;
+    const [row] = substituteChoiceChanges([{ key: cond.key }], choiceValues(item));
+    return row ? { ...cond, key: row.key } : { kind: "condition", mode: "only", key: "kind.none==1" };
 }
 
 /**
@@ -399,7 +418,7 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
         styleData ??= styleSkillFormulaData(baseData, actor, context);
         return styleData;
     };
-    const condCtx = buildConditionContext(target, actor);         // 対象条件も全行で共通
+    const condCtx = buildConditionContext(target, actor, context);         // 対象条件も全行で共通
     for (const row of (rows ?? [])) {
         // @chosen(選ぶ欄で選んだアイテムの値)は、その行を出した技能・武器の選ぶ欄を読む(全弾集中を組み合わせた攻撃)
         const rowBearer = /@chosen\b/.test(String(row?.formula ?? "")) && row?.origin?.itemId
@@ -416,10 +435,11 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
             sources.push({ name, value: 0, note: "条件に合わない" });
             continue;
         }
-        if (!targetConditionApplies(row?.targetCondition, condCtx)) {
+        const targetCondition = resolveConditionChoice(row?.targetCondition, actor?.items?.get?.(row?.origin?.itemId) ?? bearer);
+        if (!targetConditionApplies(targetCondition, condCtx)) {
             // 無効化された行は落とさず 0 で残し、理由を note に添える(表示側が名前と組んで出す)
-            const keyLabel = await conditionKeyLabel(row?.targetCondition, target, actor, dictNames);
-            sources.push({ name, value: 0, note: targetConditionNote(row?.targetCondition, keyLabel) });
+            const keyLabel = await conditionKeyLabel(targetCondition, target, actor, dictNames);
+            sources.push({ name, value: 0, note: targetConditionNote(targetCondition, keyLabel) });
             continue;
         }
         if (val === 0) continue;
@@ -457,7 +477,8 @@ export async function evaluateSelfBonus(formula, actor, result = null, target = 
     const data = bearer?.type === "styleSkill" ? styleSkillFormulaData(base, actor, context) : base;
     const val = await evaluateFormula(formula, data);
     if (!Number.isFinite(val) || val === 0) return null;
-    if (!targetConditionApplies(condition, buildConditionContext(target, actor))) {
+    condition = resolveConditionChoice(condition, bearer);
+    if (!targetConditionApplies(condition, buildConditionContext(target, actor, context))) {
         const keyLabel = await conditionKeyLabel(condition, target, actor, null);
         return { name: bearer?.name || "用途", value: 0, note: targetConditionNote(condition, keyLabel) };
     }

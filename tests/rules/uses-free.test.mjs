@@ -29,4 +29,12 @@ describe("消費の行から外す", () => {
         expect(resolveConsumeRowsForActor(actorWith([k], []), null, targets).length).toBe(1);
         expect(resolveConsumeRowsForActor(actorWith([k], [free]), null, targets)).toEqual([]);
     });
+    it("組み合わせたときだけの条件は、この判定の文脈で読む(〈不滅の熱情Ⅱ〉)", () => {
+        const k = skill("k", "undying_passion", 0);
+        const free = { id: "e", name: "不滅の熱情Ⅱ", active: true, changes: [{ key: "system.uses.free.undying_passion[combined.undying_passion_2==1]", value: "" }], flags: {} };
+        const targets = [{ itemId: "k", resource: "uses", amount: 1 }];
+        const rows = (skillKeys) => resolveConsumeRowsForActor(actorWith([k], [free]), null, targets, { checkContext: { skillKeys } });
+        expect(rows(["undying_passion"])).toHaveLength(1);
+        expect(rows(["undying_passion", "undying_passion_2"])).toEqual([]);
+    });
 });

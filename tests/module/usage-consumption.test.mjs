@@ -519,6 +519,7 @@ describe("他の技能の使用回数を識別キーで指して消費する(〈
   });
 });
 
+
 describe("識別キーで指した消費先の表示名", () => {
   it("取得していればその技能の名前、していなければ辞典の名前を〈〉で囲む", () => {
     const z = { id: "z1", type: "styleSkill", name: "絶刀", system: { identificationKey: "zetsuto" } };

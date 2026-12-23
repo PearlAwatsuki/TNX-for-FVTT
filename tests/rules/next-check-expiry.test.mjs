@@ -69,6 +69,21 @@ describe("次の1回の判定まで", () => {
         expect(matchNextCheckEffects(actor, entries, { type: "skill", skills: [{ key: "stature" }], usageType: "purchase" }).map(e => e.effectId)).toEqual(["tv"]);
         expect(matchNextCheckEffects(actor, entries, { type: "control", ability: "life" }).map(e => e.effectId)).toEqual([]);
     });
+    it("制御判定の自動失敗(クロックアッパー)は、その能力値の制御判定で消える", () => {
+        const actor = actorWith([effect("life", "system.controlCheck.autoFail.life")]);
+        const entries = captureNextCheckEffects(actor);
+        expect(matchNextCheckEffects(actor, entries, { type: "control", ability: "life" }).map(e => e.effectId)).toEqual(["life"]);
+        expect(matchNextCheckEffects(actor, entries, { type: "control", ability: "passion" })).toEqual([]);
+        expect(matchNextCheckEffects(actor, entries, { type: "skill", skills: [{ key: "melee" }] })).toEqual([]);
+    });
+    it.each(["system.check.unopposable"])("%s は、条件に合う制御判定でない判定で消える(フレームアウト)", (key) => {
+        const actor = actorWith([effect("major", `${key}[timing.major==1]`)]);
+        const entries = captureNextCheckEffects(actor);
+        const skill = { type: "skill", skills: [{ key: "melee" }] };
+        expect(matchNextCheckEffects(actor, entries, skill, { timing: { value: "action", actionName: "major" } }).map(e => e.effectId)).toEqual(["major"]);
+        expect(matchNextCheckEffects(actor, entries, skill, { timing: { value: "action", actionName: "reaction" } })).toEqual([]);
+        expect(matchNextCheckEffects(actor, entries, { type: "control", ability: "life" }, {})).toEqual([]);
+    });
     it("スートを変える効果は、制御判定用(奇跡の生還)なら制御判定で、ふつうのもの(オペトランク)ならそれ以外の判定で消える", () => {
         const actor = actorWith([effect("ctl", "system.check.suitChange.control"),
             effect("doc", "system.check.suitChange[combined.super_doctor==1]")]);

@@ -264,12 +264,12 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotSources = [];
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue", "ignore", "ignoreCheckMods",
-      "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageAsCondition", "damageTakenOption",
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "unopposable", "reactionForbids", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue", "ignore", "ignoreCheckMods",
+      "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageNoReduction", "damageControlFail", "damageAsCondition", "damageTakenOption",
       "damageAsItem", "grantWith", "grantWithItem"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
-    const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal"]);
+    const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal", "target", "targetTotal", "range", "rangeTotal"]);
     const isStringScope = (parsed) => parsed.scope === "baseAttackType" || STRING_OVERRIDE_PATHS.has(parsed.path ?? "");
 
     const entries = [];

@@ -21,6 +21,39 @@ import { isMajorActionTiming } from "../rules/combat-turn-order.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
 import { controlTargetRef } from "../rules/control-target.mjs";
+import { skillStyleKeys, targetStateFacts } from "../data/item/helpers.mjs";
+
+/**
+ * 使用回数を消費しない技能の条件(uses.free)が読む、この使用の文脈: 組み合わせた技能とそのスタイル・タイミング・対象の状態。
+ * 判定の画面で技能を足したときは、判定を行うときに TnxCheckFlow._checkContext で読み直す。
+ * @param {Actor} actor 使う人
+ * @param {Array<Item>} skills 組み合わせた技能(宣言ではその技能・アイテムだけ)
+ * @param {{timing?:object, targetRefs?:Array<{uuid:string}>}} [opts]
+ * @returns {object}
+ */
+export function consumeCheckContext(actor, skills, { timing = null, targetRefs = [] } = {}) {
+    const targets = (targetRefs ?? []).map(ref => {
+        let doc = null;
+        try { doc = globalThis.fromUuidSync?.(ref?.uuid, { strict: false }) ?? null; } catch { doc = null; }
+        const target = doc?.actor ?? doc;
+        return target ? targetStateFacts(target, actor) : null;
+    }).filter(Boolean);
+    return { skillKeys: (skills ?? []).map(s => s?.system?.identificationKey).filter(Boolean), skillStyles: skillStyleKeys(skills), timing, targets };
+}
+
+/**
+ * 組み合わせれば【AR】を消費しなくなるのに、まだ組み合わせていない技能の名前(〈挑発〉に対する〈挑発Ⅲ〉)。
+ * 【AR】が足りずに断るとき、用途の組み合わせ技能に加える方法を案内するために使う。
+ * @param {Actor} actor
+ * @param {Array<string>} skillIds 組み合わせている技能の id
+ * @returns {Array<string>}
+ */
+export function freeArSkillNames(actor, skillIds) {
+    const keys = new Set(skillIds.map(id => actor?.items?.get(id)?.system?.identificationKey).filter(Boolean));
+    return [...(actor?.items?.values?.() ?? [])].filter(i => !skillIds.includes(i.id)
+        && (i.system?.combinedRules ?? []).some(r => r.kind === "freeAr")
+        && (i.system?.comboSkill ?? []).some(c => keys.has(c.name))).map(i => i.name);
+}
 
 /**
  * 技能ベース用途(check)の参加技能を解決する。ベース技能(用途の baseSkillRef 優先・未設定は親アイテム)＋
@@ -209,9 +242,12 @@ export async function buildUsageCheckContext(actor, item, usage, {
     // 攻撃では、使用回数のある使用武器の使用回数も消費する(withAttackWeaponUses)
     // 消費の式の @targets＝対象の数(〈非合法セクション〉「［対象の数×5］点の報酬点」)
     const consumeRows = resolveConsumeRowsForActor(actor, item, withAttackWeaponUses(usage.consumeTargets, attackWeapons, item), { attackWeapons, usage,
-        allowAfter: consumeTimingSelectable(usage), targetCount: resolvedTargetRefs.length });
+        allowAfter: consumeTimingSelectable(usage), targetCount: resolvedTargetRefs.length,
+        checkContext: consumeCheckContext(actor, allSkillIds.map(id => actor.items.get(id)).filter(Boolean),
+            { timing: effectiveUsageTiming(usage, item.system), targetRefs: resolvedTargetRefs }) });
     const usesPlan = await promptConsumption(actor, consumeRows, { name: item.name,
-        majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
+        majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)),
+        freeArSkills: freeArSkillNames(actor, allSkillIds) });
     if (usesPlan === null) return null;
 
     // 用途の適用効果: 付与ペイロードを用意して結果カードに載せる。適用は

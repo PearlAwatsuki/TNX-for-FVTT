@@ -80,7 +80,7 @@ export function matchNextCheckEffects(actor, entries, criteria, context = null) 
         if (!current) return false;
         const changes = current.effect.system?.changes ?? current.effect.changes ?? [];
         const parsed = changes.map(change => ({ change, parsed: parseEffectTargetKey(change.key) }));
-        const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "controlAutoSuccess", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange", "extraSuit", "checkTargetValue"].includes(row.parsed?.scope));
+        const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange", "extraSuit", "checkTargetValue", "unopposable"].includes(row.parsed?.scope));
         const rows = checkRows.length ? checkRows : parsed;
         if (!rows.length) return true;
         return rows.some(({ change, parsed: target }) => target
@@ -88,7 +88,7 @@ export function matchNextCheckEffects(actor, entries, criteria, context = null) 
             && (!checkRows.length || (target.scope === "suitChange"
                 // 制御判定用(check.suitChange.control＝奇跡の生還)は制御判定で、ふつうのものはそれ以外の判定で消える
                 ? !!target.control === (criteria.type === "control")
-                : ["cardValue", "extraSuit", "checkTargetValue"].includes(target.scope)
+                : ["cardValue", "extraSuit", "checkTargetValue", "unopposable"].includes(target.scope)
                     ? criteria.type !== "control" : checkChangeMatches(change.key, criteria))));
     });
 }

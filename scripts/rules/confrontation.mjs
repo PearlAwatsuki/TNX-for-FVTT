@@ -57,6 +57,11 @@ export function confrontationHasCannot(rows) {
     return (rows ?? []).some(r => r?.value === "cannot");
 }
 
+/** リアクションに組み合わせられない技能の識別キー(判定した人の効果で足した行。〈プレッシャー〉＝〈知覚〉)。 */
+export function forbiddenReactionSkills(rows) {
+    return (rows ?? []).filter(r => r?.value === "forbidSkill" && r.name).map(r => r.name);
+}
+
 /** 対決欄の手段行(用途から独立した識別子)を重複なしで返す(定義順)。 */
 export function confrontationReactionTypes(rows) {
     const set = new Set((rows ?? []).map(r => r?.value).filter(v => CONFRONTATION_REACTION_VALUES.includes(v)));

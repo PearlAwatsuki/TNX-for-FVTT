@@ -94,19 +94,21 @@ export function resolveSceneAppearance(row, override = null, phase = "") {
  * 優先する——キャラクター自身の絶対条件のため。判定自体は行えて結果が必ず失敗になる、の扱いは
  * 他の不可条件と同じ(→ Damage_Rules・Appearance_Check)。
  * @param {{area: string, appearanceModifier?: number, hasNegativeDangerItem?: boolean,
- *          mode?: ("area"|"fixed"|"none"), fixedValue?: ?number, appearanceBlock?: ?string}} args
+ *          mode?: ("area"|"fixed"|"none"), fixedValue?: ?number, appearanceBlock?: ?string, mod?: number}} args
  * @returns {{forcedFailure: ?string, targetValue: ?number, modifier: number}}
  */
 export function appearanceCheckParams({
     area, appearanceModifier = 0, hasNegativeDangerItem = false, mode = "area", fixedValue = null,
-    appearanceBlock = null,
+    appearanceBlock = null, mod = 0,
 }) {
     if (appearanceBlock) return { forcedFailure: appearanceBlock, targetValue: null, modifier: 0 };
     if (mode === "none") return { forcedFailure: "none", targetValue: null, modifier: 0 };
     const def = AREA_APPEARANCE[area] ?? null;
-    const targetValue = mode === "fixed"
+    const base = mode === "fixed"
         ? (Number.isFinite(Number(fixedValue)) ? Number(fixedValue) : null)
         : (def?.tn ?? null);
+    // mod: 「シーンの登場目標値を増減する」処理で変わった分(結界石・〈誘いの扉〉)
+    const targetValue = base === null ? null : Math.max(0, base + (Number(mod) || 0));
     if (area === "sanctuary" && hasNegativeDangerItem) {
         return { forcedFailure: "sanctuary", targetValue, modifier: 0 };
     }

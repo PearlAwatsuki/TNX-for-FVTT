@@ -51,6 +51,8 @@ export function buildCheckCardContext({
         rangeText: result?.rangeText ?? "",
         // 制御判定に自動成功した(カードを使わない。ブラックシープなど)
         autoSuccessText: Array.isArray(result?.autoSuccess) && result.autoSuccess.length ? result.autoSuccess.join("・") : "",
+        // 制御判定に自動的に失敗した(カードを使わない。クロックアッパーなど)
+        autoFailText: Array.isArray(result?.autoFail) && result.autoFail.length ? result.autoFail.join("・") : "",
         suit,
         suitSymbol: suitSymbolOf(suit),
         abilityLabel: ABILITY_LABEL[result?.abilityKey] ?? "",

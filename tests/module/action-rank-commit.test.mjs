@@ -95,15 +95,24 @@ describe("AR の状態とメジャーアクションの可否", () => {
 });
 
 describe("AR をコストにする用途の使用", () => {
-    const setup = async (actionRank) => {
+    const setup = async (actionRank, options) => {
         const { promptConsumption, resolveConsumeRows } = await import("../../scripts/flow/usage-consumption.mjs");
         const { ListSelectionDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
         foundry.applications.api.DialogV2.prompt ??= async () => true; // テスト用モックには prompt が無い
         const notice = vi.spyOn(foundry.applications.api.DialogV2, "prompt").mockResolvedValue(true);
         const list = vi.spyOn(ListSelectionDialog, "prompt");
         const rows = resolveConsumeRows([{ type: "actionRank", amount: 1 }], { parentItem: null, getItem: () => null, actionRank });
-        return { result: await promptConsumption({ id: "A" }, rows), notice, list };
+        return { result: await promptConsumption({ id: "A" }, rows, options), notice, list };
     };
+    it("組み合わせれば【AR】を消費しない技能を持っていれば、断るダイアログで加え方を案内する(〈挑発Ⅲ〉)", async () => {
+        const { notice } = await setup({ value: 0, maxTotal: 2, inCombat: true, asMain: false, pending: 0 }, { freeArSkills: ["挑発Ⅲ"] });
+        expect(notice.mock.calls[0][0].content).toContain("「組み合わせ技能」に〈挑発Ⅲ〉を加えておくと、【AR】を消費せずに使用できます");
+        const { freeArSkillNames } = await import("../../scripts/flow/usage-check-context.mjs");
+        const items = new Map([["t", { id: "t", name: "挑発", system: { identificationKey: "taunt" } }],
+            ["t3", { id: "t3", name: "挑発Ⅲ", system: { combinedRules: [{ kind: "freeAr" }], comboSkill: [{ value: "skillName", name: "taunt" }] } }]]);
+        expect(freeArSkillNames({ items }, ["t"])).toEqual(["挑発Ⅲ"]);
+        expect(freeArSkillNames({ items }, ["t", "t3"])).toEqual([]);
+    });
     it("メインプロセスの行動者は、ダイアログを出して止める(消費の確認には進まない)", async () => {
         const { result, notice, list } = await setup({ value: 2, maxTotal: 2, inCombat: true, asMain: true, pending: 1 });
         expect(result).toBeNull();

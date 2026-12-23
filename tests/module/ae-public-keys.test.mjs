@@ -11,6 +11,13 @@ describe("AE公開キー", () => {
         expect(toPublicEffectKey(next)).toBe(next);
         expect(toRuntimeEffectKey(next)).toBe(old);
     });
+    it("使用回数・報酬点の消費を変えるキーは、アイテムの使用回数の欄(system.uses.max)と取り違えない(〈霞斬りⅡ〉〈調停者〉)", () => {
+        expect(parseEffectTargetKey("system.uses.free.mist_slash")).toMatchObject({ scope: "usesFree", selector: "mist_slash" });
+        expect(parseEffectTargetKey("system.uses.bountyCost.dark_deal")).toMatchObject({ scope: "bountyCost", selector: "dark_deal" });
+        expect(parseEffectTargetKey("system.uses.max")).toMatchObject({ scope: "self", path: "uses.max" });
+        expect(toPublicEffectKey("uses.free.mist_slash")).toBe("system.uses.free.mist_slash");
+        expect(toRuntimeEffectKey("system.uses.bountyCost.dark_deal")).toBe("uses.bountyCost.dark_deal");
+    });
     it("［ダメージ軽減技能］の軽減量のキーは、実行時系統として読み、公開キーと往復する", () => {
         expect(parseEffectTargetKey("system.damage.reductionSkill")).toMatchObject({ scope: "damageReductionSkill", selector: null });
         expect(parseEffectTargetKey("system.damage.reductionSkill.physical")).toMatchObject({ scope: "damageReductionSkill", selector: "physical" });

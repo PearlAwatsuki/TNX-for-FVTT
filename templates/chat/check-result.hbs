@@ -40,6 +40,11 @@
             <i class="fas fa-check"></i> 自動成功<span class="tnx-card__result-note">{{autoSuccessText}}</span>
         {{/tnxCardResult}}
 
+    {{else if autoFailText}}
+        {{#> tnxCardResult resultClass="tnx-card__result--failure"}}
+            <i class="fas fa-times"></i> 自動失敗<span class="tnx-card__result-note">{{autoFailText}}</span>
+        {{/tnxCardResult}}
+
     {{else if isControlCheck}}
         <div class="tnx-card__section">
             {{> tnxCardField label="カード値" value=result.cardValue}}

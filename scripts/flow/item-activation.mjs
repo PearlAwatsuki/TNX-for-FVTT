@@ -21,7 +21,7 @@ import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } f
 import { useNpcAcquire } from "./npc-acquisition.mjs";
 import { useRecovery } from "./recovery-flow.mjs";
 import { useRepair } from "./repair-flow.mjs";
-import { buildUsageCheckContext, resolveUsageSkillSet } from "./usage-check-context.mjs";
+import { buildUsageCheckContext, resolveUsageSkillSet, consumeCheckContext } from "./usage-check-context.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { useAttack, useOpposedCheck, completeReactionFromCheck } from "./attack-flow.mjs";
 import { prepareUsageEffectPayload } from "./usage-effects.mjs";
@@ -533,7 +533,8 @@ export async function useDeclarationUsage(actor, item, usage, { asOther = null, 
 
     // 分身は本体側カウンターへ差し替えて共有(Troops.md)。神業の既定消費は起動関数で用途に
     // 補われて届く
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage, targetCount: resolvedTargetRefs.length });
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage, targetCount: resolvedTargetRefs.length,
+        checkContext: consumeCheckContext(actor, [item], { targetRefs: resolvedTargetRefs }) });
     const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
     if (plan === null) return;
     await applyConsumptionPlan(plan);

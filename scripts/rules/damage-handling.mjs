@@ -3,7 +3,7 @@
  *
  * 効果のキー(解析は data/item/helpers.mjs の parseEffectTargetKey):
  * - 攻撃する側(ダメージのカードを出すときに読む): damage.dealtApplyAs.<系統>(黒死の書)・damage.dealtFinal(着色弾)・
- *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)
+ *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtNoReduction(〈覚醒者〉)・damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)
  * - 受ける側(ダメージの適用で選ぶ): damage.takenAsOption.<系統>(トランプ)・damage.takenChartShiftOption.<系統>(ハピネス)。
  *   アウトフィットの宣言の用途で、持続「次に受けるダメージまで」(nextDamageTaken)の効果として自分に付ける
  * 技能の欄で書くもの(ショウアップ＝カードの入れ替え)の部品もここに置く。
@@ -33,17 +33,21 @@ const finiteNumber = (v) => {
  * @param {Array<object>} effects 攻撃する人の効果(collectActorEffectBuffs)
  * @param {string} category 攻撃の系統
  * @param {?object} context 攻撃の文脈(attackRecordContext)
- * @returns {{applyAs:?{category:string,by:string}, finalOverride:?{value:number,by:string}, noReductionSkill:?{by:string}}}
+ * @returns {{applyAs:?{category:string,by:string}, finalOverride:?{value:number,by:string}, noReductionSkill:?{by:string}, noReduction:?{by:string}, controlFail:?{by:string}}}
  */
 export function damageRollHandling(effects, category, context = null) {
     const rows = (scope) => gatherDamageHandlingRows(effects, scope, context);
     const applyAsRow = rows("damageApplyAs").find(r => r.category === category && DAMAGE_CATEGORIES.includes(String(r.value).trim()));
     const finalRow = rows("damageFinal").find(r => finiteNumber(r.value) !== null);
     const noReductionRow = rows("damageNoReductionSkill")[0];
+    const irreducibleRow = rows("damageNoReduction")[0];
+    const controlFailRow = rows("damageControlFail")[0];
     return {
         applyAs: applyAsRow ? { category: String(applyAsRow.value).trim(), by: sourceName(applyAsRow) } : null,
         finalOverride: finalRow ? { value: Math.max(0, finiteNumber(finalRow.value)), by: sourceName(finalRow) } : null,
         noReductionSkill: noReductionRow ? { by: sourceName(noReductionRow) } : null,
+        noReduction: irreducibleRow ? { by: sourceName(irreducibleRow) } : null,
+        controlFail: controlFailRow ? { by: sourceName(controlFailRow) } : null,
     };
 }
 

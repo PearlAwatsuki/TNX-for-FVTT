@@ -1,5 +1,6 @@
 /**
- * @fileoverview 制御判定に自動成功する効果(AE `system.controlCheck.autoSuccess.<能力値>`)の出どころ。
+ * @fileoverview 制御判定に自動成功する効果(AE `system.controlCheck.autoSuccess.<能力値>`)と、自動的に失敗する効果
+ * (`system.controlCheck.autoFail.<能力値>`。クロックアッパー・〈乱気〉・〈フォールンエンジェル〉)の出どころ。
  *
  * ブラックシープ「シーンの間、【感情】の制御判定に自動成功する。ただし、この効果を受けるたびに［BS：衰弱］を受ける」
  * ＝ flags.autoSuccessStatus に、自動成功のたびに自分が受ける BS の種別を書く。
@@ -8,7 +9,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { checkContextConditionsMet, parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { checkContextConditionsMet, gatherDamageHandlingRows, parseEffectTargetKey } from "../data/item/helpers.mjs";
 
 /**
  * この能力値の制御判定に自動成功させる効果。
@@ -28,4 +29,15 @@ export function controlAutoSuccessSources(buffs, ability, context) {
     if (hit) out.push({ name: e.name ?? "", status: String(e.flags?.[SYSTEM_ID]?.autoSuccessStatus ?? "") });
   }
   return out;
+}
+
+/**
+ * この能力値の制御判定に自動的に失敗させる効果。
+ * @param {Array<object>} buffs 正規形の効果
+ * @param {string} ability 能力値(reason/passion/life/mundane)
+ * @param {?object} context 判定の文脈(TnxCheckFlow._checkContext)
+ * @returns {Array<{name:string}>}
+ */
+export function controlAutoFailSources(buffs, ability, context) {
+  return gatherDamageHandlingRows(buffs, "controlAutoFail", context).filter(r => r.ability === ability).map(r => ({ name: r.name }));
 }

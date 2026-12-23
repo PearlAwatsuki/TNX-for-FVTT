@@ -11,6 +11,7 @@
 import { toRuntimeEffectKey } from "./ae-public-keys.mjs";
 import { OUTFIT_CATEGORIES } from "../data/item/outfit-categories.mjs";
 import { CHECK_KINDS } from "./check-kinds.mjs";
+import { CONDITION_KINDS } from "./conditions.mjs";
 
 /**
  * キーが判定・攻撃の条件を見るなら、その種類。見ないキーは null(アイテム自身の値の条件を見る)。
@@ -112,6 +113,10 @@ const CONTEXT_CONDITIONS = [
   })),
   { path: "target.bs", on: ["check", "dealt"], ops: [[">=1", "攻撃の対象がバッドステータスを受けている(判定では対象の全員)"],
     ["==0", "攻撃の対象がバッドステータスを受けていない"]] },
+  ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.group === "bs").map(([kind, d]) => ({
+    path: `target.bs.${kind}`, on: ["check", "dealt"], ops: [[">=1", `攻撃の対象が［${d.label}］を受けている(判定では対象の全員)`],
+      ["==0", `攻撃の対象が［${d.label}］を受けていない`]],
+  })),
   { path: "covering.any", on: ["taken"], yes: "このダメージをカバーで代わりに受けている(どの技能でも)", no: "このダメージをカバーで受けていない" },
   { path: "attacker.any", on: ["taken"], yes: "このダメージが攻撃によるもの", no: "このダメージが攻撃以外から受けるもの" },
   { path: "attacker.troop", on: ["taken"], yes: "このダメージをトループから受ける", no: "このダメージをトループ以外から受ける" },

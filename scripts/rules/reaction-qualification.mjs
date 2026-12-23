@@ -2,7 +2,9 @@ import { getComboSuits } from "./tnx-check-engine.mjs";
 import { qualifiesForReaction, effectiveReactionQualifications, usableInVehicleState } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
-import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot } from "./confrontation.mjs";
+import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot, isOpposedConfrontation,
+    forbiddenReactionSkills } from "./confrontation.mjs";
+import { gatherDamageHandlingRows } from "../data/item/helpers.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
 
@@ -46,6 +48,28 @@ export function reactionRowsFor(rows, effects) {
 }
 
 /**
+ * 判定した人の効果で、対決欄を変える: 「不可」にする(check.unopposable・〈ジェノサイドモード〉)、リアクションに
+ * 組み合わせられない技能を足す(check.reactionForbids.<識別キー>・〈プレッシャー〉)。対決の無い判定は変えない。
+ * 再判定で2度通っても同じになる。
+ * @param {Array<object>} rows 判定の対決欄
+ * @param {Array<object>} effects 判定した人の効果(collectActorEffectBuffs)
+ * @param {?object} context この判定の文脈(TnxCheckFlow._checkContext)
+ * @returns {Array<object>} 変えるものが無ければ rows そのもの
+ */
+export function confrontationWithEffects(rows, effects, context = null) {
+    if (!isOpposedConfrontation(rows)) return rows;
+    const add = [];
+    if (!confrontationHasCannot(rows) && gatherDamageHandlingRows(effects, "unopposable", context).length) add.push({ value: "cannot" });
+    const known = new Set(forbiddenReactionSkills(rows));
+    for (const { selector } of gatherDamageHandlingRows(effects, "reactionForbids", context)) {
+        if (known.has(selector)) continue;
+        known.add(selector);
+        add.push({ value: "forbidSkill", name: selector });
+    }
+    return add.length ? [...rows, ...add] : rows;
+}
+
+/**
  * 選んだ手段で資格を問うリアクションの種類(純関数)。
  * - "reaction": 対決欄のドッジ・パリー以外の手段。ドッジかパリーの行があれば(物理攻撃)、物理攻撃への
  *   リアクションを加える(物理攻撃へのリアクションも「リアクション」一つに統一)
@@ -86,6 +110,9 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     if (confrontationHasCannot(rows) && !allowsUnopposable && !usage?.ignoresUnopposable
         && !skills.some(s => s.system.ignoresUnopposable === true))
         return fail("この判定は対決不可です。");
+    const forbidden = forbiddenReactionSkills(rows);
+    const banned = skills.filter(s => forbidden.some(key => matchesKey(s, key)));
+    if (banned.length) return fail(`この判定へのリアクションには${banned.map(s => `〈${s.name}〉`).join("")}を組み合わせられません。`);
     const pool = skills.map(normalize);
     // 無視する指定技能: 用途の一覧と参加技能の一覧を合わせ、組み合わせ側だけに適用する
     const ignore = comboIgnoreKeys(usage?.ignoreComboSkills, skills);

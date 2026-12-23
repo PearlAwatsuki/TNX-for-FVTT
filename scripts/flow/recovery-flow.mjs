@@ -9,7 +9,7 @@ import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { stampCardOutcome } from "../chat/chat-card.mjs";
 import { nowrap } from "../chat/chat-text.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
-import { buildUsageCheckContext } from "./usage-check-context.mjs";
+import { buildUsageCheckContext, consumeCheckContext } from "./usage-check-context.mjs";
 import { currentTargetActors, resolveTargetedOrSelf } from "./target-resolution.mjs";
 import { CONDITION_KINDS, conditionDisplayName, getConditionKinds, readCondition, woundChartValue, receivedSceneLabel } from "../rules/conditions.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
@@ -264,7 +264,8 @@ export async function useRecovery(item, usage, prebound = null, { asOther = null
 
     // 宣言形(判定なし・実行形式は用途の設定): 消費(使用時に確定・適用)→すぐに回復する
     if (executionFormOf(usage) !== "check") {
-        const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage, targetCount: selections.length });
+        const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage, targetCount: selections.length,
+            checkContext: consumeCheckContext(actor, [item], { targetRefs: selections.map(({ patient }) => ({ uuid: patient.uuid })) }) });
         const usesPlan = await promptConsumption(actor, rows, { name: item.name });
         if (usesPlan === null) return;
         await applyConsumptionPlan(usesPlan);

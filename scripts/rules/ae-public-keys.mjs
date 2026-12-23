@@ -13,10 +13,15 @@ function mapKey(key, convert) {
     return next === bare ? key : next + condition;
 }
 
+// 使うときの消費を変えるキー(uses.free・uses.bountyCost)。アイテムの使用回数の欄(system.uses.max など)とは別
+const CONSUME_KEY = "uses\\.(?:free|bountyCost)(?=\\.|$)";
+const TO_PUBLIC = new RegExp(`^(?:(?:check|controlCheck|damage|ignore)\\.|${CONSUME_KEY})`);
+const TO_RUNTIME = new RegExp(`^system\\.(?:(?:check|controlCheck|damage|ignore)\\.|${CONSUME_KEY})`);
+
 /** 識別キーによるアウトフィット指定はここで自己付与へ変換しない。 */
 export function toPublicEffectKey(key) {
     return mapKey(key, k => {
-        if (/^(check|controlCheck|damage|ignore)\./.test(k)) return `system.${k}`;
+        if (TO_PUBLIC.test(k)) return `system.${k}`;
         if (k === "name") return "system.name";
         if (k === "system.slot.normal.capacity") return "system.slot.capacity";
         const ability = k.match(/^system\.(ability|control)\.(reason|passion|life|mundane)$/);
@@ -33,7 +38,7 @@ export function toPublicEffectKey(key) {
 /** 新公開キーを既存の適用処理へ橋渡しする。旧キーは移行互換として受理。 */
 export function toRuntimeEffectKey(key) {
     return mapKey(key, k => {
-        if (/^system\.(check|controlCheck|damage|ignore)\./.test(k)) return k.slice(7);
+        if (TO_RUNTIME.test(k)) return k.slice(7);
         if (k === "system.name") return "name";
         const ability = k.match(/^system\.abilities\.(reason|passion|life|mundane)\.(value|control)$/);
         if (ability) return `system.${ability[2] === "value" ? "ability" : "control"}.${ability[1]}`;

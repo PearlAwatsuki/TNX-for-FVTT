@@ -21,6 +21,7 @@ import { changeTypeOf, changeTypePriority, isModifierRuleChange, settleFinalRule
 import { isActorInStartedCombat } from "../helpers.mjs";
 import { sceneFacts } from "../../rules/scene-facts.mjs";
 import { skillCapState } from "../../rules/skill-level-cap.mjs";
+import { combinedRuleBuffs } from "../../rules/combined-rules.mjs";
 
 /**
  * 旧 uses.value（残り回数）→ uses.spent（消費済み回数）へのデータ移行。
@@ -252,6 +253,8 @@ export const AE_FLAG_PARAMS = Object.freeze([
   "isMalfunction", "isDestroyed",
   // 技能(共通)
   "usesBounty",
+  // 対象・射程の「※」(変更できない)
+  "isFixedTarget", "isFixedRange",
   "suits.spade", "suits.heart", "suits.diamond", "suits.club",
   // 行動資格: 資格ごとの真偽フラグ。技能の派生データが素の値を行動資格から導き
   // (qualificationFlags)、照合は effectiveReactionQualifications が実効値で読む。設定を書く側は素の資格を読む
@@ -505,7 +508,7 @@ export function checkChangeMatches(key, criteria) {
     return (criteria.type === "skill" || criteria.type === "ability") && criteria.ability === p.ability;
   }
   if (criteria.type === "ability") return p.scope === "abilityCheck" && p.ability === criteria.ability;
-  if (criteria.type === "control") return (p.scope === "controlCheck" || p.scope === "controlAutoSuccess") && p.ability === criteria.ability;
+  if (criteria.type === "control") return ["controlCheck", "controlAutoSuccess", "controlAutoFail"].includes(p.scope) && p.ability === criteria.ability;
   if (criteria.type === "skill") {
     if (p.scope !== "skillCheck") return false;
     // criteria.skills（{key,style,organization}）優先。旧 skillKeys は key のみとして後方互換受理。
@@ -1291,6 +1294,8 @@ function checkContextValue(path, eff, context) {
     }
     if (rest[0] === "prepared") return t.actor ? countPreparedOutfits(t.actor, rest.slice(1)) : NaN;
     if (name === "bs") return Number(t.bs ?? 0);
+    // その種類のバッドステータスを受けているか(〈バックドア〉＝target.bs.interference)
+    if (rest[0] === "bs" && rest.length === 2) return t.actor ? yes(!!t.actor.statuses?.has?.(rest[1])) : NaN;
     // 判定の対象が、この効果を持つキャラクター自身(アデュタント「他者に使用する」＝target.self==0)
     if (name === "self") return yes(!!t.actor && sameActor(t.actor, bearerActor(eff)));
     if (name === "troop") return yes(t.troop === true);
@@ -1604,7 +1609,8 @@ export function bountyCostAfter(amount, rows) {
 }
 
 /**
- * 使用回数を消費しない技能の識別キー(uses.free.<識別キー>)を効果から集める。
+ * 使用回数を消費しない技能の識別キー(uses.free.<識別キー>)を効果から集める。【AR】を消費しない行
+ * (技能の「組み合わせた1回に働く効果」の欄。〈パーソナルバリアⅡ〉)は "@ar"。
  * @param {Array<{active?:boolean, changes?:Array<{key:string}>}>} effects 正規形の効果
  * @param {?object} [context] 修正の行の条件の文脈(checkContextConditionsMet)
  * @returns {Set<string>}
@@ -2113,31 +2119,23 @@ export function targetStyleWorksKeys(target) {
 }
 
 /**
- * ダメージタグ改変 AE(damage.replaceTag/addTag)を対象アクターから収集する。
- * 値=CONDITION_KINDS のタグキー(文字列・妥当性は適用側 applyDamageTagMods が検証)。
- * replace は同一元タグにつき先勝ち1つ・add は重複排除で蓄積する。
- * @param {Actor} actor ダメージを受ける側
- * @returns {{replace: Map<string,string>, add: Map<string,string[]>}}
+ * 与えるダメージのチャートが付ける状態の置き換え・追加(damage.dealtReplaceTag/dealtAddTag)を、攻撃する人の効果から
+ * この攻撃の文脈で集める。値＝状態のキー(正しいかは applyDamageTagMods が確かめる)。置き換えは元の状態ごとに先のものを使い、
+ * 追加は重ねない。ダメージのカードのフラグに入れるため、ただのオブジェクトで返す。
+ * @param {Array<object>} effects 攻撃する人の効果({@link collectActorEffectBuffs})
+ * @param {?object} [context] 攻撃の文脈(attackRecordContext)
+ * @returns {?{replace: Object<string,string>, add: Object<string,string[]>}} 無ければ null
  */
-export function gatherDamageTagMods(actor) {
-  const replace = new Map();
-  const add = new Map();
-  for (const e of collectActorEffectBuffs(actor)) {
-    if (!e.active) continue;
-    for (const c of (e.changes ?? [])) {
-      const p = parseEffectTargetKey(c.key);
-      if (p?.scope !== "damageTag") continue;
-      const to = String(c.value ?? "").trim();
-      if (!to) continue;
-      if (p.mode === "replace") {
-        if (!replace.has(p.tag)) replace.set(p.tag, to);
-      } else {
-        const arr = add.get(p.tag) ?? [];
-        if (!arr.includes(to)) { arr.push(to); add.set(p.tag, arr); }
-      }
-    }
+export function gatherDamageTagMods(effects, context = null) {
+  const replace = {};
+  const add = {};
+  for (const row of gatherDamageHandlingRows(effects, "damageTag", context)) {
+    const to = String(row.value ?? "").trim();
+    if (!to) continue;
+    if (row.mode === "replace") replace[row.tag] ??= to;
+    else if (!(add[row.tag] ??= []).includes(to)) add[row.tag].push(to);
   }
-  return { replace, add };
+  return Object.keys(replace).length || Object.keys(add).length ? { replace, add } : null;
 }
 
 /** 疑似分類: 分類キーの名前空間で技能をアイテムタイプごと束ねる予約語。 */
@@ -2631,6 +2629,7 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
       if (!normalEffectSourceIsAvailable(e, item, scope)) continue;
       push(e, item);
     }
+    out.push(...combinedRuleBuffs(item)); // 技能の「組み合わせた1回に働く効果」の欄
   }
   // 「そのシーンに登場している他のキャラクターにも適用する」効果(flags.sharedToScene。〈秘密基地〉・トロフィー):
   // 自分が登場していれば、同じシーンに登場している他のキャラクターのアイテムの効果も集める。
@@ -2778,6 +2777,10 @@ export function parseEffectTargetKey(key) {
     const x = segs[1];
     const isControl = segs[0] === "controlCheck";
     // controlCheck.autoSuccess.<能力値>: その能力値の制御判定に自動成功する(ブラックシープ・スタミナシード・ギガントバトル)
+    // controlCheck.autoFail.<能力値>: その能力値の制御判定に自動的に失敗する(クロックアッパー・〈乱気〉)
+    if (isControl && x === "autoFail") {
+      return segs.length === 3 && ABILITY_NAMES.includes(segs[2]) ? { scope: "controlAutoFail", ability: segs[2], conditions } : null;
+    }
     if (isControl && x === "autoSuccess") {
       return segs.length === 3 && ABILITY_NAMES.includes(segs[2]) ? { scope: "controlAutoSuccess", ability: segs[2], conditions } : null;
     }
@@ -2826,6 +2829,14 @@ export function parseEffectTargetKey(key) {
     // 無印「判定」の機構のため制御判定には効かない(判定フロー側でゲート)
     if (x === "cardValue") {
       return { scope: "cardValue", conditions };
+    }
+    // 対決不可にする: check.unopposable(値不要)。この判定・攻撃の対決欄に「不可」を足す(〈ジェノサイドモード〉・〈バックドア〉)
+    if (x === "unopposable" && segs.length === 2) {
+      return { scope: "unopposable", conditions };
+    }
+    // この判定へのリアクションに組み合わせられない技能: check.reactionForbids.<識別キー>(値不要。〈プレッシャー〉＝〈知覚〉)
+    if (x === "reactionForbids" && segs.length > 2) {
+      return { scope: "reactionForbids", selector: segs.slice(2).join("."), conditions };
     }
     // スート変更マーカー: check.suitChange＝値不要のマーカーキー。
     // 「判定で使用できないスートのカードを使用可能なスートに変更できる」効果の AE 付与形
@@ -2913,9 +2924,8 @@ export function parseEffectTargetKey(key) {
   // - damage.vsStyle.<スタイル識別キー> / damage.vsWorks.<組織識別キー>:
   //   攻撃対象のスタイル/所属で照合する対象条件つきダメージ +値
   if (segs[0] === "damage") {
-    // ダメージタグ改変(支配タグ): チャート適用時にタグ(戦闘不能等)を
-    // 置換/追加する**対象側** AE。damage.replaceTag.<元タグ>=新タグ / damage.addTag.<元タグ>=追加タグ
-    // (値=CONDITION_KINDS のタグキー。例 damage.replaceTag.stupor=dominated・damage.addTag.erased=dominated)
+    // 与えるダメージのチャートが付ける状態を置き換える・足す(攻撃する側の効果)。damage.dealtReplaceTag.<元の状態>=新しい状態 /
+    // damage.dealtAddTag.<元の状態>=足す状態(〈洗脳〉＝昏睡・精神崩壊の代わりに支配・〈憑依〉＝抹殺に支配を足す)
     // ダメージチャートの項目を番号で置き換える: damage.replaceEntry.<チャート>.<番号>
     // =自分が受けるダメージ / damage.dealtReplaceEntry.<チャート>.<番号>=この武器を使った攻撃で相手に与えるダメージ。
     // 値=置き換えた後に受ける状態のキー(「,」区切りで複数)
@@ -2939,6 +2949,10 @@ export function parseEffectTargetKey(key) {
     }
     if (segs[1] === "dealtFinal" && segs.length === 2) return { scope: "damageFinal", conditions };
     if (segs[1] === "dealtNoReductionSkill" && segs.length === 2) return { scope: "damageNoReductionSkill", conditions };
+    // - damage.dealtNoReduction: 攻撃のダメージを、軽減も減少もできない(防御力・受け値も引かない。〈覚醒者〉・〈スーサイドアタック〉)
+    if (segs[1] === "dealtNoReduction" && segs.length === 2) return { scope: "damageNoReduction", conditions };
+    // - damage.dealtControlFail: このダメージによる対象の制御判定は自動的に失敗する(〈乱気〉。技能の欄から)
+    if (segs[1] === "dealtControlFail" && segs.length === 2) return { scope: "damageControlFail", conditions };
     if (segs[1] === "dealtAsCondition") {
       if (segs.length !== 3) return null;
       return { scope: "damageAsCondition", kind: segs[2], conditions };
@@ -2946,10 +2960,10 @@ export function parseEffectTargetKey(key) {
     // damage.dealtAsItem=<アイテムの id>: ダメージの代わりに、そのアイテムを使ったのと同じ効果を対象に与える。
     // 値は選ぶ欄のひな形 {choice.<欄>} で入れる(グラスBEE「ダメージの代わりに選択したドラッグを対象に適用する」)
     if (segs[1] === "dealtAsItem" && segs.length === 2) return { scope: "damageAsItem", conditions };
-    if ((segs[1] === "replaceTag" || segs[1] === "addTag") && segs.length > 2) {
+    if ((segs[1] === "dealtReplaceTag" || segs[1] === "dealtAddTag") && segs.length > 2) {
       return {
         scope: "damageTag",
-        mode: segs[1] === "replaceTag" ? "replace" : "add",
+        mode: segs[1] === "dealtReplaceTag" ? "replace" : "add",
         tag: segs.slice(2).join("."),
         conditions,
       };
@@ -3262,6 +3276,9 @@ export function resolveItemTotalPath(param, system = {}) {
   if (bareTotals[p]) p = bareTotals[p];
   // 使用回数の期間(文字列)の上書き: 実効の期間へ着地する(設定の期間は変えない)
   if (p === "uses.type" || p === "uses.typeTotal") return "uses.typeTotal";
+  // 技能の「対象」「射程」の上書き(〈覚悟の灯Ⅱ〉「〈覚悟の灯〉を「対象：単体※」「射程：至近」に変更する」)
+  if (p === "target" || p === "targetTotal") return "targetTotal";
+  if (p === "range" || p === "rangeTotal") return "rangeTotal";
   // 射程の段階: 足す段階と、その上限の段階(文字)
   if (p === "range.step" || p === "range.stepTotal") return "range.stepTotal";
   if (p === "range.stepMax" || p === "range.stepMaxTotal") return "range.stepMaxTotal";

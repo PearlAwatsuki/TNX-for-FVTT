@@ -2669,7 +2669,9 @@ ol.item-list { padding: 0; }
     font-size: 0.85em;
 }
 .tnx-process-add,
-.tnx-process-del {
+.tnx-process-del,
+.tnx-combined-rule-add,
+.tnx-combined-rule-del {
     cursor: pointer;
     color: var(--tnx2-text-muted);
 }

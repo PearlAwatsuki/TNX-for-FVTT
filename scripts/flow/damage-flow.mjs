@@ -46,11 +46,11 @@ import { TnxActionHandler } from "../cards/tnx-action-handler.mjs";
 import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { formatAttackLabel } from "../rules/attack-flow.mjs";
 import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext,
-    targetStateFacts, gatherContextCharacterDefence, conditionTextMet } from "../data/item/helpers.mjs";
+    targetStateFacts, gatherContextCharacterDefence, conditionTextMet, gatherDamageTagMods } from "../data/item/helpers.mjs";
 import { splitEffectsByTiming, grantItemUsageEffectsTo } from "./usage-effects.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { rlGrantAmount, rlGrantLedgerRow, rlGrantTypeLabel, buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
-import { unprotectedTargetIndices, defencePreventPlan, miracleResultLabel, miracleTargetOutcome, miracleOriginOf } from "../rules/miracle.mjs";
+import { unprotectedTargetIndices, defencePreventPlan, miracleResultLabel, miracleTargetOutcome, miracleTerminalEffects, miracleOriginOf } from "../rules/miracle.mjs";
 import { formatSkillName } from "../core/identification.mjs";
 import { getUserFlagData } from "../core/user-flag-schema.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
@@ -280,8 +280,12 @@ export async function finalizeDamageRoll(ctx, form, played) {
     // ダメージの扱いを変える効果(一覧 B-12): 攻撃する人の効果を、この攻撃の文脈で読む。ダメージの代わりに与える BS は対象ごと
     const handlingEffects = attacker ? collectActorEffectBuffs(attacker) : [];
     const recordContext = attackRecordContext(f);
-    const handling = attacker ? damageRollHandling(handlingEffects, category, recordContext) : {};
     const rollTargets = damageTargets ?? buildDamageTargets(hitTargets);
+    // 全対象に共通の扱いは、対象の条件(〈幻想の爪〉「アヤカシの対象には適用されない」)を全員で見る
+    const rollContext = { ...recordContext, targets: attacker
+        ? (await Promise.all(rollTargets.map(t => resolveTargetActor(t.uuid)))).filter(Boolean).map(a => targetStateFacts(a, attacker)) : [] };
+    const handling = attacker ? damageRollHandling(handlingEffects, category, rollContext) : {};
+    const tagMods = gatherDamageTagMods(handlingEffects, rollContext);
     if (attacker) {
         for (const t of rollTargets) {
             const targetActor = await resolveTargetActor(t.uuid);
@@ -354,6 +358,10 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     ...(handling.applyAs ? { applyAs: handling.applyAs } : {}),
                     ...(handling.finalOverride ? { finalOverride: handling.finalOverride } : {}),
                     ...(handling.noReductionSkill ? { noReductionSkill: handling.noReductionSkill } : {}),
+                    ...(handling.noReduction ? { noReduction: handling.noReduction } : {}),
+                    // 与える状態の置き換え・追加(〈洗脳〉〈憑依〉)
+                    ...(tagMods ? { tagMods } : {}),
+                    ...(handling.controlFail ? { controlFail: handling.controlFail } : {}),
                     applied: false,
                     appliedResult: null,
                 },
@@ -857,26 +865,23 @@ async function applyMiracleRowEffect(message, f, srcIndex, actor, { name }) {
             : "エキストラ: 適用なし（宣言死）";
         ok = false;
     } else if (out.op === "terminal") {
-        const def = CONDITION_KINDS[out.kind];
-        const tag = conditionDisplayName(out.kind, { quote: true });
         const application = `${message.id}:${srcIndex}`;
+        const list = miracleTerminalEffects(out.kind, { application, tagMods: f.tagMods });
+        const kind = list[0].statuses[0];
+        const tag = list.map(d => conditionDisplayName(d.statuses[0], { quote: true })).join("");
         // 同じ対象行の再適用(記帳だけ失敗した後の再押下)は、付与済みの効果を見て「付与」と記録する
         if (actor.effects?.find?.(e => e.flags?.[SYSTEM_ID]?.damageApplication === application)) text = `${tag}を付与`;
-        else if (actor.statuses?.has?.(out.kind)) { text = `既に${tag}`; ok = false; }
+        else if (actor.statuses?.has?.(kind)) { text = `既に${tag}`; ok = false; }
         else {
-            const [effect] = (await observeOperation(() => actor.createEmbeddedDocuments("ActiveEffect", [{
-                name: conditionDisplayName(out.kind), img: def?.img, statuses: [out.kind],
-                flags: { [SYSTEM_ID]: { conditionKind: out.kind, hideFromList: true, fromMiracle: true,
-                    damageApplication: application } },
-            }]), "神業の状態付与を確認できません。")) ?? [];
-            requireOperationEvidence(effect?.id && effect.flags?.[SYSTEM_ID]?.conditionKind === out.kind,
+            const [effect] = (await observeOperation(() => actor.createEmbeddedDocuments("ActiveEffect", list), "神業の状態付与を確認できません。")) ?? [];
+            requireOperationEvidence(effect?.id && effect.flags?.[SYSTEM_ID]?.conditionKind === kind,
                 "神業の状態付与を確認できません。");
             text = `${tag}を付与`;
         }
     } else if (out.op === "chart") {
         const stage = Math.min(out.value, 21);
         if (!actor.getFlag(SYSTEM_ID, "resourceReceipts")?.[`draw_${message.id}_${srcIndex}`]) await applyDamageChartResult(actor, f.category, out.value, {
-            extraFlags: { fromMiracle: true, damageApplication: `${message.id}:${srcIndex}` },
+            extraFlags: { fromMiracle: true, damageApplication: `${message.id}:${srcIndex}`, ...(f.tagMods ? { tagMods: f.tagMods } : {}) },
         });
         const kind = getDamageChartKind(f.category, stage);
         const wound = kind ? conditionDisplayName(kind, { quote: true }) : "";
@@ -1258,17 +1263,19 @@ function targetPlannedPreview(f, t) {
     }
     // 防御力・受け値は「ダメージ算出」の一部＝各キャラの最終ダメージに含めて表示する
     let defence = 0;
-    if (actor && category === "physical") {
+    // 軽減、減少できないダメージ(〈スーサイドアタック〉「防御力や受け値は無効となる」)からは、防御力・受け値・軽減を引かない
+    const irreducible = !!f.noReduction;
+    if (actor && category === "physical" && !irreducible) {
         const dv = defenceAgainstAttack(vehicleDefenceItems(actor), characterDefenceAgainst(actor, f, t), f.damageType, f.opposingDefence ?? {}, actor.system?.finalValueRules);
         if (dv) defence = dv;
     }
-    const parry = Number(t.parryGuard) || 0;
+    const parry = irreducible ? 0 : Number(t.parryGuard) || 0;
     // リアクションの技能によるダメージ軽減(受け値と同じ恒久軽減の段)
-    const reduction = Number(t.damageReduction) || 0;
+    const reduction = irreducible ? 0 : Number(t.damageReduction) || 0;
     // 受けるダメージ軽減 AE(taken・負=軽減)は恒久軽減の成分=防御力・受け値と同じ算出時に効く。
     // 符号を反転して軽減合計へ合流(正値=増加は軽減を目減りさせる)
-    // 軽減、減少できないダメージ(〈カミカゼ〉)には、受けるダメージを減らす効果は効かない
-    const takenRows = (actor ? collectDamageTakenRows(actor, f, t) : []).filter(r => !(f.noReduction && Number(r.value) < 0));
+    // 軽減、減少できないダメージには、受けるダメージを減らす効果も効かない
+    const takenRows = (actor ? collectDamageTakenRows(actor, f, t) : []).filter(r => !(irreducible && Number(r.value) < 0));
     const takenSum = takenRows.reduce((s, r) => s + (Number(r.value) || 0), 0);
     const auto = defence + parry + reduction - takenSum;
     const { final, capped } = damageRollTotals(f, { bonusRows, permanentMitigation: auto, targetMods: t.mods });
@@ -1417,17 +1424,18 @@ async function openMitigationDialog(message, applyCategory = null) {
             return { ...r, index: i, autoMitigation: 0, mitigationParts: ["ウェット無効"], modsSum: 0,
                 wetNullified: true, ownBonusRows: [] };
         }
-        if (category === "physical") {
+        // 軽減、減少できないダメージからは、防御力・受け値・軽減を引かない(targetPlannedPreview と同じ)
+        const irreducible = !!f.noReduction;
+        if (category === "physical" && !irreducible) {
             const dv = defenceAgainstAttack(vehicleDefenceItems(r.actor), characterDefenceAgainst(r.actor, f, r), f.damageType, f.opposingDefence ?? {}, r.actor.system?.finalValueRules);
             if (dv) { auto += dv; parts.push(`防御力(${f.damageType || "?"}) −${dv}`); }
         }
-        if (r.parryGuard) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }
-        if (r.damageReduction) { auto += r.damageReduction; parts.push(`ダメージ軽減 −${r.damageReduction}`); }
+        if (r.parryGuard && !irreducible) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }
+        if (r.damageReduction && !irreducible) { auto += r.damageReduction; parts.push(`ダメージ軽減 −${r.damageReduction}`); }
         // 受けるダメージ軽減 AE(恒久軽減)。値=受けるダメージへの加算(負=軽減)なので
         // 符号を反転して軽減合計へ合流。内訳は効果名で帰属(符号つき)
         for (const tr of collectDamageTakenRows(r.actor, f, r)) {
-            // 軽減、減少できないダメージ(〈カミカゼ〉)には、受けるダメージを減らす効果は効かない
-            if (!tr.value || (f.noReduction && tr.value < 0)) continue;
+            if (!tr.value || (irreducible && tr.value < 0)) continue;
             auto -= tr.value;
             parts.push(`${tr.name} ${signedDisplay("＋", tr.value)}`);
         }
@@ -1618,7 +1626,8 @@ async function applyNormalRowEffect(message, f, srcIndex, actor, confirmed) {
     }
     const applyText = await applyDamageToTarget(actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
         persuade: confirmed.persuade, extraFlags: { damageApplication: `${message.id}:${srcIndex}`,
-            ...(f.insensibleBy ? { fromMiracle: true } : {}) },
+            ...(f.insensibleBy ? { fromMiracle: true } : {}), ...(f.tagMods ? { tagMods: f.tagMods } : {}),
+            ...(f.controlFail ? { controlFail: f.controlFail } : {}) },
         entryDealt: f.chartEntryReplace ?? null, // 攻撃に使った武器の効果によるチャートの項目の置き換え
     });
     return { ...confirmed, applyText: confirmed.takenOption ? `${applyText}（${confirmed.takenOption}）` : applyText };
@@ -1687,6 +1696,7 @@ function damageHandlingNotes(f) {
     if (f.applyAs) out.push(`${CATEGORY_LABELS[f.applyAs.category] ?? f.applyAs.category}ダメージチャートで適用（${f.applyAs.by}）`);
     if (f.noReduction) out.push(`このダメージは軽減、減少できない（${f.noReduction.by}）`);
     else if (f.noReductionSkill) out.push(`このダメージには［ダメージ軽減技能］を使用できない（${f.noReductionSkill.by}）`);
+    if (f.controlFail) out.push(`このダメージによる対象の制御判定は自動的に失敗する（${f.controlFail.by}）`);
     if (f.bounty) out.push(`与えたダメージに等しい報酬点を獲得する（${f.bounty.by}・最大${f.bounty.max}）`);
     return out;
 }

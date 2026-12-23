@@ -22,6 +22,7 @@ import { SystemDataModel } from "../abstract.mjs";
 import { BaseTemplate } from "./common/base.mjs";
 import { UsageTemplate } from "./common/usage.mjs";
 import { SkillBaseTemplate } from "./common/skill-base.mjs";
+import { combinedRulesField } from "./common/combined-rules.mjs";
 import { migrateUsesValueToSpent } from "./helpers.mjs";
 import { migrateUsesMaxToString, computeUsesMaxTotal, usesSchemaField } from "./uses.mjs";
 import { resolveLevelRef } from "../../core/style-skill-acquisition.mjs";
@@ -116,6 +117,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // 用途の同名の欄(用途のダメージ全体と効果をすべて無効にする)と違い、この技能の効果だけに効く。
       // この技能のダメージ修正は「対象条件」(ウェット・には無効)で表す
       noEffectVsWet: new fields.BooleanField({ initial: false }),
+      // 組み合わせた1回に働く効果(〈霞斬り〉「［ダメージ軽減技能］で軽減できない」)。続く効果はエフェクトに書く
+      combinedRules: combinedRulesField(),
       isEssentialSkill: new fields.BooleanField({ initial: false }),
       isSubstitute:     new fields.BooleanField({ initial: false }),
       // 報酬点を使用可能(一般技能の usesBounty と同一。代用時も含め一貫してこの技能自身の値を使う)
