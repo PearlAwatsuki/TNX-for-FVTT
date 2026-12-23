@@ -8,7 +8,8 @@
  * 表示内容:
  *   - 判定種別ラベル、技能名
  *   - 使用可能スート記号
- *   - 目標値（設定されている場合）
+ *   - 目標値（設定されている場合）・目標値への修正の内訳
+ *   - 判定の種類（正体を看破する判定など。登場・情報収集・購入・攻撃・制御判定では出さない）
  *   - 山札から判定ボタン、切り札ボタン、キャンセルボタン
  *
  * ×ボタンで閉じると判定をキャンセルする。
@@ -17,6 +18,7 @@
 import { TnxCheckFlow } from '../flow/tnx-check-flow.mjs';
 import { getUserFlagData } from '../core/user-flag-schema.mjs';
 import { formatSkillName } from '../core/identification.mjs';
+import { SELECTABLE_CHECK_KINDS } from '../rules/check-kinds.mjs';
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -91,8 +93,20 @@ export class TnxCheckDialog extends HandlebarsApplicationMixin(ApplicationV2) {
                 symbol: SUIT_SYMBOL[s] ?? s,
                 name:   SUIT_NAME[s]   ?? s,
             })),
-            hasTargetValue: ctx.targetValue !== null && ctx.targetValue !== undefined,
-            targetValue:    ctx.targetValue,
+            hasTargetValue: (ctx.targetValue !== null && ctx.targetValue !== undefined) || !!ctx.controlAgainstKind,
+            // 正体を看破する判定: 目標値は相手の制御値で、カードを出したときに決まる
+            targetValue:    ctx.controlAgainstKind && ctx.controlTargetRef
+                ? `${ctx.controlTargetRef.name}の制御値（カードを出したときに決まる）` : ctx.targetValue,
+            targetValueNote: (ctx.targetValueSources ?? []).filter(r => r.value)
+                .map(r => `${r.name} ${r.value > 0 ? "+" : ""}${r.value}`).join("、"),
+            // 判定の種類: 入口(登場・情報収集・購入)で決まる判定・攻撃・制御判定では選ばない
+            checkKindOptions: ctx.type === "controlCheck" || ctx.attack?.isAttack || ctx.appearance || ctx.infoGathering
+                || ctx.purchase || ctx.usageType === "purchase"
+                ? null
+                : SELECTABLE_CHECK_KINDS.map(k => ({ ...k, selected: ctx.checkKind === k.key })),
+            // 看破の判定なのに目標値になる相手がいない: ターゲットの仕方を出す(黙って目標値なしにしない)
+            checkKindNote: ctx.checkKind === "identityDetect" && !ctx.controlAgainstKind
+                ? "看破する相手を1体ターゲットしてから種類を選ぶと、その相手の制御値が目標値になります" : "",
             hasTrump,
             trumpMode:      TnxCheckFlow.trumpMode,
             // 状況ボーナス/ペナルティの手動入力(全ての判定で入力可能に)。
@@ -102,7 +116,13 @@ export class TnxCheckDialog extends HandlebarsApplicationMixin(ApplicationV2) {
             declarationLabel: !ctx.isRecheck && ctx.attack?.isAttack
                 ? (ctx.attack.category === "mental" ? "説得" : ctx.attack.stunCapable ? "スタン攻撃" : null) : null,
             stunDeclared: ctx.attack?.stunDeclared === true,
+            // 武器を使う物理攻撃では「武器を投射して攻撃する」を選べる(条件 attack.thrown。貫威)
+            canThrow: !ctx.isRecheck && ctx.attack?.isAttack === true && ctx.attack.category === "physical"
+                && (ctx.attack.attackWeaponIds ?? []).length > 0,
+            attackThrown: ctx.attack?.attackThrown === true,
             canSelectSuit: ctx.type !== "controlCheck",
+            // 射程(用途の射程に、射程を延ばす効果を足したもの。〈念動手〉など)
+            rangeInfo: TnxCheckFlow.rangeInfoOf(ctx),
             suitChangePermitted: ctx.suitChangePermitted === true,
             allowSuitChange: ctx.allowSuitChange === true,
             allowNumberChange: ctx.allowNumberChange === true,
@@ -125,10 +145,22 @@ export class TnxCheckDialog extends HandlebarsApplicationMixin(ApplicationV2) {
         declaration?.addEventListener("change", () => {
             if (TnxCheckFlow.context?.attack) TnxCheckFlow.context.attack.stunDeclared = declaration.checked;
         });
+        const thrown = this.element.querySelector('[name="attackThrown"]');
+        thrown?.addEventListener("change", () => {
+            if (TnxCheckFlow.context?.attack) TnxCheckFlow.context.attack.attackThrown = thrown.checked;
+        });
         const suitToggle = this.element.querySelector('[name="allowSuitChange"]');
         suitToggle?.addEventListener("change", () => TnxCheckFlow.setAllowSuitChange(suitToggle.checked));
         const numberToggle = this.element.querySelector('[name="allowNumberChange"]');
         numberToggle?.addEventListener("change", () => TnxCheckFlow.setAllowNumberChange(numberToggle.checked));
+        const kindSelect = this.element.querySelector('[name="checkKind"]');
+        kindSelect?.addEventListener("change", () => {
+            // 正体を看破する判定は、ターゲットした相手の制御値を目標値にする
+            const targets = [...(game.user?.targets ?? [])].map(t => ({ uuid: t.actor?.uuid, name: t.actor?.name ?? t.name }))
+                .filter(t => t.uuid);
+            TnxCheckFlow.setCheckKind(kindSelect.value, targets);
+            this.render();
+        });
         skillAdd?.addEventListener("change", async () => {
             const skillId = skillAdd.value;
             skillAdd.value = "";

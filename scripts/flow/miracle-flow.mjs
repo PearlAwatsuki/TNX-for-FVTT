@@ -876,8 +876,8 @@ export function renderMiracleCard(message, html) {
             + `<span class="tnx-card__field-value">《${esc(mf.asOther.name)}》</span></div>`));
     }
     const head = card.querySelector(".tnx-card__head");
-    if (head && !head.classList.contains("tnx-recheck-target")) {
-        head.classList.add("tnx-recheck-target");
+    if (head && !head.classList.contains("tnx-click-target")) {
+        head.classList.add("tnx-click-target");
         head.addEventListener("click", () => handleNegateMiracleCardClick(message));
     }
     // 破壊: 結果行「破壊: 対象のアウトフィット」と適用ボタン(誰でも)。適用後はボタンを消す

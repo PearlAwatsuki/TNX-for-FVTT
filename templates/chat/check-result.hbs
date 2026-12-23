@@ -19,6 +19,7 @@
         <div class="tnx-card__section">
             {{> tnxCardField label="購入" value=purchase.itemName}}
             {{#if purchase.modText}}{{> tnxCardField label="改造" value=purchase.modText}}{{/if}}
+            {{#if purchase.addedText}}{{> tnxCardField label="追加する効果" value=purchase.addedText}}{{/if}}
         </div>
     {{/if}}
 
@@ -34,6 +35,11 @@
 
     {{else if result.fumble}}
         {{#> tnxCardResult resultClass="tnx-card__result--fumble"}}<i class="fas fa-skull"></i> ファンブル！（致命的失敗）{{/tnxCardResult}}
+
+    {{else if autoSuccessText}}
+        {{#> tnxCardResult resultClass="tnx-card__result--success"}}
+            <i class="fas fa-check"></i> 自動成功<span class="tnx-card__result-note">{{autoSuccessText}}</span>
+        {{/tnxCardResult}}
 
     {{else if isControlCheck}}
         <div class="tnx-card__section">

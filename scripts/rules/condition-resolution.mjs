@@ -15,7 +15,8 @@ import { SUIT_TO_ABILITY } from './tnx-check-engine.mjs';
  * @returns {boolean}
  */
 export function conditionNeedsDraw(kind, { targetAbility, magnitude } = {}) {
-  if (kind === "weakness") return !targetAbility && !magnitude;
+  // 衰弱は数字が決まっていなければ引く。制御値を指定してあれば(剣気放出・ダーティファイト)数字だけを決める
+  if (kind === "weakness") return !magnitude;
   if (kind === "pressure") return !targetAbility;
   return false;
 }
@@ -26,10 +27,12 @@ export function conditionNeedsDraw(kind, { targetAbility, magnitude } = {}) {
  * @param {string} kind
  * @param {string} suit
  * @param {number} value N◎VA 値(絵札10・A11)
+ * @param {{targetAbility?:string}} [current] 付けた時点の値。衰弱の制御値が指定済みなら残す
  * @returns {{targetAbility:?string, magnitude?:number}}
  */
-export function drawResultFlags(kind, suit, value) {
-  const out = { targetAbility: SUIT_TO_ABILITY[suit] ?? null };
+export function drawResultFlags(kind, suit, value, current = {}) {
+  // 衰弱の制御値を先に指定してあれば、それを残して数字だけを入れる
+  const out = { targetAbility: (kind === "weakness" && current?.targetAbility) || (SUIT_TO_ABILITY[suit] ?? null) };
   if (kind === "weakness") out.magnitude = value;
   return out;
 }

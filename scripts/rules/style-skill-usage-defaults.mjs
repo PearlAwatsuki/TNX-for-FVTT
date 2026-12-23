@@ -18,13 +18,9 @@ export function styleSkillUsageDefaults(system, usage) {
     if (check || usage.type === "declaration") {
         for (const key of ["checkBonusSelf", "checkBonusSelfStackable", "grantsInterrupt", "interruptConsumesAr"])
             if (system[key] !== undefined) patch[key] = system[key];
-        patch.allowRecheck = system.allowRecheck === true || system.checkMode === "grant";
-        patch.grantRecheck = false;
     }
     if (check) {
-        for (const key of ["allowRecheck", "allowSuitChange"])
-            if (system[key] !== undefined) patch[key] = system[key];
-        patch.allowRecheck = (system.allowRecheck === true) || system.checkMode === "grant";
+        if (system.allowSuitChange !== undefined) patch.allowSuitChange = system.allowSuitChange;
         // ヴィークル準備時: 移動・離脱の印を持つ技能の、その行動の用途。
         // 移動用途などのタイプ既定を、未指定の false で消さない。
         if (["move", "escape"].includes(usage.type) && (system.vehicleActions ?? []).includes(usage.type))

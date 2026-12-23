@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import { JSDOM } from "jsdom";
-import { ListSelectionDialog, TargetSelectionDialog } from "../../scripts/ui/tnx-dialog.mjs";
+import { ListSelectionDialog } from "../../scripts/ui/tnx-dialog.mjs";
 
 const skill = (id, extra = {}) => ({ id, type: "styleSkill", system: {
-    identificationKey: id, checkMode: "normal", checkBonusSelf: "@item.self.system.levelTotal",
-    dealsDamage: true, damageBonusSelf: "2", allowRecheck: true, damageType: "P", ...extra,
+    identificationKey: id, checkBonusSelf: "@item.self.system.levelTotal",
+    dealsDamage: true, damageBonusSelf: "2", damageType: "P", ...extra,
 } });
 describe("recheck runtime choices", () => {
     let Flow, renderRecheckButton;
@@ -13,27 +13,11 @@ describe("recheck runtime choices", () => {
         foundry.applications.api.HandlebarsApplicationMixin = Base => Base;
         ({ TnxCheckFlow: Flow, renderRecheckButton } = await import("../../scripts/flow/tnx-check-flow.mjs"));
     });
-    it("clicking the target after declaration or success keeps the combination without a chooser", async () => {
-        const source = skill("source");
-        const actor = { id: "a", items: new Map([[source.id, source]]) };
-        vi.stubGlobal("game", { actors: new Map([["a", actor]]) });
-        const prompt = vi.spyOn(TargetSelectionDialog, "prompt");
-        const block = vi.spyOn(Flow, "recheckBlockReason").mockReturnValue(null);
-        const start = vi.spyOn(Flow, "startRecheck").mockResolvedValue(true);
-        const cancel = vi.spyOn(Flow, "cancelAchievementAction").mockImplementation(() => { Flow._clickState = null; });
-        Flow._clickState = { kind: "recheck", actorId: "a", skillItemId: "source", merge: false, consumeUses: [] };
-        const message = { getFlag: () => ({ actorId: "a" }) };
-        await Flow._onGrantAchievementClick(message);
-        expect(start).toHaveBeenCalledWith(message, { granted: true, mergeSkill: null, consumeUses: [] });
-        expect(prompt).not.toHaveBeenCalled();
-        expect(cancel).toHaveBeenCalledOnce();
-        prompt.mockRestore(); block.mockRestore(); start.mockRestore(); cancel.mockRestore(); vi.unstubAllGlobals();
-    });
     it("does not add inline recheck controls or activate on ordinary achievement clicks", async () => {
         const dom = new JSDOM('<div class="tnx-card"><div class="tnx-card__field"><span class="tnx-card__field-label">達成値</span><span class="tnx-card__field-value--total">20</span></div></div>');
         vi.stubGlobal("document", dom.window.document);
         vi.stubGlobal("game", { user: {}, actors: new Map([["a", { isOwner: true }]]) });
-        const rc = { actorId: "a", allowRecheck: false };
+        const rc = { actorId: "a" };
         const message = { getFlag: (_scope, key) => key === "checkRecheck" ? rc : null };
         const block = vi.spyOn(Flow, "recheckBlockReason").mockReturnValue(null);
         const start = vi.spyOn(Flow, "startRecheck").mockResolvedValue(true);
@@ -42,7 +26,6 @@ describe("recheck runtime choices", () => {
         renderRecheckButton(message, document.body);
         expect(document.querySelectorAll(".tnx-result-recheck, .tnx-result-modify, .tnx-recheck-block")).toHaveLength(0);
         const achievement = document.querySelector(".tnx-card__field-value--total");
-        expect(achievement.classList.contains("tnx-recheck-ready")).toBe(false);
         expect(achievement.title).toBe("");
         achievement.click();
         await Promise.resolve();
@@ -81,6 +64,33 @@ describe("recheck runtime choices", () => {
         Flow._context = null;
         block.mockRestore(); refresh.mockRestore(); vi.unstubAllGlobals();
     });
+    it("組み合わせた技能の「使うときに選ぶ」欄を尋ね、やめたら組み合わせない(全弾集中「判定を行なう時に搭載兵器をひとつ選択」)", async () => {
+        const a = skill("a", { suits: { spade: true } });
+        const updates = [];
+        const b = { ...skill("b", { suits: { spade: true } }), name: "全弾集中", effects: new Map(),
+            flags: { "tokyo-nova-axleration": { choices: [{ key: "a", label: "搭載兵器", kind: "option", timing: "use", options: [{ value: "w1", label: "砲" }] }] } },
+            update: async (u) => { updates.push(u); }, updateEmbeddedDocuments: async () => {} };
+        const actor = { id: "actor", system: {}, items: new Map([["a", a], ["b", b]]) };
+        b.actor = actor;
+        vi.stubGlobal("game", { actors: new Map([["actor", actor]]), packs: new Map(), items: [], tnx: {} });
+        const block = vi.spyOn(Flow, "_activationBlockReason").mockReturnValue(null);
+        const refresh = vi.spyOn(Flow, "_refreshDialog").mockImplementation(() => {});
+        const { DialogV2 } = foundry.applications.api;
+        const base = () => ({ actorId: "actor", type: "skillCheck", sourceItemId: "a", baseSkillIds: ["a"], skillIds: ["a"],
+            dialogAddedSkillIds: [], baseConsumeUses: [], usageSettingsInput: { settingsVersion: 1, type: "check", skillRefs: [] } });
+        const cancel = vi.spyOn(DialogV2, "wait").mockResolvedValue(null);
+        Flow._context = base();
+        expect(await Flow.addDialogSkill("b")).toBe(false);
+        expect(Flow._context.dialogAddedSkillIds).toEqual([]);
+        cancel.mockRestore();
+        const ok = vi.spyOn(DialogV2, "wait").mockResolvedValue({ value: { a: ["w1"] } });
+        Flow._context = base();
+        expect(await Flow.addDialogSkill("b")).toBe(true);
+        expect(updates.at(-1)["flags.tokyo-nova-axleration.choices"][0].value).toEqual(["w1"]);
+        ok.mockRestore();
+        Flow._context = null;
+        block.mockRestore(); refresh.mockRestore(); vi.unstubAllGlobals();
+    });
     it("preserves legacy recheck values without inferring their provenance", async () => {
         const a = skill("a", { suits: { spade: true } });
         const actor = { id: "actor", system: {}, items: new Map([["a", a]]) };
@@ -98,7 +108,7 @@ describe("recheck runtime choices", () => {
         Flow._context = null;
         vi.unstubAllGlobals();
     });
-    it("merges current body bonuses once and consumes only the newly supplied plan", async () => {
+    it("再判定は元の判定の組み合わせのまま開き直し、使用回数を消費しない", async () => {
         const a = skill("a", { suits: { spade: true } });
         const b = skill("b", { suits: { spade: true }, damageType: "S" });
         b.name = "B";
@@ -111,19 +121,15 @@ describe("recheck runtime choices", () => {
         const message = { id: "m", getFlag: () => rc };
         const block = vi.spyOn(Flow, "recheckBlockReason").mockReturnValue(null);
         const open = vi.spyOn(Flow, "open").mockResolvedValue();
-        const plan = [{ itemId: "b", amount: 1 }];
-        await Flow.startRecheck(message, { mergeSkill: b, consumeUses: plan });
+        await Flow.startRecheck(message);
         const context = open.mock.calls[0][0];
         expect(Flow._buildRecheckContext(context)).toMatchObject({
             usageKind: "attack", usageType: "physicalAttack", attackWeaponKind: "ranged", usageTiming: { value: "major" },
         });
-        expect(context.skillIds).toEqual(["a", "b"]);
-        expect(context.checkBonuses).toHaveLength(2);
-        expect(context.checkBonuses[1].source).toBe("b");
+        expect(context.skillIds).toEqual(["a"]);
         expect(context.checkBonusSelf).toBe("9");
-        expect(context.attack.damageBonuses).toHaveLength(2);
-        expect(context.attack.damageTypeOptions).toEqual(["P", "S"]);
-        expect(context.consumeUses).toBe(plan);
+        expect(context.consumeUses).toEqual([]);
+        expect(context.isRecheck).toBe(true);
         expect(rc.skillIds).toEqual(["a"]);
         open.mockRestore(); block.mockRestore(); vi.unstubAllGlobals();
     });

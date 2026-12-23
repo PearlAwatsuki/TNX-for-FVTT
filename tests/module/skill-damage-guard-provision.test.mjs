@@ -39,7 +39,7 @@ describe("一般技能も行動(攻撃・パリーの受け値)を用途へ供�
     it("一般技能が持たない判定の修正・許可は供給しない", () => {
         const result = resolveUsageSettings(usage({ type: "check" }), base, () => general({ checkBonusSelf: undefined }));
         expect(result.contributions.checkBonuses).toEqual([]);
-        expect(result.effective.allowRecheck).toBe(false);
+        expect(result.effective.allowSuitChange).toBe(false);
     });
 });
 

@@ -44,7 +44,7 @@ export const TNX_BOUNDARIES = Object.freeze({
 /**
  * 効果に指定できる持続。キーは保存値、値は表示ラベル。空文字＝無期限(境界では失効しない)。
  *
- * 時間単位と、判定イベントで終了するnextCheckを扱う。「治療まで」は選択肢に置かない
+ * 時間単位と、判定イベントで終了するnextCheck、ダメージを受けて終了するnextDamageTaken を扱う。「治療まで」は選択肢に置かない
  *: ①境界の判定では「アクト中」と挙動が完全に同一で名前が違うだけ
  * ②RL が手で組んだ効果に「治療する」操作は存在しない(治療の対象は負傷)。本来の
  * 「治療するまで回復しない」BS は**元の負傷 AE が生きているかで導出**するため、この欄を使わない。
@@ -56,7 +56,12 @@ export const TNX_DURATIONS = Object.freeze({
     scene:          "シーン中",
     act:            "アクト中",
     nextCheck:      "次の1回の判定まで",
+    nextDamageTaken: "次に受けるダメージまで",
 });
+
+/** 出来事で終わる持続。受け損ねてもアクトの終わりには切れる。アイテムから移した効果(定義)は消さない */
+const EVENT_DURATIONS = Object.freeze(["nextCheck", "nextDamageTaken"]);
+const isEventDuration = (d) => EVENT_DURATIONS.includes(d);
 
 
 /** 持続の入れ子の深さ。小さいほど短い。 */
@@ -108,7 +113,7 @@ export function durationLabelOf(effect) {
  * @returns {boolean}
  */
 export function durationExpiresAt(duration, boundary) {
-    if (duration === "nextCheck") return boundary === TNX_BOUNDARIES.actEnd;
+    if (isEventDuration(duration)) return boundary === TNX_BOUNDARIES.actEnd;
     const d = DURATION_RANK[duration];
     const b = BOUNDARY_RANK[boundary];
     if (!d || !b) return false;
@@ -131,7 +136,7 @@ export function durationExpiresAt(duration, boundary) {
 export function planEffectExpiry(effects, boundary) {
     return (effects ?? [])
         .filter(e => durationExpiresAt(readEffectDuration(e), boundary)
-            && (readEffectDuration(e) !== "nextCheck" || (e.transfer !== true && !e.flags?.[SYSTEM_ID]?.transferredFrom)))
+            && (!isEventDuration(readEffectDuration(e)) || (e.transfer !== true && !e.flags?.[SYSTEM_ID]?.transferredFrom)))
         .map(e => e.id);
 }
 
@@ -155,7 +160,7 @@ export function planItemGrantExpiry(items, boundary) {
         const effectIds = [];
         for (const effect of (item?.effects ?? [])) {
             if (effect?.flags?.[SYSTEM_ID]?.grantedFrom === undefined && !effect?.flags?.[SYSTEM_ID]?.grantInstanceId) continue;
-            if (readEffectDuration(effect) === "nextCheck" && (effect.transfer === true || effect.flags?.[SYSTEM_ID]?.transferredFrom)) continue;
+            if (isEventDuration(readEffectDuration(effect)) && (effect.transfer === true || effect.flags?.[SYSTEM_ID]?.transferredFrom)) continue;
             if (durationExpiresAt(readEffectDuration(effect), boundary)) effectIds.push(effect.id);
         }
         if (effectIds.length) out.push({ itemId: item.id, effectIds });
@@ -274,11 +279,14 @@ const CLEAR_ALL_BS = new Set([
  * @param {Set<string>} aliveIds 同じアクターに乗っている効果の id
  * @returns {boolean}
  */
-function isUntreatedGated(effect, bsKinds, aliveIds) {
+function isUntreatedGated(effect, bsKinds, aliveIds, aliveDamageMessages = new Set()) {
     const flags = effect?.flags?.[SYSTEM_ID] ?? {};
     const perKind = flags.conditions ?? {};
     const gated = bsKinds.some(k => (perKind[k]?.durationNote ?? flags.durationNote) === "治療まで");
     if (!gated) return false;
+    // 技能で付けたもの(凶刃「〈凶刃〉を組み合わせて与えたダメージを治療するまで」): 付けたダメージのカードから
+    // 生じた負傷が残っている間
+    if (flags.untreatedDamage) return aliveDamageMessages.has(flags.untreatedDamage);
     const woundId = flags.woundSource || "";
     return !!woundId && aliveIds.has(woundId);
 }
@@ -303,6 +311,10 @@ export function planConditionRecovery(effects, boundary, { isMainActor = false }
     if (trigger && OWN_MAIN_RECOVERY.has(trigger) && !isMainActor) return { removeIds, downgrades };
 
     const aliveIds = new Set(list.map(e => e?.id));
+    // 残っている負傷が生じたダメージのカード(damageApplication＝「カードのID:対象の行」)
+    const aliveDamageMessages = new Set(list.map(e => e?.flags?.[SYSTEM_ID])
+        .filter(f => f?.woundCategory && typeof f.damageApplication === "string")
+        .map(f => f.damageApplication.split(":")[0]));
     for (const effect of list) {
         const kinds = getConditionKinds(effect);
         const bsKinds = kinds.filter(k => CONDITION_KINDS[k]?.group === "bs");
@@ -310,7 +322,7 @@ export function planConditionRecovery(effects, boundary, { isMainActor = false }
         const matched = trigger ? kinds.filter(k => CONDITION_KINDS[k]?.resolveAt === trigger) : [];
         if (!bsKinds.length && !matched.length) continue;
         // アクト終了は「ダメージが治療されるかアクト終了まで」の後半＝ゲートを越えて落とす
-        if (boundary !== TNX_BOUNDARIES.actEnd && isUntreatedGated(effect, bsKinds, aliveIds)) continue;
+        if (boundary !== TNX_BOUNDARIES.actEnd && isUntreatedGated(effect, bsKinds, aliveIds, aliveDamageMessages)) continue;
         if (clearAll && bsKinds.length) { removeIds.push(effect.id); continue; }
         if (!matched.length) continue;
         removeIds.push(effect.id);

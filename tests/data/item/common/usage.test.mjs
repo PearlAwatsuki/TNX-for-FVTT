@@ -52,10 +52,8 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields.canStun.options.initial).toBe(false);
     });
 
-    it("ダメージを修正（modifyDamage・アイテムロール使用・旧 boostDamage は持たない）は BooleanField で initial false", () => {
-      expect(entryFields.modifyDamage).toBeInstanceOf(MockBooleanField);
-      expect(entryFields.modifyDamage.options.initial).toBe(false);
-      expect(entryFields).not.toHaveProperty("boostDamage");
+    it("やめた欄(ダメージを修正・ダメージを増加・再判定可能・再判定を付与)は持たない", () => {
+      for (const key of ["modifyDamage", "boostDamage", "allowRecheck", "grantRecheck"]) expect(entryFields).not.toHaveProperty(key);
     });
 
     it("旧 damageCategory と旧 formula(効果量)は持たない", () => {
@@ -106,11 +104,6 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(Object.keys(entryFields.skillRefs.element.fields)).toEqual(["itemId"]);
     });
 
-    it("再判定可能（allowRecheck）は BooleanField で initial false", () => {
-      expect(entryFields.allowRecheck).toBeInstanceOf(MockBooleanField);
-      expect(entryFields.allowRecheck.options.initial).toBe(false);
-    });
-
     it("回復範囲の設定フィールド群が存在する（旧 recovery フラグは持たず治療タイプで表す）", () => {
       expect(entryFields).not.toHaveProperty("recovery");
       expect(entryFields.recoveryTargets).toBeInstanceOf(MockArrayField);
@@ -127,11 +120,6 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(entryFields.allowSuitChange).toBeInstanceOf(MockBooleanField);
       expect(entryFields.allowSuitChange.options.initial).toBe(false);
       expect(entryFields.grantSuitChange).toBeUndefined();
-    });
-
-    it("再判定を付与（grantRecheck）は BooleanField で initial false", () => {
-      expect(entryFields.grantRecheck).toBeInstanceOf(MockBooleanField);
-      expect(entryFields.grantRecheck.options.initial).toBe(false);
     });
 
     it("消費数は式の文字列で、行ごとに解決前／解決後を持つ", () => {
@@ -261,16 +249,10 @@ describe("UsageTemplate.migrateData()", () => {
     expect(result.actions[1].type).toBe("declaration");
   });
 
-  it("旧 boostDamage はダメージ修正モードを有効にしない", () => {
-    const source = { actions: [{ _id: "a", type: "check", boostDamage: true }] };
+  it("やめた欄(ダメージを増加・ダメージを修正・再判定を付与・再判定可能・判定を修正)は保存データから取り除く", () => {
+    const source = { actions: [{ _id: "a", type: "check", boostDamage: true, modifyDamage: true, grantRecheck: true, allowRecheck: true, modifyCheck: true }] };
     const result = UsageTemplate.migrateData(source);
-    expect(result.actions[0].modifyDamage).toBe(false);
-  });
-
-  it("modifyDamage が既に設定済みなら boostDamage で上書きしない", () => {
-    const source = { actions: [{ _id: "a", type: "check", boostDamage: true, modifyDamage: false }] };
-    const result = UsageTemplate.migrateData(source);
-    expect(result.actions[0].modifyDamage).toBe(false);
+    for (const key of ["boostDamage", "modifyDamage", "grantRecheck", "allowRecheck", "modifyCheck"]) expect(result.actions[0]).not.toHaveProperty(key);
   });
 
   it("改造(modification)は行動種別タイプとして保持される(check へ変換しない)", () => {

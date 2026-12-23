@@ -23,6 +23,8 @@ import { collectActorEffectBuffs, gatherReductionSkillSources } from "../data/it
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { resolveUserIdentityActor } from "./attack-flow.mjs";
 import { applyDamagePatch } from "./damage-flow.mjs";
+import { reductionSkillBlockReason, rowsReadFumble, cardSwapChoices, selfDamageRollFlag } from "../rules/damage-handling.mjs";
+import { evaluateSelfBonus } from "../rules/tnx-formula.mjs";
 
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
 /** 用途の対象欄から、選び方を決める。自身=自分の行だけ・単体=1つ・それ以外=複数可 */
@@ -46,6 +48,17 @@ export async function openDamageSkillUse(message) {
     if (!option) return;
     const item = actor.items.get(option.itemId);
     if (!item) return;
+    // 軽減、減少できないダメージ・［ダメージ軽減技能］を使えないダメージ(〈カミカゼ〉・ノベンバーレイン)
+    const participants = option.skillIds.map(id => actor.items.get(id)).filter(Boolean);
+    const blocked = reductionSkillBlockReason(f, participants);
+    if (blocked) {
+        const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
+        await TnxCheckFlow.noticeBlocked(blocked);
+        return;
+    }
+    // 対象のダメージを代わりに受ける(〈セルフサクリファイス〉)・対象が使ったカードを入れ替える(〈ショウアップ〉)
+    const takesDamageFor = participants.some(p => p.system?.takesDamageFor === true);
+    const swapsCard = participants.some(p => p.system?.swapsCard === true);
     const combo = option.comboId ? combos.find(u => u._id === option.comboId) : null;
     const chosen = await usageForOption(actor, item, option, combo);
     if (!chosen) return;
@@ -54,10 +67,15 @@ export async function openDamageSkillUse(message) {
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return; }
     const effective = resolution.effective;
 
-    const targetIndices = await pickTargets(f, actor, targetModeOf(effective));
+    let swap = null;
+    if (swapsCard) {
+        swap = await pickSwapCard(f);
+        if (!swap) return;
+    }
+    const targetIndices = swapsCard ? [] : await pickTargets(f, actor, takesDamageFor ? "single" : targetModeOf(effective), { others: takesDamageFor });
     if (!targetIndices) return;
-    const cc = { messageId: message.id, actorId: actor.id, sourceItemId: item.id, targetIndices,
-        rows: foundry.utils.deepClone(effective.damageBonuses ?? []) };
+    const cc = { messageId: message.id, actorId: actor.id, sourceItemId: item.id, targetIndices, skillIds: option.skillIds,
+        rows: foundry.utils.deepClone(effective.damageBonuses ?? []), ...(swap ? { swap } : {}) };
 
     if (option.executionForm === "declaration") {
         // 宣言: 判定を行わない。消費は使用時に確定する
@@ -113,9 +131,18 @@ async function usageForOption(actor, item, option, combo) {
     return { usageId: null, usage: entry };
 }
 
+/** 〈ショウアップ〉で入れ替えるカードを選ぶ。 */
+async function pickSwapCard(f) {
+    const choices = cardSwapChoices(f);
+    if (!choices.length) { ui.notifications.warn("入れ替えられるカードがありません。"); return null; }
+    if (choices.length === 1) return choices[0].value;
+    return ChoiceButtonDialog.prompt({ title: "入れ替えるカードを選ぶ",
+        groups: [{ label: "", options: choices.map(c => ({ value: c.value, body: c.label })) }], width: 360 });
+}
+
 /** 修正する対象を選ぶ。選べるものが1つだけなら選ばせない。 */
-async function pickTargets(f, actor, targetMode) {
-    const choices = damageModifyTargetChoices(f, { actorUuid: actor.uuid, targetMode });
+async function pickTargets(f, actor, targetMode, { others = false } = {}) {
+    const choices = damageModifyTargetChoices(f, { actorUuid: actor.uuid, targetMode, others });
     const selectable = choices.filter(c => c.selectable);
     if (!selectable.length) {
         ui.notifications.warn(choices.find(c => c.reason)?.reason || "修正できる対象がありません。");
@@ -141,12 +168,15 @@ async function pickTargets(f, actor, targetMode) {
  * @param {?object} result 判定の結果(宣言は null)
  * @param {{suitMismatch?: boolean, messageId?: ?string, actorId?: ?string, rerun?: boolean}} [env]
  */
-export async function completeDamageModify(cc, result, { suitMismatch = false, messageId = null, actorId = null, rerun = false } = {}) {
+export async function completeDamageModify(cc, result, { suitMismatch = false, messageId = null, actorId = null, rerun = false, cardName = "" } = {}) {
     const message = game.messages.get(cc?.messageId);
     const f = message?.getFlag(SYSTEM_ID, "damageRoll");
     if (!f) return;
     const checkMessageId = messageId ?? null;
-    const established = !result || (!result.fumble && !suitMismatch && !result.suitMismatch && result.success !== false);
+    // ファンブルを読む修正(〈ラッキーストライク〉「ファンブルした場合、逆にダメージに－［カードの数字］」)は、ファンブルでも積む
+    const fumbleCounts = result?.fumble === true && rowsReadFumble(cc.rows);
+    const established = !result || ((!result.fumble || fumbleCounts) && !suitMismatch && !result.suitMismatch
+        && (result.success !== false || fumbleCounts));
     if (!established && !(rerun && checkMessageId)) return;
     if (f.applied || f.miracle) { ui.notifications.info("このダメージは適用済みのため、修正を積めません。"); return; }
 
@@ -167,13 +197,15 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
     const reductionSkill = rows.some(r => r.skillKind === "reduction");
 
     const added = new Map();
+    const refused = [];
     for (const index of cc.targetIndices ?? []) {
         const t = f.targets?.[index];
         if (!t) continue;
         if (!established) { added.set(index, []); continue; }
         const resolved = await fromUuid(t.uuid).catch(() => null);
         const targetActor = resolved?.actor ?? resolved ?? null;
-        const { sources } = await evaluateBonusRows(formulaRows, actor, result, null, targetActor, parentItem, { withReferences: true });
+        const { sources } = await evaluateBonusRows(formulaRows, actor, result, null, targetActor, parentItem,
+            { withReferences: true, context: { skillKeys: formulaRows.map(r => r.source).filter(Boolean) } });
         // 軽減(負の値)どうしの重複では、軽減の大きいほうが有利
         const reducing = sources.some(s => s.value < 0) && !sources.some(s => s.value > 0);
         const selected = selectFormulaContributions([...sources, ...manual], { pick: reducing ? "min" : "max" });
@@ -182,11 +214,18 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         // ［ダメージ軽減技能］が参加し、合計が軽減(負)のときだけ、軽減量を増やす AE を1回足す
         if (reductionSkill && selected.total < 0 && actor) {
             const bonusSources = gatherReductionSkillSources(collectActorEffectBuffs(actor),
-                { category: f.category || "physical", skillKeys: reductionKeys }, createEffectBonusEvaluator(actor, { result }));
+                { category: f.category || "physical", skillKeys: reductionKeys }, createEffectBonusEvaluator(actor, { result }),
+                { reductionSelf: !!targetActor && (targetActor === actor || targetActor.uuid === actor.uuid) });
             bonus = bonusSources.reduce((sum, s) => sum + (Number(s.value) || 0), 0);
             bonusLabel = bonusSources.map(s => s.name).join("・");
         }
+        // 軽減、減少できないダメージ(〈カミカゼ〉)は減らせない
+        if (f.noReduction && selected.total + (bonus ? -bonus : 0) < 0) { refused.push(t.name); added.set(index, []); continue; }
         added.set(index, buildDamageModifyRows({ sources: selected.sources, bonus, bonusLabel, checkMessageId }));
+    }
+    if (refused.length) {
+        const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
+        await TnxCheckFlow.noticeBlocked(`「${f.noReduction.by}」のダメージは軽減、減少できません（「${refused.join("」「")}」）。`);
     }
 
     const latest = message.getFlag(SYSTEM_ID, "damageRoll");
@@ -207,5 +246,88 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         changed = true;
     }
     if (skipped.length) ui.notifications.info(`「${skipped.join("」「")}」は適用済みのため、修正を積みませんでした。`);
-    if (changed) await applyDamagePatch(message, { targets });
+    // 〈ショウアップ〉で入れ替えられるよう、ダメージを修正した判定のカードと、そのときの計算の材料を控える
+    const modCheck = checkMessageId && result && !cc.swap
+        ? { [checkMessageId]: { skillName: actor?.items?.get?.(cc.sourceItemId)?.name ?? "", actorId: actor?.id ?? null,
+            cc: foundry.utils.deepClone(cc), card: { name: cardName || cardLabel(result), suit: result.suit ?? "", value: Number(result.cardValue) || 0 },
+            result: { achievement: result.achievement ?? null, diff: result.diff ?? null, cardValue: result.cardValue ?? null,
+                consumed: result.consumed ?? {}, fumble: result.fumble === true, success: result.success, suit: result.suit ?? "" } } }
+        : null;
+    if (changed || modCheck) await applyDamagePatch(message, { ...(changed ? { targets } : {}),
+        ...(modCheck ? { modChecks: { ...(latest?.modChecks ?? {}), ...modCheck } } : {}) });
+    if (!established || rerun || !actor) return;
+    await afterDamageSkill(message, cc, result, actor, cardName);
+}
+
+/** 判定に使ったカードの表示名(カードの名前が無いとき。スートの印は表示する側が付ける) */
+function cardLabel(result) {
+    return String(result?.cardValue ?? "");
+}
+
+/**
+ * ダメージのカードから使った技能の、修正のほかに起きること(一覧 B-12)。判定が成立した初回だけ。
+ * - 使った人が受けるダメージ(〈カミカゼ〉): 軽減、減少できないダメージのカードを出す
+ * - 対象のダメージを代わりに受ける(〈セルフサクリファイス〉): 選んだ対象の行を、使った人が受けるようにする
+ * - カードの入れ替え(〈ショウアップ〉): 選んだカードを、この判定のカードと入れ替える
+ */
+async function afterDamageSkill(message, cc, result, actor, cardName) {
+    const skills = (cc.skillIds ?? [cc.sourceItemId]).map(id => actor.items.get(id)).filter(Boolean);
+    for (const skill of skills) {
+        const formula = String(skill.system?.selfDamage ?? "").trim();
+        if (!formula) continue;
+        const value = (await evaluateSelfBonus(formula, actor, result, null, skill, null, {}))?.value ?? 0;
+        if (!(value > 0)) continue;
+        const damageRoll = selfDamageRollFlag({ actor, value, category: skill.system.selfDamageCategory || "physical", by: skill.name });
+        await ChatMessage.create({
+            content: await foundry.applications.handlebars.renderTemplate("systems/tokyo-nova-axleration/templates/chat/damage-card.hbs",
+                { categoryLabel: { physical: "肉体", mental: "精神", social: "社会" }[damageRoll.category] }),
+            speaker: ChatMessage.getSpeaker({ actor }),
+            flags: { [SYSTEM_ID]: { damageRoll } },
+        });
+    }
+    const f = message.getFlag(SYSTEM_ID, "damageRoll");
+    if (!f || f.applied) return;
+    const taker = skills.find(s => s.system?.takesDamageFor === true);
+    if (taker) {
+        const category = f.category || "physical";
+        if (taker.system.damageBonusCategories?.[category] === false) {
+            const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
+            await TnxCheckFlow.noticeBlocked(`〈${taker.name}〉は${{ physical: "肉体", mental: "精神", social: "社会" }[category]}ダメージを代わりに受けられません。`);
+            return;
+        }
+        const targets = foundry.utils.deepClone(f.targets ?? []);
+        for (const i of cc.targetIndices ?? []) {
+            if (!targets[i] || f.applicationRows?.[i]?.status === "done") continue;
+            targets[i].redirectTo = { uuid: actor.uuid, name: actor.name, by: taker.name };
+        }
+        await applyDamagePatch(message, { targets });
+    }
+    if (cc.swap) await swapDamageCard(message, cc.swap, result, cardName, skills.find(s => s.system?.swapsCard === true)?.name ?? "");
+}
+
+/**
+ * 〈ショウアップ〉: 対象が効果に使ったカードを、この判定のカードと入れ替える。ダメージカードはそのまま入れ替え、
+ * ダメージを修正した判定のカードは、そのカードで修正を計算し直す(判定の達成値・成否は変えない)。
+ */
+async function swapDamageCard(message, swap, result, cardName, by) {
+    const f = message.getFlag(SYSTEM_ID, "damageRoll");
+    if (!f || f.applied) return;
+    const card = { name: cardName || cardLabel(result), suit: result.suit ?? "", value: Number(result.cardValue) || 0, swappedBy: by };
+    const [kind, key] = String(swap).split(":");
+    if (kind === "card") {
+        const cards = foundry.utils.deepClone(f.cards ?? []);
+        const i = Number(key);
+        if (!cards[i]) return;
+        cards[i] = card;
+        await applyDamagePatch(message, { cards });
+        return;
+    }
+    const m = f.modChecks?.[key];
+    if (!m) return;
+    await completeDamageModify(m.cc, { ...m.result, cardValue: card.value, suit: card.suit },
+        { messageId: key, actorId: m.actorId, rerun: true, cardName: card.name });
+    const latest = message.getFlag(SYSTEM_ID, "damageRoll");
+    if (latest?.modChecks?.[key]) {
+        await applyDamagePatch(message, { modChecks: { ...latest.modChecks, [key]: { ...latest.modChecks[key], card } } });
+    }
 }

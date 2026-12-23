@@ -56,7 +56,8 @@ export const OUTFIT_CATEGORIES = Object.freeze({
   }) },
   housing: { label: "住宅", minors: Object.freeze({
     residence:        { label: "住宅施設",     types: ["residence"] },
-    housingOption:    { label: "住宅オプション", types: ["general"] },
+    // 武器=アイテム自身が攻撃する住居オプション(銃座「任意のキャラクターひとりに物理攻撃を行なう」)
+    housingOption:    { label: "住宅オプション", types: ["general", "weapon"] },
     housingAccessory: { label: "住宅アクセサリ", types: ["general"] },
   }) },
   item: { label: "アイテム", minors: Object.freeze({

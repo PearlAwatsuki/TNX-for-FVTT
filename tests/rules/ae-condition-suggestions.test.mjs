@@ -17,8 +17,11 @@ describe("キーの条件の候補", () => {
     expect(v).toContain("system.check.physicalAttack[timing.major==1]");
     expect(v).toContain("system.check.physicalAttack[attack.vehicleCrew==0]");
     expect(v).toContain("system.check.physicalAttack[bs.self>=1]");
-    // ダメージの対象の条件は判定には出さない
-    expect(v.some(x => x.includes("target."))).toBe(false);
+    // ダメージを与える対象だけの条件(トループ・受けているダメージ)は判定には出さない。
+    // 攻撃の対象のスタイル・バッドステータスは判定にも出す(判定では対象の全員を見る)
+    expect(v.some(x => x.includes("target.troop") || x.includes("target.damage."))).toBe(false);
+    expect(v).toContain("system.check.physicalAttack[target.bs>=1]");
+    expect(v).toContain("system.check.physicalAttack[target.style.");
     expect(v.some(x => x.includes("covering."))).toBe(false);
   });
 
@@ -106,6 +109,8 @@ describe("キーの条件の候補", () => {
       expect(all, key).toContain(`${key}cut.others.prepared.key.`);
       expect(all.some(v => v.includes("self.prepared.melee.guard.2>=2")), key).toBe(true);
       expect(all.some(v => v.includes("self.partSlot.one-arm>=1")), key).toBe(true);
+      expect(all.some(v => v.includes("self.owned.cat.residence>=1")), key).toBe(true);
+      expect(all.some(v => v.includes("self.intact.cat.residence>=1")), key).toBe(true);
     }
     const outfits = [{ key: "rock_palm", name: "岩掌" }];
     expect(values("system.guard.value[self.prepared.key.", { outfits })).toContain("system.guard.value[self.prepared.key.rock_palm>=1]");
@@ -119,6 +124,34 @@ describe("キーの条件の候補", () => {
     const all = values("system.controlAgainst.physical[");
     expect(all.some(v => v.includes("[level>="))).toBe(false);
     expect(all).toContain("system.controlAgainst.physical[bs.self>=1]");
+  });
+
+  it("式の値に足す効果には、スタイル技能の式かと判定の条件を出す(ロックンロール)", () => {
+    const all = values("system.formula.card[");
+    expect(all).toContain("system.formula.card[formula.styleSkill==1]");
+    expect(all).toContain("system.formula.card[combined.");
+    expect(all.some(v => v.includes("[level>="))).toBe(false);
+  });
+
+  it("付けるときに引いたカードのスートの条件を出す(ニンギョウ焼き)", () => {
+    expect(values("system.control.life[")).toContain("system.control.life[draw.suit.");
+    expect(values("system.control.life[draw.suit.")).toContain("system.control.life[draw.suit.heart==1]");
+  });
+
+  it("与えるBSの強度には、付けた元の効果と攻撃の武器の条件を出す(Lポイズン)", () => {
+    const all = values("system.condition.dealt.poison[");
+    expect(all).toContain("system.condition.dealt.poison[grant.styleSkill==1]");
+    expect(all).toContain("system.condition.dealt.poison[weapon.flesh==1]");
+    expect(all).toContain("system.condition.dealt.poison[weapon.cat.");
+    expect(all.some(v => v.includes("[level>="))).toBe(false);
+  });
+
+  it("攻撃を受けるときの制御値には、攻撃してきた相手の技能・スタイルの条件を出す(ブラックリボルバー)", () => {
+    const all = values("system.controlAgainst.physical[");
+    expect(all).toContain("system.controlAgainst.physical[against.combined.");
+    expect(all).toContain("system.controlAgainst.physical[against.style.");
+    const v = values("system.controlAgainst.mental[against.combined.", { skills: [{ key: "cybertech", name: "〈電脳〉" }] });
+    expect(v).toContain("system.controlAgainst.mental[against.combined.cybertech==1]");
   });
 
   it("出した候補は、そのまま条件として読める", () => {
@@ -154,6 +187,9 @@ describe("キーが判定・攻撃の条件を見るか", () => {
     ["system.opposingControl", "opposing"],
     ["system.characterDefence.P", "taken"],
     ["system.controlAgainst.physical", "control"],
+    ["system.condition.dealt.poison", "grant"],
+    ["system.formula.card", "formula"],
+    ["system.condition.taken.poison", "grant"],
     ["uses.free.kasumi", "usesFree"],
     ["system.ignore.bs.doped-major", null],
     ["system.attack", null],
@@ -171,6 +207,12 @@ describe("乗せる先のアイテムの条件の候補(分類などで乗せる
         }
         expect(v.some(x => x.includes("[company."))).toBe(true);
     });
+    it("技能の上限の条件(capKnown・capSL)と、上限まで取得した技能を組み合わせた条件(combined.atMax)を出す", () => {
+        const v = values("system.skill.dual_wield.maxLevel[");
+        expect(v).toContain("system.skill.dual_wield.maxLevel[capKnown==1]");
+        expect(v).toContain("system.skill.dual_wield.maxLevel[capSL==1]");
+        expect(values("system.damage.dealt[")).toContain("system.damage.dealt[combined.atMax.major==1]");
+    });
     it("source(このアイテム自身か)は、分類・識別キーで乗せるキーのときだけ出す", () => {
         expect(values("system.category.cyberware.hack[")).toContain("system.category.cyberware.hack[source==0]");
         expect(values("system.hack[")).not.toContain("system.hack[source==0]");
@@ -187,4 +229,47 @@ describe("乗せる先のアイテムの条件の候補(分類などで乗せる
     it("判定・攻撃の条件を見るキーには出さない", () => {
         expect(values("check.melee[")).not.toContain("check.melee[prepared==1]");
     });
+});
+
+describe("判定の種類・買うもの・能力値の条件の候補(B-5)", () => {
+  it("判定の修正には、判定の種類の条件を出す", () => {
+    const v = values("system.check.stealth[");
+    expect(v).toContain("system.check.stealth[kind.identityHide==1]");
+    expect(v).toContain("system.check.stealth[kind.purchase==1]");
+    expect(values("system.damage.dealt[").some(x => x.includes("kind."))).toBe(false);
+  });
+  it("購入判定で買うものの分類は、分類キーを続けて入れる", () => {
+    expect(values("system.check.targetValue[purchase.cat.", { categories: [{ key: "food", name: "小分類：フーズ" }] }))
+      .toContain("system.check.targetValue[purchase.cat.food==1]");
+  });
+  it("能力値の条件はどのキーにも出す", () => {
+    expect(values("system.check.all[")).toContain("system.check.all[self.ability.life>=10]");
+  });
+  it("候補はそのまま読めるキーになる", () => {
+    for (const key of ["system.check.stealth[kind.identityHide==1]", "system.check.targetValue[purchase.cat.food==1]",
+      "system.check.all[self.ability.life>=10]"]) expect(parseEffectTargetKey(key), key).toBeTruthy();
+  });
+});
+
+describe("自分のスタイルの条件の候補", () => {
+  it("スタイルの識別キーを続けて入れる", () => {
+    const v = values("system.check.stealth[self.style.", { styles: [{ key: "common", name: "コモン" }] });
+    expect(v).toContain("system.check.stealth[self.style.common>=1]");
+    expect(v).toContain("system.check.stealth[self.style.common==0]");
+  });
+});
+
+describe("辞典の無効の効果を入れるために足した条件の候補", () => {
+  it("武器の絞り込み・相手の判定・シーン・受けている効果の分類", () => {
+    const check = values("system.check.reaction[");
+    expect(check).toContain("system.check.reaction[against.combined.");
+    expect(check).toContain("system.check.reaction[scene.phase.climax==1]");
+    expect(check).toContain("system.check.reaction[self.ghost==1]");
+    expect(check).toContain("system.check.reaction[effect.cat.");
+    expect(values("system.damage.dealt[")).toContain("system.damage.dealt[weapon.cat.");
+    expect(values("system.damage.dealt[")).toContain("system.damage.dealt[attack.damageType.I==1]");
+    expect(values("system.damage.taken[")).toContain("system.damage.taken[covering.any==1]");
+    expect(values("system.damage.taken[")).toContain("system.damage.taken[attacker.any==0]");
+    expect(values("system.damage.reductionSkill[")).toContain("system.damage.reductionSkill[reduction.self==1]");
+  });
 });

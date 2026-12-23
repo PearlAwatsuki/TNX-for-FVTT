@@ -3021,3 +3021,9 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
 .tokyo-nova.sheet.actor .tnx-section-title--center::before {
     content: "> ";
 }
+
+/* 技能のレベルが上限を越えている(上限の欄。rules/skill-level-cap.mjs) */
+.tnx-over-cap {
+  color: var(--color-level-error, #c0392b);
+  font-weight: bold;
+}

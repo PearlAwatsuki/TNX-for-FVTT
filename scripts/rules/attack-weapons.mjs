@@ -1,7 +1,7 @@
 /**
  * @fileoverview 攻撃の使用武器解決。
  *
- * **一本目の武器はアクターシート戦闘タブの「攻撃で使用」**(system.weaponRefs.attackItemId・
+ * **一本目の武器はアクターシート戦闘タブの「攻撃で使用」**(用途を持つアイテムが武器ならその武器・system.weaponRefs.attackItemId・
  * 空欄=生身)。**用途の weaponRefs(「使用武器の追加」)は2本目以降**(複数武器合算能力)の追加分。
  * 攻撃フロー・用途シートの表示・射程「武器」の解決はすべてこの解決結果を使う。
  *
@@ -36,7 +36,20 @@ export function attackWeaponTargetResource(itemId) {
 }
 
 /**
- * 攻撃の使用武器を解決する(一本目=シートの「攻撃で使用」・以降=用途の追加分。ID 重複は除去)。
+ * 一本目の武器。用途を持つアイテムが武器なら、その武器で攻撃する(銃座「あなたがメジャーで使用することで、
+ * …物理攻撃を行なう」)。それ以外はアクターシート戦闘タブの「攻撃で使用」(空欄=生身=null)。
+ * @param {Actor|null} actor
+ * @param {Item|null} [parentItem] 用途の親アイテム
+ * @returns {Item|null}
+ */
+export function firstAttackWeapon(actor, parentItem = null) {
+    if (parentItem?.type === "weapon") return parentItem;
+    const sheetId = actor?.system?.weaponRefs?.attackItemId || "";
+    return sheetId ? (actor?.items.get(sheetId) ?? null) : null;
+}
+
+/**
+ * 攻撃の使用武器を解決する(一本目=firstAttackWeapon・以降=用途の追加分。ID 重複は除去)。
  * @param {Actor|null} actor
  * @param {object} usage 用途エントリ(weaponRefs=追加分)
  * @param {Item|null} [parentItem] 用途の親アイテム(アクター未所持時の自己参照解決用)
@@ -48,8 +61,7 @@ export function resolveAttackWeapons(actor, usage, parentItem = null) {
     const push = (w) => {
         if (w && !seen.has(w.id)) { out.push(w); seen.add(w.id); }
     };
-    const sheetId = actor?.system?.weaponRefs?.attackItemId || "";
-    push(sheetId ? actor?.items.get(sheetId) : null);
+    push(firstAttackWeapon(actor, parentItem));
     for (const r of (usage?.weaponRefs ?? [])) {
         if (!r?.itemId) continue;
         push(r.itemId === parentItem?.id ? parentItem : actor?.items.get(r.itemId));
@@ -107,7 +119,8 @@ export function weaponUnavailableReason(item) {
 
 /** 射程と攻撃力は同じ実物の武器を使う。参照切れを生身として扱わない。 */
 export function resolvePhysicalAttackWeapons(actor, usage, parentItem) {
-    const refs = [actor?.system?.weaponRefs?.attackItemId, ...(usage.weaponRefs ?? []).map(r => r.itemId)].filter(Boolean);
+    const sheetRef = parentItem?.type === "weapon" ? parentItem.id : actor?.system?.weaponRefs?.attackItemId;
+    const refs = [sheetRef, ...(usage.weaponRefs ?? []).map(r => r.itemId)].filter(Boolean);
     const items = resolveAttackWeapons(actor, usage, parentItem);
     const missing = refs.find(id => !items.some(item => item.id === id));
     const weapons = items.filter(item => attackWeaponKindEligible(item, usage.attackWeaponKind));

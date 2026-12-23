@@ -11,6 +11,7 @@
  */
 
 import { buildDesignationOptions } from "../rules/designation-response.mjs";
+import { gatherSkillStandIns } from "../data/item/helpers.mjs";
 import {
     loadGeneralSkillNameByKey, loadSkillClassByKey, formatDesignatedSkills,
 } from "../dictionary/skill-dictionary.mjs";
@@ -25,6 +26,8 @@ const RESPONSE_SKILL_TYPES = ["generalSkill", "styleSkill"];
 
 /** actor の技能を選択肢ビルダーの入力へ正規化する。 */
 function normalizeActorSkills(actor) {
+    // アイテムの効果で足した応じ方(ミステリアスNo.1)は、応じる技能の指定充足として並べる
+    const effectStandIns = gatherSkillStandIns(actor);
     return actor.items
         .filter(i => RESPONSE_SKILL_TYPES.includes(i.type))
         .map(i => ({
@@ -33,9 +36,13 @@ function normalizeActorSkills(actor) {
             identificationKey: i.system.identificationKey ?? "",
             isSubstitute: i.system.isSubstitute === true,
             substituteTarget: [...(i.system.substituteTarget ?? [])],
-            designationStandIn: (i.system.designationStandIn ?? []).map(d => ({
-                kinds: [...(d?.kinds ?? [])], condition: d?.condition ?? "",
-            })),
+            designationStandIn: [
+                ...(i.system.designationStandIn ?? []).map(d => ({
+                    kinds: [...(d?.kinds ?? [])], condition: d?.condition ?? "",
+                })),
+                ...effectStandIns.filter(d => d.as === i.system.identificationKey)
+                    .map(d => ({ kinds: d.kinds, skillKeys: [d.skill] })),
+            ],
         }));
 }
 

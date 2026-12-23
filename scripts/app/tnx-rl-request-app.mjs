@@ -48,6 +48,7 @@ import { promptTargetToken } from "../flow/target-resolution.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { resolveDesignationResponse } from "../flow/designation-response.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
+import { CHECK_KINDS, SELECTABLE_CHECK_KINDS } from "../rules/check-kinds.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -96,7 +97,7 @@ export async function postCheckRequest({
     checkType = "skillCheck", identificationKey = "", skillLabel = "",
     identificationKeys = null,
     validSuits = [], targetValue = null, targetValueHidden = false,
-    description = "", targets = [], extra = {},
+    description = "", targets = [], extra = {}, checkKind = "",
 } = {}) {
     // 指定技能は複数ありうる(FS判定の支援判定=)。単数の呼び出しはそのまま通す
     const keys = identificationKeys?.length ? [...identificationKeys]
@@ -112,6 +113,7 @@ export async function postCheckRequest({
             targetValueHidden: false,
             description,
             targets,
+            checkKindLabel: CHECK_KINDS[checkKind] ?? "",
         }
     );
     return ChatMessage.create({
@@ -128,6 +130,7 @@ export async function postCheckRequest({
                     targetValueHidden,
                     description,
                     targets,
+                    checkKind: CHECK_KINDS[checkKind] ? checkKind : "",
                     results: {},
                     status: "pending",
                     ...extra,
@@ -176,6 +179,8 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             presetGroups,
             checkTypes,
             ABILITY_OPTIONS,
+            // 判定の種類(条件 kind.<種類>。ミステリアスNo.1 の応じ方・看破の目標値などが読む)
+            checkKindOptions: SELECTABLE_CHECK_KINDS,
         };
     }
 
@@ -370,9 +375,10 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             return false;
         }
 
+        const checkKind = form.querySelector("[name=checkKind]")?.value ?? "";
         await postCheckRequest({
             checkType, identificationKeys, skillLabel, validSuits,
-            targetValue, targetValueHidden, description, targets,
+            targetValue, targetValueHidden, description, targets, checkKind,
         });
         await this.close();
     }
@@ -401,6 +407,8 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             validSuits: flagSuits,
             targetValue,
         } = flagData;
+        // 判定の種類(RL が要求で選んだもの)
+        const checkKind = CHECK_KINDS[flagData.checkKind] ? flagData.checkKind : "";
 
         // 技能判定(識別キーで技能を指定): 起動は唯一の起動関数へ集約。
         // 用途・コンボ・消費・判定ボーナス・適用効果はシートの技能クリックと全く同じ処理で解決し、
@@ -414,9 +422,10 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             ? flagData.identificationKeys
             : (identificationKey ? [identificationKey] : []);
         if (checkType === "skillCheck" && requestKeys.length) {
-            const resolved = await resolveDesignatedSkillResponse(actor, requestKeys);
+            const resolved = await resolveDesignatedSkillResponse(actor, requestKeys, checkKind);
             if (!resolved) return;
             const extra = { requestMessageId: messageId, targetValue: targetValue ?? null };
+            if (checkKind) extra.checkKind = checkKind;
             if (resolved.usageId) extra.usageId = resolved.usageId;
             if (resolved.substitution) {
                 extra.substitution = resolved.substitution;
@@ -450,6 +459,7 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
             validSuits:      flagSuits?.length ? [...flagSuits] : [...ALL_SUITS],
             targetValue:     targetValue ?? null,
             requestMessageId: messageId,
+            checkKind,
             // 制御判定要求が controlNegate(BS の無効/降格)由来の場合、完了継続で結果を適用する
             controlNegate:   flagData.controlNegate ?? null,
         });
@@ -539,16 +549,17 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
  * 起動そのものは呼び出し側が `activateItemCheck` で行う(唯一の起動関数への集約を保つ)。
  * @param {Actor} actor
  * @param {Array<string>} keys 指定技能の識別キー(1つ以上)
+ * @param {string} [checkKind] 判定の種類(判定要求で RL が選んだもの。空なら無し)
  * @returns {Promise<?{item: Item, usageId?: string, substitution?: {requestedLabel: string,
  *          usedName: string}, manualMod?: number}>} null=キャンセル
  */
-export async function resolveDesignatedSkillResponse(actor, keys) {
+export async function resolveDesignatedSkillResponse(actor, keys, checkKind = "") {
     // 統合リゾルバーへ委譲: 指定技能(未所持はグレーアウト)・代用技能・
     // 代用判定を1つの縦積みボタンダイアログで選ぶ。指定充足(designationStandIn)は判定種別を
-    // 持つ文脈(情報収集・登場)のみのため、判定要求(checkKind なし)では並ばない
+    // 持つ文脈で並ぶ。判定要求は RL が判定の種類を選んだときだけ(ミステリアスNo.1＝正体を隠す・変装する判定)
     const label = await requestSkillLabel(keys);
     const res = await resolveDesignationResponse(actor, [{ keys, tn: null, label }],
-        { checkKind: null, title: label ? `指定技能: ${label}` : "指定技能" });
+        { checkKind: checkKind || null, title: label ? `指定技能: ${label}` : "指定技能" });
     if (!res || res.direct) return null;
     const out = { item: res.item };
     if (res.usageId) out.usageId = res.usageId;

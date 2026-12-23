@@ -1,4 +1,5 @@
 import { resolveComboSkillName } from "../dictionary/skill-dictionary.mjs";
+import { skillCapState } from "../rules/skill-level-cap.mjs";
 import { formatSkillName, GENERAL_SKILL_SORT_PREFIXES, skillSortPosition } from "./identification.mjs";
 
 export class TnxSkillUtils {
@@ -277,6 +278,14 @@ export class TnxSkillUtils {
             view.maxLevel = systemData.maxLevelOther;
         } else {
             view.maxLevel = options.maxLevel[systemData.maxLevel];
+        }
+        // キャラクターが持つ技能: 効果込みの上限(数字と違うとき・SL などのとき)を並べ、素のレベルが越えていれば印を付ける
+        const cap = skillCapState(systemData);
+        if (cap.known) {
+            const plain = systemData.maxLevel === "number" && Number(systemData.maxLevelNumber) === cap.cap;
+            if (!plain) view.maxLevel = `${view.maxLevel}（${cap.cap}）`;
+            view.overCap = cap.over;
+            if (cap.over) view.overCapTitle = `レベルが上限（${cap.cap}）を越えています`;
         }
 
         // 5. 対象 (Target)

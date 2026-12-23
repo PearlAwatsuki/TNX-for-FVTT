@@ -14,7 +14,7 @@ import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/sk
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { buildCategoryKeyGroups, categoryKeyLabel, ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
-import { attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, usageWeaponSettingsInput, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
+import { firstAttackWeapon, attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, usageWeaponSettingsInput, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible } from "../rules/parry-weapons.mjs";
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -192,8 +192,9 @@ export async function prepareUsageContext(sheet, context) {
     // リアクション・移動等の判定系タイプを含む。治療は実行形式の設定に従う)
     context.isCheckType        = executionFormOf(usage) === "check";
     // 固定値判定: fixedResult が設定された判定用途。
-    // スート・レベル・カード・能力値を読まないため、発動タブは固定達成値のみ・効果タブは出さない
-    context.isFixedCheck       = context.isCheckType && Number.isFinite(usage.fixedResult);
+    // スート・レベル・カード・能力値を読まないため、発動タブは固定達成値のみ・効果タブは出さない。
+    // 攻撃の用途の固定の達成値(銃座)は攻撃の項目の中の欄で、ほかの欄はいつもどおり出す
+    context.isFixedCheck       = context.isCheckType && !isAttackType(usage.type) && Number.isFinite(usage.fixedResult);
     // 攻撃=攻撃タイプ(物理/精神/社会・系統はタイプが持つ)
     context.isAttack           = isAttackType(usage.type);
     // ダメージ種別の選択肢は ATTACK_DAMAGE_TYPES から組み立てる。
@@ -272,6 +273,8 @@ export async function prepareUsageContext(sheet, context) {
     // アウトフィットを入手する(《タイムリー》《買収》)／次の行動を神業以外で妨げられなくする(《不可知》)／
     // 見聞きした神業のコピー(《突然変異》・コピーは宣言の効果)
     context.isMiracleDeclaration = usage.type === "miracleDeclaration";
+    // 宣言の効果(アウトフィットなどの宣言タイプ): 直前の判定のカードのスートを変える(フォーリングスター)
+    context.isDeclaration = usage.type === "declaration";
     if (context.isMiracleDeclaration) {
         const mode = usage.miracleEffect || "";
         context.miracleEffectOptions = [
@@ -590,11 +593,11 @@ export async function prepareUsageContext(sheet, context) {
         const refs = usage.weaponRefs ?? [];
         const refIds = new Set(refs.map(r => r.itemId).filter(Boolean));
         const kindFlag = context.attackWeaponKind === "ranged" ? "isRangedWeapon" : "isMeleeWeapon";
-        // 一本目の武器=シートの「攻撃で使用」(戦闘タブ・空欄=生身)。
-        // 用途の weaponRefs は2本目以降の追加分。表示もこの実体に合わせる
+        // 一本目の武器=用途を持つ武器自身(銃座)か、シートの「攻撃で使用」(戦闘タブ・空欄=生身)。
+        // 用途の weaponRefs は2本目以降の追加分。表示もこの実体に合わせる(firstAttackWeapon)
         const sheetActor = sheet._ownerActor;
-        const sheetWeaponId = sheetActor?.system?.weaponRefs?.attackItemId || "";
-        const sheetWeapon = sheetWeaponId ? sheetActor?.items.get(sheetWeaponId) : null;
+        const sheetWeapon = firstAttackWeapon(sheetActor, sheet._item);
+        const sheetWeaponId = sheetWeapon?.id ?? "";
         const atkLabel = (w) => {
             const unavailable = weaponUnavailableReason(w);
             if (unavailable) return unavailable;

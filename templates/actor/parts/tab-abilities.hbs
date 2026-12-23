@@ -117,7 +117,7 @@
                                                         <span class="squeeze-text">{{item.view.comboSkill}}</span>
                                                     </div>
                                                     <div class="cell cell-max">
-                                                        <span class="squeeze-text">{{item.view.maxLevel}}</span>
+                                                        <span class="squeeze-text{{#if item.view.overCap}} tnx-over-cap{{/if}}"{{#if item.view.overCapTitle}} title="{{item.view.overCapTitle}}"{{/if}}>{{item.view.maxLevel}}</span>
                                                     </div>
                                                     <div class="cell cell-timing">
                                                         <span class="squeeze-text">{{item.view.timing}}</span>
@@ -251,7 +251,7 @@
                                                         <span class="squeeze-text">{{item.view.comboSkill}}</span>
                                                     </div>
                                                     <div class="cell cell-max">
-                                                        <span class="squeeze-text">{{item.view.maxLevel}}</span>
+                                                        <span class="squeeze-text{{#if item.view.overCap}} tnx-over-cap{{/if}}"{{#if item.view.overCapTitle}} title="{{item.view.overCapTitle}}"{{/if}}>{{item.view.maxLevel}}</span>
                                                     </div>
                                                     <div class="cell cell-timing">
                                                         <span class="squeeze-text">{{item.view.timing}}</span>

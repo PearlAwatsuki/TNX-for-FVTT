@@ -20,7 +20,7 @@
 
 import {
     decidePurchasePath, computeNoCardPurchase, purchaseUnavailableReason,
-    decidePreActPurchase, preActUnavailableReason,
+    decidePreActPurchase, preActUnavailableReason, addPurchaseEffectsToItemData,
 } from "../rules/purchase.mjs";
 import { availableBounty, spendBounty } from "./bounty-spending.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
@@ -192,7 +192,7 @@ async function promptPurchaseMethod(actor, doc, uuid, targetValue, mundane) {
         usageId: picked.usage._id,
         targetValue,
         purchase: {
-            actorId: actor.id, uuid, itemName: doc.name,
+            actorId: actor.id, uuid, itemName: doc.name, item: purchaseItemDescriptor(doc),
             ...(spec.modSpec ? { modSpec: spec.modSpec } : {}),
         },
     });
@@ -256,7 +256,7 @@ export async function startPurchaseWithUsage(uuid, { actorId, itemId, usageId, m
         }
         const { activateItemCheck } = await import("./item-activation.mjs");
         await activateItemCheck(actor, item, {
-            usageId, purchase: { actorId: actor.id, uuid, itemName: doc.name }, ...(asOther ? { asOther } : {}),
+            usageId, purchase: { actorId: actor.id, uuid, itemName: doc.name, item: purchaseItemDescriptor(doc) }, ...(asOther ? { asOther } : {}),
         });
         return true;
     }
@@ -287,11 +287,22 @@ export async function startPurchaseWithUsage(uuid, { actorId, itemId, usageId, m
         usageId,
         targetValue: decision.targetValue,
         purchase: {
-            actorId: actor.id, uuid, itemName: doc.name,
+            actorId: actor.id, uuid, itemName: doc.name, item: purchaseItemDescriptor(doc),
             ...(spec.modSpec ? { modSpec: spec.modSpec } : {}),
         },
     });
     return true;
+}
+
+/**
+ * 購入判定で買うアイテムの分類(条件 purchase.cat.<分類> が読む。ファクトリーセル＝ドラッグの購入判定)。
+ * @param {Item} doc 買うアイテム(辞典)
+ * @returns {{majorCategory:string, minorCategory:string, additionalCategories:Array}}
+ */
+function purchaseItemDescriptor(doc) {
+    const s = doc?.system ?? {};
+    return { majorCategory: s.majorCategory ?? "", minorCategory: s.minorCategory ?? "",
+        additionalCategories: foundry.utils.deepClone(s.additionalCategories ?? []) };
 }
 
 /**
@@ -302,7 +313,7 @@ export async function resolvePurchaseFromCheck(cc, result) {
     if (result?.success !== true) return;
     const actor = game.actors.get(cc?.actorId);
     if (!actor) return;
-    const created = await grantPurchasedItem(actor, cc.uuid, cc.modSpec ?? null);
+    const created = await grantPurchasedItem(actor, cc.uuid, cc.modSpec ?? null, { addEffects: cc.addEffects ?? [] });
     if (created) ui.notifications.info(`${actor.name} は「${created.name}」を入手した。`);
 }
 
@@ -313,10 +324,11 @@ export async function resolvePurchaseFromCheck(cc, result) {
  * @param {Actor} actor 付与先
  * @param {string} uuid 辞典アイテムの uuid(live 解決)
  * @param {?object} modSpec 「改造して入手」の改造指定(null なら素の複製)
- * @param {{preAct?: boolean}} [opts] preAct=true でプレアクト購入として付与
+ * @param {{preAct?: boolean, addEffects?: object[]}} [opts] preAct=true でプレアクト購入として付与。
+ *   addEffects=買ったアイテムに足す効果(大盛りなど。用途を使ったときに一緒に付く)
  * @returns {Promise<?Item>}
  */
-export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct = false } = {}) {
+export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct = false, addEffects = [] } = {}) {
     const doc = await fromUuid(uuid).catch(() => null);
     if (!doc) {
         ui.notifications.warn("購入対象の辞典アイテムを解決できず、付与できませんでした。");
@@ -333,7 +345,8 @@ export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct =
         const rows = Array.isArray(data.system.modifications) ? data.system.modifications : [];
         data.system.modifications = [...rows, { param: modSpec.param, value: modSpec.value ?? 0, note: modSpec.note ?? "" }];
     }
-    const [created] = await actor.createEmbeddedDocuments("Item", [data]);
+    const withAdded = addPurchaseEffectsToItemData(data, addEffects, () => foundry.utils.randomID());
+    const [created] = await actor.createEmbeddedDocuments("Item", [withAdded]);
     return created ?? null;
 }
 

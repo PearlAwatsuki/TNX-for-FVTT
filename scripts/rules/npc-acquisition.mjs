@@ -4,6 +4,8 @@
  * 対象解決・帰結の規則だけをここに分離する。正本: Troops.md「NPC取得」。
  */
 
+import { checkContextConditionsMet, parseEffectTargetKey } from "../data/item/helpers.mjs";
+
 /** 技能が持つ NPC取得の取得類型(エキストラはアウトフィットが持つため技能には無い) */
 export const SKILL_ACQUIRE_MODES = Object.freeze(["troop", "enigma", "bunshin"]);
 
@@ -70,4 +72,26 @@ export function computeAcquisitionOutcome(mode, result) {
         return { acquired: false, reason: "zero" };
     }
     return { acquired: true, heads: achievement };
+}
+
+/**
+ * 取得したトループ・エニグマの人数・エニグマポイントに足す効果(AE `system.npcAcquire.heads`＝足す数)。
+ * 幽鬼の灯火「〈分心〉〈多重心〉で呼び出したエニグマのエニグマポイントを常に＋5する」
+ * ＝ system.npcAcquire.heads[combined.enigma|multi_enigma==1] に 5。条件は取得の判定の文脈(組み合わせた技能)で読む。
+ * @param {Array<{name?:string, active?:boolean, changes?:Array<{key:string, value:*}>}>} buffs 召喚した人の正規形の効果
+ * @param {?object} context 取得の判定の文脈({skillKeys})
+ * @returns {Array<{name:string, value:number}>}
+ */
+export function acquisitionHeadsBonuses(buffs, context) {
+    const out = [];
+    for (const e of (buffs ?? [])) {
+        if (e?.active === false) continue;
+        for (const c of (e?.changes ?? [])) {
+            const value = Math.trunc(Number(c?.value));
+            if (parseEffectTargetKey(c?.key)?.scope !== "npcAcquireHeads" || !Number.isFinite(value) || value === 0) continue;
+            if (!checkContextConditionsMet(c.key, e, context ?? {})) continue;
+            out.push({ name: e.name ?? "", value });
+        }
+    }
+    return out;
 }

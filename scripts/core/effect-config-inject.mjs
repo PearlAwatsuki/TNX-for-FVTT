@@ -26,6 +26,7 @@ import { itemDisplayName } from "./identification.mjs";
 import { conditionSuggestions } from "../rules/ae-condition-suggestions.mjs";
 import { SKILL_PACKS, STYLE_PACK } from "../dictionary/skill-dictionary.mjs";
 import { OUTFIT_PACKS } from "../dictionary/outfit-dictionary.mjs";
+import { CHECK_KINDS } from "../rules/check-kinds.mjs";
 
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
 const MIRACLE_PACK = `${SYSTEM_ID}.miracles`;
@@ -196,9 +197,11 @@ export function registerEffectConfigInjection() {
             // 判定バフ(§2.7): 固定＋能力値・制御判定は全列挙、識別キー狙いは `<key>`(識別キー)雛形。
             // 社会下位区分は有限4値のため実キーで全列挙(SOCIETY_CLASSES と対応)
             const checkKeys = [
-                "check.all", "check.cardValue", "check.suitChange",
+                "check.all", "check.cardValue", "check.suitChange", "check.suitChange.control",
                 ...abilities.map(a => `check.${a}`),
                 ...abilities.map(a => `controlCheck.${a}`),
+                // その能力値の制御判定に自動成功する(ブラックシープ・スタミナシード)
+                ...abilities.map(a => `controlCheck.autoSuccess.${a}`),
                 ...abilities.map(a => `check.withAbility.${a}`),
                 "check.<key>", "check.style.<key>", "check.works.<key>", "check.unique.<key>", "check.comboSkill.single", "check.general.alone",
                 "check.society.nation", "check.society.city",
@@ -209,6 +212,8 @@ export function registerEffectConfigInjection() {
                 "check.physicalAttack", "check.mentalAttack", "check.socialAttack",
                 "check.meleeAttack", "check.rangedAttack",
                 "check.dodge", "check.parry", "check.reaction",
+                // あなたの判定へのリアクションの達成値への修正(メンタリスト)。相手の判定の修正に足す
+                "check.reactionAgainst",
                 "check.all.appearance", "check.all.information",
             ];
             // 値バフ①キャラクター(§2.1): 能力値/制御値/CS/AR/生身ダメージ種別
@@ -232,6 +237,8 @@ export function registerEffectConfigInjection() {
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.type === "numeric" || d.majorCheckPenalty)
                     .map(([k]) => `system.condition.${k}.modifier`),
                 "system.baseAttack.damageType",
+                // 式の値に足す(スタイル技能の式を評価するときなど。ロックンロール＝［カードの数字］・アームドスカル＝【生命】)
+                "system.formula.card", ...abilities.map(a => `system.formula.abilities.${a}.value`),
             ];
             // 値バフ②乗り先別(§2.2)。素のキー=乗っているアイテム自身 / item.<識別キー>=識別キー狙い(`<key>`) /
             // system.category.<分類>=分類狙い(実キーで全列挙)。属性軸(attrs)は全モード共通。
@@ -253,6 +260,18 @@ export function registerEffectConfigInjection() {
                 // ［ダメージ軽減技能］の軽減量
                 "damage.reductionSkill", "damage.reductionSkill.physical", "damage.reductionSkill.mental",
                 "damage.reductionSkill.social", "damage.reductionSkill.<key>",
+                // ダメージの扱いを変える(一覧 B-12・rules/damage-handling.mjs)
+                ...["physical", "mental", "social"].flatMap(c => [`damage.dealtApplyAs.${c}`, `damage.dealtBounty.${c}`,
+                    `damage.takenAsOption.${c}`, `damage.takenChartShiftOption.${c}`]),
+                "damage.dealtFinal", "damage.dealtNoReductionSkill",
+                ...bsKinds.map(k => `damage.dealtAsCondition.${k}`),
+                "damage.dealtAsItem",
+                // ほかの技能の効果に連動して付ける(一覧 B-13・rules/linked-grants.mjs)
+                ...bsKinds.flatMap(k => [`system.grant.with.${k}`, `system.grant.with.${k}.onDamage`]),
+                "system.grant.withItem.self", "system.grant.withItem.target",
+                "system.grant.withItem.self.onDamage", "system.grant.withItem.target.onDamage",
+                // 移動の距離に段階を足す(上限の段階まで。Bウィドウ＝stagesUpTo.3 に 1)
+                "system.movement.stagesUpTo.3",
             ];
             // 無視ゲート(§2.11): all / 全BS / 個別BS(全数) / ダメージ由来(全・系統別)
             const ignoreKeys = [
@@ -409,10 +428,22 @@ export function registerEffectConfigInjection() {
         condGroup.innerHTML = `
             <label>付ける条件</label>
             <div class="form-fields">
-                <input type="text" name="flags.${SYSTEM_ID}.grantConditions" placeholder="例 weapon.flesh==1（空ならいつでも）">
+                <input type="text" name="flags.${SYSTEM_ID}.grantConditions" placeholder="例 weapon.flesh==1（空ならいつでも。|| で区切ると「または」）">
             </div>`;
         condGroup.querySelector("input").value = app.document?.getFlag?.(SYSTEM_ID, "grantConditions") ?? "";
         capGroup.after(condGroup);
+        // 付けるときに山札から1枚引く(ニンギョウ焼き): 行の条件 draw.suit.<スート>==1 と値の @draw.value で、
+        // 引いたカードに合う行だけが付く(rules/drawn-card.mjs)
+        const drawGroup = document.createElement("div");
+        drawGroup.classList.add("form-group", "tnx-draw-on-grant-field");
+        drawGroup.innerHTML = `
+            <label>付けるときに山札から1枚引く</label>
+            <div class="form-fields">
+                <input type="checkbox" name="flags.${SYSTEM_ID}.drawOnGrant">
+            </div>
+            <p class="hint">行の条件 draw.suit.heart==1 などで、引いたカードのスートの行だけが付きます。値の @draw.value は引いた数字。</p>`;
+        drawGroup.querySelector("input").checked = app.document?.getFlag?.(SYSTEM_ID, "drawOnGrant") === true;
+        condGroup.after(drawGroup);
 
         // 持続時間タブに TNX の持続を注入する。Foundry 標準のラウンド/秒は
         // 本システムでは機能しない——TNX は持続を実時間で測らず、本システムは worldTime に一切
@@ -567,6 +598,8 @@ export function registerEffectConfigInjection() {
             };
             const blockGroups = [];
             if (onItem) blockGroups.push(checkboxGroup("tnx-pick-blocked-skills-field", "使用不可の技能を選ぶ", "pickBlockedSkills"));
+            // 「そのシーンに登場している他のキャラクターにも適用する」(〈秘密基地〉・トロフィー。collectActorEffectBuffs が読む)
+            if (onItem) blockGroups.push(checkboxGroup("tnx-shared-to-scene-field", "シーンに登場している他のキャラクターにも適用する", "sharedToScene"));
             if (onActor) {
                 const ordered = orderSkills((app.document.parent.items?.contents ?? [])
                     .filter(i => (i.type === "generalSkill" || i.type === "styleSkill") && i.system?.identificationKey));
@@ -594,6 +627,109 @@ export function registerEffectConfigInjection() {
                 g.innerHTML = `<label>この条件のとき、この技能・武器を使えない</label><div class="form-fields">
                     <input type="text" name="flags.${SYSTEM_ID}.unusableWhen" placeholder="例: self.wet==0（; で区切るとすべて）"></div>`;
                 g.querySelector("input").value = flagsNow.unusableWhen ?? "";
+                blockGroups.push(g);
+                // この条件のとき、このアイテムを準備できない(準備すると警告。蟻心＝self.troop==0)。照合は preparationWarnings
+                const pw = document.createElement("div");
+                pw.classList.add("form-group", "tnx-use-block-field", "tnx-unpreparable-when-field");
+                pw.innerHTML = `<label>この条件のとき、このアイテムを準備できない（準備すると警告）</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.unpreparableWhen" placeholder="例: self.troop==0（; で区切るとすべて）"></div>`;
+                pw.querySelector("input").value = flagsNow.unpreparableWhen ?? "";
+                blockGroups.push(pw);
+                // この効果を持つ間、効果を受けないアイテム(ディスポーザル「N.I.K.鑑札の効果を受けられない」＝nik_license)
+                const ig = document.createElement("div");
+                ig.classList.add("form-group", "tnx-use-block-field", "tnx-ignored-item-effects-field");
+                ig.innerHTML = `<label>この効果を持つ間、効果を受けないアイテム</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.ignoredItemEffects" placeholder="アイテムの識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: nik_license"></div>`;
+                ig.querySelector("input").value = flagsNow.ignoredItemEffects ?? "";
+                blockGroups.push(ig);
+                // この効果を付けたときに、付け先が受けている、その技能・アイテムで付いた効果を消す
+                // (デビルメイクライ「効果中の《血脈》を解除する」＝bloodline_*)。usage-effects.mjs の dispelOnGrant
+                const dp = document.createElement("div");
+                dp.classList.add("form-group", "tnx-use-block-field", "tnx-dispel-effects-field");
+                dp.innerHTML = `<label>この効果を付けたときに解除する効果（その技能・アイテムで付いた効果）</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.dispelEffectsFrom" placeholder="技能・アイテムの識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: bloodline_*"></div>`;
+                dp.querySelector("input").value = flagsNow.dispelEffectsFrom ?? "";
+                blockGroups.push(dp);
+                // 制御判定に自動成功したとき(controlCheck.autoSuccess.*)、そのたびに自分が受ける BS(ブラックシープ＝衰弱)
+                const as = document.createElement("div");
+                as.classList.add("form-group", "tnx-use-block-field", "tnx-auto-success-status-field");
+                as.innerHTML = `<label>制御判定に自動成功したとき、そのたびに受けるBS</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.autoSuccessStatus" placeholder="BS の種別 例: weakness（衰弱）"></div>`;
+                as.querySelector("input").value = flagsNow.autoSuccessStatus ?? "";
+                blockGroups.push(as);
+                // この効果を持つ間、ほかの技能を使えなくする(カストラート＝〈電脳〉。上の条件を書けば、当てはまる間だけ)
+                const b = document.createElement("div");
+                b.classList.add("form-group", "tnx-use-block-field", "tnx-item-blocked-skills-field");
+                b.innerHTML = `<label>この効果を持つ間、使えなくする技能（上の条件を書けば、当てはまる間だけ）</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.blockedSkills" placeholder="技能の識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: cybertech"></div>`;
+                const nowBlocked = flagsNow.blockedSkills;
+                b.querySelector("input").value = Array.isArray(nowBlocked) ? nowBlocked.join(",") : (nowBlocked ?? "");
+                blockGroups.push(b);
+                // この効果を持つ間、ほかのアイテムを使えなくする(ロングチューニング＝選んだ武器。上の条件を書けば、当てはまる間だけ)
+                const bi = document.createElement("div");
+                bi.classList.add("form-group", "tnx-use-block-field", "tnx-blocked-items-field");
+                bi.innerHTML = `<label>この効果を持つ間、使えなくするアイテム（上の条件を書けば、当てはまる間だけ）</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.blockedItems" placeholder="アイテムの id（「,」で区切る）"></div>`;
+                bi.querySelector("input").value = flagsNow.blockedItems ?? "";
+                blockGroups.push(bi);
+                // 選んだ技能だけ、状態をあるものとして扱う(サイバーアデプト＝self.wet=1・スマグラー＝self.prepared.cat.vehicle=1・
+                // ナイトロード＝@styleSkill で target.bs=1)。
+                // その技能の効果の条件と、上の「使えない条件」に効く(helpers.mjs の assumedFactValue)
+                const assume = document.createElement("div");
+                assume.classList.add("form-group", "tnx-use-block-field", "tnx-assume-facts-field");
+                assume.innerHTML = `<label>この効果を持つ間、次の技能では状態をあるものとして扱う</label><div class="form-fields">
+                    <input type="text" name="flags.${SYSTEM_ID}.assumeSkills" placeholder="技能の識別キー（「,」で区切る。@styleSkill＝すべてのスタイル技能）">
+                    <input type="text" name="flags.${SYSTEM_ID}.assumeFacts" placeholder="状態＝値（「;」で区切る）例: self.wet=1・target.bs=1"></div>`;
+                const [ask, afa] = assume.querySelectorAll("input");
+                ask.value = flagsNow.assumeSkills ?? "";
+                afa.value = flagsNow.assumeFacts ?? "";
+                blockGroups.push(assume);
+            }
+            // 選択の欄で選んだ値を入れる前の行(ひな形。rules/item-choices.mjs)。効果の行は選ぶたびにここから書き直す。
+            // 読み取り専用で見せる(書き換えた結果は「変更」タブの行)
+            const tpl = flagsNow.choiceTemplate;
+            const flagTpl = flagsNow.choiceFlags && typeof flagsNow.choiceFlags === "object" ? Object.entries(flagsNow.choiceFlags) : [];
+            const statusTpl = typeof flagsNow.choiceStatuses === "string" ? flagsNow.choiceStatuses : "";
+            // 付けるときに、付ける相手の技能・アイテムから選ぶ(結縁・アジャスト。行の {choice.t} を置き換える)
+            const tc = flagsNow.targetChoice && typeof flagsNow.targetChoice === "object" ? flagsNow.targetChoice : null;
+            if (tc) {
+                const esc = foundry.utils.escapeHTML;
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-target-choice-field");
+                g.innerHTML = `<label>付けるときに、付ける相手から選ぶもの（選んだもので行の {choice.t} を置き換える）</label>
+                    <div class="form-fields"><span>${esc(String(tc.label ?? ""))}（<code>${esc(String(tc.kind ?? ""))}</code>${tc.filter ? `・<code>${esc(String(tc.filter))}</code>` : ""}）</span></div>`;
+                blockGroups.push(g);
+            }
+            if ((Array.isArray(tpl) && tpl.length) || flagTpl.length || statusTpl) {
+                const esc = foundry.utils.escapeHTML;
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-choice-template-field");
+                const rows = [
+                    ...(Array.isArray(tpl) ? tpl : []).map(c => `<li><code>${esc(String(c?.key ?? ""))}</code> ＝ <code>${esc(String(c?.value ?? ""))}</code></li>`),
+                    // 効果のフラグ(禁固術式＝使用不可にする技能)と状態(麻酔針＝与えるバッドステータス)のひな形
+                    ...flagTpl.map(([k, v]) => `<li>フラグ <code>${esc(k)}</code> ＝ <code>${esc(String(v ?? ""))}</code></li>`),
+                    ...(statusTpl ? [`<li>状態 ＝ <code>${esc(statusTpl)}</code></li>`] : []),
+                ];
+                g.innerHTML = `<label>選んだものを入れる前の行（アイテムの「選ぶもの」で選ぶと、{choice.〜} を選んだもので置き換えた行が「変更」に入る）</label>
+                    <div class="form-fields"><ul class="tnx-choice-template">${rows.join("")}</ul></div>`;
+                blockGroups.push(g);
+            }
+            // 指定技能への応じ方を足す(ミステリアスNo.1＝正体を隠す・変装する判定で〈隠密〉を指定されたら〈電脳〉で応じられる)。
+            // 照合は gatherSkillStandIns → 指定技能への応答の選択肢(buildDesignationOptions)
+            if (onItem || onActor) {
+                const d = flagsNow.skillStandIn ?? {};
+                const kindNow = [].concat(d.kinds ?? [])[0] ?? "";
+                const esc = foundry.utils.escapeHTML;
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-skill-stand-in-field");
+                g.innerHTML = `<label>指定技能への応じ方を足す</label><div class="form-fields">
+                    <select name="flags.${SYSTEM_ID}.skillStandIn.kinds"><option value="">（判定の種類）</option>${
+                        Object.entries(CHECK_KINDS).map(([k, label]) => `<option value="${k}"${k === kindNow ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>
+                    <input type="text" name="flags.${SYSTEM_ID}.skillStandIn.skill" placeholder="指定技能の識別キー（例: stealth）">
+                    <input type="text" name="flags.${SYSTEM_ID}.skillStandIn.as" placeholder="応じる技能の識別キー（例: cybertech）"></div>
+                    <p class="hint">この種類の判定で指定技能を求められたとき、応じる技能でも判定できる。</p>`;
+                g.querySelector(`[name$="skillStandIn.skill"]`).value = d.skill ?? "";
+                g.querySelector(`[name$="skillStandIn.as"]`).value = d.as ?? "";
                 blockGroups.push(g);
             }
             if (onItem || onActor) blockGroups.push(checkboxGroup("tnx-bounty-block-field", "報酬点を使用できない", "bountyBlock"));
@@ -690,6 +826,11 @@ export function registerEffectConfigInjection() {
                     fields.push({ label: isStrength ? "強度 n" : "効果量",
                         html: `<input type="number" value="${Number(v.magnitude ?? 0) || 0}" step="1">`,
                         bind: (el) => el.addEventListener("change", (e) => setK(kind, "magnitude", Number(e.currentTarget.value) || 0)) });
+                    // 強度を式で決める(付けるときに、使用者の値と付けたカードの判定結果で数にする。猛毒の金貨＝@consumed.0)
+                    const formula = foundry.utils.escapeHTML(String(v.magnitudeFormula ?? ""));
+                    fields.push({ label: `${isStrength ? "強度" : "効果量"}の式`,
+                        html: `<input type="text" value="${formula}" placeholder="空なら上の数（例: @consumed.0）">`,
+                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "magnitudeFormula", e.currentTarget.value.trim())) });
                 }
                 if (def.abilityField) {
                     const cur = v.targetAbility ?? "";
@@ -698,6 +839,21 @@ export function registerEffectConfigInjection() {
                         `<option value="${k}" ${k === cur ? "selected" : ""}>${l}</option>`).join("");
                     fields.push({ label: "対象能力値", html: `<select>${sel}</select>`,
                         bind: (el) => el.addEventListener("change", (e) => setK(kind, "targetAbility", e.currentTarget.value)) });
+                }
+                if (def.abilityField) {
+                    // 付けるときに決める: 付けたカードの判定のカード(大音声)・付ける人の指定(剣気放出・ダーティファイト)
+                    const check = (on) => `<input type="checkbox" ${on ? "checked" : ""}>`;
+                    fields.push({ label: "判定のカードで決める", html: check(v.cardFrom === "check"),
+                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "cardFrom", e.currentTarget.checked ? "check" : "")) });
+                    fields.push({ label: "付ける人が制御値を指定する", html: check(v.abilityChoice === true),
+                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "abilityChoice", e.currentTarget.checked)) });
+                    fields.push({ label: "指定してよい条件", html: `<input type="text" value="${foundry.utils.escapeHTML(String(v.abilityChoiceWhen ?? ""))}" placeholder="空ならいつでも（例: self.prepared.shikiType.attack>=1）">`,
+                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "abilityChoiceWhen", e.currentTarget.value.trim())) });
+                }
+                if (def.group === "bs") {
+                    // 付けたダメージのカードの負傷を治療するまで回復しない(凶刃)
+                    fields.push({ label: "与えたダメージを治療するまで回復しない", html: `<input type="checkbox" ${v.durationNote === "治療まで" ? "checked" : ""}>`,
+                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "durationNote", e.currentTarget.checked ? "治療まで" : "")) });
                 }
                 if (def.targetField) {
                     fields.push({ label: "対象(UUID)", html: `<input type="text" value="${v.targetUuid ?? ""}" placeholder="Actor UUID">`,
@@ -714,11 +870,11 @@ export function registerEffectConfigInjection() {
                     fields.push({ label: "対象武器", html: `<select>${opts}</select>`,
                         bind: (el) => el.addEventListener("change", (e) => setK(kind, "targetWeapon", e.currentTarget.value)) });
                 }
-                if (!fields.length) continue; // 効果値なし/固定値の BS は欄を出さない
+                if (!fields.length) continue; // 戦闘不能・負傷は欄を出さない(BS は回復の欄を必ず持つ)
                 const fs = document.createElement("fieldset");
                 fs.classList.add("tnx-condition-fieldset");
                 const legend = document.createElement("legend");
-                legend.textContent = `${def.label}（効果値）`;
+                legend.textContent = `${def.label}（効果値・付けるとき・回復）`;
                 fs.appendChild(legend);
                 for (const f of fields) {
                     const g = document.createElement("div");

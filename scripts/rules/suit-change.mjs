@@ -1,38 +1,35 @@
 /**
- * @fileoverview 判定のカードのスートを変える効果(AE `check.suitChange`)の出どころ。
+ * @fileoverview 判定のカードのスートを変える効果(AE `check.suitChange`)。
  *
- * 効果を持つアイテムに使用回数の制限があれば、スートを変えるのはそのアイテムを使うことになる:
- * 残りがあるときだけ変えられ、実際に変えたときにそのアイテムの使用回数を1消費する
- * (フォーリングスター「判定したカードを任意のスートに変更する。1アクトに1回使用可能」)。
- * 制限の無いアイテム・キャラクターの効果は、今までどおり何度でも変えられ、何も消費しない。
+ * 使用回数のあるアウトフィット(オペトランク・奇跡の生還)は、宣言の用途で「次の判定まで」の効果を自分に付け、
+ * その効果でスートを変える。使用回数は宣言したときに消費するので、ここでは見ない。
  */
 
-import { collectActorEffectBuffs, parseEffectTargetKey } from "../data/item/helpers.mjs";
-import { usesRemainingOf } from "../data/item/uses.mjs";
+import { checkContextConditionsMet, collectActorEffectBuffs, parseEffectTargetKey } from "../data/item/helpers.mjs";
 
 /**
- * スートを変えられるか、変えたときにどのアイテムの使用回数を消費するか。
- * 制限の無い出どころがあればそれを使う(何も消費しない)。
- * @param {Array<{active?:boolean, changes?:Array<{key:string}>, bearer?:object}>} buffs 正規形の効果
- * @returns {{consumeItemId: string|null}|null} 変えられなければ null
+ * この判定でスートを変えられるか。
+ * 行の条件はこの判定の文脈で読む(オペトランク＝〈スーパードクター〉を組み合わせた判定)。
+ * `check.suitChange.control` は制御判定でだけ、ふつうの `check.suitChange` は制御判定以外でだけ使える。
+ * @param {Array<{active?:boolean, changes?:Array<{key:string}>}>} buffs 正規形の効果
+ * @param {{context?:?object, control?:boolean}} [options] context＝判定の文脈、control＝制御判定か
+ * @returns {boolean}
  */
-export function suitChangeSourceOf(buffs) {
-  let limited = null;
-  for (const e of (buffs ?? [])) {
-    if (e?.active === false) continue;
-    if (!(e?.changes ?? []).some(c => parseEffectTargetKey(c?.key)?.scope === "suitChange")) continue;
-    const remaining = e.bearer?.documentName === "Item" ? usesRemainingOf(e.bearer.system) : null;
-    if (!remaining) return { consumeItemId: null };
-    if (remaining.remaining > 0 && !limited) limited = { consumeItemId: e.bearer.id };
-  }
-  return limited;
+export function canChangeSuit(buffs, { context = null, control = false } = {}) {
+  const applies = (c, e) => {
+    const parsed = parseEffectTargetKey(c?.key);
+    if (parsed?.scope !== "suitChange" || !!parsed.control !== !!control) return false;
+    return checkContextConditionsMet(c.key, e, context);
+  };
+  return (buffs ?? []).some(e => e?.active !== false && (e?.changes ?? []).some(c => applies(c, e)));
 }
 
 /**
- * キャラクターの効果から、スートを変える効果の出どころを求める。
+ * キャラクターの効果で、この判定のスートを変えられるか。
  * @param {Actor} actor
- * @returns {{consumeItemId: string|null}|null}
+ * @param {{context?:?object, control?:boolean}} [options]
+ * @returns {boolean}
  */
-export function actorSuitChangeSource(actor) {
-  return actor ? suitChangeSourceOf(collectActorEffectBuffs(actor)) : null;
+export function actorCanChangeSuit(actor, options = {}) {
+  return actor ? canChangeSuit(collectActorEffectBuffs(actor), options) : false;
 }

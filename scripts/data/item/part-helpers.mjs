@@ -90,7 +90,11 @@ export function matchesHostDescriptor(host, spec) {
   if (spec.hostMajor) {
     if (!cls.some((c) => c.major === spec.hostMajor)) return false;
   }
-  if (spec.hostMinor) {
+  // 特殊弾(部位「特殊弾」)の準備先は射撃武器(射撃武器の欄がオンの武器)。特殊弾の小分類を持つ武器は辞典に無く、
+  // 小分類で照らすと、どの武器にも準備できなくなる
+  if (spec.hostMinor === "specialAmmo" && !spec.hostMinorExclude) {
+    if (host.isRangedWeapon !== true && host.isRangedWeaponTotal !== true) return false;
+  } else if (spec.hostMinor) {
     const minorMatch = cls.some((c) => c.minor === spec.hostMinor);
     if (spec.hostMinorExclude ? minorMatch : !minorMatch) return false;
   }

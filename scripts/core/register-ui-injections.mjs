@@ -45,9 +45,8 @@ export function registerUiInjections() {
         }]));
     });
 
-    // 判定・ダメージへの特殊処理の正規の置き場=チャットカードの右クリックメニュー(GM のみ表示)。
-    // 用途フラグ(再判定を付与/ダメージを修正)のアイテムロールは
-    // 同じ内部機能への例外的な外部アクセス(クリック待ち経由=メニュー不要)。
+    // 判定・ダメージへの特殊処理の正規の置き場=チャットカードの右クリックメニュー。
+    // 項目ごとの表示条件は visible に書く(再判定は誰にでも出す)。
     // ※登録は init で行う: ChatLog のコンテキストメニューは ready 発火前のサイドバー描画時に
     // 構築されるため、ready 内の登録では間に合わない
     Hooks.on("getChatMessageContextOptions", (_app, options) => {
@@ -61,8 +60,7 @@ export function registerUiInjections() {
             icon: '<i class="fas fa-rotate-right"></i>',
             visible: (li) => {
                     const m = msgOf(li);
-                    return TnxCheckFlow.canManageCheckResult(m) && (game.user.isGM || m.getFlag(SYSTEM_ID, "checkRecheck")?.allowRecheck)
-                        && !TnxCheckFlow.recheckBlockReason(m);
+                    return TnxCheckFlow.canManageCheckResult(m) && !TnxCheckFlow.recheckBlockReason(m);
                 },
                 onClick: (li) => TnxCheckFlow.startRecheck(msgOf(li)),
             },
@@ -77,13 +75,6 @@ export function registerUiInjections() {
                         && (game.user.isGM || !m.getFlag(SYSTEM_ID, "checkResult")?.result?.fixedAt21);
                 },
                 onClick: (li) => TnxCheckFlow.manualEditAchievement(msgOf(li)),
-            },
-            {
-                label: "スート不一致を解除（手動）",
-                icon: '<i class="fas fa-unlock"></i>',
-                // 判定の後でスートを変える効果(アウトフィットのフォーリングスターなど)。新しい達成値で判定を成立させる
-                visible: (li) => TnxCheckFlow.canUnlockSuitMismatch(msgOf(li)),
-                onClick: (li) => TnxCheckFlow.unlockSuitMismatch(msgOf(li)),
             },
             {
                 label: "対象を変更（手動）",

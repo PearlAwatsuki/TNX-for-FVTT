@@ -28,6 +28,7 @@ import { registerSettings } from "./core/register-settings.mjs";
 import { registerUiInjections } from "./core/register-ui-injections.mjs";
 import { registerDocumentHooks } from "./core/register-document-hooks.mjs";
 import { registerUsageSkillSync } from "./core/usage-skill-sync.mjs";
+import { registerItemChoiceHooks } from "./flow/item-choices-flow.mjs";
 import { registerUsageDerivationHooks } from "./core/usage-derivation.mjs";
 import { onSystemReady } from "./core/register-ready.mjs";
 import { handleRefreshSheets } from "./core/sheet-refresh.mjs";
@@ -85,8 +86,7 @@ const CHAT_CARD_RENDERERS = [
     { flag: "cardOutcome",    render: renderCardOutcome },
     // 用途の適用効果: 対象所有者/GM が押すと対象へ AE を複製付与する
     { flag: "usageEffects",   render: renderUsageEffectButton },
-    // 再判定(着地): 達成値を装飾する
-    // (モード外クリック=allowRecheck の素の再判定・モード中=付与/修正の発動)
+    // 判定の結果カード: 達成値を装飾する(《奇跡》の打ち消しの対象選択中だけクリックで発動)
     { flag: "checkRecheck",   render: renderRecheckButton },
     // 種別タグを幅の上限に収める(入りきらない種別名は横に縮める)。
     // **描画フックの時点ではまだ DOM に入っていない**(幅が 0 で測れない)ので次のフレームで当てる
@@ -146,6 +146,7 @@ Hooks.once("init", async function() {
     registerUiInjections();
     registerDocumentHooks();
     registerUsageSkillSync();
+    registerItemChoiceHooks();
     registerUsageDerivationHooks();
 
 });

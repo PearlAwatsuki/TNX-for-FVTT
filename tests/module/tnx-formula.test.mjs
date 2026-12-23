@@ -6,13 +6,13 @@ const { buildCheckFormulaData, buildFormulaData, evaluateBonusRows, evaluateSelf
 
 describe("buildCheckFormulaData()（式評価用の判定結果コンテキスト・Check_Rules「差分値」）", () => {
   it("diff / achievement / card を数値で供給する", () => {
-    expect(buildCheckFormulaData({ diff: 7, achievement: 22, cardValue: 10 })).toEqual({ diff: 7, achievement: 22, card: 10, consumed: {} });
-    expect(buildCheckFormulaData({ diff: -3, achievement: 12 })).toEqual({ diff: -3, achievement: 12, card: 0, consumed: {} });
+    expect(buildCheckFormulaData({ diff: 7, achievement: 22, cardValue: 10 })).toEqual({ diff: 7, achievement: 22, card: 10, consumed: {}, fumble: 0 });
+    expect(buildCheckFormulaData({ diff: -3, achievement: 12 })).toEqual({ diff: -3, achievement: 12, card: 0, consumed: {}, fumble: 0 });
   });
 
   it("目標値なし(diff=null)・欠損は 0 として供給する", () => {
-    expect(buildCheckFormulaData({ diff: null, achievement: null })).toEqual({ diff: 0, achievement: 0, card: 0, consumed: {} });
-    expect(buildCheckFormulaData(undefined)).toEqual({ diff: 0, achievement: 0, card: 0, consumed: {} });
+    expect(buildCheckFormulaData({ diff: null, achievement: null })).toEqual({ diff: 0, achievement: 0, card: 0, consumed: {}, fumble: 0 });
+    expect(buildCheckFormulaData(undefined)).toEqual({ diff: 0, achievement: 0, card: 0, consumed: {}, fumble: 0 });
   });
 
   it("カード値の表示用文字列(21固定の 'A(21固定)' 等)は 0 に落ちる（数値は持ち回り側で供給）", () => {

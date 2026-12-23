@@ -41,10 +41,11 @@ it("技能の「ヴィークル準備時」(旧)は、行動ごとの印へ移�
   expect(m({ requiresVehicle: true, vehicleActions: ["move"] }).vehicleActions).toEqual(["move"]);
 });
 
-it("removes the legacy modification mode without losing bonus formulas", () => {
-  const src = StyleSkillDataModel.migrateData({ checkMode: "modify", checkBonusSelf: "2",
+it("やめた欄(判定モード・再判定可能・判定を修正)を、修正の式を残して取り除く", () => {
+  const src = StyleSkillDataModel.migrateData({ checkMode: "grant", allowRecheck: true, checkBonusSelf: "2",
     actions: [{ _id: "legacy", type: "check", modifyCheck: true, checkBonusSelf: "3" }] });
-  expect(src.checkMode).toBe("normal");
+  expect(src).not.toHaveProperty("checkMode");
+  expect(src).not.toHaveProperty("allowRecheck");
   expect(src.checkBonusSelf).toBe("2");
   expect(src.actions[0]).not.toHaveProperty("modifyCheck");
   expect(src.actions[0].checkBonusSelf).toBe("3");
@@ -99,7 +100,8 @@ describe("StyleSkillDataModel.defineSchema()", () => {
     expect(schema.dealsDamage.options.initial).toBe(false);
     expect(schema.damageType.options.initial).toBe("");
     expect(schema.damageType.options.blank).toBe(true);
-    expect(schema.checkMode.options.initial).toBe("normal");
+    expect(schema.checkMode).toBeUndefined();
+    expect(schema.allowRecheck).toBeUndefined();
     expect(schema.damageBonusSelf.options.initial).toBe("");
     expect(schema.damageBonusSelfCondition.fields.kind.options.initial).toBe("none");
   });
@@ -172,6 +174,19 @@ describe("StyleSkillDataModel.defineSchema()", () => {
     it("maxLevel は StringField で initial が 'blank'", () => {
       expect(schema.maxLevel).toBeInstanceOf(MockStringField);
       expect(schema.maxLevel.options.initial).toBe("blank");
+    });
+    it("キャラクターが持つ技能では、上限を数にして maxLevelTotal に置く(「SL」はスタイルのレベル)", () => {
+      const actor = { items: [{ type: "style", system: { identificationKey: "katana", level: 3 } }] };
+      const make = (extra) => Object.assign(Object.create(StyleSkillDataModel.prototype), {
+        level: 2, uses: { max: "" }, style: "katana", parent: { actor }, ...extra });
+      const sl = make({ maxLevel: "sl" });
+      sl.prepareDerivedData();
+      expect(sl.maxLevelKnown).toBe(true);
+      expect(sl.maxLevelTotal).toBe(3);
+      const unknown = make({ maxLevel: "explanation" });
+      unknown.prepareDerivedData();
+      expect(unknown.maxLevelKnown).toBe(false);
+      expect(unknown.maxLevelTotal).toBe(0);
     });
   });
 

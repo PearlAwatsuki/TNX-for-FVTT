@@ -17,7 +17,6 @@
 import { SYSTEM_ID, SOCKET_CHANNEL } from "../constants.mjs";
 import { TNX_HOOKS } from "../rules/combat-events.mjs";
 import { miracleUseFromMessageFlags, buildMiracleUseLogEntry, miracleUsePending, markMiracleUseApplied } from "../rules/miracle.mjs";
-import { listAppearingActors } from "./appearance-state.mjs";
 import {
     normalizeSceneRow, normalizeHandoutRow, findSceneRow, firstSceneRow,
     buildPreActInit, planSceneSwitchEvents, planActEndEvents,
@@ -29,8 +28,9 @@ import {
     recordSceneAppearance,
 } from "../rules/session.mjs";
 import {
-    setAppearing, setNameHidden, setGhost, clearAllAppearing, isAppearing,
+    setAppearing, setNameHidden, setGhost, clearAllAppearing, isAppearing, listAppearingActors,
 } from "./appearance-state.mjs";
+import { setSceneFactsProvider } from "../rules/scene-facts.mjs";
 import {
     sceneEntryAppearances, resolveSceneAppearance,
 } from "../rules/appearance.mjs";
@@ -85,6 +85,18 @@ const DEFAULTS = Object.freeze({
     // アクティブ RL のクライアントで拾って記帳する。行=rules/miracle.mjs の buildMiracleUseLogEntry。
     // アクトの読み込み・終了で初期化に乗って消える
     miracleUseLog:     [],
+});
+
+// 効果の条件 scene.*(フェイズ・エリア・舞台・舞台裏・登場しているキャラクター)の読み方。判定のたびに読む
+setSceneFactsProvider(() => {
+    const st = getSessionState();
+    return {
+        phase: st.phase ?? "",
+        area: getCurrentSceneAppearance().area ?? "",
+        stage: st.sceneOverride?.stage ?? "",
+        backstage: st.backstage ?? {},
+        appearing: listAppearingActors(),
+    };
 });
 
 /** 舞台裏の初期状態(シーン単位・入場時にリセットする)。 */

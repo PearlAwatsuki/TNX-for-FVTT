@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 
@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function fixture({ cached = false, replaced = true } = {}) {
     const document = { id: "skill", pack: "tnx.skills", updateSource: vi.fn() };
-    const current = replaced ? { id: document.id, toObject: () => ({ _id: "skill", system: { checkMode: "modify" } }) } : document;
+    const current = replaced ? { id: document.id, toObject: () => ({ _id: "skill", system: { checkBonusSelf: "1" } }) } : document;
     current.update = vi.fn(async () => current);
     const pack = new Map(cached ? [[document.id, current]] : []);
     pack.getDocument = vi.fn(async () => { pack.set(document.id, current); return current; });
@@ -33,7 +33,7 @@ function fixture({ cached = false, replaced = true } = {}) {
 describe("スタイル技能シートのフォーム保存", () => {
     it.each([false, true])("辞典キャッシュ有無=%sでも既存アイテムを更新する", async cached => {
         const { sheet, current, document, pack } = fixture({ cached });
-        const data = { system: { checkMode: "modify", dealsDamage: true } };
+        const data = { system: { checkBonusSelf: "2", dealsDamage: true } };
         const options = { render: true };
         expect(await sheet._processSubmitData(null, null, data, options)).toEqual({ updated: current });
         expect(pack.getDocument).toHaveBeenCalledWith("skill");
@@ -79,11 +79,10 @@ describe.skipIf(!process.env.FOUNDRY_APP_PATH)("Foundry実装のフォーム抽�
         H.registerHelper("eq", (a, b) => a === b);
         H.registerHelper("checked", value => value ? "checked" : "");
         H.registerHelper("selectOptions", () => "");
-        // 設定タブの「行動」〜「使用回数」。行動(一般技能と共通)と行動資格はパーシャルで読む
-        H.registerPartial("systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs",
-            readFileSync(new URL("../../templates/item/parts/skill-actions.hbs", import.meta.url), "utf8"));
-        H.registerPartial("systems/tokyo-nova-axleration/templates/item/parts/skill-qualifications.hbs",
-            readFileSync(new URL("../../templates/item/parts/skill-qualifications.hbs", import.meta.url), "utf8"));
+        // 設定タブの「行動」〜「使用回数」。行動(一般技能と共通)・行動資格・判定の効果などはパーシャルで読む
+        const partsDir = new URL("../../templates/item/parts/", import.meta.url);
+        for (const file of readdirSync(partsDir).filter(f => f.endsWith(".hbs")))
+            H.registerPartial(`systems/tokyo-nova-axleration/templates/item/parts/${file}`, readFileSync(new URL(file, partsDir), "utf8"));
         const template = readFileSync(new URL("../../templates/item/style-skill-sheet.hbs", import.meta.url), "utf8");
         const sectionStart = template.indexOf("{{> \"systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs\"}}");
         const sectionEnd = template.indexOf("{{!-- 他の技能との関係");
@@ -111,7 +110,7 @@ describe.skipIf(!process.env.FOUNDRY_APP_PATH)("Foundry実装のフォーム抽�
 
         const form = w.document.querySelector("form");
         const changes = [
-            [form.querySelector('[name="system.allowRecheck"]'), "checked", true, "system.allowRecheck", true],
+            [form.querySelector('[name="system.allowSuitChange"]'), "checked", true, "system.allowSuitChange", true],
             [form.querySelector('[name="system.dealsDamage"]'), "checked", true, "system.dealsDamage", true],
             [form.querySelector('[name="system.dealsDamage"]'), "checked", false, "system.dealsDamage", false],
             [form.querySelector('[name="system.damageBonusSelf"]'), "value", "@item.self.system.levelTotal + 2", "system.damageBonusSelf", "@item.self.system.levelTotal + 2"],

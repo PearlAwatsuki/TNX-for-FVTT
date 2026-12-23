@@ -19,7 +19,7 @@ function fixture(settingsVersion = 1) {
     const usage = { _id: "u", settingsVersion, type: "declaration", skillRefs: [],
         checkBonusSelf: "5", timing: {}, checkBonuses: [{ source: "s", formula: "2" }] };
     const item = { id: "s", name: "Skill", type: "styleSkill", isOwner: true, update: vi.fn(), effects: new Map(),
-        system: { actions: [usage], checkBonusSelf: "3", allowRecheck: true } };
+        system: { actions: [usage], checkBonusSelf: "3", allowSuitChange: true } };
     const items = [item]; items.get = id => items.find(i => i.id === id);
     item.actor = { items };
     const sheet = Object.assign(Object.create(Sheet.prototype), { _item: item, _usageId: "u", render: vi.fn() });

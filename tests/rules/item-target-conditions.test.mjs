@@ -75,9 +75,29 @@ describe("乗せる先のアイテムについて書ける条件", () => {
         expect(met(s, "company.千早|CHIHAYA|C2==1")).toBe(true);
         expect(met({ company: "SSS" }, "company.千早|CHIHAYA|C2==1")).toBe(false);
     });
+    it("style.<流派>(エクシードジーン: ヒルコの技能のスートだけ増やす)", () => {
+        expect(met({ style: "hiruko" }, "style.hiruko==1")).toBe(true);
+        expect(met({ style: "chakra" }, "style.hiruko|kurogane==1")).toBe(false);
+        expect(met({ style: "kurogane" }, "style.hiruko|kurogane==1")).toBe(true);
+    });
+    it("shikiType.<タイプ>(剛なる鋼: 防御型の式神装備なら受け値にさらに＋1)", () => {
+        expect(met({ shikiType: "defense" }, "shikiType.defense==1")).toBe(true);
+        expect(met({ shikiType: "attack" }, "shikiType.defense==1")).toBe(false);
+        expect(met({}, "shikiType.defense==1")).toBe(false);
+    });
+    it("capKnown・capSL(技能の上限が数で分かる / 上限が「SL」。士気高揚・クルードシーカー)", () => {
+        expect(met({ maxLevelKnown: true }, "capKnown==1")).toBe(true);
+        expect(met({}, "capKnown==1")).toBe(false);
+        expect(met({ maxLevel: "sl" }, "capSL==1")).toBe(true);
+        expect(met({ maxLevel: "other", maxLevelOther: "SL＋1" }, "capSL==1")).toBe(true);
+        expect(met({ maxLevel: "number", maxLevelNumber: 3 }, "capSL==1")).toBe(false);
+    });
     it("key.<識別キー>(ルックアウトを2つ準備したとき、ルックアウト自身に乗る分を分ける)", () => {
         expect(met({ identificationKey: "lookout" }, "key.lookout==1")).toBe(true);
         expect(met({ identificationKey: "neural_wire" }, "key.lookout|lookout_x==1")).toBe(false);
+        // * はどこにでも書ける(高位元力「〈元力〉すべて」から〈元力Ⅱ〉を除く＝key.element_*_2==0)
+        expect(met({ identificationKey: "element_chronos_2" }, "key.element_*_2==1")).toBe(true);
+        expect(met({ identificationKey: "element_chronos" }, "key.element_*_2==1")).toBe(false);
     });
     it("melee・ranged と、オン/オフの特性(isFullAuto など)", () => {
         expect(met({ isMeleeWeapon: true }, "melee==1")).toBe(true);

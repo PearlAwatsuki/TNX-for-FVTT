@@ -10,11 +10,12 @@
 
 import { toRuntimeEffectKey } from "./ae-public-keys.mjs";
 import { OUTFIT_CATEGORIES } from "../data/item/outfit-categories.mjs";
+import { CHECK_KINDS } from "./check-kinds.mjs";
 
 /**
  * キーが判定・攻撃の条件を見るなら、その種類。見ないキーは null(アイテム自身の値の条件を見る)。
  * @param {string} key 変更のキー(公開の綴りでも内部の綴りでもよい。[ ] は外して渡す)
- * @returns {"check"|"dealt"|"taken"|"parry"|"opposing"|"usesFree"|"control"|null}
+ * @returns {"check"|"dealt"|"taken"|"parry"|"opposing"|"usesFree"|"control"|"reduction"|"grant"|"formula"|null}
  */
 export function conditionContextOf(key) {
   const k = toRuntimeEffectKey(String(key ?? "").replace(/\[.*$/, "").trim());
@@ -25,13 +26,20 @@ export function conditionContextOf(key) {
   if (/^system\.characterDefence\./.test(k)) return "taken";
   if (k === "system.guard.parry") return "parry";
   if (k === "system.opposingControl") return "opposing";
-  // 攻撃を受けるときの制御値(護部): 判定・攻撃の条件は見ない。キャラクターの状態の条件だけ
+  // 攻撃を受けるときの制御値(護部): 判定・攻撃の条件は見ない。キャラクターの状態と、攻撃してきた相手の
+  // 技能・スタイル(against.*。ブラックリボルバー)の条件だけ
   if (/^system\.controlAgainst\./.test(k)) return "control";
   if (/^uses\.free\./.test(k)) return "usesFree";
+  // 与える・受けるBSの強度: 付けた攻撃の武器と、付けた元の効果の条件(Lポイズン)
+  if (/^system\.condition\.(dealt|taken)\./.test(k)) return "grant";
+  // 式の値に足す効果: 今評価している式がスタイル技能のものかと、判定の条件(ロックンロール)
+  if (/^system\.formula\./.test(k)) return "formula";
+  // ［ダメージ軽減技能］の軽減量(覚悟「自分に対して行なう」)
+  if (/^damage\.reductionSkill/.test(k)) return "reduction";
   return null;
 }
 
-const ALL = ["check", "dealt", "taken", "parry", "opposing", "usesFree", "control"];
+const ALL = ["check", "dealt", "taken", "parry", "opposing", "usesFree", "control", "reduction", "grant"];
 const ATTACKING = ["check", "dealt", "opposing", "usesFree"];
 
 /**
@@ -45,10 +53,14 @@ const CONTEXT_CONDITIONS = [
     yes: "この攻撃・パリーに使った武器が、この効果を持つオプションの準備先", no: "この攻撃・パリーに使った武器が、この効果を持つオプションの準備先でない" },
   { path: "weapon.origin", on: ["check", "dealt", "parry", "opposing"],
     yes: "この攻撃・パリーに使った武器が、この効果を用途で付けた元のアイテム", no: "この攻撃・パリーに使った武器が、この効果を用途で付けた元のアイテムでない" },
-  { path: "weapon.laser", on: ["check", "dealt", "taken", "parry", "opposing"],
+  { path: "weapon.laser", on: ["check", "dealt", "taken", "parry", "opposing", "grant"],
     yes: "攻撃に使った武器がレーザー武器", no: "攻撃に使った武器がレーザー武器でない" },
-  { path: "weapon.flesh", on: ["check", "dealt", "taken", "parry", "opposing"],
+  { path: "weapon.flesh", on: ["check", "dealt", "taken", "parry", "opposing", "grant"],
     yes: "攻撃に使った武器が“生身”", no: "攻撃に使った武器が“生身”でない" },
+  { path: "formula.styleSkill", on: ["formula"],
+    yes: "今評価している式がスタイル技能のもの", no: "今評価している式がスタイル技能のものでない" },
+  { path: "grant.styleSkill", on: ["grant"],
+    yes: "このBSを付けた効果がスタイル技能のもの", no: "このBSを付けた効果がスタイル技能のものでない" },
   { path: "weapon.hack", on: ["check", "dealt", "taken", "parry", "opposing"],
     yes: "攻撃に使った武器に電制がある(「－」は無い・0 は有る)", no: "攻撃に使った武器に電制が無い" },
   ...[["major", "メジャーアクション(イニシアチブのメジャーを含む)"], ["minor", "マイナーアクション"],
@@ -56,6 +68,10 @@ const CONTEXT_CONDITIONS = [
     path: `timing.${action}`, on: ["check"], yes: `この判定のタイミングが${label}`, no: `この判定のタイミングが${label}でない`,
   })),
   { path: "bounty.used", on: ["check"], yes: "この判定で報酬点を使った", no: "この判定で報酬点を使っていない" },
+  // 判定の種類(登場・情報収集・購入は判定の始め方で決まる。ほかは判定ダイアログの「判定の種類」で選ぶ)
+  ...Object.entries(CHECK_KINDS).map(([kind, label]) => ({
+    path: `kind.${kind}`, on: ["check"], yes: `この判定が${label}`, no: `この判定が${label}でない`,
+  })),
   { path: "stun.declared", on: ["check", "dealt"], yes: "この攻撃でスタン攻撃を宣言した", no: "この攻撃でスタン攻撃を宣言していない" },
   { path: "attack.single", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「単体」", no: "攻撃の対象が「単体」でない" },
   { path: "attack.area", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「範囲」か「範囲（選択）」", no: "攻撃の対象が「範囲」「範囲（選択）」でない" },
@@ -76,6 +92,33 @@ const CONTEXT_CONDITIONS = [
     yes: "このダメージを与えたのが、この効果を付けたキャラクター", no: "このダメージを与えたのが、この効果を付けたキャラクターでない" },
   { path: "bs.self", on: ALL, ops: [[">=1", "この効果を持つキャラクターがバッドステータスを受けている"],
     ["==0", "この効果を持つキャラクターがバッドステータスを受けていない"]] },
+  // 攻撃・パリーに使った武器(受けるダメージでは相手の武器)。絞り込みは数える条件と同じ
+  { path: "weapon.hack.14", on: ["check", "dealt", "taken", "parry", "opposing"],
+    yes: "攻撃に使った武器の電制が14以上(数は書き換えて使う)", no: "攻撃に使った武器の電制が14以上でない" },
+  { path: "weapon.hide.15", on: ["check", "dealt", "taken", "parry", "opposing"],
+    yes: "攻撃に使った武器の隠匿値が15以上(数は書き換えて使う)", no: "攻撃に使った武器の隠匿値が15以上でない" },
+  { path: "weapon.child", on: ["check", "dealt", "parry", "opposing"],
+    yes: "攻撃に使った武器が、この効果を持つアイテムに準備したもの", no: "攻撃に使った武器が、この効果を持つアイテムに準備したものでない" },
+  { path: "weapon.sibling", on: ["check", "dealt", "parry", "opposing"],
+    yes: "攻撃に使った武器が、この効果を持つオプションの準備先に準備したもの", no: "攻撃に使った武器が、この効果を持つオプションの準備先に準備したものでない" },
+  { path: "weapon.option.cat.specialAmmo", on: ["check", "dealt", "parry", "opposing"],
+    yes: "攻撃に使った武器に「特殊弾」を準備している(絞り込みは書き換えて使う)", no: "攻撃に使った武器に「特殊弾」を準備していない" },
+  { path: "weapon.granting", on: ["check", "dealt", "parry", "opposing"],
+    yes: "攻撃に使った武器が、この効果を持つキャラクターが受けている効果を付けた元", no: "攻撃に使った武器が、受けている効果を付けた元でない" },
+  ...[["S", "S"], ["P", "P"], ["I", "I"], ["X", "X"]].map(([type]) => ({
+    path: `attack.damageType.${type}`, on: ["dealt", "taken"], yes: `この攻撃のダメージ種別が${type}`, no: `この攻撃のダメージ種別が${type}でない`,
+  })),
+  { path: "target.bs", on: ["check", "dealt"], ops: [[">=1", "攻撃の対象がバッドステータスを受けている(判定では対象の全員)"],
+    ["==0", "攻撃の対象がバッドステータスを受けていない"]] },
+  { path: "covering.any", on: ["taken"], yes: "このダメージをカバーで代わりに受けている(どの技能でも)", no: "このダメージをカバーで受けていない" },
+  { path: "attacker.any", on: ["taken"], yes: "このダメージが攻撃によるもの", no: "このダメージが攻撃以外から受けるもの" },
+  { path: "attacker.troop", on: ["taken"], yes: "このダメージをトループから受ける", no: "このダメージをトループ以外から受ける" },
+  { path: "attack.thrown", on: ["check", "dealt", "taken"], yes: "武器を投射した攻撃", no: "武器を投射しない攻撃" },
+  { path: "target.self", on: ["check"], yes: "判定の対象が自分", no: "判定の対象が自分以外(他人に使う判定。対象がいなければ当たらない)" },
+  { path: "reduction.self", on: ["reduction"], yes: "［ダメージ軽減技能］を自分のダメージに使う", no: "［ダメージ軽減技能］をほかのキャラクターのダメージに使う" },
+  { path: "combined.atMax.major", on: ATTACKING, yes: "レベルを上限まで取得している〈タイミング：メジャー〉のスタイル技能を組み合わせた(.major を消すとタイミングを問わない)", no: "レベルを上限まで取得しているメジャーのスタイル技能を組み合わせていない" },
+  { path: "card.fromDeck", on: ["check"], yes: "山札から行なった判定", no: "手札から行なった判定" },
+  { path: "control.fromDamage", on: ["check"], yes: "肉体・精神ダメージで受けた状態を消すための制御判定", no: "肉体・精神ダメージで受けた状態を消すための制御判定でない" },
 ];
 
 /**
@@ -89,9 +132,25 @@ const STATE_CONDITIONS = [
       ["==0", `この効果を持つキャラクターが${label}ダメージを受けていない`]],
   })),
   { path: "cut.active", yes: "カット進行中", no: "カット進行中でない" },
+  { path: "self.ghost", yes: "この効果を持つキャラクターがゴーストで登場している", no: "この効果を持つキャラクターがゴーストで登場していない" },
+  ...[["opening", "オープニング"], ["research", "リサーチ"], ["climax", "クライマックス"], ["ending", "エンディング"]].map(([key, label]) => ({
+    path: `scene.phase.${key}`, yes: `今が${label}フェイズ`, no: `今が${label}フェイズでない`,
+  })),
+  ...[["white", "ホワイト"], ["green", "グリーン"], ["yellow", "イエロー"], ["red", "レッド"], ["sanctuary", "サンクチュアリ"]].map(([key, label]) => ({
+    path: `scene.area.${key}`, yes: `今のシーンのエリアが${label}(| で区切るとどれか)`, no: `今のシーンのエリアが${label}でない`,
+  })),
+  { path: "scene.stage.own", yes: "シーンの舞台が、この効果を持つキャラクターの住宅施設", no: "シーンの舞台が、この効果を持つキャラクターの住宅施設でない" },
+  { path: "scene.stage.parent", yes: "シーンの舞台が、この効果を持つオプションの準備先の住宅施設", no: "シーンの舞台が、この効果を持つオプションの準備先でない" },
+  { path: "scene.backstage", yes: "舞台裏で、この効果を持つキャラクターにスポットが当たっている", no: "舞台裏でスポットが当たっていない" },
+  { path: "scene.others", ops: [["==1", "今のシーンに登場している、ほかのキャラクターの人数(数は書き換えて使う)"]] },
+  ...[["reason", "理性"], ["passion", "感情"], ["life", "生命"], ["mundane", "外界"]].map(([key, label]) => ({
+    path: `self.ability.${key}`, ops: [[">=10", `この効果を持つキャラクターの【${label}】(能力値)が10以上(数は書き換えて使う)`]],
+  })),
   // 数える条件の書き方の例(絞り込みと数は書き換えて使う。絞り込みは Active_Effects.md「数える条件と式」)
   { path: "self.prepared.melee.guard.2", ops: [[">=2", "この効果を持つキャラクターが準備している、受が2以上の白兵武器の数(絞り込みと数は書き換えて使う)"]] },
   { path: "self.prepared.defence.part.skin", ops: [[">=1", "この効果を持つキャラクターが準備している、防御力を持つ「部位：皮膚」のアイテムの数(絞り込みと数は書き換えて使う)"]] },
+  { path: "self.owned.cat.residence", ops: [[">=1", "この効果を持つキャラクターが持っている(準備していないものも)住居の数(絞り込みと数は書き換えて使う)"]] },
+  { path: "self.intact.cat.residence", ops: [[">=1", "この効果を持つキャラクターが持っている、故障・破壊していない住居の数(絞り込みと数は書き換えて使う)"]] },
   { path: "self.partSlot.one-arm", ops: [[">=1", "この効果を持つキャラクターの部位「片腕」の数(部位キーと数は書き換えて使う)"]] },
 ];
 
@@ -104,6 +163,8 @@ const ITEM_TARGET_CONDITIONS = [
   { path: "carried", yes: "値を変えるアイテムを携帯している", no: "値を変えるアイテムを携帯していない" },
   { path: "melee", yes: "値を変えるアイテムが白兵武器", no: "値を変えるアイテムが白兵武器でない" },
   { path: "ranged", yes: "値を変えるアイテムが射撃武器", no: "値を変えるアイテムが射撃武器でない" },
+  { path: "capKnown", yes: "値を変える技能の上限が数で分かる(「-」「解説参照」でない)", no: "値を変える技能の上限が数で分からない" },
+  { path: "capSL", yes: "値を変える技能の上限が「SL」", no: "値を変える技能の上限が「SL」でない" },
   { path: "company.千早|CHIHAYA", ops: [["==1", "値を変えるアイテムの企業名が「千早」か「CHIHAYA」(企業名は書き換えて使う。| で区切るとどれか)"]] },
 ];
 
@@ -114,12 +175,19 @@ const COMBINE_CONDITION = { path: "combine", yes: "乗せる先が、この効�
 
 /** 識別キーで指す判定・攻撃の条件。catalog のどの一覧から識別キーを出すか。on が "item" のものは値を変えるアイテムの条件 */
 const KEYED_CONDITIONS = [
+  // 付けるときに山札から1枚引く効果(ニンギョウ焼き)の行: 引いたカードのスート(rules/drawn-card.mjs)
+  { head: "draw.suit", list: "suits", on: "any",
+    entry: "付けるときに引いたカードのスート(「付けるときに山札から1枚引く」の効果。スートを続けて入れる)",
+    yes: (name) => `付けるときに引いたカードが${name}`, no: (name) => `付けるときに引いたカードが${name}でない` },
   { head: "cat", list: "categories", on: "item",
     entry: "値を変えるアイテムの分類(分類キーを続けて入れる)",
     yes: (name) => `値を変えるアイテムが「${name}」`, no: (name) => `値を変えるアイテムが「${name}」でない` },
   { head: "part", list: "parts", on: "item",
     entry: "値を変えるアイテムの部位(部位キーを続けて入れる)",
     yes: (name) => `値を変えるアイテムの部位が「${name}」`, no: (name) => `値を変えるアイテムの部位が「${name}」でない` },
+  { head: "partChosen", list: "parts", on: "item",
+    entry: "値を変えるアイテムを「または」の候補から選んで準備した部位(部位キーを続けて入れる)",
+    yes: (name) => `値を変えるアイテムを「${name}」として準備した`, no: (name) => `値を変えるアイテムを「${name}」として準備していない` },
   { head: "key", list: "outfits", on: "item",
     entry: "値を変えるアイテムの識別キー(識別キーを続けて入れる)",
     yes: (name) => `値を変えるアイテムが${name}`, no: (name) => `値を変えるアイテムが${name}でない` },
@@ -145,6 +213,10 @@ const KEYED_CONDITIONS = [
     entry: "準備しているアイテムのうち、その分類のものの数(分類キーを続けて入れる)",
     yes: (name) => `この効果を持つキャラクターが準備している「${name}」のアイテムの数(数は書き換えて使う)`,
     no: (name) => `この効果を持つキャラクターが「${name}」のアイテムを準備していない` },
+  { head: "self.style", list: "styles", on: "any", ops: true,
+    entry: "持っているスタイルのレベル(スタイルの識別キーを続けて入れる)",
+    yes: (name) => `この効果を持つキャラクターが${name}のスタイルを持っている(レベルの数は書き換えて使う)`,
+    no: (name) => `この効果を持つキャラクターが${name}のスタイルを持っていない` },
   { head: "self.skills.style", list: "styles", on: "any", ops: true,
     entry: "取得しているスタイル技能のうち、そのスタイルのものの数(スタイルの識別キーを続けて入れる)",
     yes: (name) => `この効果を持つキャラクターが取得している${name}のスタイル技能の数(数は書き換えて使う)`,
@@ -153,6 +225,48 @@ const KEYED_CONDITIONS = [
     entry: "カット進行に参加する、ほかのキャラクターのうち、そのアイテムを準備している人数(識別キーを続けて入れる)",
     yes: (name) => `カット進行に参加する、ほかのキャラクターのうち${name}を準備している人数(数は書き換えて使う)`,
     no: (name) => `カット進行に参加する、ほかのキャラクターに${name}を準備している人がいない` },
+  { head: "purchase.cat", list: "categories", on: ["check"],
+    entry: "購入判定で買うアイテムの分類(分類キーを続けて入れる)",
+    yes: (name) => `この購入判定で買うアイテムが「${name}」`, no: (name) => `この購入判定で買うアイテムが「${name}」でない` },
+  { head: "weapon.cat", list: "categories", on: ["check", "dealt", "taken", "parry", "opposing", "grant"],
+    entry: "攻撃に使った武器の分類(分類キーを続けて入れる)",
+    yes: (name) => `攻撃に使った武器が「${name}」`, no: (name) => `攻撃に使った武器が「${name}」でない` },
+  { head: "weapon.part", list: "parts", on: ["check", "dealt", "taken", "parry", "opposing"],
+    entry: "攻撃に使った武器の部位(部位キーを続けて入れる)",
+    yes: (name) => `攻撃に使った武器の部位が「${name}」`, no: (name) => `攻撃に使った武器の部位が「${name}」でない` },
+  { head: "weapon.key", list: "outfits", on: ["check", "dealt", "taken", "parry", "opposing"],
+    entry: "攻撃に使った武器の識別キー(識別キーを続けて入れる)",
+    yes: (name) => `攻撃に使った武器が${name}`, no: (name) => `攻撃に使った武器が${name}でない` },
+  { head: "target.style", list: "styles", on: ["check", "dealt"],
+    entry: "攻撃の対象のスタイル(判定では対象の全員。スタイルの識別キーを続けて入れる)",
+    yes: (name) => `攻撃の対象が${name}のスタイルを持つ`, no: (name) => `攻撃の対象が${name}のスタイルを持たない` },
+  { head: "target.prepared.cat", list: "categories", on: ["check", "dealt"], ops: true,
+    entry: "攻撃の対象が準備しているアイテムのうち、その分類のものの数(分類キーを続けて入れる)",
+    yes: (name) => `攻撃の対象が準備している「${name}」の数(数は書き換えて使う)`, no: (name) => `攻撃の対象が「${name}」を準備していない` },
+  { head: "reaction.combined", list: "skills", on: ["taken"],
+    entry: "このダメージを受ける人が、攻撃へのリアクションに組み合わせた技能(識別キーを続けて入れる)",
+    yes: (name) => `攻撃へのリアクションに${name}を組み合わせた`, no: (name) => `攻撃へのリアクションに${name}を組み合わせていない` },
+  { head: "against.combined", list: "skills", on: ["check", "control"],
+    entry: "リアクションか、攻撃を受けるときの制御値で、相手の判定に組み合わせた技能(識別キーを続けて入れる)",
+    yes: (name) => `相手の判定に${name}を組み合わせている`, no: (name) => `相手の判定に${name}を組み合わせていない` },
+  { head: "against.style", list: "styles", on: ["check", "control"],
+    entry: "リアクションか、攻撃を受けるときの制御値で、相手の判定に組み合わせたスタイル技能のスタイル(識別キーを続けて入れる)",
+    yes: (name) => `相手の判定に${name}のスタイル技能を組み合わせている`, no: (name) => `相手の判定に${name}のスタイル技能を組み合わせていない` },
+  { head: "effect.cat", list: "categories", on: ALL, ops: true,
+    entry: "受けている効果のうち、その分類のアイテムで付いたものの数(分類キーを続けて入れる)",
+    yes: (name) => `この効果を持つキャラクターが受けている「${name}」の効果の数(数は書き換えて使う)`,
+    no: (name) => `この効果を持つキャラクターが「${name}」の効果を受けていない` },
+  { head: "self.extras.key", list: "outfits", on: "any", ops: true,
+    entry: "持っているエキストラのうち、今のシーンに登場しているものの数(識別キーを続けて入れる)",
+    yes: (name) => `エキストラ${name}が今のシーンに登場している`, no: (name) => `エキストラ${name}が今のシーンに登場していない` },
+  { head: "scene.others.prepared.key", list: "outfits", on: "any", ops: true,
+    entry: "今のシーンに登場している、ほかのキャラクターのうち、そのアイテムを準備している人数(識別キーを続けて入れる)",
+    yes: (name) => `今のシーンに登場している、ほかのキャラクターのうち${name}を準備している人数(数は書き換えて使う)`,
+    no: (name) => `今のシーンに登場している、ほかのキャラクターに${name}を準備している人がいない` },
+  { head: "scene.others.style", list: "styles", on: "any", ops: true,
+    entry: "今のシーンに登場している、ほかのキャラクターのうち、そのスタイルを持つ人数(識別キーを続けて入れる)",
+    yes: (name) => `今のシーンに登場している、ほかのキャラクターのうち${name}を持つ人数(数は書き換えて使う)`,
+    no: (name) => `今のシーンに登場している、ほかのキャラクターに${name}を持つ人がいない` },
   { head: "self.skill", list: "skills", on: "any", ops: true,
     entry: "取得している技能のレベル(識別キーを続けて入れる)",
     yes: (name) => `この効果を持つキャラクターが${name}を取得している(レベルの数は書き換えて使う)`,
@@ -160,6 +274,7 @@ const KEYED_CONDITIONS = [
 ];
 
 /** アウトフィットの分類(大分類・小分類)。条件 self.prepared.cat.<分類キー> の候補 */
+const SUIT_LIST = [["spade", "♠"], ["club", "♣"], ["heart", "♥"], ["diamond", "♦"]].map(([key, name]) => ({ key, name }));
 const CATEGORY_LIST = Object.entries(OUTFIT_CATEGORIES).flatMap(([major, m]) => [
   { key: major, name: `大分類：${m.label}` },
   ...Object.entries(m.minors).map(([minor, d]) => ({ key: minor, name: `小分類：${d.label}` })),
@@ -195,7 +310,9 @@ export function conditionSuggestions(input, catalog = {}) {
   const out = [];
   const push = (cond, label) => out.push({ value: `${base}[${done}${cond}]`, label: `条件: ${label}` });
   const kind = conditionContextOf(base);
-  const lists = { categories: CATEGORY_LIST, ...catalog };
+  // 式の値に足す効果は、判定の条件も書ける(式を評価する判定・ダメージの文脈で読む)
+  const onKind = (on) => !!kind && (on.includes(kind) || (kind === "formula" && on.includes("check")));
+  const lists = { categories: CATEGORY_LIST, suits: SUIT_LIST, ...catalog };
   const pushEach = (c) => {
     if (c.ops) for (const [op, label] of c.ops) push(`${c.path}${op}`, label);
     else {
@@ -208,10 +325,10 @@ export function conditionSuggestions(input, catalog = {}) {
     for (const c of ITEM_TARGET_CONDITIONS) pushEach(c);
     if (/^(system\.category\.|item\.)/.test(toRuntimeEffectKey(base.trim()))) { pushEach(SOURCE_CONDITION); pushEach(COMBINE_CONDITION); }
   }
-  for (const c of CONTEXT_CONDITIONS) if (kind && c.on.includes(kind)) pushEach(c);
+  for (const c of CONTEXT_CONDITIONS) if (onKind(c.on)) pushEach(c);
   for (const c of STATE_CONDITIONS) pushEach(c);
   for (const c of KEYED_CONDITIONS) {
-    if (c.on === "item" ? !!kind : (c.on !== "any" && !(kind && c.on.includes(kind)))) continue;
+    if (c.on === "item" ? !!kind : (c.on !== "any" && !onKind(c.on))) continue;
     // 打ち始めるまでは入口だけ(識別キーの数だけ並べない)
     if (!typing.startsWith(`${c.head}.`)) {
       out.push({ value: `${base}[${done}${c.head}.`, label: `条件: ${c.entry}` });

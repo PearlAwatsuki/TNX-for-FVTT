@@ -37,6 +37,8 @@ export async function submitUsageForm(sheet, event, form, formData) {
         isFixedTarget: raw["isFixedTarget"] ?? usage.isFixedTarget,
         // 自身に適用できない: 自動セルフ解決の抑止フラグ
         cannotTargetSelf: raw["cannotTargetSelf"] ?? usage.cannotTargetSelf,
+        // シーンにいないキャラクターも対象に選べる
+        targetAbsent: raw["targetAbsent"] ?? (usage.targetAbsent === true),
 
         range:        raw["range"]        ?? usage.range,
         rangeMax:     raw["rangeMax"]     ?? usage.rangeMax ?? "none",
@@ -76,7 +78,6 @@ export async function submitUsageForm(sheet, event, form, formData) {
 
     // 判定ボーナス/ダメージ修正の行(式＋供給元)を indexed 入力から再構成する(consumeTargets と同型)。
     // 判定を行う用途すべてで行 UI を描画する。空式の行は捨てる
-    let modeUiChanged = false; // 判定モード/ダメージを修正の切替=式欄等の出し入れがあるため再描画する
     let condUiChanged = false; // ダメージ修正の対象条件の種類変更=サブセレクトの出し入れ
     if (executionFormOf(usage) === "check" && !Number.isFinite(usage.fixedResult)) {
         update.checkBonuses = Object.keys(raw).some(k => k.startsWith("checkBonusFormula-"))
@@ -89,18 +90,9 @@ export async function submitUsageForm(sheet, event, form, formData) {
             update.guardBonusSelf = raw["guardBonusSelf"] ?? usage.guardBonusSelf ?? "";
             update.guardBonusSelfStackable = Object.hasOwn(raw, "guardBonusSelfStackable") ? [true, "true", "on"].includes(raw.guardBonusSelfStackable) : usage.guardBonusSelfStackable === true;
         }
-        // 判定モードは常に通常とし、再判定の付与フラグは外す。判定の修正はチャットのコンテキストメニューで行う。
-        const prevCheckMode = usage.grantRecheck === true ? "grant"
-            : "normal";
-        const checkMode = "normal";
-        update.grantRecheck    = false;
-        update.allowRecheck = raw["allowRecheck"] ?? usage.allowRecheck ?? false;
         update.allowSuitChange = raw["allowSuitChange"] ?? usage.allowSuitChange ?? false;
-        // 攻撃タイプ: ダメージ修正行は攻撃のみ。「ダメージを修正」は汎用の判定タイプ
-        // のみの使用の仕方フラグ
+        // 攻撃タイプ: ダメージ修正行は攻撃のみ
         const isAtk = isAttackType(usage.type);
-        const isModD = false;
-        if (usage.type === "check") update.modifyDamage = isModD;
         update.damageBonuses = isAtk && Object.keys(raw).some(k => k.startsWith("damageBonusFormula-"))
             ? collectBonusRows(raw, "damageBonus", { withCondition: true }) : usage.damageBonuses ?? [];
         // damageBonusSelf は攻撃の「ダメージ修正値」
@@ -119,28 +111,6 @@ export async function submitUsageForm(sheet, event, form, formData) {
         condUiChanged = isAtk && (
             update.damageBonuses.some((r, i) => (r.targetCondition?.kind ?? "none") !== (prevRowKinds[i] ?? "none"))
             || update.damageBonusSelfCondition.kind !== (usage.damageBonusSelfCondition?.kind ?? "none"));
-
-        // 「ダメージを修正」のオン/オフ=式欄の出し入れ・判定モード切替=サブトグルの出し入れ
-        modeUiChanged = (usage.type === "check" && isModD !== (usage.modifyDamage === true))
-            || checkMode !== prevCheckMode;
-    }
-
-    // 宣言(declaration)の判定/ダメージ修正: チェックボックスは独立(排他にしない)。
-    // OFF にした側の式はクリアする(check 用途の非選択側クリアと同じ扱い)。
-    // 表示切り替え(式欄の出し入れ)があるためフラグ変更時は再描画する
-    let declModifyChanged = false;
-    if (usage.type === "declaration") {
-        const prevMD = usage.modifyDamage === true;
-        update.modifyDamage = false;
-        update.checkBonusSelf = usage.checkBonusSelf ?? "";
-        update.damageBonusSelf = usage.damageBonusSelf ?? "";
-        update.checkBonusSelfStackable = usage.checkBonusSelfStackable === true;
-        update.damageBonusSelfStackable = usage.damageBonusSelfStackable === true;
-        // 再判定を付与: 宣言は組み合わせなしの素の再判定権を事後付与する。
-        // 式欄を持たないため再描画は不要
-        update.grantRecheck = false;
-        update.allowRecheck = raw["allowRecheck"] ?? usage.allowRecheck ?? usage.grantRecheck ?? false;
-        declModifyChanged = update.modifyDamage !== prevMD;
     }
 
     // 治療: 実行形式(判定/宣言)は用途の設定で固定。実行形式の変更は表示項目が変わるため再描画する
@@ -152,6 +122,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
     if (usage.type === "miracleSocial") update.socialDecide = raw["socialDecide"] ?? usage.socialDecide ?? "choose";
     // 宣言の効果
     if (usage.type === "miracleDeclaration") update.miracleEffect = raw["miracleEffect"] ?? usage.miracleEffect ?? "";
+    if (usage.type === "declaration") update.changesLastCheckSuit = raw["changesLastCheckSuit"] ?? (usage.changesLastCheckSuit === true);
     if (usage.type === "miracleDefence") {
         const prevAct = usage.defenceAction || "prevent";
         update.defenceAction = raw["defenceAction"] ?? prevAct;
@@ -171,7 +142,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
 
     // 割り込み許可: 宣言/判定用途のトグル。オンにすると、この用途を使ったとき対象の
     // combatant に「割り込み許可」を立て、トラッカーの割り込み入口が開く(行使で消費)。
-    // トグルが描画されるのは check(通常モード)/declaration のときだけ——未描画時は既存値を維持
+    // 値は技能の欄から来る(用途のシートには出さない)——送信に無いときは既存値を維持
     if (usage.type === "check" || usage.type === "declaration") {
         update.grantsInterrupt = raw["grantsInterrupt"] ?? (usage.grantsInterrupt === true);
         // 割り込みで AR を消費(consumesAr): トグルは grantsInterrupt が真のときだけ
@@ -181,7 +152,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
 
     // 固定達成値(エキストラの技能判定)。固定値用途のマーカーを兼ねるため、
     // 入力が空にされても null に戻さず 0 に留める(通常判定 UI へ化けるのを防ぐ)。負値は 0 clamp
-    if (Number.isFinite(usage.fixedResult)) {
+    if (Number.isFinite(usage.fixedResult) && !isAttackType(usage.type)) {
         update.fixedResult = Number.isFinite(raw["fixedResult"]) ? Math.max(0, raw["fixedResult"]) : 0;
     }
 
@@ -271,6 +242,11 @@ export async function submitUsageForm(sheet, event, form, formData) {
     if (usage.type === "physicalAttack") {
         const prevKind = usage.attackWeaponKind === "ranged" ? "ranged" : "melee";
         update.attackWeaponKind = (raw["attackWeaponKind"] ?? prevKind) === "ranged" ? "ranged" : "melee";
+        // 固定の達成値(銃座「攻撃の達成値は12」)。空欄=カードで判定する攻撃
+        if (sheet.element?.querySelector('[name="fixedResult"]')) {
+            const fixed = raw["fixedResult"];
+            update.fixedResult = Number.isFinite(fixed) ? Math.max(0, Math.trunc(fixed)) : null;
+        }
         update.damageType = raw["damageType"] ?? usage.damageType;
         attackKindChanged = update.attackWeaponKind !== prevKind;
     } else if (isAttackType(usage.type)) {
@@ -326,7 +302,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
     // 白兵/射撃の変更(武器候補の絞り込み)・判定モード/ダメージを修正の切替・宣言の修正フラグ変更・
     // 消費種別の変更・治療設定の変更・射程の幅・対決欄の種別/カスケード変更は入力欄の出し入れが
     // あるため即再描画する(submitOnChange は再描画しない)
-    if (baseChanged || attackKindChanged || modeUiChanged || condUiChanged || declModifyChanged || consumeUiChanged
+    if (baseChanged || attackKindChanged || condUiChanged || consumeUiChanged
         || recoveryUiChanged || rangeUiChanged || confrontationUiChanged || vehicleUiChanged) {
         sheet.render({ force: true });
     }

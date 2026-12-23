@@ -12,9 +12,9 @@
  * - 対象にレティクルが付与されないのは対象なし群のみ=効果やダメージの対象は常に明示される。
  */
 
-import { planUsageTargets } from "../rules/usage-target-plan.mjs";
+import { planUsageTargets, absentTargetOptions } from "../rules/usage-target-plan.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
-import { TargetSelectionDialog } from "../ui/tnx-dialog.mjs";
+import { TargetSelectionDialog, ListSelectionDialog } from "../ui/tnx-dialog.mjs";
 import { crewTarget, selectedCrew, vehicleOutfit, ghostCanInteract, crewVehicle, vehicleToken, droneTarget, dronePilot } from "../session/vehicle-state.mjs";
 import { isDrone } from "../rules/vehicle.mjs";
 
@@ -109,11 +109,14 @@ export async function resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDr
         opposed:          isOpposedConfrontation(usage?.confrontation),
         targetedSelf:     targeted.some(a => a.uuid === actor.uuid),
         targetedOthers:   targeted.some(a => a.uuid !== actor.uuid),
+        absent:           usage?.targetAbsent === true,
     });
 
     switch (plan.mode) {
         case "none":
             return [];
+        case "pickActors":
+            return promptAbsentTargets(actor, targeted.map(a => a.uuid));
         case "targets": {
             const refs = [];
             for (const token of game.user.targets ?? []) {
@@ -144,6 +147,29 @@ export async function resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDr
         default:
             return promptTargetToken(actor);
     }
+}
+
+/**
+ * シーンにいないキャラクターも対象に選べる用途(targetAbsent・〈非合法セクション〉)の対象選択。
+ * ワールドのキャラクター(自分・ヴィークルを除く)から何人でも選ぶ。ターゲット中の人は選んだ状態で出す。
+ * 誰のアドレスを知っているかはシステムでは分からないので、使う人が選ぶ。
+ * @param {Actor} actor 使う人
+ * @param {string[]} targetedUuids ターゲット中のキャラクター
+ * @returns {Promise<Array<{uuid:string,name:string}>|null>} null=キャンセル(中止)
+ */
+export async function promptAbsentTargets(actor, targetedUuids = []) {
+    const options = absentTargetOptions([...(game.actors ?? [])], actor.uuid, targetedUuids);
+    if (!options.length) {
+        ui.notifications.warn("対象にできるキャラクターがいません。");
+        return null;
+    }
+    const picked = await ListSelectionDialog.prompt({
+        title: "対象の選択",
+        note: "対象にするキャラクターを選んでください（シーンにいないキャラクターも選べます）。",
+        options, multi: true, min: 1, minMessage: "対象を1人以上選んでください。", width: 360,
+    });
+    if (!Array.isArray(picked)) return null;
+    return options.filter(o => picked.includes(o.value)).map(o => ({ uuid: o.value, name: o.label }));
 }
 
 /**

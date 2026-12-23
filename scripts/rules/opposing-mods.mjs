@@ -8,6 +8,7 @@
  */
 
 import { evaluateBonusRows } from "./tnx-formula.mjs";
+import { SYSTEM_ID } from "../constants.mjs";
 
 const sum = rows => (rows ?? []).reduce((s, r) => s + (Number(r?.value) || 0), 0);
 
@@ -61,4 +62,17 @@ export function opposingParryGuard(guard, rows) {
 export function opposingDodgeSources(attackFlags, reaction) {
     if (!reaction || (reaction.mode !== "dodge" && reaction.selectionMode !== "dodge")) return [];
     return (attackFlags?.opposingMods?.dodge ?? []).map(({ name, value }) => ({ name, value }));
+}
+
+/**
+ * リアクションした判定をしたキャラクター(判定のカードから。攻撃なら攻撃した人、ほかは判定した人)。
+ * @param {?object} message リアクションした判定のカード
+ * @returns {?string} キャラクターの uuid
+ */
+export function reactionOriginUuid(message) {
+    if (!message) return null;
+    const attacker = message.getFlag?.(SYSTEM_ID, "attackCheck")?.attackerUuid;
+    if (attacker) return attacker;
+    const actorId = message.getFlag?.(SYSTEM_ID, "checkResult")?.actorId;
+    return actorId ? `Actor.${actorId}` : null;
 }

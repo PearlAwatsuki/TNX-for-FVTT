@@ -23,7 +23,10 @@ const hasDamageModify = item => String(item.system?.damageBonusSelf ?? "").trim(
 // ダメージのカードから使える。組み合わせのタイミングの条件(timingConflict)でも、これらは制約を持たない
 const OPEN_TIMINGS = new Set(["blank", "other", "explanation"]);
 const openTiming = item => (item.system?.timing ?? []).some(t => OPEN_TIMINGS.has(t?.value || "blank"));
-const eligible = (item, timingKeys) => inTiming(item, timingKeys) || (openTiming(item) && hasDamageModify(item));
+// 対象のダメージを代わりに受ける技能(〈セルフサクリファイス〉・タイミングは「ダメージ適用時」)と、対象が使ったカードを
+// 入れ替える技能(〈ショウアップ〉・タイミングは「説明」)は、ダメージのカードから使うための技能なので、タイミングを問わない
+const damageCardSkill = item => item.system?.takesDamageFor === true || item.system?.swapsCard === true;
+const eligible = (item, timingKeys) => inTiming(item, timingKeys) || (openTiming(item) && hasDamageModify(item)) || damageCardSkill(item);
 /** カードから使える用途: 判定・宣言(攻撃・リアクションなど行動の用途は含めない)。一覧から隠した用途は除く */
 const usable = usage => ["check", "declaration"].includes(usage?.type) && !usage.hideFromUsageSelection;
 
@@ -89,11 +92,12 @@ export function enumerateDamageSkillOptions({ skills, combos = [], timingKeys = 
 
 /**
  * 修正する対象の選択肢。適用済み・神業で防がれた対象は選べない。対象：自分の技能では、使う人自身の行だけを選べる。
+ * others=対象のダメージを代わりに受ける技能(〈セルフサクリファイス〉)では、使う人自身の行は選べない。
  * @param {{targets?: object[], applicationRows?: object}} f ダメージのカードのフラグ
  * @param {{actorUuid?: string, targetMode?: string}} options
  * @returns {Array<{index:number, label:string, selectable:boolean, reason:string}>}
  */
-export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "" } = {}) {
+export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "", others = false } = {}) {
     const targets = f?.targets ?? [];
     const self = targetMode === "self";
     const present = self && targets.some(t => t?.uuid === actorUuid);
@@ -103,6 +107,7 @@ export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "" }
         else if (t?.protectedBy) reason = `《${t.protectedBy.name ?? "神業"}》で防がれています`;
         else if (self && !present) reason = "あなたはこのダメージの対象ではありません";
         else if (self && t?.uuid !== actorUuid) reason = "対象：自分の技能です";
+        else if (others && t?.uuid === actorUuid) reason = "あなた自身の行です";
         return { index, label: t?.name ?? "", selectable: !reason, reason };
     });
 }

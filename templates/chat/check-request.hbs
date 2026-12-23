@@ -10,6 +10,8 @@
         {{/tnxCardRow}}
     {{/if}}
 
+    {{#if checkKindLabel}}{{> tnxCardField label="判定の種類" value=checkKindLabel}}{{/if}}
+
     {{#if description}}<p class="tnx-card__note">{{description}}</p>{{/if}}
 
     {{#> tnxCardRow label="目標値" rowClass="tnx-card__field--tn" rowValueClass="tnx-card__field-value--tn"}}

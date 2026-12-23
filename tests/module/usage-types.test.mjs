@@ -17,9 +17,8 @@ describe("executionFormOf()（用途の実行形式＝アイテムロールの�
         expect(executionFormOf({ type: "move" })).toBe("check");
     });
 
-    it("宣言は declaration（フラグの有無で形式は変わらない＝どちらも実行経路を持つ）", () => {
+    it("宣言は declaration", () => {
         expect(executionFormOf({ type: "declaration" })).toBe("declaration");
-        expect(executionFormOf({ type: "declaration", grantRecheck: true })).toBe("declaration");
     });
 
     it("治療は用途の executionForm で判定形/宣言形が固定される", () => {

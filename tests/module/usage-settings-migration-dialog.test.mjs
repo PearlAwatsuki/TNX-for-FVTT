@@ -27,7 +27,7 @@ function fixture() {
         skillRefs: [], checkBonusSelf: "5", damageBonusSelf: "6", damageType: "X",
         checkBonuses: [{ source: "s", formula: "11", stackable: true }, { source: "s", formula: "3" }],
         damageBonuses: [{ source: "s", formula: "7", targetCondition: { kind: "wet", mode: "only", key: "" } }],
-        requiresVehicle: true, allowRecheck: true, unknownExtension: { keep: [1, 2] },
+        requiresVehicle: true, allowSuitChange: true, unknownExtension: { keep: [1, 2] },
         skillSettingsSync: { sources: ["s"] } };
     const item = { id: "s", name: "Source", type: "styleSkill", isOwner: true,
         system: { actions: [structuredClone(original), { _id: "other", name: "Untouched" }],
@@ -105,20 +105,20 @@ describe("migration dialog DOM interaction", () => {
         interact(({ keepAll, select, click }) => {
             keepAll();
             for (const label of ["用途自身の判定修正", "用途自身のダメージ修正", "判定修正行 2", "ダメージ修正行 1",
-                "ヴィークル準備条件", "再判定の許可", "選択したダメージ種別"]) select(label, "skill");
+                "ヴィークル準備条件", "スート変更の許可", "選択したダメージ種別"]) select(label, "skill");
             click("migrate");
         });
         await Sheet._onMigrateSettings.call(sheet);
         expect(sheet.usage).toMatchObject({ checkBonusSelf: "", damageBonusSelf: "", requiresVehicle: false,
-            allowRecheck: false, damageType: "", checkBonuses: [original.checkBonuses[0]], damageBonuses: [], settingsBackup: original });
+            allowSuitChange: false, damageType: "", checkBonuses: [original.checkBonuses[0]], damageBonuses: [], settingsBackup: original });
         item.system.checkBonusSelf = "9";
         // 技能の「ヴィークル準備時」は行動ごとの印になり、移動・離脱の用途にだけ導く
         item.system.vehicleActions = ["move"];
-        item.system.allowRecheck = true;
+        item.system.allowSuitChange = true;
         const effective = resolveUsageSettings(sheet.usage, item).effective;
         expect(effective.checkBonuses.map(row => row.formula)).toEqual(["11", "9"]);
         expect(effective.damageBonuses.map(row => row.formula)).toEqual(["2"]);
-        expect(effective).toMatchObject({ damageType: "P", requiresVehicle: false, allowRecheck: true });
+        expect(effective).toMatchObject({ damageType: "P", requiresVehicle: false, allowSuitChange: true });
     });
     it.each(["cancel", "close"])("does not persist after %s even when selections were changed", async action => {
         const { original, item, sheet } = fixture();

@@ -105,16 +105,16 @@ describe("grantCheckResult()（付与したカードの判定結果を付与先�
     const message = flags => ({ getFlag: (_scope, key) => flags[key] });
 
     it("判定結果のカードは結果をそのまま使う", () => {
-        expect(grantCheckResult(message({ checkResult: { result: { achievement: 15, diff: 2, cardValue: 8 } } }), "A"))
-            .toEqual({ achievement: 15, diff: 2, cardValue: 8, consumed: {} });
+        expect(grantCheckResult(message({ checkResult: { result: { achievement: 15, diff: 2, cardValue: 8, suit: "heart" } } }), "A"))
+            .toEqual({ achievement: 15, diff: 2, cardValue: 8, consumed: {}, suit: "heart" });
     });
 
     it("攻撃のカードは付与先の行の差分値を使い、カバーした側はカバーされた行の差分値を使う", () => {
-        const m = message({ attackCheck: { achievement: 20, cardValue: 10, targets: [
+        const m = message({ attackCheck: { achievement: 20, cardValue: 10, suit: "club", targets: [
             { uuid: "A", diff: 5 }, { uuid: "B", diff: 1, coveredBy: { uuid: "C" } },
         ] } });
-        expect(grantCheckResult(m, "A")).toEqual({ achievement: 20, diff: 5, cardValue: 10, consumed: {} });
-        expect(grantCheckResult(m, "C")).toEqual({ achievement: 20, diff: 1, cardValue: 10, consumed: {} });
+        expect(grantCheckResult(m, "A")).toEqual({ achievement: 20, diff: 5, cardValue: 10, consumed: {}, suit: "club" });
+        expect(grantCheckResult(m, "C")).toEqual({ achievement: 20, diff: 1, cardValue: 10, consumed: {}, suit: "club" });
     });
 
     it("判定の無いカードは null", () => {

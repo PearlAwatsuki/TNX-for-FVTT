@@ -95,3 +95,20 @@ describe("attackWeaponDisplayName()（戦闘タブと同じ表記）", () => {
     expect(attackWeaponDisplayName({ type: "weapon", name: "義腕", system: { isFleshChange: true } })).toBe("生身（義腕）");
   });
 });
+
+it("武器が持つ攻撃の用途は、戦闘タブの「攻撃で使用」ではなく、その武器で攻撃する(銃座)", async () => {
+  const { resolveAttackWeapons, firstAttackWeapon } = await import("../../scripts/rules/attack-weapons.mjs");
+  const turret = { id: "turret", type: "weapon", system: { isRangedWeapon: true, isPrepared: true } };
+  const gun = { id: "gun", type: "weapon", system: { isRangedWeapon: true, isPrepared: true } };
+  const skill = { id: "sk", type: "styleSkill", system: {} };
+  const actor = { system: { weaponRefs: { attackItemId: "gun" } }, items: new Map([[gun.id, gun], [turret.id, turret], [skill.id, skill]]) };
+  const usage = { type: "physicalAttack", attackWeaponKind: "ranged", weaponRefs: [] };
+  expect(firstAttackWeapon(actor, turret)).toBe(turret);
+  expect(firstAttackWeapon(actor, skill)).toBe(gun);
+  expect(resolveAttackWeapons(actor, usage, turret)).toEqual([turret]);
+  expect(resolvePhysicalAttackWeapons(actor, usage, turret)).toEqual({ weapons: [turret], error: null });
+  // 「攻撃で使用」の参照が切れていても、武器自身で攻撃する用途には関係しない
+  actor.system.weaponRefs.attackItemId = "gone";
+  expect(resolvePhysicalAttackWeapons(actor, usage, turret).error).toBeNull();
+  expect(resolveAttackWeapons(actor, usage, skill)).toEqual([]);
+});

@@ -1,0 +1,226 @@
+/**
+ * @fileoverview ダメージの扱いを足す効果の純ロジック(一覧 B-12)。
+ *
+ * 効果のキー(解析は data/item/helpers.mjs の parseEffectTargetKey):
+ * - 攻撃する側(ダメージのカードを出すときに読む): damage.dealtApplyAs.<系統>(黒死の書)・damage.dealtFinal(着色弾)・
+ *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtBounty.<系統>(〈営業〉)・
+ *   damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)
+ * - 受ける側(ダメージの適用で選ぶ): damage.takenAsOption.<系統>(トランプ)・damage.takenChartShiftOption.<系統>(ハピネス)。
+ *   アウトフィットの宣言の用途で、持続「次に受けるダメージまで」(nextDamageTaken)の効果として自分に付ける
+ * 技能の欄で書くもの(カミカゼ＝自分に与えるダメージ・ショウアップ＝カードの入れ替え)の部品もここに置く。
+ */
+
+import { SYSTEM_ID } from "../constants.mjs";
+import { gatherDamageHandlingRows, parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { readEffectDuration } from "./time-boundary.mjs";
+import { CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
+import { buildRlDamageRollFlag } from "./rl-grant.mjs";
+
+const SUIT_SYMBOLS = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
+const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会" };
+const DAMAGE_CATEGORIES = Object.keys(CATEGORY_LABELS);
+/** 強度をダメージの値にする印(damage.dealtAsCondition の値) */
+export const DAMAGE_MAGNITUDE = "@damage";
+
+/** 効果の出どころの名前(アイテム・技能の名前)。宣言で自分に付けた効果(キャラクターが持つ効果)は、効果の名前の「（」より前 */
+const sourceName = (r) => (r.bearer?.documentName === "Actor" ? String(r.name ?? "").replace(/（.*$/, "") : r.bearer?.name) || r.name;
+
+const finiteNumber = (v) => {
+    const n = Number(String(v ?? "").trim());
+    return String(v ?? "").trim() !== "" && Number.isFinite(n) ? n : null;
+};
+
+/**
+ * ダメージのカードを出すときに決まる扱い(全対象に共通)。攻撃する人の効果から、この攻撃の文脈で条件に合う行を読む。
+ * @param {Array<object>} effects 攻撃する人の効果(collectActorEffectBuffs)
+ * @param {string} category 攻撃の系統
+ * @param {?object} context 攻撃の文脈(attackRecordContext)
+ * @returns {{applyAs:?{category:string,by:string}, finalOverride:?{value:number,by:string}, noReductionSkill:?{by:string},
+ *   bounty:?{max:number,by:string}}}
+ */
+export function damageRollHandling(effects, category, context = null) {
+    const rows = (scope) => gatherDamageHandlingRows(effects, scope, context);
+    const applyAsRow = rows("damageApplyAs").find(r => r.category === category && DAMAGE_CATEGORIES.includes(String(r.value).trim()));
+    const finalRow = rows("damageFinal").find(r => finiteNumber(r.value) !== null);
+    const noReductionRow = rows("damageNoReductionSkill")[0];
+    const bountyRow = rows("damageBounty").find(r => r.category === category && finiteNumber(r.value) > 0);
+    return {
+        applyAs: applyAsRow ? { category: String(applyAsRow.value).trim(), by: sourceName(applyAsRow) } : null,
+        finalOverride: finalRow ? { value: Math.max(0, finiteNumber(finalRow.value)), by: sourceName(finalRow) } : null,
+        noReductionSkill: noReductionRow ? { by: sourceName(noReductionRow) } : null,
+        bounty: bountyRow ? { max: finiteNumber(bountyRow.value), by: sourceName(bountyRow) } : null,
+    };
+}
+
+/**
+ * ダメージの代わりに与える BS(対象ごと)。条件 target.* はこの対象で読む。
+ * @param {Array<object>} effects 攻撃する人の効果
+ * @param {?object} context この対象の文脈(attackRecordContext＋target)
+ * @returns {?{kind:string, magnitude:number|string, by:string}} magnitude は数か {@link DAMAGE_MAGNITUDE}
+ */
+export function targetAsCondition(effects, context = null) {
+    const row = gatherDamageHandlingRows(effects, "damageAsCondition", context).find(r => CONDITION_KINDS[r.kind]);
+    if (!row) {
+        // ダメージの代わりに、選んだアイテムを使ったのと同じ効果を与える(グラスBEE)。値はアイテムの id(まだ選んでいなければ何もしない)
+        const itemRow = gatherDamageHandlingRows(effects, "damageAsItem", context)
+            .find(r => String(r.value ?? "").trim() && !String(r.value).includes("{"));
+        return itemRow ? { item: { id: String(itemRow.value).trim() }, by: sourceName(itemRow) } : null;
+    }
+    const raw = String(row.value ?? "").trim();
+    const magnitude = raw === DAMAGE_MAGNITUDE ? DAMAGE_MAGNITUDE : (finiteNumber(raw) ?? 0);
+    return { kind: row.kind, magnitude, by: sourceName(row) };
+}
+
+/**
+ * ダメージの代わりに与える BS の効果のデータ。ダメージが0なら与えない。
+ * @param {{kind:string, magnitude:number|string, by:string}} spec
+ * @param {number} final 適用する前のダメージの値
+ * @returns {?object} createEmbeddedDocuments("ActiveEffect") 用
+ */
+export function asConditionEffectData(spec, final) {
+    if (spec?.item) return null; // アイテムの効果は付ける処理(damage-flow)が作る
+    const def = CONDITION_KINDS[spec?.kind];
+    if (!def || !(Number(final) > 0)) return null;
+    const magnitude = spec.magnitude === DAMAGE_MAGNITUDE ? Number(final) : Number(spec.magnitude) || 0;
+    const cond = def.magnitudeField && magnitude ? { [spec.kind]: { magnitude } } : null;
+    return {
+        name: conditionDisplayName(spec.kind),
+        img: def.img ?? "icons/svg/aura.svg",
+        statuses: [spec.kind],
+        flags: { [SYSTEM_ID]: { conditionKind: spec.kind, ...(cond ? { conditions: cond } : {}), damageInstead: spec.by ?? "" } },
+    };
+}
+
+/**
+ * ダメージの代わりに与えるものの表示。BS は［電子妨害8］、アイテムは「鉄鬼」の効果。
+ * @param {object} spec targetAsCondition の結果(アイテムは item.name を足したもの)
+ * @param {?number} [final]
+ * @returns {string}
+ */
+export function asConditionText(spec, final = null) {
+    if (!spec) return "";
+    if (spec.item) return `「${spec.item.name ?? "?"}」の効果`;
+    return `［${asConditionLabel(spec, final)}］`;
+}
+
+/** BS の表示名(強度つき) */
+export function asConditionLabel(spec, final = null) {
+    if (!spec) return "";
+    const n = spec.magnitude === DAMAGE_MAGNITUDE ? (final ?? "n") : spec.magnitude;
+    const name = conditionDisplayName(spec.kind);
+    return CONDITION_KINDS[spec.kind]?.magnitudeField && n ? `${name}${n}` : name;
+}
+
+/**
+ * 受けるダメージを変える効果のうち、このダメージで選べるもの(ダメージの適用のダイアログで選ぶ)。
+ * @param {Array<object>} effects 受ける人の効果
+ * @param {string} category このダメージの系統
+ * @param {number} final 今の最終ダメージ(チャートの端では、はみ出す向きを出さない)
+ * @returns {Array<{value:string, label:string, mode:string, to?:string, delta?:number, by:string}>}
+ */
+export function damageTakenOptions(effects, category, final) {
+    const out = [];
+    const stage = Math.min(21, Math.max(0, Math.trunc(Number(final) || 0)));
+    for (const [i, r] of gatherDamageHandlingRows(effects, "damageTakenOption", null).entries()) {
+        if (r.category !== category) continue;
+        const by = sourceName(r);
+        if (r.mode === "category") {
+            const to = String(r.value ?? "").trim();
+            if (!DAMAGE_CATEGORIES.includes(to) || to === category) continue;
+            out.push({ value: `${i}:category`, label: `${by}（${CATEGORY_LABELS[to]}ダメージとして受ける）`, mode: "category", to, by });
+            continue;
+        }
+        if (stage < 21) out.push({ value: `${i}:up`, label: `${by}（${CATEGORY_LABELS[category]}ダメージチャートをひとつ上に）`, mode: "chartShift", delta: 1, by });
+        if (stage > 1) out.push({ value: `${i}:down`, label: `${by}（${CATEGORY_LABELS[category]}ダメージチャートをひとつ下に）`, mode: "chartShift", delta: -1, by });
+    }
+    return out;
+}
+
+/**
+ * 選んだ「受けるダメージを変える効果」を当てる。チャートをずらすときは、参照する項目(21 で頭打ち)からずらす。
+ * @param {{applyCategory:string, final:number, stage:number}} current
+ * @param {?{mode:string, to?:string, delta?:number}} option
+ */
+export function applyTakenOption(current, option) {
+    if (!option) return { ...current };
+    if (option.mode === "category") return { ...current, applyCategory: option.to };
+    const final = Math.min(21, Math.max(0, Math.min(21, current.stage) + (option.delta ?? 0)));
+    return { ...current, final, stage: final };
+}
+
+/**
+ * ダメージのカードから、［ダメージ軽減技能］を使えない理由。使えるなら null。
+ * @param {{noReductionSkill?:{by:string}, noReduction?:{by:string}}} f ダメージのカードのフラグ
+ * @param {Array<{name?:string, system?:object}>} skills 使おうとした技能
+ * @returns {?string}
+ */
+export function reductionSkillBlockReason(f, skills) {
+    const by = f?.noReduction?.by ?? f?.noReductionSkill?.by;
+    if (!by) return null;
+    const reduction = (skills ?? []).filter(s => s?.system?.unique === "damageReduction");
+    if (!reduction.length) return null;
+    return f.noReduction
+        ? `「${by}」のダメージは軽減、減少できません。〈${reduction.map(s => s.name).join("〉〈")}〉は使用できません。`
+        : `「${by}」による攻撃のダメージには［ダメージ軽減技能］を使用できません。〈${reduction.map(s => s.name).join("〉〈")}〉は使用できません。`;
+}
+
+/** ダメージの修正の行が、判定のファンブル(@check.fumble)を読むか(〈ラッキーストライク〉＝ファンブルでも修正を積む) */
+export function rowsReadFumble(rows) {
+    return (rows ?? []).some(r => /@check\.fumble\b/.test(String(r?.formula ?? "")));
+}
+
+/**
+ * 〈ショウアップ〉で入れ替えられるカード: ダメージカードと、ダメージを修正した判定のカード。
+ * @param {{cards?:Array<object>, modChecks?:Object<string,object>}} f ダメージのカードのフラグ
+ * @returns {Array<{value:string, label:string}>}
+ */
+export function cardSwapChoices(f) {
+    const mark = (c) => `${SUIT_SYMBOLS[c.suit] ?? ""}${c.name}`;
+    const out = (f?.cards ?? []).map((c, i) => ({ value: `card:${i}`, label: `ダメージカード${(f.cards.length > 1) ? ` ${i + 1}` : ""}（${mark(c)}）` }));
+    for (const [id, m] of Object.entries(f?.modChecks ?? {})) {
+        if (!m?.card) continue;
+        out.push({ value: `check:${id}`, label: `〈${m.skillName}〉の判定（${mark(m.card)}）` });
+    }
+    return out;
+}
+
+/**
+ * 〈カミカゼ〉の、自分に与えるダメージのカード(軽減、減少できない)。
+ * @param {{actor:{uuid:string,name:string}, value:number, category:string, by:string}} args
+ */
+export function selfDamageRollFlag({ actor, value, category = "physical", by = "" }) {
+    const flag = buildRlDamageRollFlag({ targets: [{ uuid: actor.uuid, name: actor.name }], category, value,
+        damageType: category === "physical" ? "X" : "", note: by ? `〈${by}〉` : "" });
+    return { ...flag, noReduction: { by } };
+}
+
+/**
+ * ダメージを決まった値に変える効果(着色弾)を、最終ダメージに当てる。
+ * @param {{final:number, stage:number}} totals
+ * @param {{finalOverride?:{value:number}}} f
+ */
+export function damageOverrideTotals(totals, f) {
+    const v = f?.finalOverride?.value;
+    if (!Number.isFinite(v)) return { final: totals.final, stage: totals.stage };
+    const final = Math.max(0, v);
+    return { final, stage: Math.min(final, 21) };
+}
+
+/**
+ * ダメージを受けたときに消える「次に受けるダメージまで」の効果(トランプ・ハピネスを宣言して付けた効果)。
+ * 受けるダメージの系統を書いた行を持つ効果は、その系統のダメージで消える。系統を持たない効果は、どのダメージでも消える。
+ * アイテムから移した効果(定義)は消さない。
+ * @param {Iterable<object>} effects 受けた人が持つ効果
+ * @param {string} category 受けたダメージの系統(変える前)
+ * @returns {string[]} 消す効果の id
+ */
+export function damageTakenExpiryIds(effects, category) {
+    const out = [];
+    for (const e of (effects ?? [])) {
+        if (readEffectDuration(e) !== "nextDamageTaken" || e.transfer === true || e.flags?.[SYSTEM_ID]?.transferredFrom) continue;
+        const categories = (e.changes ?? e.system?.changes ?? [])
+            .map(c => parseEffectTargetKey(c?.key)).filter(p => p?.scope === "damageTakenOption").map(p => p.category);
+        if (!categories.length || categories.includes(category)) out.push(e.id);
+    }
+    return out;
+}

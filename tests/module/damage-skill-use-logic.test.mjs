@@ -43,6 +43,18 @@ describe("enumerateDamageSkillOptions(組み合わせの列挙)", () => {
         const options = enumerateDamageSkillOptions({ skills: [indulgence, horse], timingKeys: DAMAGE_CARD_TIMINGS });
         expect(options.map(o => o.skillIds.join("+")).sort()).toEqual(["h", "i"]);
     });
+    it("対象のダメージを代わりに受ける技能(〈セルフサクリファイス〉)・カードを入れ替える技能(〈ショウアップ〉)は、タイミングを問わずベースにする", () => {
+        const sacrifice = skill("s", { takesDamageFor: true, timing: timing("postDamage"), actions: [checkUsage({ _id: "u7", type: "declaration" })] });
+        const showUp = skill("w", { swapsCard: true, timing: timing("explanation"), actions: [checkUsage({ _id: "u8" })] });
+        const options = enumerateDamageSkillOptions({ skills: [sacrifice, showUp], timingKeys: DAMAGE_CARD_TIMINGS });
+        expect(options.map(o => o.skillIds.join("+")).sort()).toEqual(["s", "w"]);
+    });
+    it("対象の行を、代わりに受ける人自身の行は選べない(〈セルフサクリファイス〉)", () => {
+        const f = { targets: [{ uuid: "A", name: "甲" }, { uuid: "B", name: "乙" }] };
+        const choices = damageModifyTargetChoices(f, { actorUuid: "A", targetMode: "single", others: true });
+        expect(choices.map(c => c.selectable)).toEqual([false, true]);
+        expect(choices[0].reason).toBe("あなた自身の行です");
+    });
     it("タイミングが「説明」でダメージ修正の無い技能は、用途があってもベースにしない", () => {
         const plainOpen = skill("o", { timing: timing("explanation"), actions: [checkUsage({ _id: "u6" })] });
         const options = enumerateDamageSkillOptions({ skills: [plainOpen], timingKeys: DAMAGE_CARD_TIMINGS });

@@ -207,8 +207,9 @@ export async function buildUsageCheckContext(actor, item, usage, {
     // ブロック)。分身は本体側カウンターへ差し替えて共有(Troops.md)。確定した平プランは判定実行時に適用
     // 解決後の行は、解決前／解決後を選べる用途だけが持つ
     // 攻撃では、使用回数のある使用武器の使用回数も消費する(withAttackWeaponUses)
+    // 消費の式の @targets＝対象の数(〈非合法セクション〉「［対象の数×5］点の報酬点」)
     const consumeRows = resolveConsumeRowsForActor(actor, item, withAttackWeaponUses(usage.consumeTargets, attackWeapons, item), { attackWeapons, usage,
-        allowAfter: consumeTimingSelectable(usage) });
+        allowAfter: consumeTimingSelectable(usage), targetCount: resolvedTargetRefs.length });
     const usesPlan = await promptConsumption(actor, consumeRows, { name: item.name,
         majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
     if (usesPlan === null) return null;
@@ -256,7 +257,6 @@ export async function buildUsageCheckContext(actor, item, usage, {
         usageEffects,               // 付与効果ペイロード(null=効果なし)
         // 付与効果の対象(判定中に組み合わせ技能を足して効果を導き直すときに使う)
         usageEffectTargets: effectTargetOverride !== undefined ? effectTargetOverride : resolvedTargetRefs,
-        allowRecheck:    usage.allowRecheck === true, // 再判定可能(用途の設定)
         allowSuitChange: usage.allowSuitChange === true,
     };
 }

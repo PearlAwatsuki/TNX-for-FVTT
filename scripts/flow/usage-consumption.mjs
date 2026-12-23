@@ -37,12 +37,12 @@
  */
 
 import { usesRemainingOf, usesSpendUpdate, resolveUsesMax } from "../data/item/uses.mjs";
-import { buildFormulaData, evaluateFormulaSync } from "../rules/tnx-formula.mjs";
+import { buildFormulaData, evaluateFormulaSync, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { formatSkillName } from "../core/identification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
 import { availableBounty } from "./bounty-spending.mjs";
-import { ammoMaxTotalOf, readFlag, collectActorEffectBuffs, gatherUsesFreeKeys } from "../data/item/helpers.mjs";
+import { ammoMaxTotalOf, readFlag, collectActorEffectBuffs, gatherUsesFreeKeys, gatherBountyCostRows, bountyCostAfter } from "../data/item/helpers.mjs";
 import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { ListSelectionDialog, AmountInputDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { arFloorAllows, storedActionRank } from "../rules/combat-progression.mjs";
@@ -215,7 +215,7 @@ export function consumeKeyTargetName(actor, itemId, dictNames = {}) {
 }
 
 export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackWeapons, usage, anyValues = {}, allowAfter = false,
-    formulaResult = null } = {}) {
+    formulaResult = null, targetCount = null } = {}) {
     // 使用回数を消費しない技能(uses.free.<識別キー>・〈霞斬りⅡ〉): その技能の使用回数の行を外す(0でも使える)
     const freeKeys = actor ? gatherUsesFreeKeys(collectActorEffectBuffs(actor)) : new Set();
     if (freeKeys.size) targets = (targets ?? []).filter(t => {
@@ -225,7 +225,22 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
     });
     // 消費数の式: 実行アクターと用途の親アイテムで評価する。解決後は判定の結果(formulaResult)も入る
     const amountCtx = { anyValues, allowAfter,
-        evaluateAmount: (f) => evaluateFormulaSync(f, buildFormulaData(actor, formulaResult, parentItem)) };
+        // @targets＝この用途の対象の数(〈非合法セクション〉「［対象の数×5］点の報酬点を消費する」)
+        evaluateAmount: (f) => evaluateFormulaSync(f, { ...buildFormulaData(actor, formulaResult, parentItem),
+            ...(targetCount !== null ? { targets: targetCount } : {}) }) };
+    // その技能の使用で消費する報酬点への修正(uses.bountyCost.<識別キー>・〈調停者〉＝－1・最低1)
+    if (actor && (targets ?? []).some(t => t?.type === "bounty")) {
+        const buffs = collectActorEffectBuffs(actor);
+        targets = targets.map(t => {
+            if (t?.type !== "bounty") return t;
+            const key = (t.itemId ? consumeTargetItem(actor, t.itemId) : parentItem)?.system?.identificationKey;
+            if (!key) return t;
+            const rows = gatherBountyCostRows(buffs, key, createEffectBonusEvaluator(actor));
+            if (!rows.length) return t;
+            const base = typeof t.amount === "number" ? t.amount : Number(amountCtx.evaluateAmount(t.amount));
+            return Number.isFinite(base) ? { ...t, amount: bountyCostAfter(base, rows) } : t;
+        });
+    }
     // 用途の使用回数: 用途を持つ文書(アイテムか、組み合わせならアクター)の上で数える。分身でも差し替えない
     const usageCtx = usage?._id ? (() => {
         const onItem = parentItem?.system?.actions?.some?.(u => u?._id === usage._id);

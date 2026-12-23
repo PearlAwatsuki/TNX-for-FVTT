@@ -266,7 +266,9 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotSources = [];
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "opposingControl", "controlAgainst"]);
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "movementStages", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue",
+      "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageAsCondition", "damageBounty", "damageTakenOption",
+      "damageAsItem", "grantWith", "grantWithItem"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
     const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal"]);

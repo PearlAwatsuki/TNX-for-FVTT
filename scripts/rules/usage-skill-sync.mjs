@@ -5,7 +5,7 @@ import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs"
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
-const permissions = ["allowRecheck", "allowSuitChange", "canStun", "grantsInterrupt"];
+const permissions = ["allowSuitChange", "canStun", "grantsInterrupt"];
 const COVER_CATEGORIES = ["physical", "mental", "social"];
 export const USAGE_SKILL_FIELDS = ["checkBonusSelf", "checkBonusSelfStackable", "checkBonuses",
     "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition", "damageBonuses",

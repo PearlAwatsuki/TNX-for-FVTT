@@ -17,17 +17,45 @@
     {{#if declarationLabel}}
     <label><input type="checkbox" name="stunDeclared" {{checked stunDeclared}}> {{declarationLabel}}として実行（単体）</label>
     {{/if}}
+    {{#if canThrow}}
+    <label><input type="checkbox" name="attackThrown" {{checked attackThrown}}> 武器を投射して攻撃する</label>
+    {{/if}}
+    {{#if checkKindOptions}}
+    <div class="check-manual-mod">
+        <label>判定の種類</label>
+        <select name="checkKind">
+            <option value="">－</option>
+            {{#each checkKindOptions as |k|}}
+            <option value="{{k.key}}" {{#if k.selected}}selected{{/if}}>{{k.label}}</option>
+            {{/each}}
+        </select>
+    </div>
+    {{#if checkKindNote}}<div class="check-tn-note">（{{checkKindNote}}）</div>{{/if}}
+    {{/if}}
+    {{#if rangeInfo}}
+    <div class="check-tn">
+        <span class="check-tn-label">射程</span>
+        <span class="check-tn-value">{{rangeInfo.text}}</span>
+    </div>
+    {{#if rangeInfo.extendedBy}}<div class="check-tn-note">（{{rangeInfo.extendedBy}}で延長）</div>{{/if}}
+    {{/if}}
     {{#if hasTargetValue}}
     <div class="check-tn">
         <span class="check-tn-label">目標値</span>
         <span class="check-tn-value">{{targetValue}}</span>
     </div>
+    {{#if targetValueNote}}<div class="check-tn-note">（{{targetValueNote}}）</div>{{/if}}
     {{/if}}
 
     {{#if canSelectSuit}}
     <div class="check-manual-mod">
         {{#if suitChangePermitted}}<label><input type="checkbox" name="allowSuitChange" {{checked allowSuitChange}}>スートを変更する</label>{{/if}}
         <label><input type="checkbox" name="allowNumberChange" {{checked allowNumberChange}}>数字変更可</label>
+    </div>
+    {{else if suitChangePermitted}}
+    {{!-- 制御判定でスートを変える効果(奇跡の生還)があるとき --}}
+    <div class="check-manual-mod">
+        <label><input type="checkbox" name="allowSuitChange" {{checked allowSuitChange}}>スートを変更する</label>
     </div>
     {{/if}}
     <div class="check-manual-mod">

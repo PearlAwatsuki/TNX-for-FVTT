@@ -10,7 +10,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
+import { movementStagesFromAchievement, applyMovementStageBonus } from "../rules/vehicle-move.mjs";
 import { buildCheckCardContext } from "../chat/check-card-context.mjs";
 
 
@@ -22,7 +22,8 @@ import { buildCheckCardContext } from "../chat/check-card-context.mjs";
  *  判定結果カードの基底(buildCheckCardContext)に移動情報(段階数)を足す形式。 */
 export async function buildMovementCardContent({ payload, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources = [], isRecheck = false }) {
   const failed = result.fumble === true || suitMismatch;
-  const stages = failed ? 0 : movementStagesFromAchievement(result.achievement ?? 0);
+  // 移動の距離に足す段階(Bウィドウ。上限まで)
+  const stages = failed ? 0 : applyMovementStageBonus(movementStagesFromAchievement(result.achievement ?? 0), payload.stageBonuses);
   return foundry.applications.handlebars.renderTemplate(
     "systems/tokyo-nova-axleration/templates/chat/vehicle-move-card.hbs",
     {
@@ -34,6 +35,7 @@ export async function buildMovementCardContent({ payload, result, suit, card, fr
       // 移動固有の追加情報(ヴィークル名は種別タグでなく小行で示す=長い名前でタグが崩れないように)
       vehicleName: payload.vehicleName ?? "",
       stages,
+      stageBonusText: (payload.stageBonuses ?? []).map(b => b.name).filter(Boolean).join("・"),
     }
   );
 }

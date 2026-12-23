@@ -28,7 +28,8 @@ export function settleDamageRow({ messageId, index, targetUuid, result }, user) 
         const roll = message?.getFlag(SYSTEM_ID, "damageRoll");
         const target = roll?.targets?.[index];
         if (!Number.isSafeInteger(index) || !target || target.uuid !== targetUuid) throw new Error("ダメージの対象行が見つかりません。");
-        const doc = await Promise.resolve(fromUuid(target.uuid)).catch(() => null);
+        // 代わりに受ける人(〈セルフサクリファイス〉)がいれば、その人の持ち主か RL が記帳できる
+        const doc = await Promise.resolve(fromUuid(target.redirectTo?.uuid ?? target.uuid)).catch(() => null);
         const actor = doc?.actor ?? doc;
         if (actor?.documentName !== "Actor") {
             // 算出後に対象が削除された行は、RL だけが「適用なし」として閉じられる

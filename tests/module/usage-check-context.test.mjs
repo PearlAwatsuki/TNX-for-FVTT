@@ -82,6 +82,14 @@ describe("detectUsageDefect()（用途不備検知・旧 _detectUsageDefect）",
         expect(detectUsageDefect(parent, usage, actor)).toBeNull();
     });
 
+    it("攻撃: 攻撃の達成値が決まっている用途(銃座「攻撃の達成値は12」)は技能を使わないので対象外", () => {
+        const parent = { id: "parent", type: "weapon", system: {} };
+        const actor = mockActor([parent]);
+        const usage = { type: "physicalAttack", fixedResult: 12, baseSkillRef: { itemId: "" }, skillRefs: [] };
+        expect(detectUsageDefect(parent, usage, actor)).toBeNull();
+        expect(detectUsageDefect(parent, { ...usage, fixedResult: null }, actor)).toBe("ベース技能が見つかりません");
+    });
+
     it("check: 不備なし → null／他タイプは未検知 → null", () => {
         const parent = { id: "parent", type: "generalSkill", system: { suits: suits(true, true, true, true) } };
         const actor = mockActor([parent]);
@@ -144,7 +152,7 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
         const style = { id: "s1", type: "styleSkill", system: { identificationKey: "", suits: all, actions: [
             { _id: "a", type: "physicalAttack", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "b", type: "check", fixedResult: 10, baseSkillRef: { itemId: "p1" }, skillRefs: [] },
-            { _id: "c", type: "check", grantRecheck: true, baseSkillRef: { itemId: "p1" }, skillRefs: [] },
+            { _id: "c", type: "check", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "d", type: "npcAcquire", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "e", type: "treatment", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
             { _id: "f", type: "repair", baseSkillRef: { itemId: "p1" }, skillRefs: [] },
@@ -154,7 +162,7 @@ describe("enumerateRequestComboCandidates()（判定要求のコンボ候補列�
         ] } };
         const actor = mkActor([perception, style]);
         const found = enumerateRequestComboCandidates(actor, "perception", { excludeItemId: "p1" });
-        // 旧再判定フラグは候補を除外しない。通常の判定用途(c/i)が残る。
+        // 通常の判定用途(c/i)が残る。
         expect(found.map(c => c.usage._id)).toEqual(["c", "i"]);
     });
 
@@ -177,9 +185,8 @@ describe("buildRequestUsageChoices()（判定要求の第2段プルダウンの�
     const perception = { id: "p1", type: "generalSkill", name: "知覚", system: { actions: [
         { _id: "u1", type: "check" },
         { _id: "u2", type: "declaration" },                       // 宣言=判定タイプでない
-        { _id: "u3", type: "declaration", grantRecheck: true },   // バフ宣言=判定タイプでない
         { _id: "u4", type: "dodge" },                             // 行動種別タイプ=対象外
-        { _id: "u5", type: "check", grantRecheck: true },         // 旧フラグがあっても通常の判定
+        { _id: "u5", type: "check" },
     ] } };
     const style = { id: "s1", type: "styleSkill", name: "見切り", system: { actions: [] } };
 

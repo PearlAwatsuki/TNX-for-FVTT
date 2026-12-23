@@ -32,32 +32,39 @@ import { isEnchantment, normalizeEffectKindData } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
 import { currentTargetActors } from "./target-resolution.mjs";
-import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext } from "../data/item/helpers.mjs";
-import { isWetActor, applyConditionMagnitudeMods } from "../rules/conditions.mjs";
-import { createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
-import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
+import { analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext, conditionTextMet, grantedEffectIdsFrom } from "../data/item/helpers.mjs";
+import { isWetActor, applyConditionMagnitudeMods, applyConditionGrantContext, conditionAbilityChoices, setConditionAbility, CONDITION_KINDS } from "../rules/conditions.mjs";
+import { createEffectBonusEvaluator, evaluateFormulaSync } from "../rules/tnx-formula.mjs";
+import { applyGrantReplacement, replaceConditionMagnitudeFormulas, grantSourceFormulaData, grantSourceItem } from "../rules/grant-replacement.mjs";
+import { targetChoiceDef, applyTargetChoice, choiceOptions } from "../rules/item-choices.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
 import { OUTFIT_STATUS_GRANTS, outfitStatusCandidates, outfitStatusUpdates, hasWeaponCondition, captureWeaponChoices, captureGrantDataList } from "../rules/outfit-status-grant.mjs";
 import { isAttackType } from "../rules/usage-types.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
+import { ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
+import { drawsOnGrant, applyDrawnCard } from "../rules/drawn-card.mjs";
+import { drawCardWithJoker } from "./condition-resolution.mjs";
+import { entryAppliesTo } from "../rules/linked-grants.mjs";
 
 /**
  * 効果を付与するカードの判定結果を、付与先ごとに読む。攻撃・ダメージのカードでは差分値が対象ごとに
  * 違うため、付与先の行(カバーした側はカバーされた行)の差分値を使う。判定の無いカードは null。
  * @param {ChatMessage} message
  * @param {string} uuid 付与先の uuid
- * @returns {{diff:number|null, achievement:number|null, cardValue:number|null}|null}
+ * @returns {{diff:number|null, achievement:number|null, cardValue:number|null, consumed:object, suit:string}|null}
  */
 export function grantCheckResult(message, uuid) {
     const check = message?.getFlag?.(SYSTEM_ID, "checkResult")?.result;
-    if (check) return { diff: check.diff ?? null, achievement: check.achievement ?? null, cardValue: check.cardValue ?? null, consumed: check.consumed ?? {} };
+    if (check) return { diff: check.diff ?? null, achievement: check.achievement ?? null, cardValue: check.cardValue ?? null, consumed: check.consumed ?? {},
+        suit: check.suit ?? "" };
     const f = message?.getFlag?.(SYSTEM_ID, "attackCheck") ?? message?.getFlag?.(SYSTEM_ID, "damageRoll");
     if (!f) return null;
     const row = (f.targets ?? []).find(t => t?.uuid === uuid && Number.isFinite(t.diff))
         ?? (f.targets ?? []).find(t => t?.coveredBy?.uuid === uuid && Number.isFinite(t.diff));
-    return { diff: row?.diff ?? f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {} };
+    return { diff: row?.diff ?? f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {},
+        suit: f.suit ?? "" };
 }
 
 
@@ -217,6 +224,24 @@ export function captureUsageTargets() {
  * @param {string} effectName 効果名(ダイアログ表示用)
  * @returns {Promise<Item|null>} null=キャンセル
  */
+/**
+ * 付けるBSの制御値を付ける人に指定させる(剣気放出・ダーティファイト)。キャンセル・×は null(山札から引く)。
+ * @param {string} effectName
+ * @param {string} kind BSの種別
+ * @param {?Actor} targetActor
+ * @returns {Promise<?string>} reason / passion / life / mundane
+ */
+async function pickConditionAbility(effectName, kind, targetActor) {
+    const label = CONDITION_KINDS[kind]?.label ?? kind;
+    const ABIL = [["reason", "♠", "理性"], ["passion", "♣", "感情"], ["life", "♥", "生命"], ["mundane", "♦", "外界"]];
+    const picked = await ChoiceButtonDialog.prompt({
+        title: `「${effectName}」で${targetActor?.name ?? ""}に与える［BS：${label}］の制御値（キャンセルで山札から引く）`,
+        width: 360,
+        groups: [{ label: "", options: ABIL.map(([value, prefix, body]) => ({ value, prefix, body })) }],
+    });
+    return ABIL.some(([a]) => a === picked) ? picked : null;
+}
+
 async function pickGrantItem(actor, candidates, effectName) {
     if (candidates.length === 1) return candidates[0];
     const esc = foundry.utils.escapeHTML;
@@ -253,6 +278,7 @@ export async function createOrRefreshGrant(doc, data, { match = null } = {}) {
         data.flags[SYSTEM_ID].grantInstanceId = globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto.randomUUID();
     }
     const f = data.flags?.[SYSTEM_ID] ?? {};
+    await dispelOnGrant(doc, f);
     if ((f.grantedFrom || f.effectId) && f.stackable !== true) {
         const existing = doc.effects?.find(e => (f.grantedFrom
             ? e.flags?.[SYSTEM_ID]?.grantedFrom === f.grantedFrom
@@ -266,21 +292,76 @@ export async function createOrRefreshGrant(doc, data, { match = null } = {}) {
 }
 
 /**
+ * 付ける効果に「付けたときに解除する効果」(flags.dispelEffectsFrom＝技能・アイテムの識別キー)があれば、
+ * 付け先のキャラクターに付いている、その技能・アイテムで付いた効果を消す(デビルメイクライ「効果中の《血脈》を解除する」)。
+ */
+async function dispelOnGrant(doc, f) {
+    if (!f?.dispelEffectsFrom || doc?.documentName !== "Actor") return;
+    const ids = grantedEffectIdsFrom(doc, f.dispelEffectsFrom);
+    if (ids.length) await doc.deleteEmbeddedDocuments("ActiveEffect", ids);
+}
+
+/**
  * 1エントリを付与先アクター(またはそのアイテム)へ付与する。置き換えの設定があれば、付与先が
  * 決まった時点で値の式を数値に置き換える。
  * @param {Actor} targetActor
  * @param {{name:string, data:object}} entry
- * @param {{sourceActor?:Actor|null, result?:object|null}} [replacement] 置き換えに使う使用者と判定結果
+ * @param {{sourceActor?:Actor|null, result?:object|null, record?:object|null}} [replacement] 置き換えに使う使用者と判定結果、付けたカードの攻撃の記録
  * @returns {Promise<true|"skip"|"cancel">} skip=候補なし(通知済み)・cancel=選択キャンセル
  */
 async function grantUsageEffect(targetActor, entry, replacement = {}) {
-    // 付ける状態の強度に、使用者の「与える」と付与先の「受ける」加算を足す
+    // 付ける状態の強度を式で決める(猛毒の金貨＝消費した報酬点)。使用者の値と付けたカードの判定結果で数にする
     const source = replacement.sourceActor ?? null;
-    entry = { ...entry, data: applyConditionMagnitudeMods(entry.data, {
+    const formulaData = grantSourceFormulaData(entry.data, { sourceActor: source, result: replacement.result ?? null });
+    // 判定のカードで決めるBS(大音声)・ダメージを治療するまで回復しないBS(凶刃)の値も、付けるときに入れる
+    let withMagnitude = applyConditionGrantContext(replaceConditionMagnitudeFormulas(entry.data, (f) => evaluateFormulaSync(f, formulaData)),
+        { result: replacement.result ?? null, damageMessageId: replacement.damageMessageId ?? null });
+    // 付ける状態の強度に、使用者の「与える」と付与先の「受ける」加算を足す。修正の行の条件は、付けた攻撃の武器と
+    // 付けた元の効果がスタイル技能のものかで読む(Lポイズン)
+    const sourceItem = grantSourceItem(entry.data);
+    const magnitudeContext = { ...attackRecordContext(replacement.record ?? null), attacker: source,
+        grantFromStyleSkill: sourceItem?.type === "styleSkill" };
+    // 付ける人が制御値を指定するBS(剣気放出・ダーティファイト)。指定しなければ山札から引く
+    for (const { kind, when } of conditionAbilityChoices(withMagnitude)) {
+        if (when && !conditionTextMet(when, { bearer: sourceItem ?? source }, magnitudeContext)) continue;
+        const ability = await pickConditionAbility(entry.name, kind, targetActor);
+        if (ability) withMagnitude = setConditionAbility(withMagnitude, kind, ability);
+    }
+    // 付けるときに山札から1枚引く効果(ニンギョウ焼き): 引いたカードに合う行だけを残す。引けなければ付けない
+    if (drawsOnGrant(withMagnitude)) {
+        const card = await drawCardWithJoker();
+        if (!card) {
+            ui.notifications.warn(`「${entry.name}」のカードを引けなかったため、効果を付けませんでした。`);
+            return "skip";
+        }
+        withMagnitude = applyDrawnCard(withMagnitude, card);
+        const SUIT = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
+        await ChatMessage.create({ speaker: source ? ChatMessage.getSpeaker({ actor: source }) : undefined,
+            content: `<p>「${foundry.utils.escapeHTML(entry.name)}」で山札から引いたカード: ${SUIT[card.suit] ?? ""}${card.value}${card.wild ? "（ワイルドカード指定）" : ""}</p>` });
+    }
+    entry = { ...entry, data: applyConditionMagnitudeMods(withMagnitude, {
         dealt: source ? collectActorEffectBuffs(source) : [],
         taken: targetActor ? collectActorEffectBuffs(targetActor) : [],
         evaluateDealt: source ? createEffectBonusEvaluator(source) : Number,
-        evaluateTaken: targetActor ? createEffectBonusEvaluator(targetActor) : Number }) };
+        evaluateTaken: targetActor ? createEffectBonusEvaluator(targetActor) : Number,
+        context: magnitudeContext }) };
+    // 付ける相手の技能・アイテムから選ぶ(結縁「対象が取得している〈コネ〉ひとつを選択する」・アジャスト)
+    const tdef = targetChoiceDef(entry.data);
+    if (tdef) {
+        const opts = choiceOptions(tdef, targetActor);
+        if (!opts.length) {
+            ui.notifications.warn(`「${entry.name}」で選ぶ${tdef.label || "もの"}を「${targetActor?.name ?? ""}」が持っていません。`);
+            return "skip";
+        }
+        const picked = await pickMultiple(`「${entry.name}」で選ぶ${tdef.label || "もの"}（${targetActor?.name ?? ""}）`,
+            opts.map(o => ({ id: o.value, name: o.label })));
+        if (picked === null) return "cancel";
+        if (!picked.length) {
+            ui.notifications.warn(`「${entry.name}」で選ぶ${tdef.label || "もの"}を選ばなかったため、付けませんでした。`);
+            return "skip";
+        }
+        entry = { ...entry, data: applyTargetChoice(entry.data, picked.slice(0, 1)) };
+    }
     // 着地は**付与先の所持アイテムの種別**で決まる: 技能・神業だけを狙うペイロードは
     // アクターへ着地し、遠隔適用で実効値に届く(付与先を選ばせない・持続の失効掃引にも乗る)
     const changes = entry.data?.system?.changes ?? entry.data?.changes;
@@ -426,8 +507,14 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
         const actor = resolved?.actor ?? resolved;
         if (!actor?.createEmbeddedDocuments) continue;
         if (!(game.user.isGM || actor.isOwner)) { denied.push(actor.name ?? ref.name); continue; }
-        const replacement = { sourceActor, result: grantCheckResult(message, ref.uuid) };
+        const replacement = { sourceActor, result: grantCheckResult(message, ref.uuid),
+            // ダメージのカードから付けたとき、そのカード(凶刃「ダメージを治療するまで回復しない」)
+            damageMessageId: message?.getFlag?.(SYSTEM_ID, "damageRoll") ? message.id : null,
+            // 付けたカードの攻撃の記録(BSの強度への修正の条件 weapon.*)
+            record: message?.getFlag?.(SYSTEM_ID, "attackCheck") ?? message?.getFlag?.(SYSTEM_ID, "damageRoll") ?? null };
         for (const e of entries) {
+            // 付ける相手を絞った行(連動して付ける効果の対象の条件。メイクバディ「他人を対象にした」)
+            if (!entryAppliesTo(e, ref.uuid)) continue;
             if (await grantUsageEffect(actor, e, replacement) === "cancel") cancelled = true;
         }
     }
@@ -435,6 +522,29 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
         ui.notifications.warn(`${denied.map(n => `「${n}」`).join("・")}への効果付与は対象の操作者（か RL）が行います。`);
     }
     return { cancelled };
+}
+
+/**
+ * アイテムを使ったのと同じ効果を、キャラクターに付ける(ダメージの代わりに与える。グラスBEE)。効果を持つ最初の用途の
+ * 「適用される効果」を、付ける先がだれでも付ける(ドラッグの「自分」の効果を対象に付ける)。
+ * @param {Actor} targetActor 付ける先
+ * @param {Actor} sourceActor 使った人(アイテムの持ち主)
+ * @param {Item} item 使ったのと同じ効果を出すアイテム
+ * @param {{message?:?ChatMessage, extraFlags?:object}} [options]
+ * @returns {Promise<string[]>} 付けた効果の名前
+ */
+export async function grantItemUsageEffectsTo(targetActor, sourceActor, item, { message = null, extraFlags = {} } = {}) {
+    const usage = (item?.system?.actions ?? []).find(a => (a?.effects ?? []).length);
+    if (!targetActor || !usage) return [];
+    const names = [];
+    for (const e of resolveUsageEffectData(sourceActor, item, { ...usage, damageEffects: [] })) {
+        if (!e?.data || isEnchantment(e.data)) continue;
+        Object.assign(e.data.flags[SYSTEM_ID], extraFlags);
+        const replacement = { sourceActor, result: null, damageMessageId: message?.id ?? null,
+            record: message?.getFlag?.(SYSTEM_ID, "damageRoll") ?? null };
+        if (await grantUsageEffect(targetActor, e, replacement) !== "cancel") names.push(e.name);
+    }
+    return names;
 }
 
 /**
@@ -526,7 +636,13 @@ function usageEffectTrayContext(message) {
     }
     // 付ける条件(flags.grantConditions)を攻撃の記録で見て、合わない効果は出さない・付けない(〈雷電〉＝“生身”の攻撃だけ)
     const record = damageF ?? attackF;
-    if (record) entries = entries.filter(e => !e?.data || grantConditionsMet(e.data, attackRecordContext(record)));
+    // 武器の分類の条件(weapon.cat.*。核酸毒＝生体装備)は攻撃した人の持ち物で読む
+    if (record) {
+        let attacker = null;
+        try { attacker = record.attackerUuid ? globalThis.fromUuidSync?.(record.attackerUuid, { strict: false }) ?? null : null; } catch { attacker = null; }
+        attacker = attacker?.actor ?? attacker;
+        entries = entries.filter(e => !e?.data || grantConditionsMet(e.data, { ...attackRecordContext(record), attacker }));
+    }
     // 相手のアウトフィットを［故障］／［破壊］にするのはダメージのカードだけ
     const outfitStatus = damageF && OUTFIT_STATUS_GRANTS[payload.outfitStatus] ? payload.outfitStatus : "";
     if (!entries.some(e => e?.data) && !outfitStatus) return null;

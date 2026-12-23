@@ -24,7 +24,7 @@ function fixture() {
     const prompt = vi.spyOn(Flow, "_promptBountyUsage").mockImplementation(async available => Math.min(3, available));
     const post = vi.spyOn(Flow, "_postResultChat").mockResolvedValue({});
     const ctx = { actorId: "a", type: "skillCheck", skillIds: ["base", "combo"], validSuits: ["spade"],
-        manualMod: 1, targetValue: 22, bountyAvailable: 99, allowRecheck: true };
+        manualMod: 1, targetValue: 22, bountyAvailable: 99 };
     async function execute(cardCheckValue = 11, overrides = {}) {
         await Flow._execute({ ctx: { ...ctx, ...overrides }, card: { id: "c" }, suit: "spade", fromDeck: true, cardCheckValue });
         return post.mock.lastCall[0].result;
@@ -164,11 +164,10 @@ describe("報酬点の資格と消費確定", () => {
         } finally { dom.window.close(); }
     });
 
-    it.each([false, true])("元判定が0点でも、再判定時の参加技能で資格を得る（付与技能 %s）", async merge => {
+    it("元判定が0点でも、再判定のときに報酬点があれば使える", async () => {
         const { actor, ctx, execute, prompt, post, skill } = fixture();
         actor.system.bounty = -5;
         ctx.bountyAvailable = 0;
-        if (merge) ctx.skillIds = ["base"];
         expect(await execute()).toMatchObject({ bountyUsed: 0 });
         expect(prompt.mock.calls.some(([available]) => available > 0)).toBe(false);
         const rc = { ...post.mock.lastCall[0].recheckCtx, bountyAllowed: false };
@@ -176,7 +175,7 @@ describe("報酬点の資格と消費確定", () => {
         const open = vi.spyOn(Flow, "open").mockResolvedValue();
         actor.system.bounty += 3;
         skill.system.suits = { spade: true };
-        await Flow.startRecheck(message, { mergeSkill: merge ? skill : null });
+        await Flow.startRecheck(message);
         const next = open.mock.lastCall[0];
         expect(next.consumeUses).toEqual([]);
         game.messages = new Map([["old", message]]);

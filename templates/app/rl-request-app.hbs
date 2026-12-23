@@ -27,6 +27,17 @@
         </select>
     </div>
 
+    {{!-- 判定の種類（正体を隠す・変装する判定など。効果の条件 kind.<種類> が読む） --}}
+    <div class="form-group rl-form-group">
+        <label class="rl-label">判定の種類</label>
+        <select name="checkKind" class="rl-select">
+            <option value="">－</option>
+            {{#each checkKindOptions}}
+                <option value="{{this.key}}">{{this.label}}</option>
+            {{/each}}
+        </select>
+    </div>
+
     {{!-- 技能セクション（技能判定時のみ）。指定技能は複数可＝チップ列。
           一般技能はプルダウン、スタイル技能・ワークス専用技能はドロップで足す（一般技能も落とせる）。
           どちらから足しても同じチップ列に積まれる＝辞典をまたいだ指定ができる --}}

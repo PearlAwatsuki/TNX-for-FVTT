@@ -136,6 +136,8 @@ export class WeaponDataModel extends SystemDataModel.mixin(
       // 〈二刀流〉等で相互に合算参照できない(正本 Outfits.md「全身義体・生身変更装備による生身の変更」)。
       // 戦闘タブの書き換え元候補(攻撃用/パリー用で別選択可)の抽出に使う。
       isFleshChange: new fields.BooleanField({ initial: false }),
+      // この武器による攻撃を“生身”によるものとして扱う(ジャイロボーラー)。条件 weapon.flesh が当てはまる
+      attackAsFlesh: new fields.BooleanField({ initial: false }),
       identificationKey: new fields.StringField({ initial: "" }),
       // 判定修正・ダメージ修正: この武器が用途の使用武器のとき、用途の修正行として加わる
       // (rules/usage-skill-sync.mjs resolveUsageSettings)。判定修正は攻撃の判定に(パリーの判定には

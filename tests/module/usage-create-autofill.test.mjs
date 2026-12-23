@@ -56,7 +56,7 @@ describe("用途作成時の自動入力", () => {
     it.each([["physical", "physicalAttack"], ["mental", "mentalAttack"], ["social", "socialAttack"]])(
         "%s の技能設定から攻撃用途の初期値を読み取る", async (attackMethod, type) => {
             const system = { dealsDamage: true, attackMethod, damageType: "P", canStun: true,
-                checkMode: "normal", allowRecheck: true, allowSuitChange: true,
+                allowSuitChange: true,
                 checkBonusSelf: "@item.self.system.levelTotal", checkBonusSelfStackable: true,
                 damageBonusSelf: "5", damageBonusSelfStackable: true,
                 damageBonusSelfCondition: { kind: "wet", mode: "exclude", key: "" } };
@@ -65,7 +65,7 @@ describe("用途作成時の自動入力", () => {
             expect(usage.checkBonusSelf).toBeUndefined();
             expect(usage.damageBonuses).toEqual([]);
             const result = resolveUsageSettings(usage, { id: "parent-skill", type: "styleSkill", system });
-            expect(result.effective).toMatchObject({ type, allowRecheck: true, allowSuitChange: true });
+            expect(result.effective).toMatchObject({ type, allowSuitChange: true });
             expect(result.contributions.checkBonuses[0].formula).toBe(system.checkBonusSelf);
             expect(result.contributions.damageBonuses[0]).toMatchObject({ formula: "5", stackable: true,
                 targetCondition: system.damageBonusSelfCondition });
@@ -73,8 +73,8 @@ describe("用途作成時の自動入力", () => {
         });
 
     it("does not copy skill permissions into new local settings", async () => {
-        const usage = await createUsage("check", { system: { allowRecheck: true, checkBonusSelf: "3" } });
-        expect(usage.allowRecheck).toBeUndefined();
+        const usage = await createUsage("check", { system: { allowSuitChange: true, checkBonusSelf: "3" } });
+        expect(usage.allowSuitChange).toBeUndefined();
         expect(usage.checkBonusSelf).toBeUndefined();
         expect(usage.settingsVersion).toBe(1);
     });

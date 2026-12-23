@@ -222,6 +222,32 @@ describe("「部位：片腕」のサイバーウェアを準備していない�
         expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["two-arms"] })] }), [th.id])).toHaveLength(1);
         expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["one-arm"], prepared: false })] }), [th.id])).toHaveLength(1);
     });
+    it("ほかのアイテムの効果で、選んだアイテムを使えなくする(ロングチューニング「クライマックスフェイズまで、選択した武器は使用できなくなる」＝blockedItems)", () => {
+        const sword = outfit({ key: "sword", type: "weapon", major: "weapon", minor: "melee" });
+        const tuning = (cond, extra = {}) => ({ ...outfit({ key: "long_tuning" }), effects: [{ name: "ロングチューニング（クライマックスフェイズまで使用できない）",
+            disabled: false, active: true, flags: { [SYSTEM_ID]: { blockedItems: sword.id, unusableWhen: cond } }, ...extra }] });
+        expect(weaponUseBlockNames(makeActor({ items: [sword, tuning("")] }), [sword.id])).toEqual(["ロングチューニング（クライマックスフェイズまで使用できない）"]);
+        // 条件に当てはまらない間は使える
+        expect(weaponUseBlockNames(makeActor({ items: [sword, tuning("cut.active==1")] }), [sword.id])).toEqual([]);
+        // 無効の効果は見ない
+        expect(weaponUseBlockNames(makeActor({ items: [sword, tuning("", { disabled: true })] }), [sword.id])).toEqual([]);
+        // 使って付ける前の効果(アイテムに乗っていて、キャラクターには乗らない)は見ない。付けたコピー(キャラクターの効果)は見る
+        expect(weaponUseBlockNames(makeActor({ items: [sword, tuning("", { transfer: false })] }), [sword.id])).toEqual([]);
+        const me = makeActor({ items: [sword] });
+        me.effects = [{ name: "ロングチューニング（コピー）", disabled: false, active: true, flags: { [SYSTEM_ID]: { blockedItems: sword.id, unusableWhen: "" } } }];
+        expect(weaponUseBlockNames(me, [sword.id])).toEqual(["ロングチューニング（コピー）"]);
+        // ほかのアイテムを使えなくする効果は、持っているアイテム自身は使えなくしない(クライマックスフェイズの前でもロングチューニングを使える)
+        const lt = tuning("scene.phase.climax==0", { transfer: false });
+        expect(weaponUseBlockNames(makeActor({ items: [sword, lt] }), [lt.id])).toEqual([]);
+        expect(gatherConditionalUseBlocks(makeActor({ items: [sword, { ...lt, system: { ...lt.system, identificationKey: "long_tuning" } }] }))).toEqual([]);
+        // 選ぶ前の「選んだ技能を使えなくする」効果(上帝・禁固術式)も、持っている技能自身は使えなくしない
+        const overmaster = { ...outfit({ key: "overmaster" }), type: "styleSkill", effects: [{ name: "上帝（クライマックスフェイズのみ）", disabled: false, active: true,
+            flags: { [SYSTEM_ID]: { blockedSkills: "", unusableWhen: "cut.active==0", choiceFlags: { blockedSkills: "{choice.a}" } } } }] };
+        expect(gatherConditionalUseBlocks(makeActor({ items: [overmaster] }))).toEqual([]);
+        const pending = { ...outfit({ key: "long_tuning" }), effects: [{ name: "ロングチューニング", disabled: false, active: true, transfer: false,
+            flags: { [SYSTEM_ID]: { blockedItems: "", unusableWhen: "cut.active==0", choiceFlags: { blockedItems: "{choice.a}" } } } }] };
+        expect(weaponUseBlockNames(makeActor({ items: [pending] }), [pending.id])).toEqual([]);
+    });
     it("使わない武器の条件は見ない", () => {
         expect(weaponUseBlockNames(makeActor({ items: [tigerHowl()] }), [])).toEqual([]);
     });

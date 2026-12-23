@@ -81,6 +81,15 @@ export class SkillBaseTemplate extends SystemDataModel {
       }),
       // 値を使うときに入力する(装備で値が決まる技能など)。オンなら式・重複可・対象条件は持たない
       damageBonusManual: new fields.BooleanField({ initial: false }),
+      // ダメージのカードから使ったときに起きること(一覧 B-12・flow/damage-skill-use.mjs):
+      // selfDamage=使った人が受けるダメージ(式。〈カミカゼ〉「追加したカードの数字と同じだけの肉体ダメージをあなたに適用する。
+      // 軽減、減少できない」)。系統は selfDamageCategory。判定が成立したとき、軽減、減少できないダメージのカードを出す
+      selfDamage: new fields.StringField({ initial: "" }),
+      selfDamageCategory: new fields.StringField({ initial: "physical", choices: ["physical", "mental", "social"] }),
+      // 対象が受けるダメージを、対象ではなく使った人に適用する(〈セルフサクリファイス〉)。系統は「適用系統」
+      takesDamageFor: new fields.BooleanField({ initial: false }),
+      // 判定に使ったカードを、対象が効果に使ったカード(ダメージカード・ダメージを修正した判定のカード)と入れ替える(〈ショウアップ〉)
+      swapsCard: new fields.BooleanField({ initial: false }),
       // リアクション・カバー・購入の資格。リアクションは手段ごとの行動資格、カバーは系統を持つ
       reacts: new fields.BooleanField({ initial: false }),
       covers: new fields.BooleanField({ initial: false }),

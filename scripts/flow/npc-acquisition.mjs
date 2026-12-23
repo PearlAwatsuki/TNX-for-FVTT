@@ -25,7 +25,8 @@ import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { buildUsageCheckContext } from "./usage-check-context.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { placeActorTokens } from "./tnx-token-placement.mjs";
-import { computeAcquisitionOutcome, buildBunshinAbilityMods, isExtraOutfit } from "../rules/npc-acquisition.mjs";
+import { computeAcquisitionOutcome, buildBunshinAbilityMods, isExtraOutfit, acquisitionHeadsBonuses } from "../rules/npc-acquisition.mjs";
+import { collectActorEffectBuffs } from "../data/item/helpers.mjs";
 
 const MODE_LABELS = { extra: "エキストラ", troop: "トループ", enigma: "エニグマ", bunshin: "分身" };
 const RESOURCE_LABELS = { troop: "人数", enigma: "エニグマポイント" };
@@ -166,6 +167,8 @@ async function useCheckAcquire(actor, item, usage, mode) {
             targetActorId: target?.id ?? "",
             summonerActorId: actor.id,
             count: mode === "bunshin" ? Math.max(1, usage.acquireCount ?? 1) : 1,
+            // 取得の判定に使った技能(人数・エニグマポイントに足す効果の条件 combined.*。幽鬼の灯火)
+            skillKeys: (base.skillIds ?? []).map(id => actor.items.get(id)?.system?.identificationKey).filter(Boolean),
         },
     });
 }
@@ -245,6 +248,10 @@ export async function completeAcquisitionFromCheck(payload, result) {
         return;
     }
 
+    // 人数・エニグマポイントに足す効果(幽鬼の灯火「〈分心〉〈多重心〉で呼び出したエニグマのエニグマポイントを常に＋5」)
+    const headsBonuses = payload.mode === "bunshin" || !summoner ? []
+        : acquisitionHeadsBonuses(collectActorEffectBuffs(summoner), { skillKeys: payload.skillKeys ?? [] });
+    if (headsBonuses.length) outcome.heads = Math.max(1, outcome.heads + headsBonuses.reduce((s, b) => s + b.value, 0));
     let count = 1;
     if (payload.mode === "bunshin") {
         // 分身はそのまま召喚: 永続1体を確保し、差分反映方式で本体の最新データへ
@@ -268,7 +275,8 @@ export async function completeAcquisitionFromCheck(payload, result) {
 
     const detail = payload.mode === "bunshin"
         ? `${count}体`
-        : `${RESOURCE_LABELS[payload.mode]} ${outcome.heads}`;
+        : `${RESOURCE_LABELS[payload.mode]} ${outcome.heads}`
+            + (headsBonuses.length ? `（${headsBonuses.map(b => `${b.name} ${b.value > 0 ? "+" : ""}${b.value}`).join("、")}）` : "");
     // チャットカードの統一規格(simple-card.hbs)で組む
     const content = await foundry.applications.handlebars.renderTemplate(
         "systems/tokyo-nova-axleration/templates/chat/simple-card.hbs",

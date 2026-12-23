@@ -16,6 +16,7 @@ import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { isOutfitUnusable, isOutfitDestroyed, weaponUseBlockNames } from "../data/item/helpers.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
+import { useLastCheckSuitChange } from "./suit-replay.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { useNpcAcquire } from "./npc-acquisition.mjs";
 import { useRecovery } from "./recovery-flow.mjs";
@@ -36,6 +37,7 @@ import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
 import { getEffectiveConditions, moveActionBlockedBy } from "../rules/conditions.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
+import { ensureUseChoices } from "./item-choices-flow.mjs";
 
 /** 攻撃のカードでカバーする対象を、判定の対象の形({uuid,name})にする。 */
 function coveringTargetRefs(cover) {
@@ -108,6 +110,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             return false;
         }
     }
+
+    // 使うときに選ぶもの(強化「能力値ひとつを選択する」・刃研石「白兵武器ひとつ」)。用途を使う前に尋ね、
+    // 選んだ値で効果の行を書き換えてから進む(rules/item-choices.mjs)
+    if (!(await ensureUseChoices(item))) return false;
 
     // 既定の挙動: 用途が無ければ、解説をそのままチャット表示する(アイテムの基本機能)。
     // 用途があればその実行に切り替わる(経路の漏れを作らない)。
@@ -384,7 +390,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         const plan = await promptConsumption(actor, rows, { name: item.name });
         if (plan === null) return;
         TnxCheckFlow.startAchievementAction(kind, actor, item, {
-            usageId: selectedUsage._id, usage: selectedUsage, consumeUses: plan, merge: false, asOther,
+            usageId: selectedUsage._id, usage: selectedUsage, consumeUses: plan, asOther,
         });
         return true;
     }
@@ -506,6 +512,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
  * 適用効果があればカード末尾に「効果を適用」ボタンが注入される。
  */
 export async function useDeclarationUsage(actor, item, usage, { asOther = null } = {}) {
+    // 宣言の効果「直前の判定のカードのスートを変える」(フォーリングスター): 使った人の直前の判定を出し直す。
+    // 対象は決めない。消費は出し直しが済んでから
+    if (usage?.changesLastCheckSuit === true) return useLastCheckSuitChange(actor, item, usage);
     // 対象解決: 宣言も判定系と同じ決定表駆動の対象解決を通す(自身/単体の
     // 自動セルフ等)。レティクル頼みにしない=対象=自身の宣言がノーターゲットで
     // 「対象なし」になるのを避ける。キャンセルは中止(消費より前に置く)
@@ -514,7 +523,7 @@ export async function useDeclarationUsage(actor, item, usage, { asOther = null }
 
     // 分身は本体側カウンターへ差し替えて共有(Troops.md)。神業の既定消費は起動関数で用途に
     // 補われて届く
-    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
+    const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage, targetCount: resolvedTargetRefs.length });
     const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
     if (plan === null) return;
     await applyConsumptionPlan(plan);

@@ -1390,14 +1390,14 @@ body.tnx-bottom-hud-expanded #hotbar {
 .cr-badge--recheck  { background: rgba(80,  200, 130, 0.30); color: #7fe8ac; }
 
 /* 効果の対象選択中だけ、達成値にクリック可能な装飾を出す。 */
-.tnx-recheck-grant-pending .tnx-recheck-target {
+.tnx-click-pending .tnx-click-target {
     cursor: pointer;
     border-radius: 4px;
     outline: 1px dashed rgb(127 232 172 / 70%);
     outline-offset: 2px;
 }
 
-.tnx-recheck-grant-pending .tnx-recheck-target:hover {
+.tnx-click-pending .tnx-click-target:hover {
     background: rgb(80 200 130 / 25%);
 }
 

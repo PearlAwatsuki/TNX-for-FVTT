@@ -357,3 +357,18 @@ describe("社会ダメージの「次のシーン」効果の発火", () => {
         expect(planSceneDeferredFiring(null)).toEqual([]);
     });
 });
+
+describe("〈凶刃〉の衰弱: 付けたダメージのカードの負傷を治療するまで回復しない", () => {
+    const fromDamage = (id, messageId) => ({ id, statuses: ["weakness"],
+        flags: { [SCOPE]: { conditionKind: "weakness", untreatedDamage: messageId, conditions: { weakness: { durationNote: "治療まで", magnitude: 3 } } } } });
+    const damageWound = (id, application) => ({ id, statuses: ["physical-7"],
+        flags: { [SCOPE]: { conditionKind: "physical-7", woundCategory: "physical", damageApplication: application } } });
+    it("そのダメージのカードの負傷が残っている間は、カット進行の終わりでも回復しない", () => {
+        const e = [fromDamage("a", "MSG1"), damageWound("w", "MSG1:0")];
+        expect(plan(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).not.toContain("a");
+    });
+    it("負傷が治療されて消えていれば回復する", () => {
+        const e = [fromDamage("a", "MSG1"), damageWound("w", "MSG2:0")];
+        expect(plan(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).toContain("a");
+    });
+});

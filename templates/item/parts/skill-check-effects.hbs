@@ -36,6 +36,16 @@
             </div>
         </div>
         <label class="usage-toggle-inline"><input type="checkbox" name="system.damageBonusManual" {{checked system.damageBonusManual}}>値を使うときに入力する</label>
+        <div class="form-group">
+            <label>使った人が受けるダメージ（式）</label>
+            <div class="form-fields">
+                <input type="text" name="system.selfDamage" value="{{system.selfDamage}}" placeholder="例: @card">
+                <select name="system.selfDamageCategory">{{selectOptions selfDamageCategoryChoices selected=system.selfDamageCategory}}</select>
+            </div>
+            <p class="hint">ダメージのカードから使って判定が成立したとき、軽減、減少できないダメージを使った人に与える</p>
+        </div>
+        <label class="usage-toggle-inline"><input type="checkbox" name="system.takesDamageFor" {{checked system.takesDamageFor}}>対象が受けるダメージを、使った人が代わりに受ける（適用系統のダメージ）</label>
+        <label class="usage-toggle-inline"><input type="checkbox" name="system.swapsCard" {{checked system.swapsCard}}>判定に使ったカードを、対象が効果に使ったカードと入れ替える</label>
     </div>
 </div>
 

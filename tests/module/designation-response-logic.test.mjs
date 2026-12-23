@@ -115,3 +115,18 @@ describe("buildDesignationOptions()（応答選択肢の4系統）", () => {
     expect(buildDesignationOptions({})).toEqual([]);
   });
 });
+
+describe("アイテムの効果で足す応じ方(ミステリアスNo.1＝変装のための〈隠密〉判定を〈電脳〉で行なえる)", () => {
+  const actorSkills = [{ id: "c", name: "〈電脳〉", identificationKey: "cybertech",
+    designationStandIn: [{ kinds: ["identityHide"], skillKeys: ["stealth"] }] }];
+  it("その種類の判定で、指定技能が当てはまれば並ぶ", () => {
+    const opts = buildDesignationOptions({ rows: [{ keys: ["stealth"] }], actorSkills, checkKind: "identityHide" });
+    expect(opts.filter(o => o.kind === "skill").map(o => [o.source, o.itemId])).toEqual([["standIn", "c"]]);
+  });
+  it("種類が違う・指定技能が違うときは並ばない", () => {
+    expect(buildDesignationOptions({ rows: [{ keys: ["stealth"] }], actorSkills, checkKind: "identityDetect" })
+      .some(o => o.kind === "skill")).toBe(false);
+    expect(buildDesignationOptions({ rows: [{ keys: ["perception"] }], actorSkills, checkKind: "identityHide" })
+      .some(o => o.kind === "skill")).toBe(false);
+  });
+});

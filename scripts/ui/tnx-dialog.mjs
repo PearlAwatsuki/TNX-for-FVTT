@@ -382,6 +382,28 @@ export class ChoiceButtonDialog {
     }
 }
 
+/**
+ * 入力欄をいくつも持つフォームのダイアログ。「決定」で read(ダイアログの要素) の値を返し、キャンセル・×は null。
+ * アイテムの選択の欄(flow/item-choices-flow.mjs)で使う。
+ * @param {{title:string, content:string, read:function(HTMLElement):*, classes?:string[], width?:number, okLabel?:string}} opts
+ * @returns {Promise<*>}
+ */
+export async function formDialog({ title, content, read, classes = [], width = 420, okLabel = "決定" }) {
+    const res = await DialogV2.wait({
+        window: { title },
+        classes: ["tokyo-nova", "tnx-dialog", ...classes],
+        position: { width },
+        content,
+        buttons: [
+            // 決定だけを包んで返す(中止の識別を戻り値の形で行うため)
+            { action: "ok", icon: "fas fa-check", label: okLabel, default: true, callback: (_e, _b, dialog) => ({ value: read(dialog.element) }) },
+            { action: "cancel", icon: "fas fa-times", label: "キャンセル", callback: () => false },
+        ],
+        close: () => null,
+    });
+    return res && typeof res === "object" && "value" in res ? res.value : null;
+}
+
 /** 行えないことを知らせる(閉じるだけ)。操作を止める場面で使う(止め方はダイアログ)。 */
 export async function noticeDialog({ title, content }) {
     await DialogV2.prompt({ window: { title }, content, ok: { label: "閉じる" }, rejectClose: false });
@@ -406,7 +428,7 @@ export class UsageSettingsMigrationDialog {
             checkBonuses: "判定修正行", damageBonusSelf: "用途自身のダメージ修正",
             damageBonusSelfStackable: "ダメージ修正の重複可", damageBonusSelfCondition: "自身のダメージ修正の対象条件",
             guardBonusSelf: "用途自身の受け値修正", guardBonusSelfStackable: "受け値修正の重複可", guardBonuses: "受け値修正行",
-            damageBonuses: "ダメージ修正行", allowRecheck: "再判定の許可", allowSuitChange: "スート変更の許可",
+            damageBonuses: "ダメージ修正行", allowSuitChange: "スート変更の許可",
             canStun: "スタンの許可", grantsInterrupt: "割り込みの許可", requiresVehicle: "ヴィークル準備条件",
             interruptConsumesAr: "割り込みのAR消費", damageType: "選択したダメージ種別", damageTypeOptions: "旧ダメージ種別候補" };
         const esc = value => foundry.utils.escapeHTML(String(value ?? "未設定"));

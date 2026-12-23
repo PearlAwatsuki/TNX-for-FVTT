@@ -3,7 +3,7 @@ import "../setup.mjs";
 
 // ダメージチャートの項目を番号で置き換える
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
-const { gatherChartEntryReplacements, resolveChartEntryReplacement, buildReplacedEntryEffectsData, weaponChartEntryEffects } =
+const { gatherChartEntryReplacements, resolveChartEntryReplacement, buildReplacedEntryEffectsData, weaponChartEntryEffects, isNoWoundReplacement } =
     await import("../../scripts/rules/chart-entry-replace.mjs");
 
 const SYS = "tokyo-nova-axleration";
@@ -35,6 +35,13 @@ describe("gatherChartEntryReplacements", () => {
             eff("誤記", "damage.dealtReplaceEntry.physical.10", "nothing"),
         ], "dealt");
         expect(map).toEqual({ "physical-19": ["dead"] });
+    });
+    it("値 none は「無傷 行動に支障なし」に変える(エリミネイター)", () => {
+        const map = gatherChartEntryReplacements([eff("エリミネイター", "system.damage.replaceEntry.physical.12", "none")], "taken");
+        expect(map).toEqual({ "physical-12": ["none"] });
+        expect(isNoWoundReplacement(resolveChartEntryReplacement("physical", 12, { taken: map }))).toBe(true);
+        expect(isNoWoundReplacement(["weakness"])).toBe(false);
+        expect(isNoWoundReplacement(null)).toBe(false);
     });
     it("値に複数の状態を「,」で並べられる", () => {
         expect(gatherChartEntryReplacements([eff("x", "damage.replaceEntry.mental.5", "weakness, doped-minor")], "taken"))

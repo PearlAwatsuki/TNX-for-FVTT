@@ -200,6 +200,11 @@ describe("gatherSkillUseWarnings()：特定技能の使用不可(skillBlock・�
   it("同じ kind は重複して警告しない", () => {
     expect(gatherSkillUseWarnings([credit(), credit()], ["credit"])).toEqual(["口座凍結"]);
   });
+  it("効果の使用不可は、末尾の * で始まりの同じ技能をまとめて指す(デビルメイクライ「《血脈》（《魔性》も含む）」＝bloodline_*)", () => {
+    const blocks = [{ name: "デビルメイクライ", skills: ["bloodline_*"] }];
+    expect(gatherSkillUseWarnings([], ["bloodline_giant_demonic"], blocks)).toEqual(["デビルメイクライ"]);
+    expect(gatherSkillUseWarnings([], ["melee"], blocks)).toEqual([]);
+  });
 });
 
 describe("ID剥奪の実効市民ランク", () => {

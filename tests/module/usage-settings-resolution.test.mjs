@@ -7,7 +7,7 @@ import { submitUsageForm } from "../../scripts/app/usage-sheet-submit.mjs";
 
 const skill = (id, system = {}) => ({ id, name: id, type: "styleSkill", system: {
     identificationKey: id, checkBonusSelf: "@item.self.system.levelTotal", dealsDamage: true,
-    damageBonusSelf: "2", damageType: "P", allowRecheck: true, ...system,
+    damageBonusSelf: "2", damageType: "P", allowSuitChange: true, ...system,
 } });
 const usage = extra => ({ settingsVersion: 1, type: "physicalAttack", skillRefs: [{ itemId: "b" }],
     checkBonusSelf: "9", damageBonusSelf: "8", checkBonuses: [{ source: "b", formula: "1", stackable: true }],
@@ -30,7 +30,7 @@ describe("usage definitions, local settings and effective settings", () => {
         expect(input.checkBonuses[0].formula).toBe("1");
     });
     it("preserves manual rows with the same key and formula, including after removal or key rename", () => {
-        const a = skill("a", { allowRecheck: false }), b = skill("b");
+        const a = skill("a", { allowSuitChange: false }), b = skill("b");
         const input = usage({ checkBonuses: [{ source: "b", formula: "@item.b.system.levelTotal" }] });
         const get = () => b;
         expect(resolveUsageSettings(input, a, get).effective.checkBonuses).toHaveLength(3);
@@ -43,7 +43,7 @@ describe("usage definitions, local settings and effective settings", () => {
         const removed = resolveUsageSettings(input, a, get).effective;
         expect(removed.checkBonuses).toHaveLength(2);
         expect(removed.checkBonuses[0]).toMatchObject(input.checkBonuses[0]);
-        expect(removed.allowRecheck).toBe(false);
+        expect(removed.allowSuitChange).toBe(false);
     });
     it("handles shared permissions, requirements, local choices and interrupt AR separately", () => {
         const a = skill("a", { damageType: "P", grantsInterrupt: true, interruptConsumesAr: false });
@@ -56,10 +56,10 @@ describe("usage definitions, local settings and effective settings", () => {
         input.skillRefs = [];
         const removed = resolveUsageSettings(input, a).effective;
         expect(removed.interruptConsumesAr).toBe(false);
-        expect(removed.allowRecheck).toBe(true);
-        a.system.allowRecheck = false;
-        input.allowRecheck = true;
-        expect(resolveUsageSettings(input, a).effective.allowRecheck).toBe(true);
+        expect(removed.allowSuitChange).toBe(true);
+        a.system.allowSuitChange = false;
+        input.allowSuitChange = true;
+        expect(resolveUsageSettings(input, a).effective.allowSuitChange).toBe(true);
     });
     it("ヴィークル準備時は、参加した技能の行動ごとの印から移動・離脱の用途にだけ導く", () => {
         const a = skill("a"), b = skill("b", { moves: true, vehicleActions: ["move"] });
@@ -92,7 +92,7 @@ describe("usage definitions, local settings and effective settings", () => {
 
 describe("legacy diagnosis, explicit migration and restoration", () => {
     it("does not guess provenance from history, equal values, or source keys", () => {
-        const input = usage({ settingsVersion: 0, skillSettingsSync: { sources: ["b"], local: { allowRecheck: false } } });
+        const input = usage({ settingsVersion: 0, skillSettingsSync: { sources: ["b"], local: { allowSuitChange: false } } });
         const original = structuredClone(input);
         const result = resolveUsageSettings(input, skill("a"), () => skill("b"));
         const { usageSettingsInput: snapshot, ...effective } = result.effective;

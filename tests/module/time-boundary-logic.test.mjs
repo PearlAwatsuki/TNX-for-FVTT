@@ -11,8 +11,17 @@ const withDuration = (id, duration) => ({ id, flags: { [SCOPE]: { tnxDuration: d
 describe("TNX_DURATIONS（TNX の持続時間の選択肢）", () => {
     it("時間単位・無期限と、判定イベントによる持続を持つ", () => {
         expect(Object.keys(TNX_DURATIONS)).toEqual([
-            "", "mainProcess", "cut", "scene", "act", "nextCheck",
+            "", "mainProcess", "cut", "scene", "act", "nextCheck", "nextDamageTaken",
         ]);
+    });
+
+    it("「次に受けるダメージまで」は、受け損ねてもアクトの終わりには切れる。付けたコピーだけで、アイテムの定義は残す", () => {
+        expect(TNX_DURATIONS.nextDamageTaken).toBe("次に受けるダメージまで");
+        expect(durationExpiresAt("nextDamageTaken", TNX_BOUNDARIES.actEnd)).toBe(true);
+        expect(durationExpiresAt("nextDamageTaken", TNX_BOUNDARIES.exit)).toBe(false);
+        const granted = withDuration("g", "nextDamageTaken");
+        const transferred = { ...withDuration("t", "nextDamageTaken"), transfer: true };
+        expect(planEffectExpiry([granted, transferred], TNX_BOUNDARIES.actEnd)).toEqual(["g"]);
     });
 
     // 「治療まで」は選択肢に置かない。挙動が「アクト中」と完全に

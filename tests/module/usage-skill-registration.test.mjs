@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 const skill = () => ({ id: "skill", name: "Skill", type: "styleSkill", system: {
-    identificationKey: "test_skill", checkMode: "normal", allowRecheck: true,
+    identificationKey: "test_skill",
     allowSuitChange: true, grantsInterrupt: true, interruptConsumesAr: false,
     requiresVehicle: true, checkBonusSelf: "@item.self.system.levelTotal + 2",
     checkBonusSelfStackable: true, dealsDamage: true, damageType: "P", canStun: true,
@@ -37,8 +37,8 @@ describe("usage sheet registration save path", () => {
         expect(item.system.actions[0].allowRecheck).toBeUndefined();
         await sheet._patchUsage(patch);
         expect(item.system.actions[0].checkBonuses).toHaveLength(1);
-        await sheet._patchUsage({ allowRecheck: false });
+        await sheet._patchUsage({ allowSuitChange: false });
         // The saved checkbox is local, independently of the effective permission.
-        expect(item.system.actions[0].allowRecheck).toBe(false);
+        expect(item.system.actions[0].allowSuitChange).toBe(false);
     });
 });

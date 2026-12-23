@@ -14,6 +14,7 @@ import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVeh
 import { resolveBunshinOwner } from "../flow/usage-consumption.mjs";
 import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
+import { renderItemChoicesPanel } from "../flow/item-choices-flow.mjs";
 import { styleSkillAttackType, SKILL_ATTACK_METHODS } from "../rules/style-skill-usage-defaults.mjs";
 import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
 import { blankExtraLimit } from "../data/item/uses.mjs";
@@ -194,6 +195,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             context.damageTypes = ATTACK_DAMAGE_TYPES;
             context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス", condition: "条件" };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
+            context.selfDamageCategoryChoices = { physical: "肉体", mental: "精神", social: "社会" };
             const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";
             context.damageConditionNeedsKey = ["style", "works"].includes(conditionKind);
             // 条件の文(効果のキーの [ ] の中と同じ書き方。〈強制執行〉＝target.damage.social>=1)
@@ -280,6 +282,9 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
                 catch { /* PARTS にそのタブがない場合は無視 */ }
             }
         }
+
+        // 選択の欄(取得時・プレアクト・使うときに選ぶもの)。閲覧モードでも選べる
+        renderItemChoicesPanel(this);
 
         if (!context.editable) return;
 

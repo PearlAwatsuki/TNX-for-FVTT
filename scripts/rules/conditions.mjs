@@ -15,6 +15,7 @@ import { buildDamageStates, getDamageChartValue } from "../data/damage-chart.mjs
 import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, evalEffectConditions,
   WET_IDENT_KEY, isWetIdentKey, isWetActor } from "../data/item/helpers.mjs";
 import { conditionNeedsDraw } from "./condition-resolution.mjs";
+import { SUIT_TO_ABILITY } from "./tnx-check-engine.mjs";
 import { applyChangeOps } from "./ae-change-types.mjs";
 import { combinedValueItems } from "./combine-values.mjs";
 import { outfitClassifications } from "../data/item/outfit-categories.mjs";
@@ -221,18 +222,19 @@ export function readConditions(effect) {
  * (PPスキン「邪毒の強度に－1(最低1)」＝加算 -1 とアップグレード 1)。
  * 数字がまだ決まっていない状態(カードを引いて決める衰弱)には足さない。元のデータは書き換えない。
  * @param {object} data 付ける効果のデータ
- * @param {{dealt?:Array<object>, taken?:Array<object>, evaluateDealt?:Function, evaluateTaken?:Function}} buffs
- *   使用者・付与先の効果一覧(collectActorEffectBuffs)と、それぞれの値の評価
+ * @param {{dealt?:Array<object>, taken?:Array<object>, evaluateDealt?:Function, evaluateTaken?:Function, context?:object}} buffs
+ *   使用者・付与先の効果一覧(collectActorEffectBuffs)と、それぞれの値の評価。context は付ける場面
+ *   (攻撃の武器・grantFromStyleSkill)で、修正の行の条件を読む(Lポイズン)
  * @returns {object}
  */
-export function applyConditionMagnitudeMods(data, { dealt = [], taken = [], evaluateDealt = Number, evaluateTaken = Number } = {}) {
+export function applyConditionMagnitudeMods(data, { dealt = [], taken = [], evaluateDealt = Number, evaluateTaken = Number, context = null } = {}) {
   const sum = rows => rows.reduce((s, r) => s + (r.finalRule ? 0 : (Number(r.value) || 0)), 0);
   let copy = null;
   for (const kind of getConditionKinds(data)) {
     const def = CONDITION_KINDS[kind];
     if (!def?.magnitudeField || def.fixedMagnitude !== undefined) continue;
-    const rows = [...gatherConditionMagnitudeSources(dealt, "conditionDealt", kind, evaluateDealt),
-      ...gatherConditionMagnitudeSources(taken, "conditionTaken", kind, evaluateTaken)];
+    const rows = [...gatherConditionMagnitudeSources(dealt, "conditionDealt", kind, evaluateDealt, context),
+      ...gatherConditionMagnitudeSources(taken, "conditionTaken", kind, evaluateTaken, context)];
     const delta = sum(rows);
     const finalRules = rows.filter(r => r.finalRule).map(r => r.finalRule);
     if (!delta && !finalRules.length) continue;
@@ -247,6 +249,64 @@ export function applyConditionMagnitudeMods(data, { dealt = [], taken = [], eval
       magnitude: Math.max(0, applyChangeOps(base + delta, finalRules)) } };
   }
   return copy ?? data;
+}
+
+const cloneData = (data) => (globalThis.foundry?.utils?.deepClone ?? structuredClone)(data);
+
+/**
+ * 付けるときに決まるBSの値を入れたデータを返す(元のデータは書き換えない)。
+ * - `cardFrom: "check"`: 付けたカードの判定のカードで決める(大音声「この［BS：衰弱］のカードは、このスタイル技能に
+ *   判定したカード」)。スートで制御値、衰弱は数字で強度。判定のカードが分からなければそのまま(山札から引く)
+ * - `durationNote: "治療まで"` を、ダメージのカードから付けたとき: そのカードを記録する(凶刃「〈凶刃〉を組み合わせて
+ *   与えたダメージを治療するまで回復しない」。そのカードの負傷が残っている間は回復しない＝time-boundary)
+ * @param {object} data 付ける効果のデータ
+ * @param {{result?:?{suit?:string, cardValue?:number}, damageMessageId?:?string}} context
+ * @returns {object}
+ */
+export function applyConditionGrantContext(data, { result = null, damageMessageId = null } = {}) {
+  const conds = data?.flags?.[SYSTEM_ID]?.conditions ?? {};
+  const fromCheck = Object.keys(conds).filter(k => conds[k]?.cardFrom === "check" && SUIT_TO_ABILITY[result?.suit]);
+  const untreated = !!damageMessageId && Object.values(conds).some(v => v?.durationNote === "治療まで");
+  if (!fromCheck.length && !untreated) return data;
+  const copy = cloneData(data);
+  const f = copy.flags[SYSTEM_ID];
+  for (const kind of fromCheck) {
+    const v = f.conditions[kind];
+    v.targetAbility = SUIT_TO_ABILITY[result.suit];
+    if (kind === "weakness") v.magnitude = Number(result.cardValue) || 0;
+    delete v.cardFrom;
+  }
+  if (untreated) f.untreatedDamage = damageMessageId;
+  return copy;
+}
+
+/**
+ * 付ける人が制御値を指定するBS(`abilityChoice`。剣気放出「あなたが指定したスート」・ダーティファイト「あなたが
+ * 指定した制御値」)。`abilityChoiceWhen` は指定してよい条件(キーの [ ] の中と同じ書き方。付ける人の状態で読む)。
+ * 制御値が決まっているものは除く。
+ * @param {object} data
+ * @returns {Array<{kind:string, when:string}>}
+ */
+export function conditionAbilityChoices(data) {
+  const conds = data?.flags?.[SYSTEM_ID]?.conditions ?? {};
+  return Object.entries(conds).filter(([, v]) => v?.abilityChoice === true && !v.targetAbility)
+    .map(([kind, v]) => ({ kind, when: String(v.abilityChoiceWhen ?? "").trim() }));
+}
+
+/**
+ * BSの制御値を入れたデータを返す(指定の印は残さない。元のデータは書き換えない)。
+ * @param {object} data
+ * @param {string} kind
+ * @param {string} ability reason / passion / life / mundane
+ * @returns {object}
+ */
+export function setConditionAbility(data, kind, ability) {
+  const copy = cloneData(data);
+  const v = copy.flags[SYSTEM_ID].conditions[kind];
+  v.targetAbility = ability;
+  delete v.abilityChoice;
+  delete v.abilityChoiceWhen;
+  return copy;
 }
 
 /** AE の代表 condition(先頭)。後方互換・単一前提の簡便用。 */
@@ -785,8 +845,10 @@ export function gatherSkillUseWarnings(conditions, skillKeys, effectBlocks = [])
       out.push(c.name);
     }
   }
+  // 効果の使用不可は、末尾の * で始まりの同じ技能をまとめて指せる(デビルメイクライ＝bloodline_*)
+  const hits = (k) => String(k).endsWith("*") ? [...keys].some(x => String(x).startsWith(String(k).slice(0, -1))) : keys.has(k);
   for (const b of (effectBlocks ?? [])) {
-    if ((b.skills ?? []).some(k => keys.has(k)) && !out.includes(b.name)) out.push(b.name);
+    if ((b.skills ?? []).some(hits) && !out.includes(b.name)) out.push(b.name);
   }
   return out;
 }
@@ -805,7 +867,9 @@ export function gatherEffectUseBlocks(effects) {
   for (const e of (effects ?? [])) {
     if (!e || e.disabled || e.active === false) continue;
     const f = e.flags?.[SYSTEM_ID] ?? {};
-    const skills = Array.isArray(f.blockedSkills) ? f.blockedSkills.filter(Boolean) : [];
+    // 配列か、設定画面の「,」で区切った文字(data/item/helpers.mjs blockedSkillKeys と同じ読み方)
+    const skills = (Array.isArray(f.blockedSkills) ? f.blockedSkills : String(f.blockedSkills ?? "").split(","))
+      .map(k => String(k ?? "").trim()).filter(Boolean);
     const bounty = f.bountyBlock === true;
     if (skills.length || bounty) out.push({ name: e.name || "(無名効果)", skills, bounty });
   }

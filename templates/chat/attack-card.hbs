@@ -9,7 +9,8 @@
 
     {{#unless result.fumble}}
         <div class="tnx-card__section">
-            {{> "systems/tokyo-nova-axleration/templates/chat/parts/check-calc-rows.hbs"}}
+            {{!-- 固定の達成値の攻撃(銃座)はカード・能力値を使わないので、計算の行を出さない --}}
+            {{#unless isFixedCheck}}{{> "systems/tokyo-nova-axleration/templates/chat/parts/check-calc-rows.hbs"}}{{/unless}}
             {{#if isPhysical}}
                 {{> tnxCardField label=(concat "攻撃力（" attackSourceName "）") value=attackLabel}}
             {{/if}}

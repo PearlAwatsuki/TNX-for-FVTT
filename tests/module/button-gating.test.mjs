@@ -297,7 +297,7 @@ describe("報酬点による軽減", () => {
         vi.stubGlobal("document", d.window.document);
         try {
             Damage.renderDamageCard(message, document.body);
-            const num = document.querySelector(".tnx-damage-status .tnx-recheck-target.tnx-card__field-value--total");
+            const num = document.querySelector(".tnx-damage-status .tnx-click-target.tnx-card__field-value--total");
             expect(num).not.toBeNull();
             num.click();
             await vi.waitFor(() => expect(payer.system.bounty).toBe(-2));

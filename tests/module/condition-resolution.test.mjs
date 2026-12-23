@@ -6,7 +6,7 @@ describe("conditionNeedsDraw()", () => {
     expect(conditionNeedsDraw("weakness", { magnitude: 0 })).toBe(true);
     expect(conditionNeedsDraw("weakness", {})).toBe(true);
     expect(conditionNeedsDraw("weakness", { magnitude: 3 })).toBe(false);              // (-数字)=確定
-    expect(conditionNeedsDraw("weakness", { targetAbility: "life", magnitude: 0 })).toBe(false); // 引き済み
+    expect(conditionNeedsDraw("weakness", { targetAbility: "life", magnitude: 7 })).toBe(false); // 引き済み
   });
   it("重圧は対象能力値が未指定なら要ドロー", () => {
     expect(conditionNeedsDraw("pressure", {})).toBe(true);
@@ -37,5 +37,16 @@ describe("negateOutcome()", () => {
   });
   it("成功・降格先あり → 降格", () => {
     expect(negateOutcome(true, { ability: "life", downgradeTo: "faint" })).toEqual({ action: "downgrade", to: "faint" });
+  });
+});
+
+describe("衰弱の制御値を指定したときは、数字だけをカードで決める(剣気放出・ダーティファイト)", () => {
+  it("制御値があって数字が無ければ引く", () => {
+    expect(conditionNeedsDraw("weakness", { targetAbility: "life", magnitude: 0 })).toBe(true);
+    expect(conditionNeedsDraw("weakness", { targetAbility: "life", magnitude: 7 })).toBe(false);
+  });
+  it("引いた結果は、指定した制御値を残して数字だけを入れる", () => {
+    expect(drawResultFlags("weakness", "heart", 7, { targetAbility: "reason" })).toEqual({ targetAbility: "reason", magnitude: 7 });
+    expect(drawResultFlags("weakness", "heart", 7)).toEqual({ targetAbility: "life", magnitude: 7 });
   });
 });

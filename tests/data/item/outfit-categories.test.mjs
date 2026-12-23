@@ -65,6 +65,10 @@ describe("OUTFIT_CATEGORIES", () => {
     expect(OUTFIT_CATEGORIES.item.minors.biotech.types).toEqual(["general", "weapon", "armor"]);
   });
 
+  it("住居オプションは一般アイテムと武器(銃座「任意のキャラクターひとりに物理攻撃を行なう」)", () => {
+    expect(OUTFIT_CATEGORIES.housing.minors.housingOption.types).toEqual(["general", "weapon"]);
+  });
+
   it("label 引きヘルパーが正しい", () => {
     expect(getMajorCategoryLabel("weapon")).toBe("武器");
     expect(getMinorCategoryLabel("melee")).toBe("白兵武器");

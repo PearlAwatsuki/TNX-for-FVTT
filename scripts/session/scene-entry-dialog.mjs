@@ -235,6 +235,8 @@ function _collect(root, { choosePlayer, chooseAppearance, stageCandidates, skill
             area:             hit ? hit.area : (root.querySelector('[name="area"]')?.value ?? ""),
             appearanceValue:  hit ? hit.targetValue : (rawValue === "" ? null : Number(rawValue)),
             appearanceSkills: [...skills],
+            // 舞台に選んだ住宅施設("<アクター id>:<アイテム id>")。効果の条件 scene.stage.* が読む
+            ...(hit ? { stage: hit.value } : {}),
         } : null,
     };
 }

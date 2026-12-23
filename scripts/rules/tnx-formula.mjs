@@ -15,8 +15,9 @@ import { resolveItemNameByKey } from "../core/identification.mjs";
 import { publicAbilityData } from "./ae-public-keys.mjs";
 import { formulaReferenceKeys } from "./formula-duplicates.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
+import { SYSTEM_ID } from "../constants.mjs";
 import { targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countSkills, partSlotCount,
-    countOthersInCut } from "../data/item/helpers.mjs";
+    countOthersInCut, collectActorEffectBuffs, gatherFormulaValueSources } from "../data/item/helpers.mjs";
 import { isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -28,8 +29,9 @@ import { effectiveUnarmedGuardValue } from "./parry-weapons.mjs";
  * card=判定に使用したカードの値(N◎VA数字)。カードプレイ後(判定ボーナス評価時)から
  * 参照できる(diff/achievement は判定確定後のみ=それ以前は 0)。
  * consumed=用途の消費行で実際に消費した点数(行の配列番号ごと)。`@consumed.<行番号>` で読む。
- * @param {{diff?: number|null, achievement?: number|null, cardValue?: number|null, consumed?: object}} result
- * @returns {{diff: number, achievement: number, card: number, consumed: object}}
+ * fumble=判定がファンブルなら1(`@check.fumble`。〈ラッキーストライク〉「ファンブルした場合、逆にダメージに－［カードの数字］」)。
+ * @param {{diff?: number|null, achievement?: number|null, cardValue?: number|null, consumed?: object, fumble?: boolean}} result
+ * @returns {{diff: number, achievement: number, card: number, consumed: object, fumble: number}}
  */
 export function buildCheckFormulaData(result) {
     return {
@@ -37,6 +39,7 @@ export function buildCheckFormulaData(result) {
         achievement: Number.isFinite(result?.achievement) ? result.achievement : 0,
         card:        Number.isFinite(result?.cardValue) ? result.cardValue : 0,
         consumed:    { ...(result?.consumed ?? {}) },
+        fumble:      result?.fumble === true ? 1 : 0,
     };
 }
 
@@ -61,6 +64,14 @@ function toSafeItemRefKey(key) {
     if (!raw) return "";
     if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(raw)) return raw;
     return `item_${raw.replace(/[^A-Za-z0-9_$]/g, "_")}`;
+}
+
+/** アクトの間にシーンに登場した回数(進行の状態 appearanceCounts。読めなければ 0) */
+function appearanceCountOf(actor) {
+    try {
+        const state = globalThis.game?.settings?.get?.(SYSTEM_ID, "sessionState");
+        return Math.max(0, Math.trunc(Number(state?.appearanceCounts?.[actor?.id]) || 0));
+    } catch { return 0; }
 }
 
 export function buildFormulaData(actor, result = null, bearer = null, target = null) {
@@ -103,14 +114,22 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
         }
     }
     if (items.parent) data.parent = outfitFormulaData(items.parent.system);
+    // 効果を持つ技能・アイテムの選ぶ欄で選んだアイテムの値(全弾集中「＋［選択した搭載兵器の攻撃力］」・
+    // 疾き盾「［選択した武器の受け値］か［選択した防具もっとも高い防御力］」)。無い値・選んでいない欄は0
+    data.chosen = chosenFormulaData(actor, bearer);
+    // アクトの間にシーンに登場した回数(怪盗「＋［アクトの間、あなたがシーンに登場した回数］」)。経験点の登場シーンと同じ記録
+    data.appearances = appearanceCountOf(actor);
     data.abilities = publicAbilityData(data.system ?? actor?.system);
-    data.check = { achievement: data.achievement ?? 0, margin: data.diff ?? 0, card: data.card ?? 0 };
+    data.check = { achievement: data.achievement ?? 0, margin: data.diff ?? 0, card: data.card ?? 0, fumble: data.fumble ?? 0 };
     data.skill = {};
     data.outfit = {};
     // スタイルレベル: ［SL］＝`@style.<スタイル識別キー>.level`。技能と同じく Item の保存構造
     // (`@item.<key>.system.level`)を式に出さない
     data.style = {};
+    // アウトフィットを id で読む(選択の欄で選んだアイテム＝`@outfitId.{choice.a}.attack.value`)
+    data.outfitId = {};
     for (const it of (actor?.items ?? [])) {
+        if (it?.id && OUTFIT_TYPES.has(it.type)) data.outfitId[it.id] = outfitFormulaData(it.getRollData?.()?.system ?? it.system ?? {});
         const key = it?.system?.identificationKey;
         if (!key) continue;
         const system = it.getRollData?.()?.system ?? it.system ?? {};
@@ -125,8 +144,15 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     // 準備しているヴィークル(〈アイアンジャック〉「あなたが操縦するヴィークルの防御力が…8を超えて」)。
     // 準備していなければ防御力0(式が評価できなくならないように)
     const vehicle = typeof actor?.items?.find === "function" ? preparedVehicle(actor) : null;
-    data.vehicle = vehicle ? outfitFormulaData(vehicle.system) : { defence: { S: 0, P: 0, I: 0 } };
+    // 準備していなければ防御力・SF・攻撃力は0(スマグラー「「SF」などヴィークルの値が必要な場合、0とする」)
+    data.vehicle = vehicle ? outfitFormulaData(vehicle.system)
+        : { defence: { S: 0, P: 0, I: 0 }, speedFactor: { value: 0, total: 0 }, attack: { value: 0, base: 0 } };
     for (const k of ["S", "P", "I"]) data.vehicle.defence[k] = Number(data.vehicle.defence[k]) || 0;
+    // 準備しているタップのサイクル(ブーストコード「攻撃力に＋［準備しているタップのサイクル］」)。
+    // いくつも準備していれば大きいほう。準備していなければ0
+    const taps = [...(actor?.items ?? [])].filter(i => i?.system?.minorCategory === "tap" && i.system?.isPrepared === true
+        && i.system?.cycle?.mode !== "none");
+    data.tap = { cycle: Math.max(0, ...taps.map(i => Number(i.system.cycle.total ?? i.system.cycle.value) || 0)) };
     // アウトフィットタブの「攻撃で使用」「パリーで使用」の武器(〈堅牢なる盾〉「準備している武器ひとつの受け値」)。
     // 選んでいなければ生身(アウトフィットタブの表示と同じ値)
     const refs = actor?.system?.weaponRefs ?? {};
@@ -180,6 +206,33 @@ function countReference(count, segs = []) {
 }
 
 /** アウトフィット参照の正準値。自身・準備先・識別キー参照で共用する。 */
+/**
+ * 技能・アイテム(bearer)の選ぶ欄ごとの、選んだアイテム(最初のひとつ)の値。攻撃力・受け値・防御力は無ければ0。
+ * @param {?Actor} actor
+ * @param {?Item} bearer
+ * @returns {Object<string, object>}
+ */
+function chosenFormulaData(actor, bearer) {
+    const defs = bearer?.flags?.[SYSTEM_ID]?.choices;
+    if (!Array.isArray(defs)) return {};
+    const out = {};
+    for (const d of defs) {
+        if (!d?.key) continue;
+        const ids = [].concat(d.value ?? []);
+        const chosen = ids.map(id => [...(actor?.items ?? [])].find(i => i?.id === id)).filter(Boolean);
+        const sysOf = (it) => it.getRollData?.()?.system ?? it.system ?? {};
+        const it = chosen[0];
+        const f = it ? outfitFormulaData(sysOf(it)) : {};
+        const n = (v) => Number(v) || 0;
+        // 選んだもの全部の危険値の合計(「なし」は0。即時換装の「登場判定修正の合計」)
+        const penalty = (p) => (p?.mode === "none" ? 0 : n(p?.total ?? p?.value));
+        out[d.key] = { ...f, attack: { ...f.attack, value: n(f.attack?.value) }, guard: { ...f.guard, value: n(f.guard?.value) },
+            defence: { S: n(f.defence?.S), P: n(f.defence?.P), I: n(f.defence?.I) },
+            appearancePenaltySum: chosen.reduce((sum, c) => sum + penalty(sysOf(c).appearancePenalty), 0) };
+    }
+    return out;
+}
+
 function outfitFormulaData(system = {}) {
     return {
         ...system,
@@ -295,10 +348,16 @@ export function evaluateFormulaSync(formula, data = {}) {
  * @returns {(value: string, effect: object) => number|null}
  */
 export function createEffectBonusEvaluator(actor, { result = null, target = null, withReferences = false } = {}) {
+    let effects = null; // 式の値に足す効果(スタイル技能の効果の値を評価するときに読む)
     const evaluate = (value, effect) => {
         const plain = parsePlainNumber(value);
         if (plain !== null) return plain;
-        return evaluateFormulaSync(value, buildFormulaData(actor, result, effect?.bearer, target));
+        let data = buildFormulaData(actor, result, effect?.bearer, target);
+        if (effect?.bearer?.type === "styleSkill") {
+            effects ??= collectActorEffectBuffs(actor);
+            data = applyFormulaValueMods(data, effects, { formulaStyleSkill: true }, (v) => evaluateFormulaSync(v, data));
+        }
+        return evaluateFormulaSync(value, data);
     };
     if (withReferences) evaluate.describe = (formula, effect) => ({
         referenceKeys: formulaReferenceKeys(formula, { actor, bearer: effect?.bearer, target }),
@@ -324,16 +383,29 @@ export function createEffectBonusEvaluator(actor, { result = null, target = null
  * @param {{withReferences?: boolean, when?: (text: string, row: object) => boolean}} [options]
  *   when=行の条件(row.when。武器の欄の「条件」。効果のキーの [ ] の中と同じ書き方)の確かめ方。判定・ダメージの
  *   文脈を持つ呼ぶ側が渡す。渡されなければ、条件のある行は乗らない(文脈の無いところの効果の条件と同じ)
+ *   context=判定・ダメージの文脈(スタイル技能の行の式の値に足す効果の条件 combined.* を読む)
  * @returns {Promise<{total:number, sources:Array<{name:string, value:number, note?:string}>}>}
  *   note=対象条件・行の条件で無効化された理由(あれば。表示側が名前と併せて出す)
  */
-export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false, when = null } = {}) {
+export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false, when = null, context = null } = {}) {
     let total = 0;
     const sources = [];
-    const data = buildFormulaData(actor, result, bearer, target); // @item/@target は全行で共通
+    const baseData = buildFormulaData(actor, result, bearer, target); // @item/@target は全行で共通
+    // スタイル技能の行は、式の値に足す効果を足した評価データで評価する(ロックンロール・アームドスカル)
+    let styleData = null;
+    const dataFor = (row) => {
+        if (!isStyleSkillRow(row, actor, bearer)) return baseData;
+        styleData ??= styleSkillFormulaData(baseData, actor, context);
+        return styleData;
+    };
     const condCtx = buildConditionContext(target, actor);         // 対象条件も全行で共通
     for (const row of (rows ?? [])) {
-        const val = await evaluateFormula(row?.formula, data);
+        // @chosen(選ぶ欄で選んだアイテムの値)は、その行を出した技能・武器の選ぶ欄を読む(全弾集中を組み合わせた攻撃)
+        const rowBearer = /@chosen\b/.test(String(row?.formula ?? "")) && row?.origin?.itemId
+            ? (actor?.items?.get?.(row.origin.itemId) ?? null) : null;
+        const data = dataFor(row);
+        const val = await evaluateFormula(row?.formula, rowBearer && rowBearer !== bearer
+            ? { ...data, chosen: buildFormulaData(actor, result, rowBearer, target).chosen } : data);
         if (!Number.isFinite(val)) continue;
         // label=そのまま表示する固定ラベル(システム供給の行・例=登場判定の危険値)。
         // source=識別キー(逆引きした現在名で帰属)
@@ -373,8 +445,10 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
  * @returns {Promise<{name:string, value:number, note?:string}|null>} 評価不能・0 は null。
  *   対象条件で無効化された場合は value=0 と note(無効化理由)を返す
  */
-export async function evaluateSelfBonus(formula, actor, result = null, target = null, bearer = null, condition = null, { withReferences = false, stackable = false } = {}) {
-    const data = buildFormulaData(actor, result, bearer, target);
+export async function evaluateSelfBonus(formula, actor, result = null, target = null, bearer = null, condition = null, { withReferences = false, stackable = false, context = null } = {}) {
+    const base = buildFormulaData(actor, result, bearer, target);
+    // スタイル技能の欄の式は、式の値に足す効果を足して評価する(ロックンロール・アームドスカル)
+    const data = bearer?.type === "styleSkill" ? styleSkillFormulaData(base, actor, context) : base;
     const val = await evaluateFormula(formula, data);
     if (!Number.isFinite(val) || val === 0) return null;
     if (!targetConditionApplies(condition, buildConditionContext(target, actor))) {
@@ -384,6 +458,53 @@ export async function evaluateSelfBonus(formula, actor, result = null, target = 
     return { name: bearer?.name || "用途", value: val, ...(withReferences ? {
         referenceKeys: formulaReferenceKeys(formula, { actor, bearer, target }), stackable,
     } : {}) };
+}
+
+/**
+ * 式の値に足す効果(system.formula.<式の値>)を評価データに足したものを返す(元のデータは書き換えない)。
+ * 式の値は評価データのパス(card・abilities.life.value など)。card は check.card にも足す。
+ * 足す値の式は、足す前の評価データで評価する(足した値どうしを読み合わない)。
+ * @param {object} data 評価データ
+ * @param {Array<object>} effects 式を評価する人の効果(collectActorEffectBuffs)
+ * @param {?object} context 評価の文脈(formulaStyleSkill・判定の条件 skillKeys など)
+ * @param {Function} evaluate 足す値の評価
+ * @returns {object}
+ */
+export function applyFormulaValueMods(data, effects, context, evaluate) {
+    const sources = gatherFormulaValueSources(effects, (value) => evaluate(value), context);
+    if (!sources.size) return data;
+    const copy = (globalThis.foundry?.utils?.deepClone ?? structuredClone)(data);
+    const addAt = (path, value) => {
+        const segs = path.split(".");
+        let node = copy;
+        for (const seg of segs.slice(0, -1)) {
+            if (!node[seg] || typeof node[seg] !== "object") return;
+            node = node[seg];
+        }
+        const last = segs.at(-1);
+        node[last] = (Number(node[last]) || 0) + value;
+    };
+    for (const [path, rows] of sources) {
+        const value = rows.reduce((sum, r) => sum + (Number(r.value) || 0), 0);
+        if (!value) continue;
+        addAt(path, value);
+        if (path === "card") addAt("check.card", value);
+    }
+    return copy;
+}
+
+/** スタイル技能の式の評価データ(式の値に足す効果を足す)。 */
+function styleSkillFormulaData(data, actor, context) {
+    return applyFormulaValueMods(data, collectActorEffectBuffs(actor), { ...(context ?? {}), formulaStyleSkill: true },
+        (v) => evaluateFormulaSync(v, data));
+}
+
+/** 修正の行がスタイル技能のものか(行を出したアイテム、無ければ用途の親アイテムで見る)。 */
+function isStyleSkillRow(row, actor, bearer) {
+    const item = (row?.origin?.itemId ? actor?.items?.get?.(row.origin.itemId) : null)
+        ?? (row?.source ? [...(actor?.items ?? [])].find(i => i?.system?.identificationKey === row.source) : null)
+        ?? bearer;
+    return item?.type === "styleSkill";
 }
 
 /**

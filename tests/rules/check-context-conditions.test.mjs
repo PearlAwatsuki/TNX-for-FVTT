@@ -286,4 +286,9 @@ describe("効果を付ける条件(〈雷電〉: “生身”を使用した攻�
     it("攻撃の記録が無いところでは、攻撃の条件を持つ効果は付けない", () => {
         expect(grantConditionsMet(data("weapon.flesh==1"), null)).toBe(false);
     });
+    it("「||」で区切った条件は、どれかに当てはまれば付ける(核酸毒＝“生身”か生体装備による攻撃)", () => {
+        const cond = "weapon.flesh==1 || weapon.cat.biotech==1";
+        expect(grantConditionsMet(data(cond), { weaponFlesh: true })).toBe(true);
+        expect(grantConditionsMet(data(cond), { weaponFlesh: false, weaponIds: [] })).toBe(false);
+    });
 });

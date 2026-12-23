@@ -39,7 +39,7 @@ import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/
 import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
-import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
+import { movementStagesFromAchievement, applyMovementStageBonus } from "../rules/vehicle-move.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { USAGE_TYPE_LABELS, USAGE_TYPE_DEFS, attackCategoryOf, usageDisplayName, effectiveBaseSkillId,
     defaultConfrontationForType } from "../rules/usage-types.mjs";
@@ -123,6 +123,9 @@ export async function useAttack(item, usage) {
             }));
         attackWeaponIds = weapons.map(w => w.itemId);
         attackWeaponItems = usedWeapons;
+        // 武器の「使うときに選ぶ」欄(グラスBEE「使用時に携帯しているドラッグひとつを選択」)。やめたら攻撃しない
+        const { ensureUseChoices } = await import("./item-choices-flow.mjs");
+        for (const w of usedWeapons) if (!(await ensureUseChoices(w))) return;
         weaponCanStun = !usedWeapons.length || usedWeapons.some(w => readFlag(w.system, "canStun"));
         stunCapable = weaponCanStun || usage.canStun === true;
         // 生身は value+mod が実効(AE はネイティブに value/mod へ乗る・UI 表示も value+mod)
@@ -162,6 +165,8 @@ export async function useAttack(item, usage) {
         attackWeaponKind: category === "physical" ? (usage.attackWeaponKind === "ranged" ? "ranged" : "melee") : null,
         targetValue:  null, // 成否は対決判定カード上で確定(リアクションなし=制御値/対決=相手の達成値)
         targetValueFromUsage: false,
+        // 固定の達成値(銃座「攻撃の達成値は12」): カードを出さずにこの達成値で攻撃する
+        ...(Number.isFinite(usage.fixedResult) ? { fixedAchievement: usage.fixedResult } : {}),
         usageEffects: null, // 適用効果は攻撃ペイロードで運ぶ(攻撃カード→ダメージカードの順に引き継ぐ)
         attack: {
             attackerUuid: actor.uuid,
@@ -190,12 +195,14 @@ export async function useAttack(item, usage) {
             // 修正の行の条件: 攻撃に使った武器がレーザー武器か・“生身”か(生身を書き換える武器を含む)
             attackWeaponLaser: attackWeaponItems.some(w => readFlag(w.system, "isLaser")),
             attackWeaponFlesh: category === "physical"
-                && (!attackWeaponItems.length || attackWeaponItems.some(w => readFlag(w.system, "isFleshChange"))),
+                && (!attackWeaponItems.length || attackWeaponItems.some(w => readFlag(w.system, "isFleshChange") || w.system?.attackAsFlesh === true)),
             // 修正の行の条件 weapon.hack: 攻撃に使った武器に電制がある(「－」は無い・0 は有る。バーチャルアーマー)
             attackWeaponHack: attackWeaponItems.some(w => w.system?.hack?.mode === "value"),
             weaponCanStun,
             stunCapable,
             stunDeclared: false,               // 判定ダイアログのトグルで宣言される
+            // 修正の行の条件 attack.thrown: 武器を投射した攻撃(判定ダイアログのチェックで決める。貫威)
+            attackThrown: false,
             // 修正の行の条件 attack.single: この攻撃の用途の「対象」(〈ファイアファイター〉)
             attackTarget: usage.target ?? "",
             // 修正の行の条件 attack.fullAuto: 消費先に「使用武器（フルオート射撃）」がある用途の攻撃(ラトルスネーク)
@@ -294,7 +301,7 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
     for (const t of (payload.targets ?? [])) {
         targets.push(await initialTargetEntry(t, { state, suit, isAttack, opposed,
             achievement: result.achievement, insensibleBy: result.insensibleBy, controlMods: payload.opposingMods?.control,
-            usageType: payload.usageType }));
+            usageType: payload.usageType, record: payload }));
     }
 
     // ダメージカードは命中判定のカードとは別に出す(Damage_Rules)ため、攻撃カードは
@@ -511,7 +518,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
         if (st.targetValue !== undefined) {
             // 仕切り直し(リアクション未実施へ戻る): 対決系の保存値を初期化し、新スートの制御値を取り直す
             const actor = await fromUuid(t.uuid).catch(() => null);
-            nt.controlValue = actor ? targetControlValue(actor, ability, next.controlMods, next.usageType) : (t.controlValue ?? 0);
+            nt.controlValue = actor ? targetControlValue(actor, ability, next.controlMods, next.usageType, next) : (t.controlValue ?? 0);
             nt.reactionAchievement = null;
             nt.parryGuard = 0;
             nt.damageReduction = 0;
@@ -531,14 +538,14 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
  * @param {{state:string, suit:string, isAttack:boolean, opposed:boolean, achievement:number, insensibleBy?:object}} ctx
  * @returns {Promise<object>}
  */
-async function initialTargetEntry(t, { state, suit, isAttack, opposed, achievement, insensibleBy = null, controlMods = [], usageType = "" }) {
+async function initialTargetEntry(t, { state, suit, isAttack, opposed, achievement, insensibleBy = null, controlMods = [], usageType = "", record = null }) {
     const targetActor = await fromUuid(t.uuid).catch(() => null);
     const ability = SUIT_TO_ABILITY[suit];
     const entry = {
         uuid: t.uuid, name: t.name,
         ...(t.vehicleRoute ? { vehicleRoute: t.vehicleRoute } : {}),
         // 攻撃する側の修正(opposingMods.control・ヴォーパル)と、攻撃される側の修正(controlAgainst・護部)を足す。最低0
-        controlValue: isAttack ? targetControlValue(targetActor, ability, controlMods, usageType) : 0,
+        controlValue: isAttack ? targetControlValue(targetActor, ability, controlMods, usageType, record) : 0,
         state: (state === "fumble" || state === "miss") ? "miss" : "pending",
         resolution: null, reactionAchievement: null, diff: null, parryGuard: 0,
         // リアクション判定の成立(一般定義=ファンブル/スート不一致でなければ成立・勝敗不問・
@@ -566,12 +573,15 @@ async function initialTargetEntry(t, { state, suit, isAttack, opposed, achieveme
  * @param {string} ability 攻撃のスートの能力値
  * @param {?Array<{value:number}>} controlMods
  * @param {string} usageType 攻撃の用途のタイプ
+ * @param {?object} [record] 攻撃の記録。修正の条件 against.*(攻撃した側が組み合わせた技能・スタイル)を読む(ブラックリボルバー)
  * @returns {number}
  */
-function targetControlValue(targetActor, ability, controlMods, usageType) {
+function targetControlValue(targetActor, ability, controlMods, usageType, record = null) {
     const category = attackCategoryOf(usageType);
+    const rec = attackRecordContext(record);
+    const context = { againstSkillKeys: rec.skillKeys, againstSkillStyles: rec.skillStyles };
     const own = targetActor && category
-        ? gatherControlAgainstSources(collectActorEffectBuffs(targetActor), category, createEffectBonusEvaluator(targetActor))
+        ? gatherControlAgainstSources(collectActorEffectBuffs(targetActor), category, createEffectBonusEvaluator(targetActor), context)
         : [];
     return opposingControlValue(targetActor?.system?.[ability]?.totalControl, [...(controlMods ?? []), ...own]);
 }
@@ -644,8 +654,10 @@ export function renderAttackCard(message, html) {
         const totalRow = html.querySelector(".tnx-card__section .tnx-card__field--total");
         if (totalRow) {
             const failedState = ["fumble", "miss", "failed"].includes(f.state);
-            const stages = failedState ? 0 : movementStagesFromAchievement(Number(f.achievement) || 0);
-            totalRow.after(cardField("移動", `${stages}<span class="tnx-card__field-unit"> 段階</span>`,
+            // 移動の距離に足す段階(Bウィドウ。上限まで)
+            const stages = failedState ? 0 : applyMovementStageBonus(movementStagesFromAchievement(Number(f.achievement) || 0), f.movement.stageBonuses);
+            const bonusBy = (f.movement.stageBonuses ?? []).map(b => b.name).filter(Boolean).join("・");
+            totalRow.after(cardField("移動", `${stages}<span class="tnx-card__field-unit"> 段階${bonusBy ? `（${foundry.utils.escapeHTML(bonusBy)}で＋）` : ""}</span>`,
                 { modifier: "tnx-card__field--total", valueModifier: "tnx-card__field-value--total" }));
         }
     }
@@ -1382,13 +1394,15 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     const reactorDoc = ok && (payload.mode === "parry" || reductionRows.length) && payload.reactorUuid
         ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
     const reactor = reactorDoc?.actor ?? reactorDoc;
+    // リアクションに組み合わせた技能(式の値に足す効果の条件 combined.*)
+    const reactionContext = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [] };
     if (payload.mode === "parry" && ok) {
         const bearer = reactor?.items?.get?.(payload.guardBonusSourceItemId) ?? null;
         const rows = [];
         const self = await evaluateSelfBonus(payload.guardBonusSelf, reactor, result, null, bearer, null,
-            { withReferences: true, stackable: payload.guardBonusSelfStackable === true });
+            { withReferences: true, stackable: payload.guardBonusSelfStackable === true, context: reactionContext });
         if (self) rows.push(self);
-        const extra = await evaluateBonusRows(payload.guardBonuses, reactor, result, null, null, bearer, { withReferences: true });
+        const extra = await evaluateBonusRows(payload.guardBonuses, reactor, result, null, null, bearer, { withReferences: true, context: reactionContext });
         rows.push(...extra.sources);
         // 受け手の効果の受け値への加算(system.guard.parry)。パリーが成立したときだけ
         // 条件: weapon.self=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
@@ -1407,7 +1421,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     let damageReductionSources = [];
     if (ok && reductionRows.length) {
         const bearer = reactor?.items?.get?.(payload.damageReductionSourceItemId) ?? null;
-        const evaluated = await evaluateBonusRows(reductionRows, reactor, result, null, null, bearer, { withReferences: true });
+        const evaluated = await evaluateBonusRows(reductionRows, reactor, result, null, null, bearer, { withReferences: true, context: reactionContext });
         const selected = selectFormulaContributions(evaluated.sources);
         damageReductionSources = selected.sources;
         damageReduction = Math.max(0, selected.total);
@@ -1424,6 +1438,8 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         failsAttack: payload.failsAttack === true,
         // 受け値はパリー成立時のみ有効(実効値は resolveTargetDefense が成立パリーの最大1つを採る)
         parryWeapons: payload.parryWeapons ?? [],
+        // リアクションに組み合わせた技能(受けるダメージの条件 reaction.combined.*。スタントスタッフ)
+        skillKeys: payload.skillKeys ?? [],
         parryGuardBase: Number(payload.parryGuardBase) || 0,
         parryGuardBonusSources,
         parryGuard: resolvedParryGuard,
@@ -1708,7 +1724,7 @@ export async function editAttackTargets(message) {
             state: latest.state, suit: latest.suit, isAttack: latest.isAttack !== false,
             opposed: isOpposedConfrontation(latest.confrontation),
             achievement: latest.achievement, insensibleBy: latest.insensibleBy ?? null,
-            controlMods: latest.opposingMods?.control, usageType: latest.usageType,
+            controlMods: latest.opposingMods?.control, usageType: latest.usageType, record: latest,
         }));
     }
     const { targets, remap } = planTargetChange(foundry.utils.deepClone(current), keep, added);

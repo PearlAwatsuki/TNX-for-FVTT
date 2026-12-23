@@ -43,6 +43,53 @@ export function replaceGrantFormulaData(data, formulaData) {
 }
 
 /**
+ * 付けるBSの強度を式で決める(flags.conditions.<種別>.magnitudeFormula。猛毒の金貨＝消費した報酬点 `@consumed.0`)。
+ * 式のある種別は、式を評価して強度を数にし、式は残さない。評価できない式は 0。
+ * 式が無ければ元のデータをそのまま返す(書き換えない)。
+ * @param {object} data 効果データ
+ * @param {(formula:string) => ?number} evaluate 式の評価(使用者の値と付けたカードの判定結果で。{@link grantSourceFormulaData})
+ * @returns {object}
+ */
+export function replaceConditionMagnitudeFormulas(data, evaluate) {
+    const conds = data?.flags?.[SYSTEM_ID]?.conditions ?? {};
+    const kinds = Object.keys(conds).filter(k => String(conds[k]?.magnitudeFormula ?? "").trim());
+    if (!kinds.length) return data;
+    const clone = globalThis.foundry?.utils?.deepClone ?? structuredClone;
+    const copy = clone(data);
+    for (const kind of kinds) {
+        const v = copy.flags[SYSTEM_ID].conditions[kind];
+        let value = NaN;
+        try { value = Number(evaluate(String(v.magnitudeFormula))); } catch { value = NaN; }
+        v.magnitude = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+        delete v.magnitudeFormula;
+    }
+    return copy;
+}
+
+/**
+ * 付ける時点の使用者の評価データ(置き換えと同じく、使用者の値・供給元アイテム・付けたカードの判定結果)。
+ * @param {object} data 付与コピーのデータ
+ * @param {{sourceActor?:Actor|null, result?:object|null}} context
+ * @returns {object}
+ */
+export function grantSourceFormulaData(data, { sourceActor = null, result = null } = {}) {
+    const sourceBearer = grantSourceItem(data);
+    return buildFormulaData(sourceActor ?? sourceBearer?.actor ?? null, result, sourceBearer);
+}
+
+/**
+ * 付与コピーの元の効果を持つアイテム(flags.grantedFrom の親)。アイテムでなければ null。
+ * @param {object} data
+ * @returns {?Item}
+ */
+export function grantSourceItem(data) {
+    let bearer = null;
+    try { bearer = data?.flags?.[SYSTEM_ID]?.grantedFrom ? globalThis.fromUuidSync?.(data.flags[SYSTEM_ID].grantedFrom)?.parent ?? null : null; }
+    catch { bearer = null; }
+    return bearer?.documentName === "Item" ? bearer : null;
+}
+
+/**
  * 付与コピーに置き換えの設定を適用する(設定が無ければそのまま返す)。
  * 使用者の値に使うアイテム(@item.self)は効果の供給元アイテム、使用者は渡されたアクターか、
  * 無ければ供給元アイテムの所持者。対象の値に使うアイテムは付与先のアイテム(アイテム着地のとき)。
@@ -61,9 +108,5 @@ export function applyGrantReplacement(data, { sourceActor = null, targetActor = 
     const clone = globalThis.foundry?.utils?.deepClone ?? structuredClone;
     const copy = clone(data);
     if (mode === "target") return replaceGrantFormulaData(copy, buildFormulaData(targetActor, result, targetBearer));
-    let sourceBearer = null;
-    try { sourceBearer = copy.flags[SYSTEM_ID].grantedFrom ? globalThis.fromUuidSync?.(copy.flags[SYSTEM_ID].grantedFrom)?.parent ?? null : null; }
-    catch { sourceBearer = null; }
-    if (sourceBearer?.documentName !== "Item") sourceBearer = null;
-    return replaceGrantFormulaData(copy, buildFormulaData(sourceActor ?? sourceBearer?.actor ?? null, result, sourceBearer));
+    return replaceGrantFormulaData(copy, grantSourceFormulaData(copy, { sourceActor, result }));
 }

@@ -25,6 +25,7 @@ import { SkillBaseTemplate } from "./common/skill-base.mjs";
 import { migrateUsesValueToSpent } from "./helpers.mjs";
 import { migrateUsesMaxToString, computeUsesMaxTotal, usesSchemaField } from "./uses.mjs";
 import { resolveLevelRef } from "../../core/style-skill-acquisition.mjs";
+import { baseMaxLevel, styleLevelOf } from "../../rules/skill-level-cap.mjs";
 
 export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, UsageTemplate, SkillBaseTemplate) {
   /** @override */
@@ -128,8 +129,6 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
 
       // 用途作成時に複写する技能固有の判定設定(修正・許可)。行動(攻撃・リアクション・購入・
       // ヴィークル準備時)の項目は一般技能と共通なので SkillBaseTemplate が持つ。
-      checkMode: new fields.StringField({ initial: "normal", choices: ["normal", "grant"] }),
-      allowRecheck: new fields.BooleanField({ initial: false }),
       allowSuitChange: new fields.BooleanField({ initial: false }),
       grantsInterrupt: new fields.BooleanField({ initial: false }),
       interruptConsumesAr: new fields.BooleanField({ initial: true }),
@@ -258,8 +257,9 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
    * spent = max - value（[0, max] にクランプ）。あわせて uses.max を文字列へ移行する。
    */
   static migrateData(source) {
-    if (source.checkMode === "grant") { source.checkMode = "normal"; source.allowRecheck = true; }
-    if (source.checkMode === "modify") source.checkMode = "normal";
+    // やめた欄(判定モード・再判定可能)は保存データから取り除く
+    delete source.checkMode;
+    delete source.allowRecheck;
     migrateUsesValueToSpent(source);
     // uses.max の NumberField → StringField。**spent 移行の後に**呼ぶ(前者が max を数値で読む)
     migrateUsesMaxToString(source);
@@ -283,6 +283,10 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       || (this.uses.extraLimits ?? []).some(row => String(row?.max ?? "").trim() !== "");
     this._applyLevelRef();
     computeUsesMaxTotal(this);
+    // 上限の実効値。効果(item.<識別キー>.system.maxLevel)はキャラクターの適用でここへ乗る
+    const base = baseMaxLevel(this, (key) => styleLevelOf(this.parent?.actor, key));
+    this.maxLevelKnown = base !== null;
+    this.maxLevelTotal = base ?? 0;
   }
 
   /**

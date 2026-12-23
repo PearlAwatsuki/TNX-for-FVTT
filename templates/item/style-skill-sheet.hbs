@@ -50,7 +50,7 @@
                     </div>
                     <div>
                         <label>上限：</label>
-                        <span>{{view.maxLevel}}</span>
+                        <span{{#if view.overCap}} class="tnx-over-cap"{{/if}}{{#if view.overCapTitle}} title="{{view.overCapTitle}}"{{/if}}>{{view.maxLevel}}</span>
                     </div>
                     <div class="full-width-row">
                         <label>タイミング：</label><span>{{view.timing}}</span>
@@ -470,7 +470,6 @@
                         <div class="skill-switch__title">許可</div>
                         <div class="skill-switch__body">
                             <div class="skill-traits-flags">
-                                <label class="outfit-flag"><input type="checkbox" name="system.allowRecheck" {{checked system.allowRecheck}}><span>再判定</span></label>
                                 <label class="outfit-flag"><input type="checkbox" name="system.allowSuitChange" {{checked system.allowSuitChange}}><span>スート変更</span></label>
                             </div>
                             <div class="skill-switch">

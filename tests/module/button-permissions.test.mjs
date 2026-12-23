@@ -143,7 +143,7 @@ describe("報酬点による軽減", () => {
         const d = dom();
         try {
             Damage.renderDamageCard(message, document.body);
-            const num = document.querySelector(".tnx-damage-status .tnx-recheck-target.tnx-card__field-value--total");
+            const num = document.querySelector(".tnx-damage-status .tnx-click-target.tnx-card__field-value--total");
             expect(num).not.toBeNull();
             num.click();
             await new Promise(r => setTimeout(r, 0));
@@ -232,12 +232,13 @@ describe("再判定と達成値の修正", () => {
         const actor = actorDoc("a");
         table({ actors: [actor] });
         const message = { id: "chk", content: "", getFlag: (_s, key) => (key === "checkRecheck"
-            ? { actorId: "a", skillIds: [], allowRecheck: false } : undefined) };
+            ? { actorId: "a", skillIds: [] } : undefined) };
         vi.spyOn(Flow, "recheckBlockReason").mockReturnValue(null);
+        const open = vi.spyOn(Flow, "open").mockResolvedValue();
         expect(Flow.canManageCheckResult(message)).toBe(true);
         await Flow.startRecheck(message);
-        expect(ui.notifications.warn).not.toHaveBeenCalledWith(expect.stringContaining("所有者"));
-        expect(ui.notifications.warn).toHaveBeenCalledWith("この判定には再判定を可能にする能力が必要です。");
+        expect(ui.notifications.warn).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledOnce();
     });
 });
 

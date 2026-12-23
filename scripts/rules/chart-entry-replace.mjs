@@ -3,12 +3,25 @@
  * 例: 剣龍「受ける肉体ダメージの 17 腰部損傷を［BS：衰弱］を受けるに変更」= damage.replaceEntry.physical.17 = weakness。
  * ゲシュペンスト「この武器を使用した物理攻撃では 19 が［完全死亡］」= 武器の効果 damage.dealtReplaceEntry.physical.19 = dead。
  * 置き換えるのはその項目が付ける状態(inflicts)。負傷そのもの(番号・治療)は残る。
+ * 値 none は「無傷 行動に支障なし」(エリミネイター＝負傷そのものを付けない)。
  * キーの条件 [target.wet==0] / [target.wet==1] で、ダメージを受ける対象がウェットでない / ウェットのときだけに
  * 限れる(キルナイン「ウェットには効果がない」)。集めるときは項目に印(@notWet / @wet)を付け、適用で選ぶ。
  */
 import { SYSTEM_ID } from "../constants.mjs";
 import { parseEffectTargetKey, effectAutoApplies } from "../data/item/helpers.mjs";
 import { CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
+
+/** 置き換えの値「無傷 行動に支障なし」(負傷そのものを付けない) */
+const NO_WOUND = "none";
+
+/**
+ * 置き換えが「無傷 行動に支障なし」か(エリミネイター)。
+ * @param {?string[]} kinds {@link resolveChartEntryReplacement} の結果
+ * @returns {boolean}
+ */
+export function isNoWoundReplacement(kinds) {
+  return Array.isArray(kinds) && kinds.includes(NO_WOUND);
+}
 
 /**
  * 効果の一覧から、置き換えのキーを集める(純関数)。同じ項目は先のものを使う。
@@ -23,7 +36,8 @@ export function gatherChartEntryReplacements(effects, side) {
     for (const c of (e?.changes ?? [])) {
       const p = parseEffectTargetKey(c?.key);
       if (p?.scope !== "chartEntry" || p.side !== side) continue;
-      const kinds = String(c.value ?? "").split(",").map(s => s.trim()).filter(k => CONDITION_KINDS[k]);
+      // none＝「無傷 行動に支障なし」(エリミネイター。負傷を付けない)
+      const kinds = String(c.value ?? "").split(",").map(s => s.trim()).filter(k => CONDITION_KINDS[k] || k === NO_WOUND);
       const wet = (p.conditions ?? []).find(cd => cd.path === "target.wet" && cd.op === "==");
       const at = `${p.category}-${p.number}${wet ? (wet.value === 1 ? "@wet" : "@notWet") : ""}`;
       if (kinds.length && !out[at]) out[at] = kinds;

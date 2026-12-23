@@ -23,6 +23,8 @@ import { registerAppearanceTokenSync } from "../session/appearance-state.mjs";
 import { registerTimeBoundaries, registerForcedExitWounds } from "../session/time-boundary.mjs";
 import { openSubScenePanel } from "../app/tnx-subscene-panel.mjs";
 import { TnxSkillUtils } from "./tnx-skill-utils.mjs";
+import { overCapMessage } from "../rules/skill-level-cap.mjs";
+import { preparationWarnings } from "../data/item/helpers.mjs";
 import { KAGEMUSHA_STYLE_KEY, hasKagemushaStyle } from "../rules/actor-hidden-fields.mjs";
 
 async function setupDefaultSkills(actor) {
@@ -77,6 +79,14 @@ async function setupDefaultSkills(actor) {
 }
 
 export function registerDocumentHooks() {
+    // スタイル技能のレベルを上限を越えて変えたら、変えた人に知らせる(変更は止めない。rules/skill-level-cap.mjs)
+    Hooks.on("updateItem", (item, changes, _options, userId) => {
+        if (userId !== game.user.id) return;
+        const text = overCapMessage(item, changes);
+        if (text) ui.notifications.warn(text);
+        // 「この条件のとき、このアイテムを準備できない」に当てはまるのに準備したら、準備した人に知らせる(準備は止めない。蟻心)
+        if (changes?.system?.isPrepared === true) for (const w of preparationWarnings(item)) ui.notifications.warn(w);
+    });
     /**
      * アイテム作成時の権限設定
      * GMでないユーザーが作成した場合、オーナー権限を付与する

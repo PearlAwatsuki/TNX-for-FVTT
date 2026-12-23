@@ -58,7 +58,7 @@ describe("シーン開始ダイアログの出し分け", () => {
     it("住宅施設の目標値とエリアは選んだ住宅の値を保存する", async () => {
         await promptSceneEntry({ row: { appearanceMode: "unset" }, stageCandidates: [{ value: "house", area: "white", targetValue: 15 }] });
         expect(collect({ '[name="stage"]': "house" }).override)
-            .toEqual({ area: "white", appearanceValue: 15, appearanceSkills: [] });
+            .toEqual({ area: "white", appearanceValue: 15, appearanceSkills: [], stage: "house" });
     });
     it("開始時の技能を追加・削除でき、プレイヤー変更で住宅候補も切り替わる", async () => {
         class Element {

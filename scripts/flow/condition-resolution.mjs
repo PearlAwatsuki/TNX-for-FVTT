@@ -16,7 +16,7 @@ import { CONDITION_KINDS, conditionDisplayName, readConditions, isWetActor } fro
 import { cardField, cardResult } from '../chat/chat-card.mjs';
 import { getDamageChartKind } from '../data/damage-chart.mjs';
 import { collectActorEffectBuffs } from '../data/item/helpers.mjs';
-import { gatherChartEntryReplacements, resolveChartEntryReplacement } from '../rules/chart-entry-replace.mjs';
+import { gatherChartEntryReplacements, resolveChartEntryReplacement, isNoWoundReplacement } from '../rules/chart-entry-replace.mjs';
 import { conditionNeedsDraw, drawResultFlags, negateOutcome } from '../rules/condition-resolution.mjs';
 import { idKeyPrefix, ONOMASTIC_TYPES } from '../dictionary/skill-dictionary.mjs';
 import { ListSelectionDialog } from '../ui/tnx-dialog.mjs';
@@ -35,7 +35,7 @@ export { conditionNeedsDraw, drawResultFlags, negateOutcome };
  * @param {Actor} actor
  * @param {"physical"|"mental"|"social"} category
  * @param {number} value 最終ダメージ(チャート参照値は min(value,21)、0=付与なし)
- * @returns {Promise<?ActiveEffect>} 付与した負傷状態(0/不正は null)
+ * @returns {Promise<?ActiveEffect>} 付与した負傷状態(0/不正・「無傷 行動に支障なし」に変えた項目は null)
  */
 export async function applyDamageChartResult(actor, category, value, { persuade = false, extraFlags = null, entryDealt = null } = {}) {
   const kind = getDamageChartKind(category, value);
@@ -45,6 +45,8 @@ export async function applyDamageChartResult(actor, category, value, { persuade 
   // 付ける状態はフック(item-transfer)が置き換える
   const entryReplacedBy = resolveChartEntryReplacement(category, value, {
     dealt: entryDealt ?? {}, taken: gatherChartEntryReplacements(collectActorEffectBuffs(actor), "taken"), isWet: isWetActor(actor) });
+  // 「無傷 行動に支障なし」に変えた項目(エリミネイター)は、負傷を付けない
+  if (isNoWoundReplacement(entryReplacedBy)) return null;
   // extraFlags: 神業由来の印(fromMiracle)等を負傷に刻む。カスケード(createActiveEffect フック)が
   // 付与する戦闘不能・BS にも同じ印が伝わる
   // 治療の目標値算出(「それ以外＝そのダメージの数値」)のため、発生時のダメージ値と系統を負傷に保存する。
@@ -179,6 +181,23 @@ export async function postConditionOutcome(speakerActor, { title, tag = "", stat
 }
 
 /** 効果決定用に1枚引く。実カードを確定できなければ受付を未解決のまま残す。 */
+/**
+ * 山札から1枚引いて捨て札に置く。ジョーカーはワイルドカードとして指定するか引き直す(BS の衰弱と同じ)。
+ * 付けるときに引く効果(ニンギョウ焼き)が使う。引けない・キャンセルは null。
+ * @returns {Promise<?{suit:string, value:number, wild?:boolean}>}
+ */
+export async function drawCardWithJoker() {
+  for (;;) {
+    const card = await drawOneToDiscard();
+    if (!card) return null;
+    if (!card.joker) return card;
+    const pick = await promptJokerWildcard("weakness");
+    if (pick === "redraw") continue;
+    if (!pick) return null;
+    return { suit: pick.suit, value: pick.value, wild: true };
+  }
+}
+
 async function drawOneToDiscard() {
   const pending = reason => {
     ui.notifications.warn(`${reason} 効果は未解決です。`);
@@ -299,7 +318,7 @@ export async function executeConditionDraw(actor, effect, kind, message = null) 
   } else {
     ({ suit, value } = card);
   }
-  const flags = drawResultFlags(kind, suit, value);
+  const flags = drawResultFlags(kind, suit, value, effect.getFlag?.(SYSTEM_ID, `conditions.${kind}`) ?? {});
   await effect.setFlag(SYSTEM_ID, `conditions.${kind}`, flags);
 
   const ABIL = { reason: "理性", passion: "感情", life: "生命", mundane: "外界" };

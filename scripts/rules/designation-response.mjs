@@ -41,7 +41,8 @@ export function standInMatchesKey(condition, key, classByKey) {
  * @param {{rows?: Array<{keys?: Array<string>, tn?: ?(number|string), label?: string}>,
  *          actorSkills?: Array<{id: string, name: string, identificationKey: string,
  *                               isSubstitute?: boolean, substituteTarget?: Array<string>,
- *                               designationStandIn?: Array<{kinds?: Array<string>, condition?: string}>}>,
+ *                               designationStandIn?: Array<{kinds?: Array<string>, condition?: string,
+ *                                                           skillKeys?: Array<string>}>}>,
  *          classByKey?: Map<string, object>, checkKind?: ?string}} args
  *        checkKind=null(判定要求など種別を持たない文脈)では指定充足は並ばない
  * @returns {Array<object>} 選択肢。kind: "designated"(key/itemId/disabled) | "skill"(source=
@@ -78,7 +79,9 @@ export function buildDesignationOptions({ rows = [], actorSkills = [], classByKe
             }
             if (checkKind && (skill.designationStandIn ?? []).some(d =>
                 (d?.kinds ?? []).includes(checkKind)
-                && keys.some(k => standInMatchesKey(d?.condition ?? "", k, classByKey)))) {
+                // skillKeys: アイテムの効果で足した応じ方(指定技能の識別キーで照合)。無ければ社会の条件で照合
+                && keys.some(k => (d?.skillKeys?.length ? d.skillKeys.includes(k)
+                    : standInMatchesKey(d?.condition ?? "", k, classByKey))))) {
                 used.add(skill.id);
                 options.push({ kind: "skill", source: "standIn", rowIndex, tn, itemId: skill.id, name: skill.name });
             }

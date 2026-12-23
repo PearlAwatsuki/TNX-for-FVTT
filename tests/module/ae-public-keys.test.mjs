@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { toPublicEffectKey, toRuntimeEffectKey, actorEffectKeySuggestions } from "../../scripts/rules/ae-public-keys.mjs";
 import { parseEffectTargetKey, itemChangeTargets, resolveItemTotalPath } from "../../scripts/data/item/helpers.mjs";
-import { buildFormulaData } from "../../scripts/rules/tnx-formula.mjs";
+import { buildFormulaData, evaluateBonusRows } from "../../scripts/rules/tnx-formula.mjs";
 
 describe("AE公開キー", () => {
     it.each(["check.all", "damage.taken.S", "ignore.bs.poison", "system.ability.life", "system.control.reason", "system.partSlot.arm", "name"])("%s は既存の適用先と条件を保持する", key => {
@@ -90,5 +90,68 @@ describe("AE公開キー", () => {
         // 準備していなければ防御力は0(式が評価できなくならないように)
         const parked = { ...car, system: { ...car.system, isPrepared: false } };
         expect(buildFormulaData({ system: {}, items: [parked] }).vehicle.defence).toEqual({ S: 0, P: 0, I: 0 });
+        // スマグラー「「SF」などヴィークルの値が必要な場合、0とする」
+        expect(buildFormulaData({ system: {}, items: [parked] }).vehicle.speedFactor.value).toBe(0);
+        expect(buildFormulaData({ system: {}, items: [parked] }).vehicle.attack.value).toBe(0);
+    });
+    it("準備しているタップのサイクルを @tap.cycle で読む(ブーストコード「攻撃力に＋［準備しているタップのサイクル］」)", () => {
+        const tap = (id, cycle, isPrepared = true) => ({ id, type: "tap", system: { identificationKey: id, isPrepared, majorCategory: "tron", minorCategory: "tap",
+            cycle: { mode: "value", value: cycle, total: cycle } } });
+        expect(buildFormulaData({ system: {}, items: [tap("a", 2), tap("b", 4)] }).tap.cycle).toBe(4);
+        // 準備していなければ0
+        expect(buildFormulaData({ system: {}, items: [tap("a", 3, false)] }).tap.cycle).toBe(0);
+    });
+    it("その技能の選ぶ欄で選んだアイテムの値を @chosen.<欄>.* と読む(全弾集中「＋［選択した搭載兵器の攻撃力］」・疾き盾)", () => {
+        const gun = { id: "w1", type: "weapon", system: { identificationKey: "", attack: { value: 5, total: 6 } } };
+        const coat = { id: "r1", type: "armor", system: { identificationKey: "", defence: { S_total: 4, P_total: 7, I_total: 1 } } };
+        const skillOf = (id) => ({ id: "s1", type: "styleSkill", system: { identificationKey: "focus" },
+            flags: { "tokyo-nova-axleration": { choices: [{ key: "a", kind: "item", value: [id] }] } } });
+        const actor = { system: {}, items: [gun, coat] };
+        const d = buildFormulaData(actor, null, skillOf("w1"));
+        expect(d.chosen.a.attack.value).toBe(6);
+        // 無い値は0(武器の防御力・防具の受け値)
+        expect(d.chosen.a.defence.S).toBe(0);
+        const e = buildFormulaData(actor, null, skillOf("r1"));
+        expect(e.chosen.a.guard.value).toBe(0);
+        expect(e.chosen.a.defence.P).toBe(7);
+        // 選んでいなければ0
+        expect(buildFormulaData(actor, null, skillOf("zz")).chosen.a.attack.value).toBe(0);
+    });
+    it("選んだアイテム全部の危険値の合計を @chosen.<欄>.appearancePenaltySum と読む(即時換装「選択したアウトフィットの登場判定修正の合計」)", () => {
+        const opt = (id, mode, value, total) => ({ id, type: "weapon", system: { identificationKey: "", appearancePenalty: { mode, value, total } } });
+        const items = [opt("o1", "value", -2), opt("o2", "value", -1, -3), opt("o3", "none", 0)];
+        const skill = { id: "s1", type: "styleSkill", system: { identificationKey: "instant_rearm" },
+            flags: { "tokyo-nova-axleration": { choices: [{ key: "a", kind: "item", value: ["o1", "o2", "o3"] }] } } };
+        // 効果込みの値(total)があればそれ。「なし」は0
+        expect(buildFormulaData({ system: {}, items }, null, skill).chosen.a.appearancePenaltySum).toBe(-5);
+        skill.flags["tokyo-nova-axleration"].choices[0].value = [];
+        expect(buildFormulaData({ system: {}, items }, null, skill).chosen.a.appearancePenaltySum).toBe(0);
+    });
+    it("組み合わせた技能の修正の行の @chosen は、その行の技能の選ぶ欄を読む(全弾集中を組み合わせた攻撃のダメージ)", async () => {
+        const gun = { id: "w1", type: "weapon", system: { identificationKey: "", attack: { value: 6, total: 6 } } };
+        const focus = { id: "s1", name: "全弾集中", type: "styleSkill", system: { identificationKey: "all_rounds_focus" },
+            flags: { "tokyo-nova-axleration": { choices: [{ key: "a", kind: "item", value: ["w1"] }] } } };
+        const base = { id: "s0", name: "白兵", type: "generalSkill", system: { identificationKey: "melee" } };
+        const items = [gun, focus, base];
+        items.get = (id) => items.find(i => i.id === id);
+        const actor = { system: {}, items };
+        const rows = [{ source: "all_rounds_focus", formula: "@chosen.a.attack.value", origin: { kind: "skill", itemId: "s1" } }];
+        // Foundry の Roll の代わり(@ の参照を数に置き換えて足す)
+        vi.stubGlobal("Roll", class {
+            constructor(formula, data) {
+                this.isDeterministic = true;
+                this.formula = formula.replace(/@([a-z.0-9_-]+)/gi, (_, path) => String(path.split(".").reduce((o, k) => o?.[k], data)));
+            }
+            async evaluate() { this.total = Number(this.formula); }
+        });
+        const { total } = await evaluateBonusRows(rows, actor, null, null, null, base);
+        vi.unstubAllGlobals();
+        expect(total).toBe(6);
+    });
+    it("アウトフィットを id で @outfitId.<id>.* と読む(シンクロアタック「選択した武器の攻撃力」を、選んだ武器の今の値で)", () => {
+        const sword = { id: "w1", type: "weapon", system: { identificationKey: "", attack: { value: 5, total: 7 }, guardValue: { value: 2, total: 3 } } };
+        const d = buildFormulaData({ system: {}, items: [sword] });
+        expect(d.outfitId.w1.attack.value).toBe(7);
+        expect(d.outfitId.w1.guard.value).toBe(3);
     });
 });

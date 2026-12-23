@@ -45,6 +45,12 @@ export function buildCheckCardContext({
         skillLabel,
         typeLabel,
         cardName:   card?.name ?? "",
+        // 固定の達成値の判定(カード・能力値を使わない。銃座など)
+        isFixedCheck: result?.fixed === true,
+        // 射程を延ばす効果で延ばした射程(〈念動手〉など。延ばさなければ出さない)
+        rangeText: result?.rangeText ?? "",
+        // 制御判定に自動成功した(カードを使わない。ブラックシープなど)
+        autoSuccessText: Array.isArray(result?.autoSuccess) && result.autoSuccess.length ? result.autoSuccess.join("・") : "",
         suit,
         suitSymbol: suitSymbolOf(suit),
         abilityLabel: ABILITY_LABEL[result?.abilityKey] ?? "",

@@ -34,6 +34,9 @@ import { SystemDataModel } from "../../abstract.mjs";
 import { isAttackType, isReactionType, usesVehicle, defaultConfrontationForType } from "../../../rules/usage-types.mjs";
 import { ALL_CATEGORIES_KEY } from "../outfit-categories.mjs";
 
+/** やめた用途の欄(保存データから取り除く): 判定を修正・再判定を付与・再判定可能・ダメージを修正・ダメージを増加 */
+const RETIRED_USAGE_KEYS = ["modifyCheck", "grantRecheck", "allowRecheck", "modifyDamage", "boostDamage"];
+
 /**
  * 攻撃用途か。攻撃は行動種別タイプ(物理攻撃/精神攻撃/社会攻撃)で表す(旧 check+damageCategory は migrateData で攻撃タイプへ移行する)。
  * @param {{type?:string}} usage
@@ -95,6 +98,9 @@ export class UsageTemplate extends SystemDataModel {
                     // 「自身以外の対象に」系の効果の識別。機械的効果は自動セルフ解決の抑止
                     // (→対象選択ダイアログ)のみ。明示ターゲットは弾かない(usage-target-plan.mjs)
                     cannotTargetSelf: new fields.BooleanField({ initial: false }),
+                    // シーンにいないキャラクターも対象に選べる(〈非合法セクション〉「あなたがアドレスを知っている任意の数の
+                    // キャラクターを対象にできる」): 使うときにキャラクターの一覧から選ぶ(flow/target-resolution.mjs)
+                    targetAbsent: new fields.BooleanField({ initial: false }),
 
                     // 射程 (getSkillOptions().range 準拠)
                     range:        new fields.StringField({ initial: "blank" }),
@@ -113,6 +119,8 @@ export class UsageTemplate extends SystemDataModel {
                     // カードも出さず能力値も参照せず、この値がそのまま達成値になる(小分類「エキストラ」の
                     // アウトフィットの〈知覚〉10 等)。エキストラが行える唯一の判定形(他アクターも使用可)。
                     // null(空欄)=通常判定。
+                    // 攻撃の用途では、カードを出さずにこの達成値で攻撃する(銃座「攻撃の達成値は12」)。
+                    // 対決・リアクションはいつもどおり(カードのスートが無いので、リアクションしない相手には命中する)
                     fixedResult: new fields.NumberField({ initial: null, nullable: true, integer: true }),
 
                     // ─── 対決欄(Check_Rules「対決の解釈」) ───
@@ -221,15 +229,6 @@ export class UsageTemplate extends SystemDataModel {
                     // (OFF ならダイアログ自体を出さない)。適用=最終ダメージ 10 以上を 10 とみなす。
                     canStun: new fields.BooleanField({ initial: false }),
 
-                    // check/declaration: ダメージを修正(check では攻撃セクション
-                    // 所属＝isAttack と排他ラジオ・宣言では独立チェックボックス)。
-                    // ON の用途は判定を行わず、**アイテムロールから使用**する: 使用で「ダメージクリック
-                    // 待ち」モードに入り、ダメージ・チャットカードのダメージ(攻撃側合計)をクリックすると
-                    // 修正値(damageBonusSelf・式。増加=正/軽減=負)がそのダメージへ適用される。
-                    // 有効なのは算出後〜適用前(適用済みカードは不可)。増加技能(タイミング：ダメージ算出)は
-                    // カードが出た直後にクリックして表す(待ち受け登録方式ではない)。
-                    modifyDamage: new fields.BooleanField({ initial: false }),
-
                     // check: 判定ボーナス(達成値へ加算する式の行・全判定用途)。
                     // 各行 = { formula: 式, source: 供給元の識別キー(組み合わせスタイル技能/使用武器。空=用途) }。
                     // 供給元を持たせることで「どの能力から供給された加算か」をチャットで識別できる。
@@ -247,11 +246,6 @@ export class UsageTemplate extends SystemDataModel {
                     // 参照でき(識別キー不要)、台帳では親アイテム名で帰属する。
                     checkBonusSelf: new fields.StringField({ initial: "" }),
                     checkBonusSelfStackable: new fields.BooleanField({ initial: false }),
-
-                    // check: 再判定可能。ON の用途からの判定は、結果カードに
-                    // 「再判定(カードを出し直す)」ボタンが出る(判定値の再決定)。再判定を可能にする
-                    // 特定技能の能力の表現。判定は全て用途を経由するため、この設定で全ケースを表せる。
-                    allowRecheck: new fields.BooleanField({ initial: false }),
 
                     // check: スート変更可能。ON の用途からの判定では、
                     // 使用できないスートのカードを出したとき、スート不一致にせず使用可能なスートへ
@@ -330,6 +324,11 @@ export class UsageTemplate extends SystemDataModel {
                     // insensible=次の行動を神業以外で妨げられなくする(《不可知》)
                     miracleEffect: new fields.StringField({ initial: "" }),
 
+                    // declaration: 宣言の効果「直前の判定のカードのスートを変える」(フォーリングスター
+                    // 「判定の直後に使用することで、判定したカードを任意のスートに変更する」)。宣言すると、使った人が
+                    // 最後に行った判定の結果カードを、同じカードの数字と選んだスートで出し直す
+                    changesLastCheckSuit: new fields.BooleanField({ initial: false }),
+
                     // 修理(repair タイプ): この用途で修理できるアウトフィットの
                     // 分類キーのホワイトリスト(小分類キーまたは大分類キー=その大分類全体)。
                     // 使用→対象解決(未ターゲット=自分)→対象所持の故障アウトフィットのうち分類が
@@ -350,12 +349,6 @@ export class UsageTemplate extends SystemDataModel {
                         initial: () => [ALL_CATEGORIES_KEY],
                     }),
 
-                    // check: 再判定を付与。ON の用途は使用しても判定を行わず、
-                    // 「達成値クリック待ち」モードに入る。既存の結果カードの達成値をクリックすると、
-                    // その判定に**この用途の親技能を組み合わせた状態で**再判定が起動する
-                    // (「失敗した判定にこの技能を組み合わせてやり直す」系の能力の表現。
-                    // 発動条件(失敗時のみ・山札のみ等)は自動強制しない=卓裁定)。
-                    grantRecheck: new fields.BooleanField({ initial: false }),
 
 
                     // check/declaration: 割り込み許可を付与。
@@ -405,8 +398,8 @@ export class UsageTemplate extends SystemDataModel {
                         })
                     ),
 
-                    // attack/modifyDamage: 用途自身のダメージ修正値(専用欄・checkBonusSelf のダメージ版)。親アイテムが持つダメージ修正を入れる欄。式で @item.self を参照可・
-                    // 台帳は親名で帰属。modifyDamage ではダメージ修正値(増加=正/軽減=負)としてこの欄を使う。
+                    // attack: 用途自身のダメージ修正値(専用欄・checkBonusSelf のダメージ版)。親アイテムが持つダメージ修正を入れる欄。式で @item.self を参照可・
+                    // 台帳は親名で帰属。
                     damageBonusSelf: new fields.StringField({ initial: "" }),
                     damageBonusSelfStackable: new fields.BooleanField({ initial: false }),
 
@@ -521,9 +514,10 @@ export class UsageTemplate extends SystemDataModel {
         if (Array.isArray(source.actions)) {
             source.actions = source.actions.map(a => {
                 let migrated = a._id ? a : { ...a, _id: foundry.utils.randomID() };
-                if (migrated.grantRecheck || migrated.allowRecheck) migrated = { ...migrated, allowRecheck: false, grantRecheck: false };
-                // 旧「判定を修正」(modifyCheck)の欄は保存データから取り除く
-                if ("modifyCheck" in migrated) { const { modifyCheck: _mc, ...rest } = migrated; migrated = rest; }
+                // やめた欄(判定を修正・再判定を付与・再判定可能・ダメージを修正・ダメージを増加)は保存データから取り除く
+                for (const key of RETIRED_USAGE_KEYS) {
+                    if (key in migrated) { const { [key]: _retired, ...rest } = migrated; migrated = rest; }
+                }
                 if (typeof migrated.negateMiracle === "string") {
                     migrated = { ...migrated, negateMiracle: migrated.negateMiracle ? [migrated.negateMiracle] : [] };
                 }
@@ -537,8 +531,6 @@ export class UsageTemplate extends SystemDataModel {
                 if (migrated.type === "damageBoost" || migrated.type === "damageReduce") {
                     migrated = { ...migrated, type: "declaration" };
                 }
-                // 旧「ダメージを増加」(boostDamage)は「ダメージを修正」(modifyDamage)へ置き換える
-                if (migrated.boostDamage || migrated.modifyDamage) migrated = { ...migrated, modifyDamage: false, boostDamage: false };
                 // 旧 modification→check の変換はしない(「改造」タイプは現行のタイプで、
                 // 変換すると新規作成した改造用途がロードのたびに判定へ化ける)。
                 // NPC取得: 旧フラグ → タイプ。

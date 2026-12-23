@@ -12,7 +12,7 @@
             {{#each skillCheckContributions}}<p>判定：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}{{#if when}}、条件: {{when}}{{/if}}）</p>{{/each}}
             {{#each skillGuardContributions}}<p>受け値（パリー時のみ）：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}）</p>{{/each}}
             {{#each skillDamageContributions}}<p>ダメージ：{{label}} — {{formula}}（重複{{#if stackable}}可{{else}}不可{{/if}}、{{conditionLabel}}{{#if when}}、条件: {{when}}{{/if}}）</p>{{/each}}
-            <p>再判定：{{#if effectiveSettings.allowRecheck}}可{{else}}なし{{/if}} ／ スート変更：{{#if effectiveSettings.allowSuitChange}}可{{else}}なし{{/if}}</p>
+            <p>スート変更：{{#if effectiveSettings.allowSuitChange}}可{{else}}なし{{/if}}</p>
             <p>ヴィークル準備：{{#if effectiveSettings.requiresVehicle}}必要{{else}}不要{{/if}}</p>
             <p>自身への適用：{{#if effectiveSettings.cannotTargetSelf}}できない{{else}}できる{{/if}}</p>
             {{#if isCoveringUsage}}<p>カバーできる系統：{{coverCategoryLabel}}</p>{{/if}}
@@ -173,6 +173,14 @@
                         <input type="checkbox" name="cannotTargetSelf" {{checked usage.cannotTargetSelf}}
                                {{#unless editable}}disabled{{/unless}}>
                         <span>自身に適用できない</span>
+                    </label>
+                </div>
+                {{!-- シーンにいないキャラクターも対象に選べる(〈非合法セクション〉「アドレスを知っている任意の数のキャラクター」) --}}
+                <div class="usage-form-row usage-toggle-row">
+                    <label class="usage-toggle-inline">
+                        <input type="checkbox" name="targetAbsent" {{checked usage.targetAbsent}}
+                               {{#unless editable}}disabled{{/unless}}>
+                        <span>シーンにいないキャラクターも対象に選べる（使うときに一覧から選ぶ）</span>
                     </label>
                 </div>
                 </div>
@@ -490,6 +498,11 @@
                     </div>
                     {{/if}}
                     {{#if isPhysicalAttack}}
+                    {{!-- 決まった達成値で行なう攻撃(銃座「攻撃の達成値は12」)。攻撃力は使用武器(銃座自身)の欄 --}}
+                    <div class="usage-form-row">
+                        <label class="usage-field-label">固定達成値</label>
+                        <input type="number" name="fixedResult" value="{{usage.fixedResult}}" placeholder="空欄＝カードで判定" {{#unless editable}}disabled{{/unless}}>
+                    </div>
 
                     <div class="usage-form-row">
                         <label class="usage-field-label">使用武器</label>
@@ -667,6 +680,21 @@
                         {{/each}}
                     </select>
                 </div>
+            </fieldset>
+            {{/if}}
+
+            {{!-- 宣言タイプ: 宣言の効果。フォーリングスター=直前の判定のカードのスートを変える --}}
+            {{#if isDeclaration}}
+            <fieldset class="tnx-fieldset usage-interference-section">
+                <legend>宣言の効果</legend>
+                <div class="usage-form-row usage-toggle-row">
+                    <label class="usage-toggle-inline">
+                        <input type="checkbox" name="changesLastCheckSuit" {{checked usage.changesLastCheckSuit}}
+                               {{#unless editable}}disabled{{/unless}}>
+                        <span>直前の判定のカードのスートを変える</span>
+                    </label>
+                </div>
+                <p class="hint">宣言すると、使った人が最後に行った判定の結果カードを、同じカードの数字と選んだスートで出し直す。</p>
             </fieldset>
             {{/if}}
 

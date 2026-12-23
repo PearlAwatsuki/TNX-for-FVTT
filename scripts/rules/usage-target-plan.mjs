@@ -36,14 +36,18 @@ export function usageTargetGroup(target) {
  * @param {boolean} [p.opposed] 対決判定か(対決欄に有効行があるか)
  * @param {boolean} [p.targetedSelf] 使用者自身をターゲット(レティクル)中か
  * @param {boolean} [p.targetedOthers] 使用者以外をターゲット中か
- * @returns {{mode: "none"|"targets"|"autoSelf"|"dialog"}}
+ * @param {boolean} [p.absent] シーンにいないキャラクターも対象に選べる用途か(targetAbsent)
+ * @returns {{mode: "none"|"targets"|"autoSelf"|"dialog"|"pickActors"}}
  *   none=対象なしで進行 / targets=現在のレティクルをそのまま使う /
  *   autoSelf=自分へレティクル付与 / dialog=対象選択ダイアログ
  */
 export function planUsageTargets({
     target, cannotTargetSelf = false, opposed = false,
-    targetedSelf = false, targetedOthers = false,
+    targetedSelf = false, targetedOthers = false, absent = false,
 } = {}) {
+    // シーンにいないキャラクターも対象に選べる用途(targetAbsent・〈非合法セクション〉「アドレスを知っている任意の数の
+    // キャラクター」): 対象の値・ターゲットにかかわらず、キャラクターの一覧から選ぶ(ターゲット中の人は選んだ状態で出す)
+    if (absent) return { mode: "pickActors" };
     const group = usageTargetGroup(target);
     if (group === "none") return { mode: "none" };
 
@@ -62,4 +66,18 @@ export function planUsageTargets({
     }
     // manual(チーム/シーン/範囲等): 対決ありのみダイアログ・非対決は対象要求なし
     return { mode: opposed ? "dialog" : "none" };
+}
+
+/**
+ * シーンにいないキャラクターも対象に選べる用途(targetAbsent)で出す一覧。自分とヴィークルを除き、
+ * ターゲット中の人にはチェックを入れる。誰のアドレスを知っているかはシステムでは分からないので、使う人が選ぶ。
+ * @param {Array<{uuid:string, name:string, type:string}>} actors 候補(ワールドのキャラクター)
+ * @param {string} selfUuid 使う人
+ * @param {string[]} targetedUuids ターゲット中のキャラクター
+ * @returns {Array<{value:string, label:string, checked:boolean}>}
+ */
+export function absentTargetOptions(actors, selfUuid, targetedUuids = []) {
+    const targeted = new Set(targetedUuids ?? []);
+    return (actors ?? []).filter(a => a?.uuid && a.uuid !== selfUuid && a.type !== "vehicle")
+        .map(a => ({ value: a.uuid, label: a.name ?? "", checked: targeted.has(a.uuid) }));
 }

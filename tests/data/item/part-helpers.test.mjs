@@ -380,6 +380,14 @@ describe("matchesHostDescriptor()（装備先候補/アイテム名辞典の共�
     expect(matchesHostDescriptor(wpn(), { hostMajor: "vehicle" })).toBe(false);
   });
 
+  it("特殊弾(準備先の小分類 specialAmmo)は、射撃武器(射撃武器の欄がオン)に準備できる", () => {
+    const spec = { hostMajor: "weapon", hostMinor: "specialAmmo" };
+    expect(matchesHostDescriptor(wpn({ minorCategory: "ranged", isRangedWeapon: true }), spec)).toBe(true);
+    expect(matchesHostDescriptor(wpn({ minorCategory: "mounted", isRangedWeapon: true }), spec)).toBe(true);
+    expect(matchesHostDescriptor(wpn({ minorCategory: "melee", isMeleeWeapon: true }), spec)).toBe(false);
+    expect(matchesHostDescriptor(wpn({ minorCategory: "specialAmmo" }), spec)).toBe(false);
+  });
+
   it("小分類＋除外", () => {
     expect(matchesHostDescriptor(wpn({ minorCategory: "ranged" }), { hostMajor: "weapon", hostMinor: "ranged" })).toBe(true);
     // 除外: 搭載兵器『以外』の武器

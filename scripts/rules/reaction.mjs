@@ -37,7 +37,7 @@ const effAch = (r) => (r.established ? (Number(r.achievement) || 0) : 0);
  * @param {"reacted"|"skipped"|null} [p.selfDecision] 本人の決断(null=未決断)
  * @param {ReactionEntry[]} [p.reactions] 本人＋代理のリアクション
  * @returns {{state:"pending"|"hit"|"miss", resolution:string|null, reactionAchievement:number|null,
- *   diff:number|null, parryGuard:number, damageReduction:number, reactionEstablished:boolean}}
+ *   diff:number|null, parryGuard:number, damageReduction:number, reactionEstablished:boolean, reactionSkillKeys:string[]}}
  */
 export function resolveTargetDefense(attackAchievement, { controlValue = 0, selfDecision = null, reactions = [] } = {}) {
     const atk = Number(attackAchievement) || 0;
@@ -62,6 +62,8 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
 
     // 成立ゲート(社会軽減)=代理でも成立していれば開く
     const reactionEstablished = reactions.some(r => r.established === true);
+    // 本人のリアクションに組み合わせた技能(受けるダメージの条件 reaction.combined.*。スタントスタッフ)
+    const reactionSkillKeys = [...new Set(reactions.filter(r => r.isSelf).flatMap(r => r.skillKeys ?? []))];
 
     // 状態: いずれかの要素に止められたら miss(確定)。全要素を破っていても本人未決断なら pending
     let state;
@@ -82,6 +84,7 @@ export function resolveTargetDefense(attackAchievement, { controlValue = 0, self
         parryGuard,
         damageReduction,
         reactionEstablished,
+        reactionSkillKeys,
     };
 }
 

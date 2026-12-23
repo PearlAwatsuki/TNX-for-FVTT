@@ -121,7 +121,8 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
 
         // 判定待機状態をコンテキストに反映
         const checkCtx  = TnxCheckFlow.context;
-        const validSuits   = checkCtx?.validSuits ?? [];
+        // 効果で足したスート(エクシードジーン)のカードも出せるものとして見せる
+        const validSuits   = checkCtx ? TnxCheckFlow.validSuitsOf(checkCtx) : [];
         context.checkPending   = TnxCheckFlow.isPending;
         context.checkTrumpMode = TnxCheckFlow.trumpMode;
 
