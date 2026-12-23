@@ -53,6 +53,37 @@ describe("用途カードからのアウトフィット付与", () => {
         expect(await applyEnchantmentGrant("m", s.item.uuid, "pl")).toBe(false);
         expect(s.item.createEmbeddedDocuments).not.toHaveBeenCalled();
     });
+    describe("［故障］［破壊］の行", () => {
+        /** 武器へドロップして、書き換えた内容と、残った効果の行を返す */
+        async function drop(changes, system = { majorCategory: "weapon", minorCategory: "melee" }) {
+            const s = setup();
+            Object.assign(s.item, { id: "w", system });
+            const actor = s.item.parent = { documentName: "Actor", uuid: "Actor.target", items: [s.item], updateEmbeddedDocuments: vi.fn(async () => []) };
+            s.documents.set(actor.uuid, actor);
+            s.entry.data.system.changes = changes.map(([key, value, type = "override"]) => ({ key, type, value }));
+            expect(await applyEnchantmentGrant("m", s.item.uuid, "pl")).toBe(true);
+            return { updates: actor.updateEmbeddedDocuments.mock.calls.flatMap(([, list]) => list), left: s.item.effects.map(e => e.system.changes.map(c => c.key)) };
+        }
+        it("ドロップしたアウトフィットのフラグを入れ、効果は残さない(修理はフラグを消すだけで直る)", async () => {
+            expect(await drop([["system.isMalfunction", "true"]])).toEqual({ updates: [{ _id: "w", "system.isMalfunction": true }], left: [] });
+            expect(await drop([["system.isDestroyed", "true"]])).toEqual({ updates: [{ _id: "w", "system.isDestroyed": true }], left: [] });
+        });
+        it("ほかの行があれば、残りの行だけを効果として付ける", async () => {
+            expect(await drop([["system.isMalfunction", "true"], ["system.attack.value", "2", "add"]]))
+                .toEqual({ updates: [{ _id: "w", "system.isMalfunction": true }], left: [["system.attack.value"]] });
+        });
+        it("オフの行(「［故障］しない」)と、効果が終わるときの行は、効果として付ける", async () => {
+            expect(await drop([["system.isMalfunction", "false"], ["system.malfunctionAtEnd", "true"]]))
+                .toEqual({ updates: [], left: [["system.isMalfunction", "system.malfunctionAtEnd"]] });
+        });
+        it("故障・破壊しないサービスと、キーの条件に合わないアウトフィットのフラグは入れず、知らせる", async () => {
+            const warn = vi.fn();
+            vi.stubGlobal("ui", { notifications: { warn } });
+            expect(await drop([["system.isMalfunction", "true"]], { majorCategory: "service", minorCategory: "service" })).toEqual({ updates: [], left: [] });
+            expect(await drop([["system.isDestroyed[prepared==1]", "true"]])).toEqual({ updates: [], left: [] });
+            expect(warn.mock.calls.flat()).toEqual(["「付与」では「武器」を［故障］にできません。", "「付与」では「武器」を［破壊］にできません。"]);
+        });
+    });
     it("準備先指定は供給元の準備先へ解決する", async () => {
         const s = setup();
         s.entry.enchantment.mode = "parent";

@@ -1,5 +1,6 @@
 /** 判定確定後の一回性AE削除。パッシブや再付与された実体は触らない。 */
 import { resolveNextCheckEntry } from "../rules/next-check-expiry.mjs";
+import { outfitStatusUpdatesOnEnd } from "../rules/outfit-status-grant.mjs";
 import { runSerial } from "./serial-queue.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 
@@ -43,6 +44,9 @@ export async function expireNextCheckEffects(actor, snapshot) {
             ids.add(current.effect.id);
             groups.set(current.owner, ids);
         }
+        // 「効果が終わるときに［故障］／［破壊］」の行
+        const broken = outfitStatusUpdatesOnEnd([...groups].flatMap(([owner, ids]) => [...ids].map(id => owner.effects.get(id))), actor.items);
         for (const [owner, ids] of groups) await owner.deleteEmbeddedDocuments("ActiveEffect", [...ids]);
+        if (broken.length) await actor.updateEmbeddedDocuments("Item", broken);
     });
 }

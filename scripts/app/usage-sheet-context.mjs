@@ -29,7 +29,6 @@ import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-pa
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
-import { OUTFIT_STATUS_OPTIONS } from "../rules/outfit-status-grant.mjs";
 
 // ─── ダメージ修正の対象条件(照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
@@ -233,8 +232,6 @@ export async function prepareUsageContext(sheet, context) {
     context.showVehicleRef = usage.requiresVehicle === true;
     // 「ヴィークル準備時」トグルを判定セクションに出すか(判定を行う用途・固定値判定を除く)
     context.showRequiresVehicleToggle = context.isCheckType && !context.isFixedCheck;
-    // 相手のアウトフィットを［故障］／［破壊］にする(攻撃の用途のダメージ時)
-    context.outfitStatusOptions = OUTFIT_STATUS_OPTIONS;
     if (context.showVehicleRef) {
         const vehicles = (sheet._ownerActor?.items ?? [])
             .filter(i => i.type === "vehicle" && i.system.isPrepared);
@@ -273,8 +270,6 @@ export async function prepareUsageContext(sheet, context) {
     // アウトフィットを入手する(《タイムリー》《買収》)／次の行動を神業以外で妨げられなくする(《不可知》)／
     // 見聞きした神業のコピー(《突然変異》・コピーは宣言の効果)
     context.isMiracleDeclaration = usage.type === "miracleDeclaration";
-    // 宣言の効果(アウトフィットなどの宣言タイプ): 直前の判定のカードのスートを変える(フォーリングスター)
-    context.isDeclaration = usage.type === "declaration";
     if (context.isMiracleDeclaration) {
         const mode = usage.miracleEffect || "";
         context.miracleEffectOptions = [

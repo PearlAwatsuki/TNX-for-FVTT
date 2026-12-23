@@ -41,7 +41,7 @@ export function computeNoCardPurchase({ mundaneTotal, bountySpent, targetValue }
  * modText=「改造して入手」の改造内容表示(項目＋値・null=素の購入)。
  * @param {?{itemName?: string, modSpec?: {param: string, value: number}}} cc ctx.purchase(継続文脈)
  * @param {?{success?: boolean}} result 判定結果
- * @returns {?{itemName: string, granted: boolean, modText: ?string, addedText: string}}
+ * @returns {?{itemName: string, granted: boolean, modText: ?string}}
  */
 export function purchaseCardInfo(cc, result) {
     if (!cc) return null;
@@ -53,9 +53,7 @@ export function purchaseCardInfo(cc, result) {
             ? label
             : `${label}${v >= 0 ? `＋${v}` : `−${Math.abs(v)}`}`;
     }
-    // 購入判定の直前に使ったアイテム(大盛りなど)が足す効果
-    const addedText = (cc.addEffects ?? []).map(e => e?.name).filter(Boolean).join("、");
-    return { itemName: cc.itemName ?? "", granted: result?.success === true, modText, addedText };
+    return { itemName: cc.itemName ?? "", granted: result?.success === true, modText };
 }
 
 /** 購入不可の理由文言(ブラウザのボタン不能化と実行ガードで共用)。 */
@@ -92,32 +90,4 @@ export function preActUnavailableReason(reason) {
     if (reason === "preserveNone") return "常備化経験点が「ー」のためプレアクト購入できません";
     if (reason === "overMundane") return "購入値が外界を超えるためプレアクト購入できません";
     return purchaseUnavailableReason(reason);
-}
-
-/**
- * 購入に成功したとき、買ったアイテムに効果を足す(大盛り・特盛り・イワト盛り)。
- * 足す効果は写し(新しい id・transfer false・origin なし)としてアイテムの効果に加え、
- * アイテムの各用途の「付ける効果」に {itemId:"", effectId} を足す(用途を使ったときに一緒に付く)。
- * @param {object} itemData 入手するアイテムのデータ(toObject の形)
- * @param {object[]} addEffects 足す効果のデータ
- * @param {() => string} idFn 新しい効果の id を作る関数
- * @returns {object} 効果を足したアイテムのデータ(元のデータは変えない)
- */
-export function addPurchaseEffectsToItemData(itemData, addEffects, idFn) {
-    if (!addEffects?.length) return itemData;
-    const data = structuredClone(itemData);
-    data.effects ??= [];
-    const ids = [];
-    for (const src of addEffects) {
-        const eff = structuredClone(src);
-        eff._id = idFn();
-        eff.transfer = false;
-        eff.origin = null;
-        data.effects.push(eff);
-        ids.push(eff._id);
-    }
-    for (const action of data.system?.actions ?? []) {
-        action.effects = [...(action.effects ?? []), ...ids.map(effectId => ({ itemId: "", effectId }))];
-    }
-    return data;
 }

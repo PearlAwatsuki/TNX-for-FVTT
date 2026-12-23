@@ -29,16 +29,12 @@ export async function submitUsageForm(sheet, event, form, formData) {
         // 「ウェットの対象には効果がない」: ダメージ全体+適用効果の付与を
         // ウェットの対象に対して無効化する(適用される効果セクションのトグル)
         noEffectVsWet: raw["noEffectVsWet"] ?? (usage.noEffectVsWet === true),
-        // 相手のアウトフィットを［故障］／［破壊］にする(攻撃の用途)
-        outfitStatus: raw["outfitStatus"] ?? usage.outfitStatus ?? "",
 
         target:        raw["target"]        ?? usage.target,
         targetOther:   raw["targetOther"]   ?? usage.targetOther,
         isFixedTarget: raw["isFixedTarget"] ?? usage.isFixedTarget,
         // 自身に適用できない: 自動セルフ解決の抑止フラグ
         cannotTargetSelf: raw["cannotTargetSelf"] ?? usage.cannotTargetSelf,
-        // シーンにいないキャラクターも対象に選べる
-        targetAbsent: raw["targetAbsent"] ?? (usage.targetAbsent === true),
 
         range:        raw["range"]        ?? usage.range,
         rangeMax:     raw["rangeMax"]     ?? usage.rangeMax ?? "none",
@@ -122,7 +118,6 @@ export async function submitUsageForm(sheet, event, form, formData) {
     if (usage.type === "miracleSocial") update.socialDecide = raw["socialDecide"] ?? usage.socialDecide ?? "choose";
     // 宣言の効果
     if (usage.type === "miracleDeclaration") update.miracleEffect = raw["miracleEffect"] ?? usage.miracleEffect ?? "";
-    if (usage.type === "declaration") update.changesLastCheckSuit = raw["changesLastCheckSuit"] ?? (usage.changesLastCheckSuit === true);
     if (usage.type === "miracleDefence") {
         const prevAct = usage.defenceAction || "prevent";
         update.defenceAction = raw["defenceAction"] ?? prevAct;

@@ -1,5 +1,5 @@
 /**
- * @fileoverview 宣言の効果「直前の判定のカードのスートを変える」(用途の changesLastCheckSuit)。
+ * @fileoverview 直前の判定のカードのスートを変える宣言(「適用される効果」が check.suitChange.previous の行を持つ用途)。
  *
  * フォーリングスター「判定の直後に使用することで、判定したカードを任意のスートに変更する。1アクトに1回使用可能」。
  * 宣言すると、使った人が最後に行った判定の結果カードを探し、選んだスートで出し直す。カードの数字は出したカードのまま
@@ -13,6 +13,7 @@ import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { ListSelectionDialog } from "../ui/tnx-dialog.mjs";
+import { changesPreviousSuit } from "../rules/suit-change.mjs";
 
 const SUIT_LABELS = Object.freeze({
     spade: "♠ スペード（理性）",
@@ -86,9 +87,20 @@ async function chooseSuit(card) {
     });
 }
 
+/**
+ * 用途の「適用される効果」から、直前の判定のスートを変える効果を除いたもの(出し直しで済んでいる)。
+ * @param {?{effects:Array<object>}} payload
+ * @returns {?object} 残らなければ null
+ */
+export function withoutSuitChange(payload) {
+    const effects = (payload?.effects ?? []).filter(e => !changesPreviousSuit(e?.data?.system?.changes ?? e?.data?.changes));
+    return effects.length ? { ...payload, effects } : null;
+}
+
 async function defaultDeps() {
     // 判定の流れはこのファイルを読み込む(出し直しの判定で使う)ので、循環しないよう使うときに読む
     const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
+    const { prepareUsageEffectPayload } = await import("./usage-effects.mjs");
     return {
         chooseSuit,
         planConsumption: (actor, item, usage) => promptConsumption(actor,
@@ -96,11 +108,12 @@ async function defaultDeps() {
         applyConsumption: applyConsumptionPlan,
         notice: (reason) => TnxCheckFlow.noticeBlocked(reason),
         replayWithSuit: (message, suit) => TnxCheckFlow.replayWithSuit(message, suit),
+        otherEffects: async (actor, item, usage) => withoutSuitChange(await prepareUsageEffectPayload(actor, item, usage)),
     };
 }
 
 /**
- * 宣言の効果「直前の判定のカードのスートを変える」を使う。
+ * 直前の判定のカードのスートを変える宣言を使う。
  * 直前の判定を探す→スートを選ぶ→消費を確かめる→出し直す→消費する→アイテムのカードを出す。
  * @param {Actor} actor 使う人
  * @param {Item} item 用途を持つアイテム
@@ -120,6 +133,6 @@ export async function useLastCheckSuitChange(actor, item, usage, deps = null) {
     if (plan === null) return false;
     if (!await d.replayWithSuit(message, suit)) return false;
     await d.applyConsumption(plan);
-    await item.postDescriptionCard({ usageEffects: null });
+    await item.postDescriptionCard({ usageEffects: await d.otherEffects(actor, item, usage) });
     return true;
 }

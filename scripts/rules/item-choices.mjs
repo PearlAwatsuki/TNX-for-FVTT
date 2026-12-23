@@ -10,7 +10,7 @@
  * - まだ選んでいない欄を使う行は、効果の行に入れない(何も起きない)。
  *
  * 選ぶ時(timing): acquire＝取得時、preact＝プレアクト、use＝使うとき。
- * 選ぶもの(kind): ability(能力値)・skill(取得している技能)・item(持っているアウトフィット。値は id)・
+ * 選択する対象(kind): ability(能力値)・skill(取得している技能)・item(持っているアウトフィット。値は id)・
  * style(持っているスタイル)・suit(スート)・option(決まった選択肢)。
  */
 import { SYSTEM_ID } from "../constants.mjs";

@@ -535,6 +535,13 @@ describe("物理転送（itemChangeTargets / buildTransferredEffectData）", () 
     expect(data.flags["tokyo-nova-axleration"].stackable).toBe(true);
   });
 
+  it("［故障］［破壊］のオンの行は写さない(付けるときにフラグを入れるための行で、残る効果にはしない)。オフの行は写す", () => {
+    const keysOf = (...rows) => buildTransferredEffectData(effect(rows.map(([key, value]) => ({ key, type: "override", value }))), weapon, optionBearer)?.changes.map(c => c.key) ?? null;
+    expect(keysOf(["system.category.weapon.isMalfunction", "true"], ["system.category.weapon.isDestroyed", "true"])).toBeNull();
+    expect(keysOf(["system.category.weapon.isMalfunction", "true"], ["system.category.melee.attack", "2"])).toEqual(["system.attack"]);
+    expect(keysOf(["system.category.weapon.isMalfunction", "false"])).toEqual(["system.isMalfunction"]);
+  });
+
   it("向く変更が無ければ null", () => {
     const e = effect([{ key: "system.ability.reason.value", mode: 2, value: "1" }]);
     expect(buildTransferredEffectData(e, weapon, optionBearer)).toBeNull();
@@ -889,6 +896,20 @@ describe("使用時付与のアイテム着地（analyzeGrantLanding / itemGrant
     expect(analyzeGrantLanding([{ key: "item.buki.system.attack.value" }])).toBe("item");
     expect(analyzeGrantLanding([{ key: "check.melee" }, { key: "system.ability.reason.value" }])).toBe("actor");
     expect(analyzeGrantLanding([])).toBe("actor");
+  });
+  it("着地種別: 自分に付ける効果は、分類・識別キーで指す行だけならキャラクターへ着地し、当てはまるアイテムすべてに乗る(ゾーンキャッスル・ターボユニット)", () => {
+    const zone = [{ key: "system.category.melee.hack" }, { key: "system.category.bodyArmor.hack" }];
+    expect(analyzeGrantLanding(zone, items, { self: true })).toBe("actor");
+    expect(analyzeGrantLanding(zone, items)).toBe("item");
+    expect(analyzeGrantLanding([{ key: "system.attack.value" }], items, { self: true })).toBe("item");
+  });
+  it("着地種別: 効果が終わるときに［故障］［破壊］にする行は、アイテムを選ばせない(id で指した行)", () => {
+    expect(analyzeGrantLanding([{ key: "item.#w1.system.malfunctionAtEnd" }], items)).toBe("actor");
+  });
+  it("候補: 分類で指す行の条件(準備しているか・この攻撃に使った武器か)でも絞る", () => {
+    const prepared = [{ ...weapon, system: { ...weapon.system, isPrepared: true } }, weapon2];
+    expect(itemGrantCandidates(prepared, [{ key: "system.category.weapon.attack[prepared==1]" }]).map(i => i.id)).toEqual(["w1"]);
+    expect(itemGrantCandidates(prepared, [{ key: "system.category.weapon.attack[used==1]" }], { usedIds: ["w2"] }).map(i => i.id)).toEqual(["w2"]);
   });
   it("着地種別: 【CSカレント】・【AR】のキーはキャラクターへ着地する(用途で付ける1カットの上書き)", () => {
     expect(analyzeGrantLanding([{ key: "system.combatSpeed.current" }])).toBe("actor");

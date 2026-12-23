@@ -173,6 +173,10 @@ const SOURCE_CONDITION = { path: "source", yes: "乗せる先が、この効果�
 /** 乗せる先が、この効果を持つアイテムとコンバインしているか(自身を含む。マイティシルエット「コンバイン後の防具」) */
 const COMBINE_CONDITION = { path: "combine", yes: "乗せる先が、この効果を持つアイテムとコンバインしている(自身を含む)", no: "乗せる先が、この効果を持つアイテムとコンバインしていない" };
 
+/** 効果を付けるときに決まる、乗せる先の条件(強装弾「この弾を使用した武器」・〈粉砕剣〉「攻撃に使用した武器」) */
+const PARENT_CONDITION = { path: "parent", yes: "乗せる先が、この効果を持つオプションの準備先(付けるときに決まる)", no: "乗せる先が、この効果を持つオプションの準備先でない(付けるときに決まる)" };
+const USED_CONDITION = { path: "used", yes: "乗せる先が、効果を付けるカードの攻撃に使った武器(付けるときに決まる)", no: "乗せる先が、効果を付けるカードの攻撃に使った武器でない(付けるときに決まる)" };
+
 /** 識別キーで指す判定・攻撃の条件。catalog のどの一覧から識別キーを出すか。on が "item" のものは値を変えるアイテムの条件 */
 const KEYED_CONDITIONS = [
   // 付けるときに山札から1枚引く効果(ニンギョウ焼き)の行: 引いたカードのスート(rules/drawn-card.mjs)
@@ -323,7 +327,7 @@ export function conditionSuggestions(input, catalog = {}) {
   if (!kind) {
     for (const [path, label] of ITEM_VALUE_CONDITIONS) push(`${path}>=1`, `アイテムの${label}が1以上(数と比べ方は書き換えて使う)`);
     for (const c of ITEM_TARGET_CONDITIONS) pushEach(c);
-    if (/^(system\.category\.|item\.)/.test(toRuntimeEffectKey(base.trim()))) { pushEach(SOURCE_CONDITION); pushEach(COMBINE_CONDITION); }
+    if (/^(system\.category\.|item\.)/.test(toRuntimeEffectKey(base.trim()))) for (const c of [SOURCE_CONDITION, COMBINE_CONDITION, PARENT_CONDITION, USED_CONDITION]) pushEach(c);
   }
   for (const c of CONTEXT_CONDITIONS) if (onKind(c.on)) pushEach(c);
   for (const c of STATE_CONDITIONS) pushEach(c);

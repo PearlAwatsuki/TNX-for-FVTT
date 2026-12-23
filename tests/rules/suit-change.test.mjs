@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canChangeSuit } from "../../scripts/rules/suit-change.mjs";
+import { canChangeSuit, changesPreviousSuit } from "../../scripts/rules/suit-change.mjs";
 
 const item = (id, uses) => ({ documentName: "Item", id, system: { uses } });
 const buff = (bearer, { active = true, key = "system.check.suitChange" } = {}) => ({
@@ -33,5 +33,13 @@ describe("スートの変更に条件を読ませ、制御判定でも使える�
         const normal = [b("system.check.suitChange")];
         expect(canChangeSuit(normal, { control: true })).toBe(false);
         expect(canChangeSuit(normal)).toBe(true);
+    });
+    it("check.suitChange.previous(直前の判定のスートを変える。フォーリングスター)は、宣言が読むだけで、これから行う判定には効かない", () => {
+        const previous = b("system.check.suitChange.previous");
+        expect(canChangeSuit([previous])).toBe(false);
+        expect(canChangeSuit([previous], { control: true })).toBe(false);
+        expect(changesPreviousSuit(previous.changes)).toBe(true);
+        expect(changesPreviousSuit([{ key: "system.check.suitChange" }, { key: "system.check.all" }])).toBe(false);
+        expect(changesPreviousSuit(null)).toBe(false);
     });
 });

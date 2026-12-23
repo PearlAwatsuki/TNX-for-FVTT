@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import {
     decidePurchasePath, computeNoCardPurchase, purchaseCardInfo, purchaseUnavailableReason,
-    decidePreActPurchase, preActUnavailableReason, addPurchaseEffectsToItemData,
+    decidePreActPurchase, preActUnavailableReason,
 } from "../../scripts/rules/purchase.mjs";
 
 describe("decidePurchasePath()（購入経路の3分岐）", () => {
@@ -65,14 +65,14 @@ describe("purchaseCardInfo()（結果カードの購入ブロック）", () => {
 
     it("成功で granted・アイテム名を運ぶ(素の購入は modText なし)", () => {
         expect(purchaseCardInfo({ itemName: "ポケットロン" }, { success: true }))
-            .toEqual({ itemName: "ポケットロン", granted: true, modText: null, addedText: "" });
+            .toEqual({ itemName: "ポケットロン", granted: true, modText: null });
         expect(purchaseCardInfo({ itemName: "ポケットロン" }, { success: false }))
-            .toEqual({ itemName: "ポケットロン", granted: false, modText: null, addedText: "" });
+            .toEqual({ itemName: "ポケットロン", granted: false, modText: null });
     });
 
     it("「改造して入手」は改造内容を modText で運ぶ", () => {
         expect(purchaseCardInfo({ itemName: "刀", modSpec: { param: "hide", value: 2 } }, { success: true }))
-            .toEqual({ itemName: "刀", granted: true, modText: "隠匿値＋2", addedText: "" });
+            .toEqual({ itemName: "刀", granted: true, modText: "隠匿値＋2" });
         expect(purchaseCardInfo({ itemName: "住処", modSpec: { param: "appearance", value: -1 } }, { success: true }).modText)
             .toBe("登場判定目標値−1");
     });
@@ -125,31 +125,5 @@ describe("purchaseUnavailableReason()（不能化の理由文言）", () => {
         expect(purchaseUnavailableReason("reference")).toContain("解説参照");
         expect(purchaseUnavailableReason("none")).toContain("設定されていない");
         expect(purchaseUnavailableReason("reference")).not.toEqual(purchaseUnavailableReason("none"));
-    });
-});
-
-describe("購入に成功したとき、買ったアイテムに効果を足す(大盛り・特盛り・イワト盛り)", () => {
-    const food = () => ({ name: "ドラゴンステーキ", effects: [{ _id: "own", name: "ドラゴンステーキ", transfer: false }],
-        system: { actions: [{ _id: "u1", type: "declaration", effects: [{ itemId: "", effectId: "own" }] }] } });
-    const extra = { _id: "src", name: "大盛り（アクトの間、受ける精神ダメージ－1）", transfer: true, origin: "x",
-        flags: { "tokyo-nova-axleration": { grantTarget: "self", tnxDuration: "act" } }, system: { changes: [{ key: "system.damage.taken.mental", value: "-1" }] } };
-    it("効果をアイテムに写し、アイテムの用途で付ける効果に加える(使ったときに一緒に付く)", () => {
-        let n = 0;
-        const out = addPurchaseEffectsToItemData(food(), [extra], () => `new${++n}`);
-        expect(out.effects.map(e => e._id)).toEqual(["own", "new1"]);
-        expect(out.effects[1]).toMatchObject({ name: extra.name, transfer: false, origin: null });
-        expect(out.system.actions[0].effects).toEqual([{ itemId: "", effectId: "own" }, { itemId: "", effectId: "new1" }]);
-    });
-    it("足す効果が無ければそのまま", () => {
-        const data = food();
-        expect(addPurchaseEffectsToItemData(data, [], () => "x")).toEqual(data);
-    });
-});
-
-describe("purchaseCardInfo() の足す効果", () => {
-    it("足す効果の名前を並べる(無ければ空)", () => {
-        expect(purchaseCardInfo({ itemName: "ドラゴンステーキ", addEffects: [{ name: "大盛り（アクトの間、受ける精神ダメージ－1）" }] }, { success: true }).addedText)
-            .toBe("大盛り（アクトの間、受ける精神ダメージ－1）");
-        expect(purchaseCardInfo({ itemName: "ドラゴンステーキ" }, { success: true }).addedText).toBe("");
     });
 });

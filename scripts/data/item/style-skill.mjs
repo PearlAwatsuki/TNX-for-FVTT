@@ -104,6 +104,10 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // 自身に適用できない(「あなた以外の対象」「あなたは対象にできない」): 用途の同名の欄と同じ意味。
       // 用途か、参加した技能のどれかが持っていれば有効(usage-skill-sync.mjs)
       cannotTargetSelf: new fields.BooleanField({ initial: false }),
+      // シーンにいないキャラクターも対象に選べる(〈非合法セクション〉「あなたがアドレスを知っている任意の数の
+      // キャラクターを対象にできる」): 使うときにキャラクターの一覧から選ぶ(flow/target-resolution.mjs)。
+      // 参加した技能のどれかが持っていれば有効(usage-skill-sync.mjs)
+      targetAbsent: new fields.BooleanField({ initial: false }),
       // 無視する指定技能(識別キー): 用途の同名の欄と同じ意味(〈ガンフー〉「この〈射撃〉判定には
       // 「技能：〈白兵〉」のスタイル技能を組み合わせ可能」など)。用途の一覧と参加した技能の一覧を合わせて効く
       // (skill-chain-resolution.mjs の comboIgnoreKeys)

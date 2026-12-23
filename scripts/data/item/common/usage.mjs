@@ -98,9 +98,6 @@ export class UsageTemplate extends SystemDataModel {
                     // 「自身以外の対象に」系の効果の識別。機械的効果は自動セルフ解決の抑止
                     // (→対象選択ダイアログ)のみ。明示ターゲットは弾かない(usage-target-plan.mjs)
                     cannotTargetSelf: new fields.BooleanField({ initial: false }),
-                    // シーンにいないキャラクターも対象に選べる(〈非合法セクション〉「あなたがアドレスを知っている任意の数の
-                    // キャラクターを対象にできる」): 使うときにキャラクターの一覧から選ぶ(flow/target-resolution.mjs)
-                    targetAbsent: new fields.BooleanField({ initial: false }),
 
                     // 射程 (getSkillOptions().range 準拠)
                     range:        new fields.StringField({ initial: "blank" }),
@@ -307,7 +304,7 @@ export class UsageTemplate extends SystemDataModel {
                     // 即死: 系統(肉体=《死の舞踏》《とどめの一撃》／精神=《神の御言葉》／トループの壊滅=
                     // 《天変地異》《突破》)。肉体・精神は終端状態(完全死亡/精神崩壊)か任意ダメージ(チャートの
                     // 値)を使用時に選び、対象がトループならその1グループが壊滅する(人数 0)。
-                    // 「トループの壊滅」は**トループ級しか対象にならない**系統で、結果は壊滅のみ(選ぶものが
+                    // 「トループの壊滅」は**トループ級しか対象にならない**系統で、結果は壊滅のみ(選択肢が
                     // 無いので結果の選択も出ない)。効果文「この効果で、キャストやゲストに直接ダメージを
                     // 与えることはできない」のとおり、キャスト/ゲストの行は効果なしで終わる。
                     // 社会戦: 結果の決め方。choose=使用者がチャートの行(抹殺含む)を選ぶ(《制裁》)／
@@ -323,11 +320,6 @@ export class UsageTemplate extends SystemDataModel {
                     // acquireOutfit=アウトフィットを入手する・常備化できない(《タイムリー》《買収》)／
                     // insensible=次の行動を神業以外で妨げられなくする(《不可知》)
                     miracleEffect: new fields.StringField({ initial: "" }),
-
-                    // declaration: 宣言の効果「直前の判定のカードのスートを変える」(フォーリングスター
-                    // 「判定の直後に使用することで、判定したカードを任意のスートに変更する」)。宣言すると、使った人が
-                    // 最後に行った判定の結果カードを、同じカードの数字と選んだスートで出し直す
-                    changesLastCheckSuit: new fields.BooleanField({ initial: false }),
 
                     // 修理(repair タイプ): この用途で修理できるアウトフィットの
                     // 分類キーのホワイトリスト(小分類キーまたは大分類キー=その大分類全体)。
@@ -426,11 +418,6 @@ export class UsageTemplate extends SystemDataModel {
                     // 対象に対してこの用途のダメージ全体を 0 にし(内訳に注記)、適用効果の付与も
                     // 行わない。判定・対決そのものはブロックしない(判定は常に行える一般規範)。
                     noEffectVsWet: new fields.BooleanField({ initial: false }),
-
-                    // attack: 相手のアウトフィットを［故障］／［破壊］にする。
-                    // ""=なし / "malfunction" / "destroy"。ダメージのカードの「効果を適用」で、相手ごとに
-                    // アウトフィットを複数選ぶ(rules/outfit-status-grant.mjs)
-                    outfitStatus: new fields.StringField({ initial: "" }),
 
                     // ※旧 damageCategory(攻撃系統)は攻撃タイプへ移行する(migrateData)。
                     //   系統はタイプが持つ(attackCategoryOf)。

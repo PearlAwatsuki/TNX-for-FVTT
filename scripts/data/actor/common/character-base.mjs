@@ -18,7 +18,7 @@ import { AttributesTemplate } from "./attributes.mjs";
 import { ActorBaseTemplate } from "./actor-base.mjs";
 import { UsageTemplate } from "../../item/common/usage.mjs";
 import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDisplayTotal, isActorInStartedCombat } from "../../helpers.mjs";
-import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue } from "../../item/helpers.mjs";
+import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue, turnsOutfitStatusOn } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
 import { planActorPartUnits } from "../../../rules/part-units.mjs";
 import { computeUsesMaxTotalForActor, clampUsesMaxTotalForActor } from "../../item/uses.mjs";
@@ -266,7 +266,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotSources = [];
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "movementStages", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue",
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue",
       "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageAsCondition", "damageBounty", "damageTakenOption",
       "damageAsItem", "grantWith", "grantWithItem"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
@@ -336,7 +336,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       // 特性フラグ: 着地が <フラグ>Total ならオン/オフの上書き。値は真偽として解釈し、
       // モード不問で常に上書き(数値評価・式は通さない)。解釈不能な値は無視
       if (!app.isString && AE_FLAG_TOTAL_PATHS.has(app.totalPath)) {
-        const b = parseBooleanFlagValue(app.change.value);
+        // ［故障］［破壊］のオンの行は、効果を付けるときにフラグを入れるための行なので、ここでは効かせない
+        const b = turnsOutfitStatusOn(app.totalPath, app.change.value) ? null : parseBooleanFlagValue(app.change.value);
         if (b !== null) { app.isBoolean = true; app.value = b; stringApps.push(app); }
         continue;
       }

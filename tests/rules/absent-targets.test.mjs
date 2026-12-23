@@ -4,7 +4,7 @@ import "../setup.mjs";
 // 〈非合法セクション〉「［対象の数×5］点の報酬点を消費する。あなたがアドレスを知っている任意の数のキャラクターを対象にできる」
 const { planUsageTargets, absentTargetOptions } = await import("../../scripts/rules/usage-target-plan.mjs");
 
-describe("シーンにいないキャラクターも対象に選べる用途(targetAbsent)", () => {
+describe("シーンにいないキャラクターも対象に選べる技能(targetAbsent)", () => {
     it("対象の値やターゲットにかかわらず、一覧から選ぶ", () => {
         expect(planUsageTargets({ target: "explanation", absent: true })).toEqual({ mode: "pickActors" });
         expect(planUsageTargets({ target: "explanation", absent: true, targetedOthers: true })).toEqual({ mode: "pickActors" });

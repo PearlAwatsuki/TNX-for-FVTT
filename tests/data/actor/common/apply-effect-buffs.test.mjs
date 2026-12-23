@@ -485,3 +485,29 @@ describe("部位スロットを増やした効果は、増やしたアイテム�
     expect(run([item]).partSlotSources).toEqual([]);
   });
 });
+
+describe("［故障］［破壊］の行", () => {
+  const SYS = "tokyo-nova-axleration";
+  /** フラグ(isMalfunction)と、効果の行の値で、実効の［故障］がどうなるか */
+  function malfunctionAfter(flag, effect) {
+    const weapon = weaponMock([effect]);
+    Object.assign(weapon.system, { majorCategory: "weapon", minorCategory: "melee", isMalfunction: flag, isMalfunctionTotal: flag, isDestroyed: false, isDestroyedTotal: false });
+    runBuffs([weapon]);
+    return [weapon.system.isMalfunctionTotal, weapon.system.isDestroyedTotal];
+  }
+  const rows = (key, value) => [{ key, type: "override", value }];
+
+  const enchantment = (flags) => ({ type: "enchantment", transfer: false, flags: { [SYS]: flags } });
+  it.each([
+    ["アウトフィットに直接置いた効果", {}, "system.isMalfunction"],
+    ["カードからアウトフィットに付けた効果", enchantment({ grantedFrom: "Item.o.ActiveEffect.e" }), "system.isMalfunction"],
+    ["分類の行から写した効果", { transfer: false, flags: { [SYS]: { transferredFrom: "Item.o.ActiveEffect.e" } } }, "system.isMalfunction"],
+    ["［破壊］", {}, "system.isDestroyed"],
+  ])("オンの行が残っていても［故障］［破壊］にはならない。状態はアウトフィットのフラグだけが持つ(%s)", (_name, extra, key) => {
+    expect(malfunctionAfter(false, effectMock({ ...extra, changes: rows(key, "true") }))).toEqual([false, false]);
+  });
+  it("オフの行(「［故障］しない」)は、効いている間だけフラグを打ち消す", () => {
+    expect(malfunctionAfter(true, effectMock({ changes: rows("system.isMalfunction", "false") }))).toEqual([false, false]);
+    expect(malfunctionAfter(true, effectMock({ changes: rows("system.isMalfunction", "false"), disabled: true }))).toEqual([true, false]);
+  });
+});

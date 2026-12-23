@@ -277,7 +277,7 @@ async function afterDamageSkill(message, cc, result, actor, cardName) {
         if (!formula) continue;
         const value = (await evaluateSelfBonus(formula, actor, result, null, skill, null, {}))?.value ?? 0;
         if (!(value > 0)) continue;
-        const damageRoll = selfDamageRollFlag({ actor, value, category: skill.system.selfDamageCategory || "physical", by: skill.name });
+        const damageRoll = selfDamageRollFlag({ actor, value, by: skill.name });
         await ChatMessage.create({
             content: await foundry.applications.handlebars.renderTemplate("systems/tokyo-nova-axleration/templates/chat/damage-card.hbs",
                 { categoryLabel: { physical: "肉体", mental: "精神", social: "社会" }[damageRoll.category] }),

@@ -39,7 +39,7 @@ import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/
 import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
-import { movementStagesFromAchievement, applyMovementStageBonus } from "../rules/vehicle-move.mjs";
+import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { USAGE_TYPE_LABELS, USAGE_TYPE_DEFS, attackCategoryOf, usageDisplayName, effectiveBaseSkillId,
     defaultConfrontationForType } from "../rules/usage-types.mjs";
@@ -654,10 +654,8 @@ export function renderAttackCard(message, html) {
         const totalRow = html.querySelector(".tnx-card__section .tnx-card__field--total");
         if (totalRow) {
             const failedState = ["fumble", "miss", "failed"].includes(f.state);
-            // 移動の距離に足す段階(Bウィドウ。上限まで)
-            const stages = failedState ? 0 : applyMovementStageBonus(movementStagesFromAchievement(Number(f.achievement) || 0), f.movement.stageBonuses);
-            const bonusBy = (f.movement.stageBonuses ?? []).map(b => b.name).filter(Boolean).join("・");
-            totalRow.after(cardField("移動", `${stages}<span class="tnx-card__field-unit"> 段階${bonusBy ? `（${foundry.utils.escapeHTML(bonusBy)}で＋）` : ""}</span>`,
+            const stages = failedState ? 0 : movementStagesFromAchievement(Number(f.achievement) || 0);
+            totalRow.after(cardField("移動", `${stages}<span class="tnx-card__field-unit"> 段階</span>`,
                 { modifier: "tnx-card__field--total", valueModifier: "tnx-card__field-value--total" }));
         }
     }

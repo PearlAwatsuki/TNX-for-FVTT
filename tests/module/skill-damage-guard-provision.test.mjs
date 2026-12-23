@@ -181,6 +181,14 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         }
         expect(StyleSkillDataModel.defineSchema().cannotTargetSelf.options.initial).toBe(false);
     });
+    it("シーンにいないキャラクターも対象に選べる: 技能の設定で、組み合わせた技能のどれかが持っていれば有効(用途は持たない)", () => {
+        const absent = skill({ targetAbsent: true });
+        for (const type of ["check", "declaration"]) {
+            expect(resolveUsageSettings(usage({ type }), base, () => absent).effective.targetAbsent).toBe(true);
+            expect(resolveUsageSettings(usage({ type }), base, () => skill()).effective.targetAbsent).toBe(false);
+        }
+        expect(StyleSkillDataModel.defineSchema().targetAbsent.options.initial).toBe(false);
+    });
     it("カバーできる系統: 参加した技能すべてで可の系統だけ(技能の初期値は3系統とも可)", () => {
         const mentalOnly = skill({ coverCategories: categories(["mental"]) });
         expect(resolveUsageSettings(usage({ type: "covering" }), base, () => mentalOnly).effective.coverCategories)

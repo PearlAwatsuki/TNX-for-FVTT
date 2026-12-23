@@ -247,7 +247,8 @@ export const AE_FLAG_PARAMS = Object.freeze([
   "isFullAuto", "isLaser", "isFleshChange",
   // アウトフィット共通
   "isMutantOrgan", "isShiki", "noPrepareRequired", "isConsumption",
-  // 故障/破壊(使用不可状態・AE で付与/解除可能。サービス大分類は免疫=isOutfit* ヘルパーで無効化)
+  // 故障/破壊(使用不可状態。サービス大分類は免疫=isOutfit* ヘルパーで無効化)。オンの行は効果を付けるときに
+  // フラグを入れるだけで着地しない(turnsOutfitStatusOn)。着地するのはオフの行(「［故障］しない」)だけ
   "isMalfunction", "isDestroyed",
   // 技能(共通)
   "usesBounty",
@@ -260,6 +261,25 @@ export const AE_FLAG_PARAMS = Object.freeze([
   //   チェーン再解決の設計が要る(config 書き手は base を読み、実行時解決は実効を読む必要がある)。
   //   実効読みへの一括掃引が構造的に安全でないため、このレジストリには含めない。
 ]);
+
+/**
+ * ［故障］／［破壊］をオンにする行か。効果を付けるときにアウトフィットのフラグを入れるための行
+ * (rules/outfit-status-grant.mjs)なので、残っている効果の行としては効かせない。状態はアウトフィットのフラグだけが持ち、
+ * 修理・アクト終了・シートの切り替えは、フラグを消すだけで直る。オフの行(「［故障］しない」)は、
+ * 効いている間だけフラグを打ち消すふつうの行。
+ * @param {string} path アイテムのパラメータ(実効綴りも可)
+ * @param {*} value 行の値
+ * @returns {boolean}
+ */
+export function turnsOutfitStatusOn(path, value) {
+  return ["isMalfunction", "isDestroyed"].includes(String(path ?? "").replace(/Total$/, "")) && parseBooleanFlagValue(value) === true;
+}
+
+/**
+ * 効果が終わるときに、アウトフィットを［故障］／［破壊］にする行のパラメータ。アイテムの値を変える行ではなく、
+ * 効果が終わるときにだけ読む(rules/outfit-status-grant.mjs の planOutfitStatusAtEnd)。
+ */
+export const OUTFIT_STATUS_AT_END_PARAMS = Object.freeze(["malfunctionAtEnd", "destroyedAtEnd"]);
 
 /** フラグの素パス → 実効パス(`suits.spade`→`suits.spadeTotal`・`isFullAuto`→`isFullAutoTotal`)。 */
 export function flagTotalPath(path) {
@@ -2113,7 +2133,7 @@ export function itemKindLabel(item) {
 }
 
 export function itemChangeTargets(parsed, item) {
-  if (!parsed?.path) return false;
+  if (!parsed?.path || OUTFIT_STATUS_AT_END_PARAMS.includes(parsed.path)) return false;
   if (parsed.scope === "skill") {
     if (parsed.capability && !["generalSkill", "styleSkill"].includes(item.type)) return false;
     // item.#<id>: その id のアイテム(選択の欄で選んだアウトフィット。愛車「選択したヴィークルの制」)
@@ -2147,6 +2167,42 @@ function combinedWithBearer(targetItem, bearer) {
   const combiner = bearer?.actor?.items?.get?.(group);
   if (bearer?.actor && combiner?.system?.isCombineActive !== true) return false;
   return targetItem?.id === bearer.id || targetItem?.system?.combineGroupId === group;
+}
+
+/**
+ * 乗せる先の条件のうち、効果を付けるときに分かることと比べるもの。
+ * - source: 乗せる先が、効果を持つアイテム自身
+ * - parent: 乗せる先が、効果を持つオプションの準備先(強装弾「この弾を使用した武器は［故障］する」)
+ * - combine: 乗せる先が、効果を持つアイテムとコンバインしている(自身を含む)
+ * - used: 乗せる先が、効果を付けるカードの攻撃に使った武器(〈粉砕剣〉「攻撃に使用した武器は［故障］する」)
+ * @param {string} path
+ * @param {object} item 乗せる先
+ * @param {{sourceItem?:?object, usedIds?:string[]}} context
+ * @returns {number|undefined} この語でなければ undefined
+ */
+function landingConditionValue(path, item, { sourceItem = null, usedIds = [] } = {}) {
+  if (path === "source") return !!sourceItem && item?.id === sourceItem.id ? 1 : 0;
+  if (path === "parent") return !!sourceItem?.system?.parentItemId && item?.id === sourceItem.system.parentItemId ? 1 : 0;
+  if (path === "combine") return combinedWithBearer(item, sourceItem) ? 1 : 0;
+  if (path === "used") return usedIds.includes(item?.id) ? 1 : 0;
+  return undefined;
+}
+
+/**
+ * 乗せる先のアイテムが、キーの条件に合うか。
+ * @param {object} item 乗せる先
+ * @param {Array<{path:string, op:string, value:number}>} conditions
+ * @param {{sourceItem?:?object, usedIds?:string[]}} [context] 効果を持つアイテム・攻撃に使った武器
+ * @returns {boolean}
+ */
+export function itemMeetsLandingConditions(item, conditions, context = {}) {
+  const rest = [];
+  for (const cond of (conditions ?? [])) {
+    const value = landingConditionValue(cond.path, item, context);
+    if (value === undefined) rest.push(cond);
+    else if (!compareCondition(value, cond.op, cond.value)) return false;
+  }
+  return evalEffectConditions(item?.system ?? {}, rest);
 }
 
 /**
@@ -2206,26 +2262,12 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       // 準備先転送・選択先転送・置き換えた部位への転送は素のキーのみ(混在非対応)。partAdd(system.part.<キー>)と name も素のキー形
       if (!["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
     } else if (!itemChangeTargets(parsed, targetItem)) continue;
-    // キーの条件は写した先のキーに残し、乗せる先の値で毎回見る。source(乗せる先が効果を持つアイテム
-    // 自身か)・combine(乗せる先が効果を持つアイテムとコンバインしているか。自身を含む)だけは、
-    // 効果を持つアイテムと比べるので、ここで見て写した先には残さない
-    const kept = [];
-    let sourceMet = true;
-    for (const raw of String(c.key ?? "").match(/\[([^\]]*)\]/)?.[1]?.split(";") ?? []) {
-      const text = raw.trim();
-      if (!text) continue;
-      const [cond] = parseEffectConditions(text);
-      if (cond?.path === "source") {
-        if (!compareCondition(targetItem.id === bearer?.id ? 1 : 0, cond.op, cond.value)) sourceMet = false;
-        continue;
-      }
-      if (cond?.path === "combine") {
-        if (!compareCondition(combinedWithBearer(targetItem, bearer) ? 1 : 0, cond.op, cond.value)) sourceMet = false;
-        continue;
-      }
-      kept.push(text);
-    }
-    if (!sourceMet) continue;
+    // ［故障］［破壊］のオンの行は、付けるときにフラグを入れるための行なので、写す効果には入れない
+    if (turnsOutfitStatusOn(parsed.path, c.value)) continue;
+    // キーの条件は写した先のキーに残し、乗せる先の値で毎回見る。効果を持つアイテムと比べる条件
+    // (source・parent・combine)は、ここで見て写した先には残さない
+    const kept = splitLandingConditions(c.key, targetItem, { sourceItem: bearer });
+    if (!kept) continue;
     const suffix = kept.length ? `[${kept.join(";")}]` : "";
     // 名前装飾はドキュメント直下の `name` へ。それ以外は素の system.<パス>
     changes.push({ ...c, key: `${(parsed.scope === "itemName" || parsed.path === "name") ? "name" : `system.${parsed.path}`}${suffix}` });
@@ -2248,6 +2290,48 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       ...((srcFlags.effectId || effect.id) ? { effectId: srcFlags.effectId || effect.id } : {}),
     } },
   };
+}
+
+/**
+ * キーの条件を、付けるときに分かること(source・parent・combine・used)と、乗せる先の値で毎回見るものに分け、
+ * 前者を確かめる。
+ * @param {string} key
+ * @param {object} item 乗せる先
+ * @param {{sourceItem?:?object, usedIds?:string[]}} context
+ * @returns {?string[]} 残す条件の文字列。確かめた条件に合わなければ null
+ */
+function splitLandingConditions(key, item, context) {
+  const kept = [];
+  for (const raw of String(key ?? "").match(/\[([^\]]*)\]/)?.[1]?.split(";") ?? []) {
+    const text = raw.trim();
+    if (!text) continue;
+    const [cond] = parseEffectConditions(text);
+    const value = cond ? landingConditionValue(cond.path, item, context) : undefined;
+    if (value === undefined) { kept.push(text); continue; }
+    if (!compareCondition(value, cond.op, cond.value)) return null;
+  }
+  return kept;
+}
+
+/**
+ * 分類・識別キーで指す行のうち、付けるときに分かる条件(source・parent・combine・used)を持つものを、
+ * 当てはまるアイテムを id で指す行(item.#<id>)に直す。キャラクターに付けた効果には、効果の元のアイテムも
+ * 攻撃に使った武器も残らないので、付けるときに決める。ほかの条件はキーに残す。
+ * @param {Array<object>} changes
+ * @param {Iterable<object>} items 付ける先のアイテム
+ * @param {{sourceItem?:?object, usedIds?:string[]}} context
+ * @returns {Array<object>}
+ */
+export function resolveLandingRows(changes, items, context = {}) {
+  return (changes ?? []).flatMap(c => {
+    const parsed = parseEffectTargetKey(c?.key);
+    if (!["skill", "category"].includes(parsed?.scope)
+      || !parsed.conditions?.some(cond => landingConditionValue(cond.path, null, {}) !== undefined)) return [c];
+    return [...(items ?? [])].filter(i => itemChangeTargets(parsed, i)).flatMap(i => {
+      const kept = splitLandingConditions(c.key, i, context);
+      return kept ? [{ ...c, key: `item.#${i.id}.system.${parsed.path}${kept.length ? `[${kept.join(";")}]` : ""}` }] : [];
+    });
+  });
 }
 
 /**
@@ -2548,17 +2632,21 @@ export function isActorFieldSelfKey(parsed) {
  * 使用時付与のペイロードの着地種別を changes から導く。
  * アイテム狙いキー(素の system.<パス>/分類/識別キー)が1つでもあれば**アイテム着地**で、
  * アクター向けの変更は落ちる(混在は非対応)。それ以外は**アクター着地**。
+ * 自分に付ける効果(代償効果)の分類・識別キーの行は、自分の持ち物のうち当てはまるものすべてに効くので、
+ * アクターへ着地させる(付いた効果から、当てはまるアイテムへ写る。ゾーンキャッスル・ターボユニット)。
  * @param {Array<object>} changes AE の changes
+ * @param {?Iterable<object>} [items] 付ける先のアイテム
+ * @param {{self?:boolean}} [options] self=使った人が自分に付ける効果
  * @returns {"item"|"actor"}
  */
-export function analyzeGrantLanding(changes, items = null) {
+export function analyzeGrantLanding(changes, items = null, { self = false } = {}) {
   for (const c of (changes ?? [])) {
     const p = parseEffectTargetKey(c?.key);
-    if (!p) continue;
+    if (!p || OUTFIT_STATUS_AT_END_PARAMS.includes(p.path)) continue;
     // 素のパラメータキー=「乗っているアイテム自身」。付与では付与先を選ばせる。
     // 【CSカレント】・【AR】のキーはキャラクターへ着地する
     if (p.scope === "self" && !isActorFieldSelfKey(p)) return "item";
-    if ((p.scope === "skill" || p.scope === "category") && grantTargetsOutfit(p, items)) return "item";
+    if (!self && (p.scope === "skill" || p.scope === "category") && grantTargetsOutfit(p, items)) return "item";
   }
   return "actor";
 }
@@ -2583,13 +2671,14 @@ function grantTargetsOutfit(parsed, items) {
 
 /**
  * アイテム着地ペイロードの付与先候補を絞り込む。
- * - 識別キー/分類(疑似分類含む)の変更があればそれで絞る(全変更に合致するアイテムのみ)
+ * - 識別キー/分類(疑似分類含む)の変更があればそれで絞る(全変更と、その条件に合致するアイテムのみ)
  * - 素のパラメータキーだけなら既定は**全アウトフィット**。対象パラメータを持たないアイテムは除く
  * @param {Iterable<Item>} items 付与先アクターの所持アイテム
  * @param {Array<object>} changes ペイロードの changes
+ * @param {{sourceItem?:?object, usedIds?:string[]}} [context] 効果を持つアイテム・攻撃に使った武器(キーの条件)
  * @returns {Item[]}
  */
-export function itemGrantCandidates(items, changes) {
+export function itemGrantCandidates(items, changes, context = {}) {
   const selectors = [];
   const paramHeads = [];
   for (const c of (changes ?? [])) {
@@ -2602,7 +2691,7 @@ export function itemGrantCandidates(items, changes) {
   const out = [];
   for (const item of (items ?? [])) {
     if (selectors.length) {
-      if (!selectors.every(p => itemChangeTargets(p, item))) continue;
+      if (!selectors.every(p => itemChangeTargets(p, item) && itemMeetsLandingConditions(item, p.conditions, context))) continue;
     } else if (!OUTFIT_TYPES.has(item.type)) continue;
     if (!paramHeads.every(head => item.system?.[head] !== undefined)) continue;
     out.push(item);
@@ -2707,8 +2796,9 @@ export function parseEffectTargetKey(key) {
     // (用途の適用効果で対象へ付与=他者バフ)。判定バフと同じ実行時系統=値バフ適用からは除外。
     // 無印「判定」の機構のため制御判定には効かない(判定フロー側でゲート)
     // check.suitChange.control＝制御判定でだけスートを変えられる(奇跡の生還「制御判定のカードのスートを変更」)
+    // check.suitChange.previous＝直前の判定のスートを変えて出し直す。宣言の用途の「適用される効果」に入れる(フォーリングスター)
     if (x === "suitChange") {
-      return { scope: "suitChange", conditions, control: segs[2] === "control" };
+      return { scope: "suitChange", conditions, control: segs[2] === "control", previous: segs[2] === "previous" };
     }
     // 判定が成立するスートを足す: check.extraSuit＝値のスート(エクシードジーン「その判定は、選択したスートでも成立」)。
     // 条件はその判定の文脈で見る(style.hiruko＝ヒルコのスタイル技能を組み合わせた判定)
@@ -2957,11 +3047,6 @@ export function parseEffectTargetKey(key) {
   }
   // npcAcquire.heads=<足す数>: 取得したトループ・エニグマの人数・エニグマポイントに足す(幽鬼の灯火)
   if (ns === "npcAcquire" && after[0] === "heads" && after.length === 1) return { scope: "npcAcquireHeads", conditions };
-  // movement.stagesUpTo.<上限>=<足す段階>: 移動の距離に段階を足す。上限までしか足さない(Bウィドウ)
-  if (ns === "movement" && after[0] === "stagesUpTo") {
-    const max = Number(after[1]);
-    return after.length === 2 && Number.isInteger(max) && max > 0 ? { scope: "movementStages", max, conditions } : null;
-  }
   if (ns === "grant" && (after[0] === "with" || after[0] === "withItem")) {
     const onDamage = after[after.length - 1] === "onDamage";
     const body = onDamage ? after.slice(1, -1) : after.slice(1);

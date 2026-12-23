@@ -15,6 +15,7 @@
             <p>スート変更：{{#if effectiveSettings.allowSuitChange}}可{{else}}なし{{/if}}</p>
             <p>ヴィークル準備：{{#if effectiveSettings.requiresVehicle}}必要{{else}}不要{{/if}}</p>
             <p>自身への適用：{{#if effectiveSettings.cannotTargetSelf}}できない{{else}}できる{{/if}}</p>
+            {{#if effectiveSettings.targetAbsent}}<p>対象：シーンにいないキャラクターも選べる（使うときに一覧から選ぶ）</p>{{/if}}
             {{#if isCoveringUsage}}<p>カバーできる系統：{{coverCategoryLabel}}</p>{{/if}}
             {{#if npcAcquireLabel}}<p>NPC取得：{{npcAcquireLabel}}</p>{{/if}}
             {{#if isReactionUsage}}<p>対決不可へのリアクション：{{#if effectiveSettings.ignoresUnopposable}}可{{else}}なし{{/if}}</p>{{/if}}
@@ -173,14 +174,6 @@
                         <input type="checkbox" name="cannotTargetSelf" {{checked usage.cannotTargetSelf}}
                                {{#unless editable}}disabled{{/unless}}>
                         <span>自身に適用できない</span>
-                    </label>
-                </div>
-                {{!-- シーンにいないキャラクターも対象に選べる(〈非合法セクション〉「アドレスを知っている任意の数のキャラクター」) --}}
-                <div class="usage-form-row usage-toggle-row">
-                    <label class="usage-toggle-inline">
-                        <input type="checkbox" name="targetAbsent" {{checked usage.targetAbsent}}
-                               {{#unless editable}}disabled{{/unless}}>
-                        <span>シーンにいないキャラクターも対象に選べる（使うときに一覧から選ぶ）</span>
                     </label>
                 </div>
                 </div>
@@ -683,21 +676,6 @@
             </fieldset>
             {{/if}}
 
-            {{!-- 宣言タイプ: 宣言の効果。フォーリングスター=直前の判定のカードのスートを変える --}}
-            {{#if isDeclaration}}
-            <fieldset class="tnx-fieldset usage-interference-section">
-                <legend>宣言の効果</legend>
-                <div class="usage-form-row usage-toggle-row">
-                    <label class="usage-toggle-inline">
-                        <input type="checkbox" name="changesLastCheckSuit" {{checked usage.changesLastCheckSuit}}
-                               {{#unless editable}}disabled{{/unless}}>
-                        <span>直前の判定のカードのスートを変える</span>
-                    </label>
-                </div>
-                <p class="hint">宣言すると、使った人が最後に行った判定の結果カードを、同じカードの数字と選んだスートで出し直す。</p>
-            </fieldset>
-            {{/if}}
-
             {{!-- 即死タイプ(神業専用): 系統。終端状態(完全死亡/精神崩壊)か任意ダメージは使用時に選ぶ --}}
             {{#if isMiracleKill}}
             <fieldset class="tnx-fieldset usage-kill-section">
@@ -870,13 +848,6 @@
             {{#if isAttack}}
             <fieldset class="tnx-fieldset usage-effects-section">
                 <legend>適用される効果（ダメージ時）</legend>
-                {{!-- 相手のアウトフィットを［故障］／［破壊］にする: ダメージのカードの「効果を適用」で選ぶ --}}
-                <div class="usage-form-row">
-                    <label>相手のアウトフィット</label>
-                    <select name="outfitStatus" {{#unless editable}}disabled{{/unless}}>
-                        {{selectOptions outfitStatusOptions selected=usage.outfitStatus}}
-                    </select>
-                </div>
                 <div class="usage-effect-list">
                     {{#each addedDamageEffects}}
                     <div class="usage-skill-ref-row">

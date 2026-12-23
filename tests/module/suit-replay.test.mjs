@@ -156,13 +156,14 @@ describe("フォーリングスターを宣言する", () => {
         vi.stubGlobal("game", { messages: { contents: messages, get: id => messages.find(m => m.id === id) } });
         const actor = { id: "a", name: "キャスト" };
         const item = { id: "fs", name: "フォーリングスター", postDescriptionCard: vi.fn() };
-        const usage = { _id: "u", type: "declaration", changesLastCheckSuit: true, consumeTargets: [{ type: "item", itemId: "", resource: "uses", amount: 1 }] };
+        const usage = { _id: "u", type: "declaration", consumeTargets: [{ type: "item", itemId: "", resource: "uses", amount: 1 }] };
         const deps = {
             chooseSuit: vi.fn().mockResolvedValue("spade"),
             planConsumption: vi.fn().mockResolvedValue([{ itemId: "fs", kind: "uses", amount: 1 }]),
             applyConsumption: vi.fn().mockResolvedValue(),
             notice: vi.fn().mockResolvedValue(),
             replayWithSuit: vi.fn().mockResolvedValue(true),
+            otherEffects: vi.fn().mockResolvedValue(null),
         };
         return { actor, item, usage, deps };
     }
@@ -174,6 +175,18 @@ describe("フォーリングスターを宣言する", () => {
         expect(deps.replayWithSuit).toHaveBeenCalledWith(message, "spade");
         expect(deps.applyConsumption).toHaveBeenCalled();
         expect(item.postDescriptionCard).toHaveBeenCalled();
+    });
+    it("同じ用途にほかの効果もあれば、出し直したあとに出すカードに載せる(スートを変える効果は載せない)", async () => {
+        const { actor, item, usage, deps } = fixture([checkMessage("m", "a")]);
+        const other = { effects: [{ name: "ほかの効果" }], targets: [], sourceActorUuid: "Actor.a" };
+        deps.otherEffects.mockResolvedValue(other);
+        await replay.useLastCheckSuitChange(actor, item, usage, deps);
+        expect(item.postDescriptionCard).toHaveBeenCalledWith({ usageEffects: other });
+        const row = (key) => ({ data: { system: { changes: [{ key }] } } });
+        const suit = { name: "スート", ...row("system.check.suitChange.previous") }, bonus = { name: "ほか", ...row("system.check.all") };
+        expect(replay.withoutSuitChange({ effects: [suit, bonus], targets: [] })).toEqual({ effects: [bonus], targets: [] });
+        expect(replay.withoutSuitChange({ effects: [suit], targets: [] })).toBeNull();
+        expect(replay.withoutSuitChange(null)).toBeNull();
     });
     it("出し直せないときは、理由を出して止め、何も消費しない", async () => {
         const { actor, item, usage, deps } = fixture([]);
@@ -213,16 +226,49 @@ describe("出し直しの置き換え", () => {
         expect(data).not.toHaveProperty(`flags.${S}.checkRecheck.rechecked`);
         expect(data[`flags.${S}.checkRecheck.playedCard`]).toEqual(pc);
     });
+
+    // カードの「再判定」の札は、カードを出し直した結果にだけ付ける
+    it.each([
+        ["スートを変えただけ", { suitReplay: true, rechecked: false }, false],
+        ["再判定したあとでスートを変えた", { suitReplay: true, rechecked: true }, true],
+        ["再判定した", { suitReplay: false, rechecked: false }, true],
+    ])("カードの「再判定」の札: %s", async (_label, { suitReplay, rechecked }, expected) => {
+        const { TnxSocketHandler } = await import("../../scripts/core/tnx-socket-handler.mjs");
+        vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockResolvedValue();
+        vi.spyOn(Flow, "_rerunContinuation").mockResolvedValue();
+        vi.spyOn(Flow, "_resolveReactionEffects").mockResolvedValue();
+        const previous = foundry.applications.handlebars;
+        const renderTemplate = vi.fn().mockResolvedValue("new");
+        foundry.applications.handlebars = { renderTemplate };
+        try {
+            for (const attack of [null, { isAttack: true, category: "physical", damageType: "I", confrontation: [{ value: "dodge" }] }]) {
+                const message = checkMessage("m", "a", { rechecked });
+                if (attack) message.flags.attackCheck = { state: "miss", targets: [] };
+                vi.stubGlobal("game", { user: { isGM: true }, messages: Object.assign(new Map([["m", message]]), { filter: () => [] }), actors: new Map() });
+                renderTemplate.mockClear();
+                await Flow._applyRecheckReplacement({ ctx: { recheckMessageId: "m", actorId: "a", targetValue: 10, type: "skillCheck",
+                    ...(suitReplay ? { suitReplay: { suit: "spade", card: played() }, playedCard: played() } : {}), ...(attack ? { attack } : {}) },
+                    suit: "spade", cardCheckValue: 7, result: { achievement: 12, success: true } });
+                const contexts = renderTemplate.mock.calls.map(c => c[1]).filter(c => "isRecheck" in c);
+                expect(contexts.map(c => c.isRecheck)).toEqual([expected]);
+            }
+        } finally { foundry.applications.handlebars = previous; }
+    });
 });
 
 describe("宣言の用途から使う", () => {
-    it("「直前の判定のカードのスートを変える」の宣言は、対象を決めずに出し直しへ進む(判定が無ければ理由を出して止める)", async () => {
+    const suitEffect = (key) => ({ id: "e", name: "直前の判定のスートを変える", uuid: "Item.fs.ActiveEffect.e", flags: {},
+        toObject: () => ({ _id: "e", name: "直前の判定のスートを変える", system: { changes: [{ key, type: "override", value: "1" }] }, flags: {} }) });
+    const star = (key = "system.check.suitChange.previous") => ({ id: "fs", name: "フォーリングスター",
+        effects: { get: (id) => (id === "e" ? suitEffect(key) : null) }, postDescriptionCard: vi.fn() });
+
+    it("適用される効果が check.suitChange.previous の行を持つ宣言は、対象を決めずに出し直しへ進む(判定が無ければ理由を出して止める)", async () => {
         const { useDeclarationUsage } = await import("../../scripts/flow/item-activation.mjs");
         vi.stubGlobal("game", { messages: { contents: [] }, user: { targets: new Set() } });
         const notice = vi.spyOn(Flow, "noticeBlocked").mockResolvedValue();
-        const item = { id: "fs", name: "フォーリングスター", postDescriptionCard: vi.fn() };
-        const usage = { _id: "u", type: "declaration", changesLastCheckSuit: true, consumeTargets: [] };
-        expect(await useDeclarationUsage({ id: "a" }, item, usage)).toBe(false);
+        const item = star();
+        const usage = { _id: "u", type: "declaration", effects: [{ itemId: "", effectId: "e" }], consumeTargets: [] };
+        expect(await useDeclarationUsage({ id: "a", items: new Map() }, item, usage)).toBe(false);
         expect(notice).toHaveBeenCalledWith("スートを変える判定が見つかりません。");
         expect(item.postDescriptionCard).not.toHaveBeenCalled();
     });

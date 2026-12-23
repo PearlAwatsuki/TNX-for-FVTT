@@ -14,23 +14,25 @@ const usage = (type, refs = []) => ({ _id: "u1", settingsVersion: 1, type, execu
 const getter = items => id => items.find(i => i.id === id) ?? null;
 
 describe("技能・武器の欄から行を集める", () => {
-    it("攻撃の用途では、参加した技能の3つの欄が行になる(@item.self は識別キーへ)", () => {
-        const crush = skill("a", { opposingParryGuardBonus: "-(@item.self.system.level*2)", opposingDodgeBonus: "-3",
-            targetDefenceBonus: "-5", targetDefenceVehicleOnly: true });
+    it("攻撃の用途では、参加した技能の2つの欄が行になる(@item.self は識別キーへ)", () => {
+        const crush = skill("a", { opposingParryGuardBonus: "-(@item.self.system.level*2)", targetDefenceBonus: "-5" });
         const parent = skill("p");
         const eff = resolveUsageSettings(usage("physicalAttack", ["a"]), parent, getter([crush])).effective;
         expect(eff.opposingParryGuardBonuses).toEqual([expect.objectContaining({ label: "技能a", formula: "-(@item.key_a.system.level*2)" })]);
+        expect(eff.targetDefenceBonuses).toEqual([expect.objectContaining({ formula: "-5", vehicleOnly: false })]);
+    });
+    it("使用武器の3つの欄も行になる(防御力はヴィークルの防御力だけにもできる)", () => {
+        const weapon = { id: "w", name: "試験の槍", type: "weapon", system: { identificationKey: "spear", opposingParryGuardBonus: "-2",
+            opposingDodgeBonus: "-3", targetDefenceBonus: "-5", targetDefenceVehicleOnly: true } };
+        const eff = resolveUsageSettings(usage("physicalAttack"), skill("p"), getter([]), { weapons: [weapon] }).effective;
+        expect(eff.opposingParryGuardBonuses).toEqual([expect.objectContaining({ label: "試験の槍", formula: "-2" })]);
         expect(eff.opposingDodgeBonuses).toEqual([expect.objectContaining({ formula: "-3" })]);
         expect(eff.targetDefenceBonuses).toEqual([expect.objectContaining({ formula: "-5", vehicleOnly: true })]);
     });
-    it("使用武器の欄も行になる", () => {
-        const weapon = { id: "w", name: "試験の槍", type: "weapon", system: { identificationKey: "spear", opposingParryGuardBonus: "-2" } };
-        const eff = resolveUsageSettings(usage("physicalAttack"), skill("p"), getter([]), { weapons: [weapon] }).effective;
-        expect(eff.opposingParryGuardBonuses).toEqual([expect.objectContaining({ label: "試験の槍", formula: "-2" })]);
-    });
     it("攻撃でない用途では行にならない", () => {
-        const crush = skill("a", { opposingParryGuardBonus: "-4", opposingDodgeBonus: "-3", targetDefenceBonus: "-5" });
-        const eff = resolveUsageSettings(usage("check", ["a"]), skill("p"), getter([crush])).effective;
+        const crush = skill("a", { opposingParryGuardBonus: "-4", targetDefenceBonus: "-5" });
+        const spear = { id: "w", name: "試験の槍", type: "weapon", system: { identificationKey: "spear", opposingDodgeBonus: "-3" } };
+        const eff = resolveUsageSettings(usage("check", ["a"]), skill("p"), getter([crush]), { weapons: [spear] }).effective;
         expect(eff.opposingParryGuardBonuses ?? []).toEqual([]);
         expect(eff.opposingDodgeBonuses ?? []).toEqual([]);
         expect(eff.targetDefenceBonuses ?? []).toEqual([]);

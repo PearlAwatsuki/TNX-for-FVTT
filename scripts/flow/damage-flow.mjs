@@ -59,6 +59,7 @@ import { currentTargetRefs } from "./target-resolution.mjs";
 import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.mjs";
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
+import { outfitStatusUpdatesOnEnd } from "../rules/outfit-status-grant.mjs";
 import { findUsageById } from "../core/usage-derivation.mjs";
 import { damageRollHandling, targetAsCondition, asConditionEffectData, asConditionLabel, asConditionText, damageTakenOptions, applyTakenOption, damageTakenExpiryIds,
     damageOverrideTotals } from "../rules/damage-handling.mjs";
@@ -274,8 +275,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
     const dataEntries = (attackEffects?.effects ?? []).filter(e => e?.data);
     const carriedEntries = hitTargets.length ? splitEffectsByTiming(dataEntries).damage : dataEntries;
     let usageEffects = null;
-    // 相手のアウトフィットを［故障］／［破壊］にする設定も、ダメージのカードで適用する
-    if (attackEffects && (carriedEntries.length || attackEffects.outfitStatus)) {
+    if (attackEffects && carriedEntries.length) {
         usageEffects = { ...attackEffects, effects: carriedEntries };
     }
 
@@ -1572,7 +1572,9 @@ async function openMitigationDialog(message, applyCategory = null) {
 async function expireDamageTakenEffects(actor, category) {
     if (!actor?.isOwner) return;
     const ids = damageTakenExpiryIds(actor.effects ?? [], category);
+    const broken = outfitStatusUpdatesOnEnd(ids.map(id => actor.effects.get(id)), actor.items);
     if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+    if (broken.length) await actor.updateEmbeddedDocuments("Item", broken);
 }
 
 /** 〈営業〉の報酬点のカード(攻撃した人が「受け取る」を押す)。 */

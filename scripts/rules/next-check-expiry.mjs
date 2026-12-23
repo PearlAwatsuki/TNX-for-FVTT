@@ -1,7 +1,7 @@
 /** 判定1回持続の対象を開始時に固定し、確定時に条件を照合する。 */
 import { reactionCheckTypes } from "./action-qualifications.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
-import { checkChangeMatches, parseEffectTargetKey, nextCheckConditionsMet, conditionTextMet } from "../data/item/helpers.mjs";
+import { checkChangeMatches, parseEffectTargetKey, nextCheckConditionsMet } from "../data/item/helpers.mjs";
 
 const flagsOf = effect => effect.flags?.[SYSTEM_ID] ?? {};
 const sourceOf = effect => effect.toObject ? effect.toObject() : structuredClone(effect);
@@ -91,28 +91,4 @@ export function matchNextCheckEffects(actor, entries, criteria, context = null) 
                 : ["cardValue", "extraSuit", "checkTargetValue"].includes(target.scope)
                     ? criteria.type !== "control" : checkChangeMatches(change.key, criteria))));
     });
-}
-
-/**
- * この判定で消えた「次の判定まで」の効果のうち、購入したアイテムに効果を足すもの(大盛り・特盛り・イワト盛り)。
- * 印 flags.purchaseAddsEffect = 元のアイテム(効果を付けたアイテム)にある、足す効果の id。
- * 印 flags.purchaseAddsWhen = 足す条件(キーの [ ] の中と同じ書き方。例 purchase.cat.food==1)。無ければいつも足す。
- * @param {Actor} actor
- * @param {Array<object>} entries matchNextCheckEffects の結果
- * @param {?object} context この判定の文脈(purchaseItem など)
- * @returns {Array<object>} 足す効果のデータ
- */
-export function purchaseAddEffects(actor, entries, context) {
-    const out = [];
-    for (const entry of entries ?? []) {
-        const current = resolveNextCheckEntry(actor, entry);
-        if (!current) continue;
-        const flags = flagsOf(current.effect);
-        if (!flags.purchaseAddsEffect) continue;
-        if (flags.purchaseAddsWhen && !conditionTextMet(flags.purchaseAddsWhen, { bearer: actor }, context)) continue;
-        const itemId = entry.itemId || /\.Item\.([^.]+)\.ActiveEffect\./.exec(flags.grantedFrom ?? "")?.[1];
-        const source = itemId ? actor?.items?.get(itemId)?.effects?.get(flags.purchaseAddsEffect) : null;
-        if (source) out.push(sourceOf(source));
-    }
-    return out;
 }

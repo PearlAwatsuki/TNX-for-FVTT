@@ -112,7 +112,7 @@ export async function useMiracleDamage(actor, item, usage, { asOther = null } = 
     const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });
     if (plan === null) return false;
-    // 系統「トループの壊滅」は結果が壊滅しかない=選ぶものが無いので結果の選択を出さない
+    // 系統「トループの壊滅」は結果が壊滅しかない=選択肢が無いので結果の選択を出さない
     const result = category === "troop"
         ? { kind: "terminal" }
         : await promptMiracleDamageResult(item, usage, category, refs);

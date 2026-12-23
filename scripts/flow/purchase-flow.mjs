@@ -20,7 +20,7 @@
 
 import {
     decidePurchasePath, computeNoCardPurchase, purchaseUnavailableReason,
-    decidePreActPurchase, preActUnavailableReason, addPurchaseEffectsToItemData,
+    decidePreActPurchase, preActUnavailableReason,
 } from "../rules/purchase.mjs";
 import { availableBounty, spendBounty } from "./bounty-spending.mjs";
 import { usageDisplayName } from "../rules/usage-types.mjs";
@@ -313,7 +313,7 @@ export async function resolvePurchaseFromCheck(cc, result) {
     if (result?.success !== true) return;
     const actor = game.actors.get(cc?.actorId);
     if (!actor) return;
-    const created = await grantPurchasedItem(actor, cc.uuid, cc.modSpec ?? null, { addEffects: cc.addEffects ?? [] });
+    const created = await grantPurchasedItem(actor, cc.uuid, cc.modSpec ?? null);
     if (created) ui.notifications.info(`${actor.name} は「${created.name}」を入手した。`);
 }
 
@@ -324,11 +324,10 @@ export async function resolvePurchaseFromCheck(cc, result) {
  * @param {Actor} actor 付与先
  * @param {string} uuid 辞典アイテムの uuid(live 解決)
  * @param {?object} modSpec 「改造して入手」の改造指定(null なら素の複製)
- * @param {{preAct?: boolean, addEffects?: object[]}} [opts] preAct=true でプレアクト購入として付与。
- *   addEffects=買ったアイテムに足す効果(大盛りなど。用途を使ったときに一緒に付く)
+ * @param {{preAct?: boolean}} [opts] preAct=true でプレアクト購入として付与。
  * @returns {Promise<?Item>}
  */
-export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct = false, addEffects = [] } = {}) {
+export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct = false } = {}) {
     const doc = await fromUuid(uuid).catch(() => null);
     if (!doc) {
         ui.notifications.warn("購入対象の辞典アイテムを解決できず、付与できませんでした。");
@@ -345,8 +344,7 @@ export async function grantPurchasedItem(actor, uuid, modSpec = null, { preAct =
         const rows = Array.isArray(data.system.modifications) ? data.system.modifications : [];
         data.system.modifications = [...rows, { param: modSpec.param, value: modSpec.value ?? 0, note: modSpec.note ?? "" }];
     }
-    const withAdded = addPurchaseEffectsToItemData(data, addEffects, () => foundry.utils.randomID());
-    const [created] = await actor.createEmbeddedDocuments("Item", [withAdded]);
+    const [created] = await actor.createEmbeddedDocuments("Item", [data]);
     return created ?? null;
 }
 

@@ -24,7 +24,8 @@ import { useRepair } from "./repair-flow.mjs";
 import { buildUsageCheckContext, resolveUsageSkillSet } from "./usage-check-context.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { useAttack, useOpposedCheck, completeReactionFromCheck } from "./attack-flow.mjs";
-import { prepareUsageEffectPayload } from "./usage-effects.mjs";
+import { prepareUsageEffectPayload, resolveUsageEffectData } from "./usage-effects.mjs";
+import { changesPreviousSuit } from "../rules/suit-change.mjs";
 import { useMiracleWithoutUsage, postMiracleCard, resolveMiracleRewrite, useMiracleDamage, useMiracleDestroy, resolveMiracleCopyFromLog } from "./miracle-flow.mjs";
 import { withDefaultMiracleConsumption, withoutConsumption } from "../rules/miracle.mjs";
 import { isAttackUsage } from "../data/item/common/usage.mjs";
@@ -111,7 +112,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
-    // 使うときに選ぶもの(強化「能力値ひとつを選択する」・刃研石「白兵武器ひとつ」)。用途を使う前に尋ね、
+    // 使うときの選択項目(強化「能力値ひとつを選択する」・刃研石「白兵武器ひとつ」)。用途を使う前に尋ね、
     // 選んだ値で効果の行を書き換えてから進む(rules/item-choices.mjs)
     if (!(await ensureUseChoices(item))) return false;
 
@@ -512,9 +513,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
  * 適用効果があればカード末尾に「効果を適用」ボタンが注入される。
  */
 export async function useDeclarationUsage(actor, item, usage, { asOther = null } = {}) {
-    // 宣言の効果「直前の判定のカードのスートを変える」(フォーリングスター): 使った人の直前の判定を出し直す。
-    // 対象は決めない。消費は出し直しが済んでから
-    if (usage?.changesLastCheckSuit === true) return useLastCheckSuitChange(actor, item, usage);
+    // 直前の判定のスートを変える効果(check.suitChange.previous。フォーリングスター)を適用する宣言: 使った人の
+    // 直前の判定を出し直す。対象は決めない。消費は出し直しが済んでから
+    if (resolveUsageEffectData(actor, item, usage).some(e => changesPreviousSuit(e.data.system?.changes ?? e.data.changes)))
+        return useLastCheckSuitChange(actor, item, usage);
     // 対象解決: 宣言も判定系と同じ決定表駆動の対象解決を通す(自身/単体の
     // 自動セルフ等)。レティクル頼みにしない=対象=自身の宣言がノーターゲットで
     // 「対象なし」になるのを避ける。キャンセルは中止(消費より前に置く)

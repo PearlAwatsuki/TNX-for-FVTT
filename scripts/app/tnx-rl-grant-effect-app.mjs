@@ -12,8 +12,7 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import { bindTargetPicker } from "../ui/target-picker.mjs";
 import { buildConditionGrantData, rlConditionChoices } from "../rules/rl-grant.mjs";
-import { buildGrantedEffectData, buildGrantedEffectDataFrom } from "../flow/usage-effects.mjs";
-import { applyGrantReplacement } from "../rules/grant-replacement.mjs";
+import { buildGrantedEffectData, buildGrantedEffectDataFrom, grantUsageEffect } from "../flow/usage-effects.mjs";
 import { listEffectGrantPresets, presetLabel, effectPresetIsEmpty } from "../session/request-presets.mjs";
 import { buildEffectSourceGroups, parseEffectSourceKey, describeEffectData } from "../rules/effect-source.mjs";
 import { conditionStatusLabels } from "../rules/conditions.mjs";
@@ -222,13 +221,21 @@ export class TnxRlGrantEffectApp extends HandlebarsApplicationMixin(ApplicationV
             }
         }
 
+        let granted = 0;
         for (const t of targets) {
             const actor = await fromUuid(t.uuid);
             if (!actor) continue;
-            // 置き換え: 使用者=効果の供給元アイテムの所持者・対象=付与先。判定を経由しないため判定結果は無い
-            await actor.createEmbeddedDocuments("ActiveEffect", [foundry.utils.deepClone(applyGrantReplacement(data, { targetActor: actor }))]);
+            if (grantKind === "condition") {
+                await actor.createEmbeddedDocuments("ActiveEffect", [foundry.utils.deepClone(data)]);
+                granted++;
+                continue;
+            }
+            // 効果は、カードの「効果を適用」と同じ付け方をする(アイテムの値を変える行はアイテムを選んで付け、
+            // ［故障］［破壊］の行はアウトフィットのフラグを入れる)。使用者=効果の供給元アイテムの所持者・判定結果は無い
+            const entry = { name: data.name, data, self: data.flags?.[SYSTEM_ID]?.grantTarget === "self" };
+            if (await grantUsageEffect(actor, entry) === true) granted++;
         }
-        ui.notifications.info(`「${data.name}」を${targets.length}体に付与しました。`);
+        if (granted) ui.notifications.info(`「${data.name}」を${granted}体に付与しました。`);
     }
 }
 

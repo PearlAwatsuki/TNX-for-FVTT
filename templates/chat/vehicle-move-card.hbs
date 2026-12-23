@@ -17,7 +17,7 @@
             {{> tnxCardField label="使用ヴィークル" value=vehicleName}}
             {{> tnxCardField label="達成値" value=result.achievement fieldClass="tnx-card__field--total" valueClass="tnx-card__field-value--total"}}
             {{!-- 段階数=主情報を達成値の直下に強調表示(式は出さない) --}}
-            {{#> tnxCardRow label="移動" rowClass="tnx-card__field--total" rowValueClass="tnx-card__field-value--total"}}{{stages}}<span class="tnx-card__field-unit"> 段階{{#if stageBonusText}}（{{stageBonusText}}で＋）{{/if}}</span>{{/tnxCardRow}}
+            {{#> tnxCardRow label="移動" rowClass="tnx-card__field--total" rowValueClass="tnx-card__field-value--total"}}{{stages}}<span class="tnx-card__field-unit"> 段階</span>{{/tnxCardRow}}
         </div>
         {{!-- 達成値10未満=0段階はその時点で移動失敗・1段階以上は移動成功 --}}
         {{#if stages}}

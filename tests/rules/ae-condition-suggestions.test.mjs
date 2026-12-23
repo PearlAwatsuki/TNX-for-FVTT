@@ -219,6 +219,10 @@ describe("乗せる先のアイテムの条件の候補(分類などで乗せる
         // コンバインの相手(マイティシルエット)
         expect(values("system.category.outfit.controlMod[")).toContain("system.category.outfit.controlMod[combine==1]");
         expect(values("system.controlMod[")).not.toContain("system.controlMod[combine==1]");
+        // 付けるときに決まる条件: この攻撃に使った武器(〈粉砕剣〉)・元のオプションの準備先(強装弾)
+        expect(values("system.category.weapon.malfunctionAtEnd[")).toContain("system.category.weapon.malfunctionAtEnd[used==1]");
+        expect(values("system.category.weapon.malfunctionAtEnd[")).toContain("system.category.weapon.malfunctionAtEnd[parent==1]");
+        expect(values("system.controlMod[")).not.toContain("system.controlMod[used==1]");
     });
     it("分類と部位は、入口を出し、打ち始めたら一覧から出す", () => {
         expect(values("system.category.armor.defence.S[")).toContain("system.category.armor.defence.S[cat.");

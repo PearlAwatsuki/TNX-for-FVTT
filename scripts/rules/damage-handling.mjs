@@ -186,11 +186,12 @@ export function cardSwapChoices(f) {
 
 /**
  * 〈カミカゼ〉の、自分に与えるダメージのカード(軽減、減少できない)。
- * @param {{actor:{uuid:string,name:string}, value:number, category:string, by:string}} args
+ * 肉体ダメージで、ダメージ種別 X(防御力なし)。
+ * @param {{actor:{uuid:string,name:string}, value:number, by:string}} args
  */
-export function selfDamageRollFlag({ actor, value, category = "physical", by = "" }) {
-    const flag = buildRlDamageRollFlag({ targets: [{ uuid: actor.uuid, name: actor.name }], category, value,
-        damageType: category === "physical" ? "X" : "", note: by ? `〈${by}〉` : "" });
+export function selfDamageRollFlag({ actor, value, by = "" }) {
+    const flag = buildRlDamageRollFlag({ targets: [{ uuid: actor.uuid, name: actor.name }], category: "physical", value,
+        damageType: "X", note: by ? `〈${by}〉` : "" });
     return { ...flag, noReduction: { by } };
 }
 

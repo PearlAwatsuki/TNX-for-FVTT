@@ -200,6 +200,8 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     effective.ignoresUnopposable = local.ignoresUnopposable === true || settings.some(s => s.data.ignoresUnopposable === true);
     // 自身に適用できない: 対象の制限なので、タイプによらず用途か参加した技能のどれかが持っていれば有効
     effective.cannotTargetSelf = local.cannotTargetSelf === true || skills.some(item => item.system?.cannotTargetSelf === true);
+    // シーンにいないキャラクターも対象に選べる: 技能だけが持つ設定。参加した技能のどれかが持っていれば有効
+    effective.targetAbsent = skills.some(item => item.system?.targetAbsent === true);
     // カバーできる系統: 参加技能すべてで可の系統だけ(技能の初期値は3系統とも可)
     effective.coverCategories = Object.fromEntries(COVER_CATEGORIES.map(key =>
         [key, skills.every(item => item.system?.coverCategories?.[key] !== false)]));

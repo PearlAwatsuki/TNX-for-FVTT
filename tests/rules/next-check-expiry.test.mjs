@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { SYSTEM_ID } from "../../scripts/constants.mjs";
-import { captureNextCheckEffects, matchNextCheckEffects, purchaseAddEffects } from "../../scripts/rules/next-check-expiry.mjs";
+import { captureNextCheckEffects, matchNextCheckEffects } from "../../scripts/rules/next-check-expiry.mjs";
 import { expireNextCheckEffects, attackResolutionComplete, expireResolvedAttackEffects } from "../../scripts/core/next-check-expiry.mjs";
 import { durationExpiresAt, planEffectExpiry, planItemGrantExpiry, durationLabelOf } from "../../scripts/rules/time-boundary.mjs";
 
@@ -120,6 +120,16 @@ describe("次の1回の判定まで", () => {
         expect(item.deleteEmbeddedDocuments).toHaveBeenCalledWith("ActiveEffect", ["grant"]);
         expect(item.effects.has("definition")).toBe(true);
     });
+    it("アウトフィットに付いた効果が「終わるときに［故障］」の行を持てば、終わるときにそのアウトフィットのフラグを入れる", async () => {
+        const grant = effect("grant", "system.malfunctionAtEnd");
+        grant.system.changes[0].value = "true";
+        grant.flags[SYSTEM_ID].grantedFrom = "Item.s.ActiveEffect.e";
+        const item = grant.parent = { id: "w", documentName: "Item", system: {}, effects: collection([grant]), deleteEmbeddedDocuments: vi.fn(async () => {}) };
+        const actor = actorWith([], [item]);
+        actor.updateEmbeddedDocuments = vi.fn(async () => {});
+        await expireNextCheckEffects(actor, { actorUuid: actor.uuid, entries: captureNextCheckEffects(actor) });
+        expect(actor.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w", "system.isMalfunction": true }]);
+    });
     it("シーン境界を越えて残り、アクト終了で実体のみ失効する", () => {
         const active = effect("active");
         const passive = effect("passive", undefined, { transfer: true });
@@ -130,30 +140,5 @@ describe("次の1回の判定まで", () => {
         expect(planEffectExpiry([active, passive], "actEnd")).toEqual(["active"]);
         active.flags[SYSTEM_ID].grantInstanceId = "preset-grant";
         expect(planItemGrantExpiry([{ id: "w", effects: [active, passive] }], "actEnd")).toEqual([{ itemId: "w", effectIds: ["active"] }]);
-    });
-});
-
-describe("購入したフーズに足す効果(大盛り・特盛り・イワト盛り)", () => {
-    const food = { purchaseItem: { majorCategory: "item", minorCategory: "food", additionalCategories: [] } };
-    const drug = { purchaseItem: { majorCategory: "item", minorCategory: "drug", additionalCategories: [] } };
-    const addData = { _id: "add", name: "大盛り（アクトの間、受ける精神ダメージ－1）", transfer: false };
-    const source = { id: "omori", effects: collection([{ id: "add", toObject: () => structuredClone(addData) }]) };
-    const used = (flags) => effect("used", "system.check.targetValue[purchase.cat.food==1]", {
-        flags: { [SYSTEM_ID]: { tnxDuration: "nextCheck", grantedFrom: "Actor.a.Item.omori.ActiveEffect.src", ...flags } } });
-    it("消えた効果が指す、元のアイテムの効果を返す", () => {
-        const actor = actorWith([used({ purchaseAddsEffect: "add" })], [source]);
-        const entries = captureNextCheckEffects(actor);
-        expect(purchaseAddEffects(actor, entries, food)).toEqual([addData]);
-    });
-    it("足す条件(purchaseAddsWhen)が当てはまらないときは返さない", () => {
-        const actor = actorWith([used({ purchaseAddsEffect: "add", purchaseAddsWhen: "purchase.cat.food==1" })], [source]);
-        const entries = captureNextCheckEffects(actor);
-        expect(purchaseAddEffects(actor, entries, drug)).toEqual([]);
-        expect(purchaseAddEffects(actor, entries, food)).toEqual([addData]);
-    });
-    it("印の無い効果・元のアイテムが無い効果は返さない", () => {
-        const actor = actorWith([used({}), effect("other", "system.check.all", { flags: { [SYSTEM_ID]: { tnxDuration: "nextCheck",
-            purchaseAddsEffect: "add", grantedFrom: "Actor.a.Item.gone.ActiveEffect.src" } } })], [source]);
-        expect(purchaseAddEffects(actor, captureNextCheckEffects(actor), food)).toEqual([]);
     });
 });

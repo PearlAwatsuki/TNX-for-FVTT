@@ -83,9 +83,8 @@ export class SkillBaseTemplate extends SystemDataModel {
       damageBonusManual: new fields.BooleanField({ initial: false }),
       // ダメージのカードから使ったときに起きること(一覧 B-12・flow/damage-skill-use.mjs):
       // selfDamage=使った人が受けるダメージ(式。〈カミカゼ〉「追加したカードの数字と同じだけの肉体ダメージをあなたに適用する。
-      // 軽減、減少できない」)。系統は selfDamageCategory。判定が成立したとき、軽減、減少できないダメージのカードを出す
+      // 軽減、減少できない」)。肉体ダメージ。判定が成立したとき、軽減、減少できないダメージのカードを出す
       selfDamage: new fields.StringField({ initial: "" }),
-      selfDamageCategory: new fields.StringField({ initial: "physical", choices: ["physical", "mental", "social"] }),
       // 対象が受けるダメージを、対象ではなく使った人に適用する(〈セルフサクリファイス〉)。系統は「適用系統」
       takesDamageFor: new fields.BooleanField({ initial: false }),
       // 判定に使ったカードを、対象が効果に使ったカード(ダメージカード・ダメージを修正した判定のカード)と入れ替える(〈ショウアップ〉)
@@ -110,12 +109,10 @@ export class SkillBaseTemplate extends SystemDataModel {
       // リアクション: 参加したパリーへの受け値修正
       guardBonusSelf: new fields.StringField({ initial: "" }),
       guardBonusSelfStackable: new fields.BooleanField({ initial: false }),
-      // 攻撃の相手への修正: この技能が攻撃に参加したとき、相手のパリーの受け値・ドッジの達成値・
-      // 対象の防御力に加える(rules/opposing-mods.mjs)。防御力はヴィークルの防御力だけにもできる
+      // 攻撃の相手への修正: この技能が攻撃に参加したとき、相手のパリーの受け値・対象の防御力に加える
+      // (rules/opposing-mods.mjs)。ドッジへの修正・ヴィークルの防御力だけへの修正は武器の欄にある
       opposingParryGuardBonus: new fields.StringField({ initial: "" }),
-      opposingDodgeBonus: new fields.StringField({ initial: "" }),
       targetDefenceBonus: new fields.StringField({ initial: "" }),
-      targetDefenceVehicleOnly: new fields.BooleanField({ initial: false }),
       // 購入の修正: 参加した購入でアウトフィットを改造して入手するときの改造値
       acquisitionModification: new fields.StringField({ initial: "" }),
     };

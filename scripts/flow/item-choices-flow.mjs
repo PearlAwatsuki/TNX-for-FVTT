@@ -3,7 +3,7 @@
  *
  * - 取得したとき: 「取得時に選ぶ」「プレアクトに選ぶ」欄でまだ選んでいないものを、ダイアログで尋ねる。
  * - 使うとき: 「使うときに選ぶ」欄を、用途を使う前にダイアログで尋ねる(前に選んだものが既定)。
- * - アイテムのシート: 「説明」タブの先頭に欄を出し、いつでも選び直せる(プレアクトに選ぶもの)。
+ * - アイテムのシート: 「説明」タブの先頭に欄を出し、いつでも選び直せる(プレアクトに選ぶ欄)。
  * 選んだら、アイテムのフラグ choices の値と、ひな形を持つ効果の行(changes)をまとめて書き換える。
  */
 import { SYSTEM_ID } from "../constants.mjs";
@@ -80,8 +80,8 @@ function fieldHtml(def, item, actor) {
     const opts = choiceOptions(def, actor, item);
     const count = choiceCount(def, item);
     const cur = new Set(def.value);
-    const head = `${esc(def.label || "選ぶもの")}<span class="tnx-choice-timing">（${esc(CHOICE_TIMINGS[def.timing] ?? "")}${count > 1 ? `・${count}つまで` : ""}${def.breaksAfterCheck ? "・判定のあとで［故障］する" : ""}${def.consumesOnUse ? "・使うときにひとつ消費する" : ""}）</span>`;
-    if (!opts.length) return `<div class="form-group tnx-choice"><label>${head}</label><span class="hint">選べるものを持っていません</span></div>`;
+    const head = `${esc(def.label || "選択項目")}<span class="tnx-choice-timing">（${esc(CHOICE_TIMINGS[def.timing] ?? "")}${count > 1 ? `・${count}つまで` : ""}${def.breaksAfterCheck ? "・判定のあとで［故障］する" : ""}${def.consumesOnUse ? "・使うときにひとつ消費する" : ""}）</span>`;
+    if (!opts.length) return `<div class="form-group tnx-choice"><label>${head}</label><span class="hint">選択できるアイテム・技能を持っていません</span></div>`;
     if (count <= 1) {
         const options = [`<option value="">（選んでいない）</option>`,
             ...opts.map(o => `<option value="${esc(o.value)}" ${cur.has(o.value) ? "selected" : ""}>${esc(o.label)}</option>`)].join("");
@@ -112,8 +112,8 @@ function readForm(root, defs, item) {
 export async function promptItemChoices(item, defs, { title } = {}) {
     if (!defs.length) return {};
     const actor = item.actor;
-    const content = `<p>「${esc(item.name)}」で選ぶものを決めてください。</p>${defs.map(d => fieldHtml(d, item, actor)).join("")}`;
-    return await formDialog({ title: title ?? `${item.name}：選ぶもの`, content, classes: ["tnx-item-choice-dialog"],
+    const content = `<p>「${esc(item.name)}」の選択項目を決めてください。</p>${defs.map(d => fieldHtml(d, item, actor)).join("")}`;
+    return await formDialog({ title: title ?? `${item.name}：選択項目`, content, classes: ["tnx-item-choice-dialog"],
         read: (root) => readForm(root, defs, item) });
 }
 
@@ -128,7 +128,7 @@ export async function ensureUseChoices(item) {
     const values = await promptItemChoices(item, defs);
     if (!values) return false;
     if (defs.some(d => !d.optional && !values[d.key]?.length)) {
-        ui.notifications?.warn(`「${item.name}」で選ぶものを決めていないため、使うのをやめました。`);
+        ui.notifications?.warn(`「${item.name}」の選択項目を決めていないため、使うのをやめました。`);
         return false;
     }
     await setItemChoices(item, values);
@@ -149,7 +149,7 @@ export function renderItemChoicesPanel(sheet) {
     if (!tab) return;
     const box = document.createElement("fieldset");
     box.className = "tnx-item-choices";
-    box.innerHTML = `<legend>選ぶもの</legend>${defs.map(d => fieldHtml(d, item, item.actor)).join("")}`
+    box.innerHTML = `<legend>選択項目</legend>${defs.map(d => fieldHtml(d, item, item.actor)).join("")}`
         + (item.actor ? "" : `<p class="hint">キャラクターが持っているときに選べます。</p>`);
     tab.prepend(box);
     if (!sheet.isEditable || !item.actor) {
@@ -162,8 +162,8 @@ export function renderItemChoicesPanel(sheet) {
         if (!def) return;
         const values = readForm(box, [def], item);
         void setItemChoices(item, values).catch(err => {
-            console.error("TNX | 選んだものを保存できませんでした", err);
-            ui.notifications?.error("選んだものを保存できませんでした。");
+            console.error("TNX | 選択した内容を保存できませんでした", err);
+            ui.notifications?.error("選択した内容を保存できませんでした。");
         });
     });
 }
@@ -175,8 +175,8 @@ export function registerItemChoiceHooks() {
         const defs = pendingChoices(item, ["acquire", "preact"]);
         if (!defs.length) return;
         void (async () => {
-            const values = await promptItemChoices(item, defs, { title: `${item.name}：取得したときに選ぶもの` });
+            const values = await promptItemChoices(item, defs, { title: `${item.name}：取得したときの選択項目` });
             if (values) await setItemChoices(item, values);
-        })().catch(err => console.error("TNX | 取得したときに選ぶものを尋ねられませんでした", err));
+        })().catch(err => console.error("TNX | 取得したときの選択項目を尋ねられませんでした", err));
     });
 }

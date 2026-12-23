@@ -93,7 +93,7 @@ export function resolveTargetedOrSelf(actor) {
 /**
  * 用途の対象解決(決定表駆動)。判定起動の全経路がここを通る。
  * @param {Actor} actor 使用者
- * @param {object} usage 用途エントリ(target / cannotTargetSelf / confrontation を読む)
+ * @param {object} usage 実効設定を求めたあとの用途(target / cannotTargetSelf / targetAbsent / confrontation を読む)
  * @param {{allowGhostWithoutDrone?:boolean}} [options]
  * @returns {Promise<Array<{uuid:string,name:string}>|null>} null=中止(通知済み)。[]=対象なし
  */
@@ -150,7 +150,7 @@ export async function resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDr
 }
 
 /**
- * シーンにいないキャラクターも対象に選べる用途(targetAbsent・〈非合法セクション〉)の対象選択。
+ * シーンにいないキャラクターも対象に選べる技能(targetAbsent・〈非合法セクション〉)の対象選択。
  * ワールドのキャラクター(自分・ヴィークルを除く)から何人でも選ぶ。ターゲット中の人は選んだ状態で出す。
  * 誰のアドレスを知っているかはシステムでは分からないので、使う人が選ぶ。
  * @param {Actor} actor 使う人

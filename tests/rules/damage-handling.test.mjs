@@ -162,7 +162,7 @@ describe("ショウアップ: 入れ替えられるカード", () => {
 
 describe("カミカゼ: 自分に与えるダメージのカード", () => {
     it("軽減、減少できないダメージを自分に与える", () => {
-        const f = selfDamageRollFlag({ actor: { uuid: "Actor.a", name: "A" }, value: 6, category: "physical", by: "カミカゼ" });
+        const f = selfDamageRollFlag({ actor: { uuid: "Actor.a", name: "A" }, value: 6, by: "カミカゼ" });
         expect(f.targets.map(t => t.uuid)).toEqual(["Actor.a"]);
         expect(f.rlGrant.value).toBe(6);
         expect(f.damageType).toBe("X");

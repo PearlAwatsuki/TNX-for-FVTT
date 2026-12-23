@@ -57,11 +57,11 @@ import { resolveOpenReactions, checkReactionOutcome, CHECK_REACTION_FAILURE } fr
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
 import { evaluateOpposingMods, opposingDodgeSources, reactionOriginUuid } from "../rules/opposing-mods.mjs";
 import { controlTargetValue } from "../rules/control-target.mjs";
-import { movementStagesFromAchievement, movementStageBonusesOf } from "../rules/vehicle-move.mjs";
+import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { AmountInputDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
 import { CONTINUATIONS } from "./check-continuations.mjs";
-import { captureNextCheckEffects, matchNextCheckEffects, checkCriteria, purchaseAddEffects, resolveNextCheckEntry } from "../rules/next-check-expiry.mjs";
+import { captureNextCheckEffects, matchNextCheckEffects, checkCriteria, resolveNextCheckEntry } from "../rules/next-check-expiry.mjs";
 import { suitReplayBlockReason, replayCardCheckValue, restoreExpiredEffects } from "./suit-replay.mjs";
 import { expireNextCheckEffects, expireResolvedAttackEffects } from "../core/next-check-expiry.mjs";
 import { ensureUseChoices, breakChosenItemsAfterCheck, consumeChosenItemsOnUse } from "./item-choices-flow.mjs";
@@ -1706,9 +1706,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const range = TnxCheckFlow.rangeInfoOf(ctx);
             if (range?.extendedBy) result.rangeText = `${range.text}（${range.extendedBy}で延長）`;
         }
-        // 移動の距離に足す段階(Bウィドウ)。判定したときの効果で決め、移動の記録に残す(再判定でも同じ)
-        const movementPayload = ctx.movement ?? ctx.attack?.movement ?? null;
-        if (movementPayload && !movementPayload.stageBonuses) movementPayload.stageBonuses = movementStageBonusesOf(collectActorEffectBuffs(actor));
         const nextCheckExpiry = { actorUuid: actor.uuid,
             entries: matchNextCheckEffects(actor, ctx.nextCheckCandidates, TnxCheckFlow._checkCriteria(actor, ctx, SUIT_TO_ABILITY[suit]),
                 TnxCheckFlow._checkContext(actor, ctx)) };
@@ -1725,12 +1722,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 declared: Number.isFinite(ctx.declaredRank), fromDeck: fromDeck === true, suit: suitChangedFrom ?? suit ?? "",
                 cardOverride: cardOverride ?? null, bountyUsed: result.bountyUsed ?? 0, expired };
         const recheckCtx = TnxCheckFlow._buildRecheckContext(ctx);
-        // 購入判定の直前に使ったアイテム(大盛りなど)が、買ったアイテムに足す効果。
-        // 再判定では直前の効果がもう消えているので、最初の判定で拾ったものを残す
-        if (ctx.purchase) {
-            const addEffects = purchaseAddEffects(actor, nextCheckExpiry.entries, TnxCheckFlow._checkContext(actor, ctx));
-            if (addEffects.length) ctx.purchase.addEffects = addEffects;
-        }
         // 攻撃はダメージ算出まで未解決。実体を残し、消費対象だけをカードへ運ぶ。
         if (ctx.attack?.isAttack) ctx.attack.nextCheckExpiry = nextCheckExpiry;
         // 消費した点数はダメージの式でも読む。攻撃の解決後の消費はダメージの確定時に行う(damage-flow)
@@ -1899,6 +1890,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // スートを変えて出し直すのは再判定ではない(再判定したカードでもよく、再判定の印も付けない)
         const blocked = ctx.suitReplay ? suitReplayBlockReason(message) : TnxCheckFlow.recheckBlockReason(message);
         if (blocked) { ui.notifications.warn(blocked); return false; }
+        // カードの「再判定」の札は、カードを出し直した結果にだけ付ける
+        const isRecheck = !ctx.suitReplay || message.getFlag(SYSTEM_ID, "checkRecheck")?.rechecked === true;
 
         // 判定へのリアクション: リアクションのやり直しはしない=保存済みのリアクションで勝敗を導き直す
         // (対象のない対決判定へのリアクションと同じ)。負けていれば判定は失敗・達成値 0
@@ -1973,7 +1966,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 }
             }
             patch.content = await buildAttackCardContent({
-                payload: ctx.attack, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck: true,
+                payload: ctx.attack, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck,
             });
             patch[`flags.${SYSTEM_ID}.attackCheck.achievement`] = result.achievement;
             patch[`flags.${SYSTEM_ID}.attackCheck.cardValue`] =
@@ -1989,7 +1982,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         } else if (ctx.movement) {
             // 操縦移動は通常結果カードでなく移動カード。達成値÷10 段階を新達成値で描き直す(表示のみ=A)
             patch.content = await buildMovementCardContent({
-                payload: ctx.movement, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck: true,
+                payload: ctx.movement, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck,
             });
         } else if (ctx.reaction && ctx.reaction.open !== true) {
             // 対象ありのリアクション: 元カードが「リアクション判定の結果カード」。本文を基底＋対決情報で
@@ -2002,13 +1995,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 patch.content = await buildReactionResultContent({
                     reactionFlags: rf, mode: ctx.reaction.mode,
                     skillLabel: ctx.skillLabel, card, suit, result,
-                    fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck: true,
+                    fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck,
                 });
                 patch[`flags.${SYSTEM_ID}.attackReaction.contentResolved`] = true;
             }
         } else {
             patch.content = await TnxCheckFlow._renderResultContent({
-                ctx, card, suit, result, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck: true,
+                ctx, card, suit, result, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck,
                 infoDisclosed: message.getFlag(SYSTEM_ID, "checkResult")?.infoDisclosed === true,
             });
         }
