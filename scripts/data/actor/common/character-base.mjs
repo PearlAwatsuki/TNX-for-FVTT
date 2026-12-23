@@ -11,14 +11,14 @@
 
 import { SYSTEM_ID } from "../../../constants.mjs";
 import { isEnchantment, enchantmentAppliesToSelf } from "../../../rules/ae-kind.mjs";
-import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey } from "../../../rules/enchantment-attributes.mjs";
+import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey, isStructuralEffectKey } from "../../../rules/enchantment-attributes.mjs";
 import { SystemDataModel } from "../../abstract.mjs";
 import { BiographyTemplate } from "./biography.mjs";
 import { AttributesTemplate } from "./attributes.mjs";
 import { ActorBaseTemplate } from "./actor-base.mjs";
 import { UsageTemplate } from "../../item/common/usage.mjs";
 import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDisplayTotal, isActorInStartedCombat } from "../../helpers.mjs";
-import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue, turnsOutfitStatusOn } from "../../item/helpers.mjs";
+import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue, isOneTimeChange } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
 import { planActorPartUnits } from "../../../rules/part-units.mjs";
 import { computeUsesMaxTotalForActor, clampUsesMaxTotalForActor } from "../../item/uses.mjs";
@@ -196,8 +196,6 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // それ以外は「なし」(付与型のためカット進行外は値を持たない)——
     // 表示分岐はテンプレート側(inCombat)で行う。
     this.actionRank.maxTotal = Math.max(0, this.actionRank.maxTotal);
-    // 【AR】を −1 する効果の後も0未満にしない(AR に0未満の値は無い)
-    this.actionRank.value = Math.max(0, Number(this.actionRank.value) || 0);
     this.actionRank.inCombat = this.combatSpeed.inCombat;
     // 使用回数の最大値の 0clamp・整数化(AE の減算/乗算で負値・端数が生じうる)
     clampUsesMaxTotalForActor(this.parent);
@@ -266,8 +264,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotSources = [];
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue",
-      "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageAsCondition", "damageBounty", "damageTakenOption",
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue", "ignore", "ignoreCheckMods",
+      "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageAsCondition", "damageTakenOption",
       "damageAsItem", "grantWith", "grantWithItem"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
@@ -284,9 +282,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         // 準備先(親アイテム)に適用: 供給元の素のキーは準備先ホスト上の転送コピーが適用する
         if (effect.flags?.[SYSTEM_ID]?.applyToParent === true && bearer?.documentName === "Item") continue;
         for (const change of (effect.changes ?? [])) {
-          if (isEnchantment(effect) && ENCHANTMENT_ATTRIBUTES[enchantmentAttributeKey(change.key)]) continue;
+          // 射程・分類など選択肢で決まる欄は、アイテムの準備のときに差し替え済み(applyEnchantmentAttributes)
+          if (isEnchantment(effect) ? ENCHANTMENT_ATTRIBUTES[enchantmentAttributeKey(change.key)] : (isOutfitItem(bearer) && isStructuralEffectKey(change.key))) continue;
           const parsed = parseEffectTargetKey(change.key);
-          if (!parsed || CHECK_SCOPES.has(parsed.scope)) continue;
+          if (!parsed || CHECK_SCOPES.has(parsed.scope) || isOneTimeChange(parsed.path, change.value)) continue;
           if (isEnchantment(effect) && !["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
           entries.push({ effect, change, parsed, bearer });
         }
@@ -336,8 +335,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       // 特性フラグ: 着地が <フラグ>Total ならオン/オフの上書き。値は真偽として解釈し、
       // モード不問で常に上書き(数値評価・式は通さない)。解釈不能な値は無視
       if (!app.isString && AE_FLAG_TOTAL_PATHS.has(app.totalPath)) {
-        // ［故障］［破壊］のオンの行は、効果を付けるときにフラグを入れるための行なので、ここでは効かせない
-        const b = turnsOutfitStatusOn(app.totalPath, app.change.value) ? null : parseBooleanFlagValue(app.change.value);
+        const b = parseBooleanFlagValue(app.change.value);
         if (b !== null) { app.isBoolean = true; app.value = b; stringApps.push(app); }
         continue;
       }
@@ -508,13 +506,9 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         // 素のパラメータキー: 効果が乗るアイテム自身。転送/付与コピーもこの
         // スコープで着地する(コピーは対象アイテム上にあるため bearer=対象)
         if (bearer?.documentName === "Item") return [itemApp(bearer)];
-        // キャラクターに付いた効果で【CSカレント】・【AR】を変える:
-        // 用途の「適用される効果」で対象に付ける持続「カット中」の上書き AE。実データのキーで書き、
-        // CSカレントは実効値 currentTotal へ、AR は現在の AR へ着地する(効果がある間、保存値より優先)
-        if (bearer === actor) {
-          const actorPath = { "combatSpeed.current": "combatSpeed.currentTotal", "actionRank.value": "actionRank.value" }[parsed.path];
-          return actorPath ? [{ doc: actor, totalPath: actorPath }] : [];
-        }
+        // キャラクターに付いた効果で【CSカレント】を変える: 用途の「適用される効果」で対象に付ける持続「カット中」の
+        // 上書き AE。実データのキーで書き、実効値 currentTotal へ着地する(効果がある間、保存値より優先)
+        if (bearer === actor && parsed.path === "combatSpeed.current") return [{ doc: actor, totalPath: "combatSpeed.currentTotal" }];
         return [];
       // 識別キー/分類狙いは**乗り先の種別で経路が分かれる**:
       // - モノ(アウトフィット)=**物理転送**(materializeItemTransfers・素のパラメータキーに

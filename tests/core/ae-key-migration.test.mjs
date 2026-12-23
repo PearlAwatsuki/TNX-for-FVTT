@@ -24,20 +24,20 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data).toEqual(source);
         expect(plan.changed).toBe(false);
     });
-    it("アウトフィットの【CSカレント】・【AR】のキーは品自身の欄でないので、付与AEへ変換しない", () => {
+    it("アウトフィットの【CSカレント】のキーはアイテム自身の欄でないので、付与AEへ変換しない", () => {
         const bearer = { type: "general", system: {} };
-        const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "override", value: "-1" }, { key: "system.actionRank.value", type: "add", value: "-1" }] };
+        const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "override", value: "-1" }] };
         const plan = planEffectKeyMigration(source, { bearer });
         expect(plan.issues).toEqual([]);
         expect(plan.data.type).toBeUndefined();
         expect(plan.changed).toBe(false);
     });
-    it("技能の【CSカレント】・【AR】のキーは技能自身の欄でないので、技能の識別キーのキーへ変えない", () => {
+    it("技能の【CSカレント】のキーは技能自身の欄でないので、技能の識別キーのキーへ変えない", () => {
         const bearer = { type: "styleSkill", system: { identificationKey: "overrev" } };
-        const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "add", value: "@card" }, { key: "system.actionRank.value", type: "add", value: "-1" }] };
+        const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "add", value: "@card" }] };
         const plan = planEffectKeyMigration(source, { bearer });
         expect(plan.issues).toEqual([]);
-        expect(plan.data.changes.map(c => c.key)).toEqual(["system.combatSpeed.current", "system.actionRank.value"]);
+        expect(plan.data.changes.map(c => c.key)).toEqual(["system.combatSpeed.current"]);
         expect(plan.changed).toBe(false);
     });
     it("自動適用(transfer: true)の品自身の欄の効果は、通常の効果のまま残す(自身に付ける付与AEは自動適用では効かない)", () => {

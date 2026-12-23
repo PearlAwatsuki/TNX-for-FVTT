@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { canChangeSuit, changesPreviousSuit } from "../../scripts/rules/suit-change.mjs";
+import { canChangeSuit } from "../../scripts/rules/suit-change.mjs";
+import { parseEffectTargetKey } from "../../scripts/data/item/helpers.mjs";
 
 const item = (id, uses) => ({ documentName: "Item", id, system: { uses } });
 const buff = (bearer, { active = true, key = "system.check.suitChange" } = {}) => ({
@@ -34,12 +35,7 @@ describe("スートの変更に条件を読ませ、制御判定でも使える�
         expect(canChangeSuit(normal, { control: true })).toBe(false);
         expect(canChangeSuit(normal)).toBe(true);
     });
-    it("check.suitChange.previous(直前の判定のスートを変える。フォーリングスター)は、宣言が読むだけで、これから行う判定には効かない", () => {
-        const previous = b("system.check.suitChange.previous");
-        expect(canChangeSuit([previous])).toBe(false);
-        expect(canChangeSuit([previous], { control: true })).toBe(false);
-        expect(changesPreviousSuit(previous.changes)).toBe(true);
-        expect(changesPreviousSuit([{ key: "system.check.suitChange" }, { key: "system.check.all" }])).toBe(false);
-        expect(changesPreviousSuit(null)).toBe(false);
+    it("直前の判定のスートを変えることは、効果では書けない(1回だけ行う処理で書く。フォーリングスター)", () => {
+        expect(parseEffectTargetKey("system.check.suitChange.previous")).toBeNull();
     });
 });

@@ -3,7 +3,7 @@ import { ROW_OPERATION_KEYS, parseRowOperation, applyOutfitRowOperation, changeC
 import { SYSTEM_ID } from "../constants.mjs";
 import { getMajorCategoryChoices, getMinorCategoryChoices, majorOfMinor, OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { isEnchantment, enchantmentAppliesToSelf } from "./ae-kind.mjs";
-import { parseEffectTargetKey, evalEffectConditions } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, AE_FLAG_PARAMS } from "../data/item/helpers.mjs";
 import { PART_KINDS, PART_REFERENCE_SUB_KINDS } from "../data/item/part-helpers.mjs";
 import { toPublicEffectKey } from "./ae-public-keys.mjs";
 
@@ -60,6 +60,25 @@ export function enchantmentAttributeKey(key) {
     return typeof key === "string" ? toPublicEffectKey(key.replace(/\[[^\]]*\]/, "").trim()) : "";
 }
 
+/**
+ * 付与でない効果(そのアウトフィット自身の常時の効果など)でも、構造属性として値を差し替えるキーか
+ * (ソニックスクリュー「〈フロム③：アウタースペース〉を取得している場合、射：至近～近」)。
+ * オン／オフの特性と使用回数の回復区分は、付与でない効果では別の実効値に入る(character-base の _applyEffectBuffs)
+ * @param {string} key 効果の行のキー(条件付きも可)
+ * @returns {boolean}
+ */
+export function isStructuralEffectKey(key) {
+    const def = ENCHANTMENT_ATTRIBUTES[enchantmentAttributeKey(key)];
+    return !!def && def.path !== "uses.type" && !AE_FLAG_PARAMS.includes(def.path);
+}
+
+/** この効果の構造属性の行を、このアウトフィット自身に効かせるか。使ったときに付ける設定(まだ付けていないもの)は効かせない */
+function structuralEffectApplies(effect, item) {
+    if (effect.disabled || effect.isSuppressed || effect.active === false || !effectAutoApplies(effect)) return false;
+    if (isEnchantment(effect)) return enchantmentAppliesToSelf(effect, item);
+    return effect.flags?.[SYSTEM_ID]?.applyToParent !== true && normalEffectSourceIsAvailable(effect, item);
+}
+
 /** 構造属性の値を検証・変換。不正値は例外にし、評価時は当該変更を無視する。 */
 export function parseEnchantmentAttribute(key, raw) {
     key = enchantmentAttributeKey(key);
@@ -111,7 +130,7 @@ export function applyEnchantmentAttributes(item) {
     const changes = [];
     const seen = new Set();
     for (const effect of item.effects ?? []) {
-        if (!isEnchantment(effect) || effect.disabled || effect.isSuppressed || effect.active === false || !enchantmentAppliesToSelf(effect, item)) continue;
+        if (!structuralEffectApplies(effect, item)) continue;
         const identity = effect.flags?.[SYSTEM_ID]?.effectId || effect.id;
         if (effect.flags?.[SYSTEM_ID]?.stackable !== true) {
             if (seen.has(identity)) continue;
@@ -119,7 +138,8 @@ export function applyEnchantmentAttributes(item) {
         }
         for (const [changeIndex, change] of (effect.system?.changes ?? effect.changes ?? []).entries()) {
             const key = enchantmentAttributeKey(change.key);
-            if (ENCHANTMENT_ATTRIBUTES[key] && evalEffectConditions(item.system, parseEffectTargetKey(change.key)?.conditions)) changes.push({ ...change, key, identity: `${effect.id ?? identity}:${changeIndex}`, effectName: effect.name ?? effect.id });
+            if (!(isEnchantment(effect) ? ENCHANTMENT_ATTRIBUTES[key] : isStructuralEffectKey(change.key))) continue;
+            if (evalEffectConditions(item.system, parseEffectTargetKey(change.key)?.conditions)) changes.push({ ...change, key, identity: `${effect.id ?? identity}:${changeIndex}`, effectName: effect.name ?? effect.id });
         }
     }
     changes.sort((a, b) => (a.priority ?? (changeType(a) === "add" ? 20 : 50)) - (b.priority ?? (changeType(b) === "add" ? 20 : 50)));

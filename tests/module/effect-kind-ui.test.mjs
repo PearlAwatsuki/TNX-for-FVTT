@@ -44,39 +44,28 @@ describe("付与先チェックのフォーム制御", () => {
         expect(mode.options[0].disabled).toBe(false);
         expect([...value.options].some(o => o.value === "weapon")).toBe(false);
     });
-    it("効果が終わるときに［故障］［破壊］にするキーを候補に出し、値はオン・オフから選ぶ", () => {
-        const s = sheet("base", false);
-        const row = document.createElement("div");
-        row.innerHTML = '<input name="system.changes.0.key"><input name="system.changes.0.value" value=""><select name="system.changes.0.type"><option value="add">加算</option><option value="override">上書き</option></select>';
-        s.root.appendChild(row);
-        const key = row.querySelector("input");
-        key.value = "system.category.weapon.malfunctionAtEnd[used==1]";
-        key.dispatchEvent(new Event("input", { bubbles: true }));
-        const value = row.querySelector('[name$=".value"]');
-        expect([...value.options].map(o => o.value).filter(Boolean)).toEqual(["true", "false"]);
-        const keys = [...s.root.querySelectorAll("#tnx-ae-key-suggestions option")].map(o => o.value);
-        expect(keys).toContain("system.category.weapon.malfunctionAtEnd");
-        expect(keys).toContain("system.category.vehicle.destroyedAtEnd");
-    });
-    it("［故障］［破壊］にする行があるときだけ、いつ働く行かの説明を出す", () => {
+    it("1回で終わること(［故障］［破壊］にする・【AR】や残弾などの増減)の行には、効果では働かないと知らせる", () => {
         const s = sheet("base", false);
         const tab = document.createElement("div");
         tab.className = "tab";
         tab.dataset.tab = "changes";
         tab.innerHTML = '<input name="system.changes.0.key"><input name="system.changes.0.value" value="true"><select name="system.changes.0.type"><option value="add">加算</option><option value="override">上書き</option></select>';
         s.root.appendChild(tab);
-        const note = () => tab.querySelector(".tnx-outfit-status-note")?.textContent.replace(/\s+/g, "") ?? null;
+        const note = () => tab.querySelector(".tnx-one-time-note")?.textContent ?? null;
         const set = (name, v) => { const el = tab.querySelector(`[name$=".${name}"]`); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
         expect(note()).toBeNull();
         set("key", "system.category.weapon.isMalfunction");
-        expect(note()).toBe("［故障］［破壊］にする行は、効果を付けたときに働きます。オンはアウトフィットのフラグを入れるだけで、効果には残りません。「効果を対象に自動適用」の効果に書いても働きません。");
-        set("value", "false"); // 「［故障］しない」はふつうに効く行
+        expect(note()).toContain("効果では働きません");
+        expect(note()).toContain("「1回だけ行う処理」");
+        set("value", "false"); // 「［故障］しない」は続いている間だけ働く行
         expect(note()).toBeNull();
-        set("key", "system.category.weapon.malfunctionAtEnd");
-        set("value", "true");
+        set("key", "system.actionRank.value");
+        set("value", "-1");
         expect(note()).not.toBeNull();
         set("key", "system.category.weapon.attack");
         expect(note()).toBeNull();
+        const keys = [...s.root.querySelectorAll("#tnx-ae-key-suggestions option")].map(o => o.value);
+        expect(keys.filter(k => /AtEnd|actionRank|dealtBounty|suitChange\.previous/.test(k))).toEqual([]);
     });
     it("自動適用オフでも二つのチェックを表示し、両方オフを許可", () => {
         const s = sheet("enchantment", false, { applyToParent: false, applyToSelf: false });

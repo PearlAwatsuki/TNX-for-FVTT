@@ -179,19 +179,6 @@ describe("createOrRefreshGrant()（同じ使用者の付与だけを置き換え
     expect(d.created).toHaveLength(1);
   });
 
-  it("付けた効果に「付けたときに解除する効果」があれば、付け先の、その技能で付いた効果を消す(デビルメイクライ＝bloodline_*)", async () => {
-    const items = [{ id: "s", system: { identificationKey: "bloodline_night" } }, { id: "m", system: { identificationKey: "melee" } }];
-    const deleted = [];
-    const effects = [
-      { id: "c1", flags: { [SCOPE]: { grantedFrom: "Actor.A.Item.s.ActiveEffect.z" } } },
-      { id: "c2", flags: { [SCOPE]: { grantedFrom: "Actor.A.Item.m.ActiveEffect.z" } } },
-    ];
-    const actor = { documentName: "Actor", effects, items: Object.assign(items, { get: id => items.find(i => i.id === id) }),
-      createEmbeddedDocuments: async () => {}, deleteEmbeddedDocuments: async (_t, ids) => { deleted.push(...ids); } };
-    await createOrRefreshGrant(actor, data("Actor.B.Item.w.ActiveEffect.t", { dispelEffectsFrom: "bloodline_*" }));
-    expect(deleted).toEqual(["c1"]);
-  });
-
   it("重複可の効果は常に並べる", async () => {
     const d = doc([{ effectId: "e1", grantedFrom: "Actor.A.Item.I.ActiveEffect.e1", stackable: true }]);
     await createOrRefreshGrant(d, data("Actor.A.Item.I.ActiveEffect.e1", { stackable: true }));

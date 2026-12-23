@@ -17,7 +17,7 @@ import { settleDamageRow } from "../flow/damage-application.mjs";
 import { postMitigationLedger } from "../flow/bounty-spending.mjs";
 import { applyDelegatedDamageRow } from "../flow/damage-flow.mjs";
 import { applyDelegatedMiracleCard } from "../flow/miracle-flow.mjs";
-import { applyDelegatedOutfitStatus } from "../flow/usage-effects.mjs";
+import { applyDelegatedOutfitStatus, applyDelegatedResource } from "../flow/once-process.mjs";
 import { settleBountyGrant } from "../flow/bounty-grant.mjs";
 import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { TnxCheckDialog } from "../app/tnx-check-dialog.mjs";
@@ -75,7 +75,8 @@ export async function onSystemReady() {
     // 神業カードの適用・報酬点の配布)も RL が代わりに行う
     const handlers = { damageRow: settleDamageRow, bountyLedger: postMitigationLedger,
         messagePatch: TnxSocketHandler.commitMessagePatch, damageApply: applyDelegatedDamageRow,
-        miracleCard: applyDelegatedMiracleCard, bountyGrant: settleBountyGrant, outfitStatus: applyDelegatedOutfitStatus };
+        miracleCard: applyDelegatedMiracleCard, bountyGrant: settleBountyGrant, outfitStatus: applyDelegatedOutfitStatus,
+        processResource: applyDelegatedResource };
     registerAuthorityRequests(Object.fromEntries(Object.entries(handlers).map(([name, handler]) =>
         [name, async (data, user) => {
             if (!authorityReady) throw new Error("RLの初期化中です。完了後に再試行してください。");

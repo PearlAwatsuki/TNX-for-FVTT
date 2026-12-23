@@ -44,7 +44,6 @@ import { hiddenActorFields, hasKagemushaStyle } from "../rules/actor-hidden-fiel
 import { activateContextMenus } from "./sheet-context-menus.mjs";
 import { prepareCombatData, prepareMiraclesForDisplay, prepareComboList } from "./combat-tab.mjs";
 import { createComboUsage } from "./combo-usages.mjs";
-import { storedActionRank } from "../rules/combat-progression.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -84,16 +83,12 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             editTokenImage,
             toggleActorImage:     TnxCharacterSheetBase._onToggleActorImage,
             toggleStyleRole:      TnxCharacterSheetBase._onToggleStyleRole,
-            rollStyleDescription: TnxCharacterSheetBase._onRollStyleDescription,
             openItemSheet:        TnxCharacterSheetBase._onOpenItemSheet,
             openLifepathItem:     TnxCharacterSheetBase._onOpenLifepathItem,
             removeLifepath:       TnxCharacterSheetBase._onRemoveLifepath,
-            itemCreate:           TnxCharacterSheetBase._onItemCreate,
-            itemDelete:           TnxCharacterSheetBase._onItemDelete,
             removeBadStatus:      TnxCharacterSheetBase._onRemoveBadStatus,
             toggleAbilityDetails: TnxCharacterSheetBase._onToggleAbilityDetails,
             toggleSkillDesc:      TnxCharacterSheetBase._onToggleSkillDesc,
-            openOutfitSheet:      TnxCharacterSheetBase._onOpenOutfitSheet,
             openBoardedVehicle: function (_event, target) { fromUuidSync(target.dataset.uuid)?.sheet.render(true); },
             leaveVehicle: async function () {
                 try { await requestVehicleOperation("leave", { actorUuid: this.actor.uuid }); }
@@ -170,8 +165,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const context = await super._prepareContext(options);
         context.actor = this.actor;
         context.system = this.actor.system;
-        // 現在AR の入力欄は保存値(効果を引く前)を出す。効果込みの値を出すと、保存のたびに効果の分が入る
-        context.actionRankStored = storedActionRank(this.actor);
         context.owner = this.actor.isOwner;
         context.isEditable = this.isEditable;
         context.isEditMode = this._isEditMode && this.isEditable;
@@ -505,17 +498,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             input.addEventListener("change", ev => this._onSkillPropertyChange(ev));
         }
 
-        // クラスベースのアイテム操作
-        for (const btn of el.querySelectorAll(".item-edit")) {
-            btn.addEventListener("click", ev => {
-                ev.preventDefault();
-                const itemId = ev.currentTarget.dataset.itemId;
-                this.actor.items.get(itemId)?.sheet.render({ force: true });
-            });
-        }
-        for (const btn of el.querySelectorAll(".item-delete")) {
-            btn.addEventListener("click", ev => TnxCharacterSheetBase._onItemDelete.call(this, ev, ev.currentTarget));
-        }
         for (const btn of el.querySelectorAll(".item-create")) {
             btn.addEventListener("click", ev => TnxCharacterSheetBase._onItemCreate.call(this, ev, ev.currentTarget));
         }
@@ -1015,15 +997,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         });
     }
 
-    static async _onOpenOutfitSheet(event, target) {
-        event.preventDefault();
-        const itemId = target.closest("[data-item-id]")?.dataset.itemId;
-        const item   = this.actor.items.get(itemId);
-        if (!item) return;
-        item.sheet._isEditMode = false;
-        item.sheet.render({ force: true });
-    }
-
     static async _onAddOutfit(event) {
         event.preventDefault();
         const optgroups = Object.entries(OUTFIT_CATEGORIES).map(([majorKey, major]) => {
@@ -1130,23 +1103,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         return Item.create({ name: `新規${type}`, type }, { parent: this.actor });
     }
 
-    static async _onItemDelete(event, target) {
-        event.preventDefault();
-        const li     = target.closest(".item");
-        const itemId = li?.dataset.itemId;
-        const item   = this.actor.items.get(itemId);
-        if (!item) return;
-
-        const confirmed = await foundry.applications.api.DialogV2.confirm({
-            window:  { title: "削除" },
-            content: `<p>「${item.name}」を削除しますか？</p>`
-        });
-        if (confirmed) {
-            await item.delete();
-            this.render();
-        }
-    }
-
     /**
      * 効果の参照を持つ神業の効果を、**スタイルを設定した時点で**固定する。
      * 対応表(区分の技能→参照する神業)から区分を1つ選ばせ、選んだ行の神業を効果として保存する。
@@ -1178,27 +1134,6 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         });
         if (!picked) return;
         await fix(picked);
-    }
-
-    static async _onRollStyleDescription(event, target) {
-        event.preventDefault();
-        const itemId = target.dataset.itemId;
-        const item   = this.actor.items.get(itemId);
-        if (!item) return;
-
-        const enrichedDescription = await foundry.applications.ux.TextEditor.enrichHTML(
-            item.system.description, { async: true }
-        );
-        // チャットカードの統一規格(item-card.hbs)で組む
-        const content = await foundry.applications.handlebars.renderTemplate(
-            "systems/tokyo-nova-axleration/templates/chat/item-card.hbs",
-            { typeLabel: "スタイル", name: item.name, description: enrichedDescription });
-        ChatMessage.create({
-            user:    game.user.id,
-            speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-            content,
-            flags: { "core.canPopout": true }
-        });
     }
 
     static async _onToggleStyleRole(event, target) {

@@ -23,13 +23,13 @@ describe("operation-based effects", () => {
         child.system.acquisitionModification = "";
         expect(acquisitionModificationSources(parent, usage)).toHaveLength(1);
     });
-    it("does not hide a normal effect behind old recovery settings", () => {
+    it("offers a normal effect as something to recover", () => {
         const effect = { id: "e", name: "effect", flags: {}, changes: [] };
-        expect(recovery.listRecoverableEffects({ effects: [effect] }, { recoveryTargets: [], recoveryEffects: false, recoverySceneLimit: "all" })).toEqual([effect]);
+        expect(recovery.listRecoverableEffects({ effects: [effect] })).toEqual([effect]);
     });
-    it("offers malfunctioning equipment regardless of the old whitelist", () => {
+    it("offers malfunctioning equipment of any category", () => {
         const item = { id: "i", type: "weapon", system: { majorCategory: "weapon", minorCategory: "melee", isMalfunction: true } };
-        expect(repair.listRepairableOutfits({ items: [item] }, { repairableCategories: [] })).toEqual([item]);
+        expect(repair.listRepairableOutfits({ items: [item] })).toEqual([item]);
         item.system.isMalfunction = false;
         expect(repair.listRepairableOutfits({ items: [item] })).toEqual([]);
     });

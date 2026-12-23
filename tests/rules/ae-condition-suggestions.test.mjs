@@ -65,10 +65,17 @@ describe("キーの条件の候補", () => {
   });
 
   it("判定・攻撃の条件を見ないキーには、アイテム自身の値の条件を出す", () => {
-    const v = values("system.ignore.bs.doped-major.reaction[");
-    expect(v).toContain("system.ignore.bs.doped-major.reaction[level>=1]");
+    const v = values("system.attack[");
+    expect(v).toContain("system.attack[hack>=1]");
     expect(v.some(x => x.includes("weapon."))).toBe(false);
-    expect(values("system.attack[")).toContain("system.attack[hack>=1]");
+  });
+
+  it("状態の効果を無視するキーには、アイテム自身の値の条件と、この判定についての条件の両方を出す", () => {
+    const v = values("system.ignore.bs[");
+    expect(v).toContain("system.ignore.bs[level>=1]");
+    expect(v).toContain("system.ignore.bs[timing.major==1]");
+    expect(v).toContain("system.ignore.bs[combined.");
+    expect(v.some(x => x.includes("weapon.laser"))).toBe(false);
   });
 
   it("自分の状態の条件は、どのキーにも出す", () => {
@@ -90,6 +97,8 @@ describe("キーの条件の候補", () => {
     expect(dealt).toContain("system.damage.dealt[target.effectBySelf.");
     expect(values("system.damage.dealt[target.effectBySelf.", { effectSources: [{ key: "marking", name: "〈マーキング〉" }] }))
       .toContain("system.damage.dealt[target.effectBySelf.marking==1]");
+    expect(values("system.damage.dealt[target.effect.", { effectSources: [{ key: "marking", name: "〈マーキング〉" }] }))
+      .toContain("system.damage.dealt[target.effect.marking==1]");
     const taken = values("system.damage.taken.physical[");
     expect(taken).toContain("system.damage.taken.physical[attacker.granter==1]");
     expect(taken).toContain("system.damage.taken.physical[weapon.hack==1]");
@@ -191,7 +200,8 @@ describe("キーが判定・攻撃の条件を見るか", () => {
     ["system.formula.card", "formula"],
     ["system.condition.taken.poison", "grant"],
     ["uses.free.kasumi", "usesFree"],
-    ["system.ignore.bs.doped-major", null],
+    ["system.ignore.bs.doped-major", "ignore"],
+    ["system.ignore.check.minus", "ignore"],
     ["system.attack", null],
   ])("%s → %s", (key, kind) => {
     expect(conditionContextOf(key)).toBe(kind);
@@ -219,9 +229,9 @@ describe("乗せる先のアイテムの条件の候補(分類などで乗せる
         // コンバインの相手(マイティシルエット)
         expect(values("system.category.outfit.controlMod[")).toContain("system.category.outfit.controlMod[combine==1]");
         expect(values("system.controlMod[")).not.toContain("system.controlMod[combine==1]");
-        // 付けるときに決まる条件: この攻撃に使った武器(〈粉砕剣〉)・元のオプションの準備先(強装弾)
-        expect(values("system.category.weapon.malfunctionAtEnd[")).toContain("system.category.weapon.malfunctionAtEnd[used==1]");
-        expect(values("system.category.weapon.malfunctionAtEnd[")).toContain("system.category.weapon.malfunctionAtEnd[parent==1]");
+        // 付けるときに決まる条件: この攻撃に使った武器・元のオプションの準備先
+        expect(values("system.category.weapon.attack[")).toContain("system.category.weapon.attack[used==1]");
+        expect(values("system.category.weapon.attack[")).toContain("system.category.weapon.attack[parent==1]");
         expect(values("system.controlMod[")).not.toContain("system.controlMod[used==1]");
     });
     it("分類と部位は、入口を出し、打ち始めたら一覧から出す", () => {

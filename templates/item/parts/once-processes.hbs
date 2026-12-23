@@ -1,0 +1,96 @@
+{{!-- 1回だけ行う処理(技能とアウトフィットの共用)。使ったその場で終わり、あとに続かない処理。
+     欄は name を持たない(変えるたびに配列全体を送る。scripts/ui/once-process-editor.mjs) --}}
+<fieldset class="tnx-fieldset tnx-once-processes">
+    <legend>1回だけ行う処理</legend>
+    <p class="hint">使ったその場で終わり、続かない処理です。用途の「適用される効果」に入れると、チャットのカードにボタンが出ます。</p>
+    {{#each onceProcesses as |row|}}
+    <div class="skill-switch">
+        <div class="skill-switch__title tnx-once-process__title">
+            <span>{{row.label}}</span>
+            {{#if ../isEditMode}}<a class="tnx-process-del" data-id="{{row.p._id}}" title="この処理を削除"><i class="fas fa-trash"></i></a>{{/if}}
+        </div>
+        {{#if ../isEditMode}}
+        <div class="skill-switch__body">
+            <div class="tnx-form-field">
+                <div class="form-group">
+                    <label>種類</label>
+                    <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="kind">{{selectOptions ../onceProcessOptions.kind selected=row.p.kind}}</select>
+                </div>
+                {{#if row.show.target}}
+                <div class="form-group">
+                    <label>処理の相手</label>
+                    <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="target">{{selectOptions ../onceProcessOptions.target selected=row.p.target}}</select>
+                </div>
+                {{/if}}
+                {{#if row.show.status}}
+                <div class="form-group">
+                    <label>状態</label>
+                    <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="status">{{selectOptions ../onceProcessOptions.status selected=row.p.status}}</select>
+                </div>
+                {{/if}}
+                {{#if row.show.outfits}}
+                <div class="form-group">
+                    <label>アウトフィット</label>
+                    <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="outfits">{{selectOptions ../onceProcessOptions.outfits selected=row.p.outfits}}</select>
+                </div>
+                {{/if}}
+                {{#if row.show.resource}}
+                <div class="form-group">
+                    <label>増減するもの</label>
+                    <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="resource">{{selectOptions ../onceProcessOptions.resource selected=row.p.resource}}</select>
+                </div>
+                {{/if}}
+                {{#if row.show.category}}
+                <div class="form-group">
+                    <label>ダメージの系統</label>
+                    <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="category">{{selectOptions ../onceProcessOptions.category selected=row.p.category}}</select>
+                </div>
+                {{/if}}
+                {{#if row.show.categories}}
+                <div class="form-group">
+                    <label>ダメージの系統</label>
+                    <div class="skill-traits-flags">
+                        {{#each ../onceProcessOptions.category as |label key|}}
+                        <label class="outfit-flag"><input type="checkbox" class="tnx-process-field" data-id="{{row.p._id}}" data-field="categories.{{key}}" {{checked (lookup row.p.categories key)}}><span>{{label}}</span></label>
+                        {{/each}}
+                    </div>
+                </div>
+                {{/if}}
+                {{#if row.show.formula}}
+                <div class="form-group">
+                    <label>値（式）</label>
+                    <input type="text" class="tnx-process-field" data-id="{{row.p._id}}" data-field="formula" value="{{row.p.formula}}" placeholder="例: -1、min(20, @damage)">
+                </div>
+                {{/if}}
+                {{#if row.show.draws}}
+                <div class="form-group">
+                    <label>山札から引く枚数</label>
+                    <input type="number" class="tnx-process-field" data-id="{{row.p._id}}" data-field="draws" value="{{row.p.draws}}" min="0" title="引いたカードの数字を、値（式）に足す">
+                </div>
+                {{/if}}
+                {{#if row.show.irreducible}}
+                <label class="usage-toggle-inline"><input type="checkbox" class="tnx-process-field" data-id="{{row.p._id}}" data-field="irreducible" {{checked row.p.irreducible}}>軽減、減少できない</label>
+                {{/if}}
+                {{#if row.show.condition}}
+                <div class="form-group">
+                    <label>条件</label>
+                    <input type="text" class="tnx-process-field" data-id="{{row.p._id}}" data-field="condition" value="{{row.p.condition}}" placeholder="例: weapon.flesh==1" title="この条件に合う攻撃のときだけ行える（効果のキーの条件と同じ書き方）">
+                </div>
+                {{/if}}
+                <div class="form-group">
+                    <label>名前</label>
+                    <input type="text" class="tnx-process-field" data-id="{{row.p._id}}" data-field="name" value="{{row.p.name}}" placeholder="空なら、上の設定から作る" title="いつ行うかを書いてもよい（例: シーン終了時に［故障］）">
+                </div>
+            </div>
+        </div>
+        {{/if}}
+    </div>
+    {{else}}
+    <p class="usage-empty-hint">（処理なし）</p>
+    {{/each}}
+    {{#if isEditMode}}
+    <div class="tnx-process-add-row">
+        <a class="tnx-process-add"><i class="fas fa-plus"></i> 処理を追加</a>
+    </div>
+    {{/if}}
+</fieldset>

@@ -11,15 +11,15 @@
  * - 対決: Check_Rules「組み合わせ判定の対決欄＝構成技能の対決欄の合算(和集合・重複は吸収)」・リアクション系は「なし」
  * - 上書きのフラグ: 立てた項目は導出で書き換えない
  * - 消費: 導出結果を消費先の設定へ書き入れ、実行時は保存された行だけが消費を担保する
- * - 適用される効果: 技能の側に一覧を持たせ、自動で入れた印を付けて用途へ導く
- *   (対決の行の autoConfrontationRows と同じ形)。タイミングは一覧の所属で決まる(AE には持たせない)
+ * - 適用される効果: どの効果を付けるかは用途だけが決める(用途が使うときの実質的な主体)。組み合わせた技能の
+ *   効果は、消費行と同じ考え方で用途の一覧へ書き入れ、用途で外せる。タイミングは一覧の所属で決まる(AE には持たせない)
  */
 import { describe, it, expect } from "vitest";
 import {
     deriveUsageParameters, applyUsageParameters, planAutoConsumeTargets, USAGE_OVERRIDE_FIELDS, BLANK_PARAMETERS,
     consumeParticipant,
     deriveTiming, deriveTarget, deriveRange, deriveTargetValue, deriveConfrontation, splitConfrontationRows,
-    deriveGrantEffects,
+    planAutoEffects, withoutEffectRows,
 } from "../../scripts/rules/usage-parameters.mjs";
 import { deriveUsageSettings, resolveUsageSettings, usageDerivationApplies, derivedUsageFields } from "../../scripts/rules/usage-skill-sync.mjs";
 
@@ -161,6 +161,30 @@ describe("deriveTargetValue(最も高い目標値)", () => {
             .toBe("control");
         expect(deriveTargetValue([style("a", { targetValue: "other", targetValueOther: "@system.reason.value" })]))
             .toMatchObject({ targetValue: "other", targetValueOther: "@system.reason.value" });
+        // 解説参照も式を持てる(〈スーパードクター〉「目標値は治療する肉体ダメージ」)
+        expect(deriveTargetValue([style("a", { targetValue: "explanation", targetValueOther: "@condition.woundValue" })]))
+            .toMatchObject({ targetValue: "other", targetValueOther: "@condition.woundValue" });
+    });
+
+    it("式(@ で書いたもの)も数字と比べて、最も高いものを目標値にする", () => {
+        // 〈スーパードクター〉(式)と〈スーパードクターⅡ〉(目標値10)を組み合わせた〈医療〉
+        expect(deriveTargetValue([style("a", { targetValue: "explanation", targetValueOther: "@condition.woundValue" }),
+            style("b", { targetValue: "number", targetValueNumber: 10 }), style("c", { targetValue: "number", targetValueNumber: 8 })]))
+            .toEqual({ targetValue: "other", targetValueNumber: 0, targetValueOther: "max(10, @condition.woundValue)" });
+        // 式どうし。同じ式は1つにまとめる
+        expect(deriveTargetValue([style("a", { targetValue: "other", targetValueOther: "@condition.woundValue" }),
+            style("b", { targetValue: "explanation", targetValueOther: "@outfit.buy + 5" }),
+            style("c", { targetValue: "other", targetValueOther: "@condition.woundValue" })]).targetValueOther)
+            .toBe("max(@condition.woundValue, @outfit.buy + 5)");
+    });
+
+    it("式でない文・空の解説参照は、数字や式があれば比べない", () => {
+        expect(deriveTargetValue([style("a", { targetValue: "explanation" }), style("b", { targetValue: "number", targetValueNumber: 10 })]))
+            .toMatchObject({ targetValue: "number", targetValueNumber: 10 });
+        expect(deriveTargetValue([style("a", { targetValue: "other", targetValueOther: "肉体ダメージ" }),
+            style("b", { targetValue: "other", targetValueOther: "@condition.woundValue" })]).targetValueOther).toBe("@condition.woundValue");
+        expect(deriveTargetValue([style("a", { targetValue: "other", targetValueOther: "肉体ダメージ" })]))
+            .toMatchObject({ targetValue: "other", targetValueOther: "肉体ダメージ" });
     });
 
     it("種類の違う実値が並べば「-」", () => {
@@ -356,59 +380,73 @@ describe("planAutoConsumeTargets(消費先の設定への書き入れ)", () => {
     });
 });
 
-describe("deriveGrantEffects(技能の適用される効果を用途の一覧へ)", () => {
+describe("planAutoEffects(組み合わせた技能の効果を用途の一覧へ)", () => {
     const attack = extra => usage({ type: "physicalAttack", effects: [], damageEffects: [], ...extra });
+    const rows = ids => ids.map(effectId => ({ itemId: "", effectId }));
+    /** 自分の用途で効果を付ける技能(命中時・ダメージ時)。 */
+    const granting = (id, effects, damageEffects = [], make = style) =>
+        ({ ...make(id, { actions: [{ effects: rows(effects), damageEffects: rows(damageEffects) }] }), effects: [] });
 
-    it("参加スタイル技能の一覧を、自動の印を付けて入れる(親の効果は itemId 空)", () => {
-        const parent = style("p", { grantEffects: ["pe"] });
-        const a = style("a", { grantEffects: ["ae", ""], grantDamageEffects: ["ad"] });
-        const out = deriveGrantEffects(attack(), [parent, a], "p");
-        expect(out.effects).toEqual([{ itemId: "", effectId: "pe" }, { itemId: "a", effectId: "ae" }]);
-        expect(out.autoEffects).toEqual([":pe", "a:ae"]);
-        expect(out.damageEffects).toEqual([{ itemId: "a", effectId: "ad" }]);
-        expect(out.autoDamageEffects).toEqual(["a:ad"]);
+    it("加わった技能の効果を、その技能自身の用途と同じ一覧へ入れる(手で入れた行は残す)", () => {
+        const plan = planAutoEffects(attack({ effects: [{ itemId: "w", effectId: "we" }] }), [granting("a", ["ae"], ["ad"])], "p");
+        expect(plan.effects).toEqual([{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }]);
+        expect(plan.damageEffects).toEqual([{ itemId: "a", effectId: "ad" }]);
+        expect(plan).toMatchObject({ autoEffects: ["a:ae"], autoDamageEffects: ["a:ad"], changed: true });
     });
 
-    it("手で入れた行は残し、同じ効果を二重に入れない(手で入れた行は自動の印を持たない)", () => {
-        const a = style("a", { grantEffects: ["ae"] });
-        const manual = [{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }];
-        const out = deriveGrantEffects(attack({ effects: manual }), [a], "p");
-        expect(out.effects).toEqual(manual);
-        expect(out.autoEffects).toEqual([]);
+    it("用途の無い技能は、使ったときに付ける効果と、1回だけ行う処理を、すべて入れる", () => {
+        const skill = { ...style("a", { actions: [], processes: [{ _id: "p1" }] }), effects: [{ id: "ae", transfer: false }, { id: "always", transfer: true }] };
+        expect(planAutoEffects(attack(), [skill], "p").effects).toEqual([{ itemId: "a", effectId: "ae" }, { itemId: "a", effectId: "p1" }]);
     });
 
-    it("外した技能の自動の行だけを外す", () => {
-        const a = style("a", { grantEffects: ["ae"] });
-        const before = attack({
-            effects: [{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }, { itemId: "b", effectId: "be" }],
-            autoEffects: ["a:ae", "b:be"],
-        });
-        const out = deriveGrantEffects(before, [a], "p");
-        expect(out.effects).toEqual([{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }]);
-        expect(out.autoEffects).toEqual(["a:ae"]);
+    it("用途で外した行は、組み合わせに居る間は戻さない", () => {
+        const a = granting("a", ["ae"], ["ad"]);
+        const plan = planAutoEffects(attack({ autoEffects: ["a:ae"], autoDamageEffects: ["a:ad"] }), [a], "p");
+        expect(plan).toMatchObject({ effects: [], damageEffects: [], changed: false });
     });
 
-    it("ダメージ時の一覧は攻撃の用途だけに入れる。一般技能は一覧を持たない", () => {
-        const a = style("a", { grantEffects: ["ae"], grantDamageEffects: ["ad"] });
-        const g = general("g", { grantEffects: ["ge"] });
-        const out = deriveGrantEffects(usage({ type: "check" }), [a, g], "p");
-        expect(out.effects).toEqual([{ itemId: "a", effectId: "ae" }]);
-        expect(out.damageEffects).toEqual([]);
+    it("組み合わせから外した技能の行だけを外し、入れ直せばまた入る", () => {
+        const a = granting("a", ["ae"]);
+        const before = attack({ autoEffects: ["a:ae"],
+            effects: [{ itemId: "w", effectId: "we" }, { itemId: "a", effectId: "ae" }, { itemId: "", effectId: "pe" }] });
+        const removed = planAutoEffects(before, [], "p");
+        expect(removed.effects).toEqual([{ itemId: "w", effectId: "we" }, { itemId: "", effectId: "pe" }]);
+        expect(removed.autoEffects).toEqual([]);
+        expect(planAutoEffects(attack(removed), [a], "p").effects).toContainEqual({ itemId: "a", effectId: "ae" });
     });
 
-    it("用途へ書き入れる(deriveUsageSettings)。変わらなければ書き換えない", () => {
-        const parent = style("p", { grantEffects: ["pe"] });
-        const first = deriveUsageSettings(usage({ effects: [] }), parent, () => null);
-        expect(first.changed).toBe(true);
-        expect(first.usage.effects).toEqual([{ itemId: "", effectId: "pe" }]);
-        expect(first.usage.autoEffects).toEqual([":pe"]);
-        expect(deriveUsageSettings(first.usage, parent, () => null).changed).toBe(false);
+    it("親の技能の効果は用途で決める(組み合わせを変えても足さず、外さない。前の形の記録が残っていても同じ)", () => {
+        const parent = granting("p", ["pe", "pe2"]);
+        const plan = planAutoEffects(attack({ effects: rows(["pe"]), autoEffects: [":pe", ":pe2"] }), [parent], "p");
+        expect(plan.effects).toEqual(rows(["pe"]));
+        expect(plan.autoEffects).toEqual([]);
     });
 
-    it("親の効果の印はアクターへ取り込んで親の ID が変わっても保たれる(親の ID で入っていても同じ効果)", () => {
-        const parent = style("p2", { grantEffects: ["pe"] });
-        const out = deriveGrantEffects(usage({ effects: [{ itemId: "p2", effectId: "pe" }] }), [parent], "p2");
-        expect(out.effects).toEqual([{ itemId: "p2", effectId: "pe" }]);
-        expect(out.autoEffects).toEqual([]);
+    it("用途を作るときは親の技能の効果も入れる。ほかの用途があれば、それと同じ一覧へ分ける", () => {
+        const effect = (id, transfer) => ({ id, transfer });
+        const fresh = { ...style("p", { actions: [] }), effects: [effect("on", true), effect("give", false)] };
+        expect(planAutoEffects(attack(), [fresh], "p", { withParent: true })).toMatchObject({ effects: rows(["give"]), damageEffects: [] });
+        expect(planAutoEffects(attack(), [granting("p", ["pe"], ["pd"])], "p", { withParent: true }))
+            .toMatchObject({ effects: rows(["pe"]), damageEffects: rows(["pd"]) });
+    });
+
+    it("ダメージ時の効果は攻撃の用途だけに入れる。一般技能の効果も入れる。武器の効果は入れない", () => {
+        const plan = planAutoEffects(usage({ type: "check" }), [granting("a", [], ["ad"]), granting("g", ["ge"], [], general),
+            { ...granting("w", ["we"]), type: "outfit" }], "p");
+        expect(plan).toMatchObject({ effects: [{ itemId: "g", effectId: "ge" }], damageEffects: [] });
+    });
+
+    it("用途の設定の導出は効果の行に触れない(技能を更新しても、用途で決めた一覧は変わらない)", () => {
+        const result = deriveUsageSettings(usage({ effects: [] }), granting("p", ["pe"]), () => null);
+        expect(result.usage.effects).toEqual([]);
+    });
+
+    it("削除した効果の行を用途から外す(参照していない用途だけなら書き換えない)", () => {
+        const actions = [attack({ effects: rows(["pe"]), damageEffects: [{ itemId: "p", effectId: "pe" }] }),
+            attack({ effects: [{ itemId: "a", effectId: "pe" }] })];
+        const next = withoutEffectRows(actions, "p", "p", "pe");
+        expect(next[0]).toMatchObject({ effects: [], damageEffects: [] });
+        expect(next[1].effects).toEqual([{ itemId: "a", effectId: "pe" }]);
+        expect(withoutEffectRows(next, "p", "p", "pe")).toBeNull();
     });
 });

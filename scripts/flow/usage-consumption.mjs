@@ -45,7 +45,7 @@ import { availableBounty } from "./bounty-spending.mjs";
 import { ammoMaxTotalOf, readFlag, collectActorEffectBuffs, gatherUsesFreeKeys, gatherBountyCostRows, bountyCostAfter } from "../data/item/helpers.mjs";
 import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { ListSelectionDialog, AmountInputDialog, confirmDialog, noticeDialog } from "../ui/tnx-dialog.mjs";
-import { arFloorAllows, storedActionRank } from "../rules/combat-progression.mjs";
+import { arFloorAllows } from "../rules/combat-progression.mjs";
 
 export { ATTACK_WEAPON_TARGETS };
 
@@ -773,7 +773,7 @@ export function settleUsageCost({ uuid, id, rows }, user) {
                     if (previous || amount === 0) continue;
                     // 負の量は獲得(〈リブート〉「【AR】に＋1する」)。カット進行外は AR を持たないので何もしない
                     if (amount < 0) {
-                        if (actor.system.actionRank?.inCombat) actorUpdate["system.actionRank.value"] = storedActionRank(actor) - amount;
+                        if (actor.system.actionRank?.inCombat) actorUpdate["system.actionRank.value"] = actor.system.actionRank.value - amount;
                         continue;
                     }
                     // 用途のコストとしての AR は行動時にその場で減らす。AR は0未満にできない:
@@ -785,8 +785,7 @@ export function settleUsageCost({ uuid, id, rows }, user) {
                     if (state?.asMain) throw new Error("メインプロセス中は AR を消費する能力を使用できません。");
                     if (!arFloorAllows({ current: ar.value, pending: state?.pending ?? 0, extra: amount }))
                         throw new Error("AR が足りません。");
-                    // 効果を引く前の AR から減らす。足りるかどうかは効果込みの AR で確かめる
-                    actorUpdate["system.actionRank.value"] = storedActionRank(actor) - amount;
+                    actorUpdate["system.actionRank.value"] = ar.value - amount;
                 } else if (kind === "bounty") {
                     if (previous) continue;
                     if (availableBounty(actor) < amount) throw new Error("同意した報酬点を全額支払えません。");

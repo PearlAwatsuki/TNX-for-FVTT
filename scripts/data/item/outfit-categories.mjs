@@ -13,7 +13,7 @@
  * 大分類キー → { label, minors: { 小分類キー: { label, types } } }。
  * types はその小分類に対応する Item type 配列。
  * 小分類キーは全体で一意。大分類キーとも重複させないこと
- * (用途の repairableCategories が大分類キー・小分類キーを1つの配列に混在保存するため)。
+ * (製作技能の対応分類・効果の分類のキーが、大分類キーと小分類キーを1つのキー空間で指すため)。
  * @type {Readonly<Record<string, {label: string, minors: Readonly<Record<string, {label: string, types: string[]}>>}>>}
  */
 export const OUTFIT_CATEGORIES = Object.freeze({
@@ -190,56 +190,21 @@ export function hasClassification(system, key) {
 }
 
 /**
- * 「全てのアウトフィット」を表す分類キー。
- * 大分類を列挙するのではなく**「全て」という値そのもの**で表す——列挙では「たまたま全部選んだ」
- * 状態と区別がつかず、分類が増えたときに追随しない。神業の破壊用途の既定値。
- * 大分類キー・小分類キーと衝突しない値であること。
- * @type {string}
- */
-export const ALL_CATEGORIES_KEY = "all";
-
-/** 「全て」の表示ラベル。 */
-const ALL_CATEGORIES_LABEL = "全てのアウトフィット";
-
-/**
- * 分類キー(大分類キーまたは小分類キー・全体一意)を、選択済み行の表示ラベルにする。
- * 大分類キーは「大分類／（大分類全体）」、小分類キーは「属する大分類／小分類」。
- * 修理できる分類(用途)・破壊できる分類(神業の破壊用途)の行表示が共用する。
- * @param {string} key
- * @returns {string} 未知のキーはキーをそのまま返す(データ不整合を隠さない)
- */
-export function categoryKeyLabel(key) {
-  const k = String(key ?? "");
-  if (k === ALL_CATEGORIES_KEY) return ALL_CATEGORIES_LABEL;
-  if (OUTFIT_CATEGORIES[k]) return `${OUTFIT_CATEGORIES[k].label}／（大分類全体）`;
-  const majorKey = majorOfMinor(k);
-  if (!majorKey) return k;
-  return `${OUTFIT_CATEGORIES[majorKey].label}／${getMinorCategoryLabel(k)}`;
-}
-
-/**
  * 「大分類 optgroup ＋（大分類全体）＋ 小分類 option」の選択肢構造を組み立てる。
- * 修理対応分類(用途)と製作技能の対応分類(一般技能)が共用する。
+ * 製作技能の対応分類(一般技能)が使う。サービス大分類とその配下は出さない(サービスの製作技能は無い)。
  * キー空間は大分類キー・小分類キーの混在(全体一意)。
- * @param {{excludeService?: boolean, excludeKeys?: Set<string>}} [opts]
- *   excludeService: サービス大分類とその配下を除外(既定 true)
- *   excludeKeys: 除外するキーの集合(選択済みの除外に使う)
  * @returns {Array<{label: string, minors: Array<{value: string, label: string}>}>}
  */
-export function buildCategoryKeyGroups({ excludeService = true, excludeKeys } = {}) {
-  const excluded = excludeKeys ?? new Set();
+export function buildCategoryKeyGroups() {
   return Object.entries(OUTFIT_CATEGORIES)
-    .filter(([majorKey]) => !(excludeService && majorKey === "service"))
+    .filter(([majorKey]) => majorKey !== "service")
     .map(([majorKey, major]) => ({
       label: major.label,
       minors: [
-        ...(excluded.has(majorKey) ? [] : [{ value: majorKey, label: `${major.label}（大分類全体）` }]),
-        ...Object.entries(major.minors)
-          .filter(([minorKey]) => !excluded.has(minorKey))
-          .map(([minorKey, minor]) => ({ value: minorKey, label: minor.label })),
+        { value: majorKey, label: `${major.label}（大分類全体）` },
+        ...Object.entries(major.minors).map(([minorKey, minor]) => ({ value: minorKey, label: minor.label })),
       ],
-    }))
-    .filter((g) => g.minors.length);
+    }));
 }
 
 /**

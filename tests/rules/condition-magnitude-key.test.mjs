@@ -133,6 +133,21 @@ describe("付けるときに決まるBSの値", () => {
         expect(out.flags[SYS].untreatedDamage).toBe("MSG1");
         const none = applyConditionGrantContext(weak({ magnitude: 3 }), { damageMessageId: "MSG1" });
         expect(none.flags[SYS].untreatedDamage).toBeUndefined();
+        // 持続「与えたダメージを治療するまで」の効果にも記録する(BS でなくても。〈アタッチメント〉)
+        const lasting = { name: "x", statuses: [], flags: { [SYS]: { tnxDuration: "damageTreated" } } };
+        expect(applyConditionGrantContext(lasting, { damageMessageId: "MSG1" }).flags[SYS].untreatedDamage).toBe("MSG1");
+        expect(applyConditionGrantContext(lasting, {}).flags[SYS].untreatedDamage).toBeUndefined();
+    });
+    it("萎縮・憎悪の対象が決まっていなければ、付けた人にする(触れえざる者「この［BS：萎縮］の対象はあなたとなる」)", () => {
+        const bs = (kind, v) => ({ name: "x", statuses: [kind], flags: { [SYS]: { conditions: v ? { [kind]: v } : {} } } });
+        for (const kind of ["fear", "hatred"]) {
+            const out = applyConditionGrantContext(bs(kind), { granterUuid: "Actor.me" });
+            expect(out.flags[SYS].conditions[kind].targetUuid).toBe("Actor.me");
+        }
+        expect(applyConditionGrantContext(bs("fear", { targetUuid: "Actor.other" }), { granterUuid: "Actor.me" })
+            .flags[SYS].conditions.fear.targetUuid).toBe("Actor.other");
+        expect(applyConditionGrantContext(bs("fear"), {}).flags[SYS].conditions.fear?.targetUuid).toBeUndefined();
+        expect(applyConditionGrantContext(bs("poison"), { granterUuid: "Actor.me" }).flags[SYS].conditions.poison).toBeUndefined();
     });
     it("元のデータは書き換えない", () => {
         const data = weak({ cardFrom: "check" });

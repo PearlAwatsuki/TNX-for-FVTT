@@ -5,7 +5,7 @@ import "../setup.mjs";
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const {
     damageRollHandling, targetAsCondition, asConditionEffectData, damageTakenOptions, applyTakenOption, asConditionText,
-    reductionSkillBlockReason, rowsReadFumble, damageTakenExpiryIds, cardSwapChoices, selfDamageRollFlag, damageOverrideTotals,
+    reductionSkillBlockReason, rowsReadFumble, damageTakenExpiryIds, cardSwapChoices, damageOverrideTotals,
 } = await import("../../scripts/rules/damage-handling.mjs");
 const { buildCheckFormulaData } = await import("../../scripts/rules/tnx-formula.mjs");
 
@@ -18,7 +18,8 @@ describe("キーを読む", () => {
         expect(parseEffectTargetKey("system.damage.dealtFinal[weapon.parent==1]")).toMatchObject({ scope: "damageFinal" });
         expect(parseEffectTargetKey("system.damage.dealtNoReductionSkill[weapon.self==1]")).toMatchObject({ scope: "damageNoReductionSkill" });
         expect(parseEffectTargetKey("system.damage.dealtAsCondition.interference")).toMatchObject({ scope: "damageAsCondition", kind: "interference" });
-        expect(parseEffectTargetKey("system.damage.dealtBounty.social[combined.sales==1]")).toMatchObject({ scope: "damageBounty", category: "social" });
+        // 報酬点を得ることは、効果では書けない(1回だけ行う処理で書く。〈営業〉)
+        expect(parseEffectTargetKey("system.damage.dealtBounty.social")).toBeNull();
         expect(parseEffectTargetKey("system.damage.dealtApplyAs.mind")).toBeNull();
     });
     it("受けるダメージの扱い(ダメージの適用で選ぶ)", () => {
@@ -44,12 +45,6 @@ describe("ダメージのカードを出すときに決まる扱い", () => {
         const effects = [eff("ノベンバーレイン", "system.damage.dealtNoReductionSkill[weapon.self==1]", 1, bearer)];
         expect(damageRollHandling(effects, "physical", { weaponIds: ["gun"] }).noReductionSkill).toEqual({ by: "ノベンバーレイン" });
         expect(damageRollHandling(effects, "physical", { weaponIds: [] }).noReductionSkill).toBeNull();
-    });
-    it("〈営業〉: 組み合わせて社会ダメージを与えたとき、報酬点を得る(最大の値)", () => {
-        const effects = [eff("営業", "system.damage.dealtBounty.social[combined.sales==1]", 20)];
-        expect(damageRollHandling(effects, "social", { skillKeys: ["sales"] }).bounty).toEqual({ max: 20, by: "営業" });
-        expect(damageRollHandling(effects, "social", { skillKeys: [] }).bounty).toBeNull();
-        expect(damageRollHandling(effects, "mental", { skillKeys: ["sales"] }).bounty).toBeNull();
     });
 });
 
@@ -84,6 +79,10 @@ describe("ダメージの代わりに BS を与える(パルサー・煙々羅)"
         const data = asConditionEffectData(spec, 9);
         expect(data.statuses).toEqual(["interference"]);
         expect(data.flags["tokyo-nova-axleration"].conditions.interference.magnitude).toBe(9);
+    });
+    it("萎縮の対象は、ダメージを与えた人(レッドミスト)", () => {
+        const data = asConditionEffectData({ kind: "fear", magnitude: 1, by: "レッドミスト" }, 4, { granterUuid: "Actor.me" });
+        expect(data.flags["tokyo-nova-axleration"].conditions.fear.targetUuid).toBe("Actor.me");
     });
     it("BS でないものは読まない", () => {
         expect(targetAsCondition([eff("x", "system.damage.dealtAsCondition.nothing", 1)], {})).toBeNull();
@@ -157,16 +156,6 @@ describe("ショウアップ: 入れ替えられるカード", () => {
             { value: "card:0", label: "ダメージカード（♠5）" },
             { value: "check:m1", label: "〈障壁〉の判定（♥7）" },
         ]);
-    });
-});
-
-describe("カミカゼ: 自分に与えるダメージのカード", () => {
-    it("軽減、減少できないダメージを自分に与える", () => {
-        const f = selfDamageRollFlag({ actor: { uuid: "Actor.a", name: "A" }, value: 6, by: "カミカゼ" });
-        expect(f.targets.map(t => t.uuid)).toEqual(["Actor.a"]);
-        expect(f.rlGrant.value).toBe(6);
-        expect(f.damageType).toBe("X");
-        expect(f.noReduction).toEqual({ by: "カミカゼ" });
     });
 });
 

@@ -5,7 +5,6 @@ const {
   OUTFIT_CATEGORIES, getMajorCategoryChoices, getMinorCategoryChoices,
   getMajorCategoryLabel, getMinorCategoryLabel, LEGACY_CATEGORY_MAP,
   majorOfMinor, outfitClassifications, hasClassification, buildCategoryKeyGroups,
-  categoryKeyLabel, ALL_CATEGORIES_KEY,
 } = await import("../../../scripts/data/item/outfit-categories.mjs");
 
 describe("OUTFIT_CATEGORIES", () => {
@@ -28,7 +27,7 @@ describe("OUTFIT_CATEGORIES", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("小分類キーは大分類キーと重複しない（repairableCategories が両者を1配列に混在保存する）", () => {
+  it("小分類キーは大分類キーと重複しない（製作技能の対応分類・効果の分類のキーが、両者を1つのキー空間で指す）", () => {
     const majorKeys = new Set(Object.keys(OUTFIT_CATEGORIES));
     for (const minorKey of Object.keys(getMinorCategoryChoices())) {
       expect(majorKeys.has(minorKey), `${minorKey} が大分類キーと衝突`).toBe(false);
@@ -145,8 +144,8 @@ describe("分類集合(複数分類)", () => {
   });
 });
 
-describe("buildCategoryKeyGroups(修理対応分類・製作技能対応分類の共用ビルダー)", () => {
-  it("サービス大分類とその配下を既定で除外する", () => {
+describe("buildCategoryKeyGroups(製作技能の対応分類の選択肢)", () => {
+  it("サービス大分類とその配下は選択肢に出さない", () => {
     const groups = buildCategoryKeyGroups();
     expect(groups.some((g) => g.label === "サービス")).toBe(false);
     const values = groups.flatMap((g) => g.minors.map((o) => o.value));
@@ -159,35 +158,5 @@ describe("buildCategoryKeyGroups(修理対応分類・製作技能対応分類�
     const weapon = groups.find((g) => g.label === "武器");
     expect(weapon.minors[0]).toEqual({ value: "weapon", label: "武器（大分類全体）" });
     expect(weapon.minors.map((o) => o.value)).toContain("melee");
-  });
-
-  it("excludeKeys で選択済みキーを除外する(大分類キー・小分類キーの両方)", () => {
-    const groups = buildCategoryKeyGroups({ excludeKeys: new Set(["weapon", "melee"]) });
-    const weapon = groups.find((g) => g.label === "武器");
-    const values = weapon.minors.map((o) => o.value);
-    expect(values).not.toContain("weapon");
-    expect(values).not.toContain("melee");
-    expect(values).toContain("ranged");
-  });
-});
-
-describe("categoryKeyLabel()（分類キー（大分類/小分類の混在）を選択済み行の表示にする）", () => {
-  it("大分類キーは「大分類／（大分類全体）」", () => {
-    expect(categoryKeyLabel("weapon")).toBe("武器／（大分類全体）");
-  });
-
-  it("小分類キーは「属する大分類／小分類」", () => {
-    expect(categoryKeyLabel("melee")).toBe("武器／白兵武器");
-    expect(categoryKeyLabel("residence")).toBe("住宅／住宅施設");
-  });
-
-  it("「全て」を表すキーは「全てのアウトフィット」", () => {
-    expect(categoryKeyLabel(ALL_CATEGORIES_KEY)).toBe("全てのアウトフィット");
-    expect(ALL_CATEGORIES_KEY).toBe("all");
-  });
-
-  it("未知のキーはキーをそのまま返す（データ不整合を隠さない）", () => {
-    expect(categoryKeyLabel("nonexistent")).toBe("nonexistent");
-    expect(categoryKeyLabel("")).toBe("");
   });
 });

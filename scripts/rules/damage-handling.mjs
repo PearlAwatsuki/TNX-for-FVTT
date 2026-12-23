@@ -3,18 +3,16 @@
  *
  * 効果のキー(解析は data/item/helpers.mjs の parseEffectTargetKey):
  * - 攻撃する側(ダメージのカードを出すときに読む): damage.dealtApplyAs.<系統>(黒死の書)・damage.dealtFinal(着色弾)・
- *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtBounty.<系統>(〈営業〉)・
- *   damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)
+ *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)
  * - 受ける側(ダメージの適用で選ぶ): damage.takenAsOption.<系統>(トランプ)・damage.takenChartShiftOption.<系統>(ハピネス)。
  *   アウトフィットの宣言の用途で、持続「次に受けるダメージまで」(nextDamageTaken)の効果として自分に付ける
- * 技能の欄で書くもの(カミカゼ＝自分に与えるダメージ・ショウアップ＝カードの入れ替え)の部品もここに置く。
+ * 技能の欄で書くもの(ショウアップ＝カードの入れ替え)の部品もここに置く。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { gatherDamageHandlingRows, parseEffectTargetKey } from "../data/item/helpers.mjs";
 import { readEffectDuration } from "./time-boundary.mjs";
-import { CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
-import { buildRlDamageRollFlag } from "./rl-grant.mjs";
+import { CONDITION_KINDS, applyConditionGrantContext, conditionDisplayName } from "./conditions.mjs";
 
 const SUIT_SYMBOLS = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会" };
@@ -35,20 +33,17 @@ const finiteNumber = (v) => {
  * @param {Array<object>} effects 攻撃する人の効果(collectActorEffectBuffs)
  * @param {string} category 攻撃の系統
  * @param {?object} context 攻撃の文脈(attackRecordContext)
- * @returns {{applyAs:?{category:string,by:string}, finalOverride:?{value:number,by:string}, noReductionSkill:?{by:string},
- *   bounty:?{max:number,by:string}}}
+ * @returns {{applyAs:?{category:string,by:string}, finalOverride:?{value:number,by:string}, noReductionSkill:?{by:string}}}
  */
 export function damageRollHandling(effects, category, context = null) {
     const rows = (scope) => gatherDamageHandlingRows(effects, scope, context);
     const applyAsRow = rows("damageApplyAs").find(r => r.category === category && DAMAGE_CATEGORIES.includes(String(r.value).trim()));
     const finalRow = rows("damageFinal").find(r => finiteNumber(r.value) !== null);
     const noReductionRow = rows("damageNoReductionSkill")[0];
-    const bountyRow = rows("damageBounty").find(r => r.category === category && finiteNumber(r.value) > 0);
     return {
         applyAs: applyAsRow ? { category: String(applyAsRow.value).trim(), by: sourceName(applyAsRow) } : null,
         finalOverride: finalRow ? { value: Math.max(0, finiteNumber(finalRow.value)), by: sourceName(finalRow) } : null,
         noReductionSkill: noReductionRow ? { by: sourceName(noReductionRow) } : null,
-        bounty: bountyRow ? { max: finiteNumber(bountyRow.value), by: sourceName(bountyRow) } : null,
     };
 }
 
@@ -75,20 +70,21 @@ export function targetAsCondition(effects, context = null) {
  * ダメージの代わりに与える BS の効果のデータ。ダメージが0なら与えない。
  * @param {{kind:string, magnitude:number|string, by:string}} spec
  * @param {number} final 適用する前のダメージの値
+ * @param {{granterUuid?:?string}} [options] ダメージを与えた人(萎縮・憎悪の対象になる)
  * @returns {?object} createEmbeddedDocuments("ActiveEffect") 用
  */
-export function asConditionEffectData(spec, final) {
+export function asConditionEffectData(spec, final, { granterUuid = null } = {}) {
     if (spec?.item) return null; // アイテムの効果は付ける処理(damage-flow)が作る
     const def = CONDITION_KINDS[spec?.kind];
     if (!def || !(Number(final) > 0)) return null;
     const magnitude = spec.magnitude === DAMAGE_MAGNITUDE ? Number(final) : Number(spec.magnitude) || 0;
     const cond = def.magnitudeField && magnitude ? { [spec.kind]: { magnitude } } : null;
-    return {
+    return applyConditionGrantContext({
         name: conditionDisplayName(spec.kind),
         img: def.img ?? "icons/svg/aura.svg",
         statuses: [spec.kind],
         flags: { [SYSTEM_ID]: { conditionKind: spec.kind, ...(cond ? { conditions: cond } : {}), damageInstead: spec.by ?? "" } },
-    };
+    }, { granterUuid });
 }
 
 /**
@@ -182,17 +178,6 @@ export function cardSwapChoices(f) {
         out.push({ value: `check:${id}`, label: `〈${m.skillName}〉の判定（${mark(m.card)}）` });
     }
     return out;
-}
-
-/**
- * 〈カミカゼ〉の、自分に与えるダメージのカード(軽減、減少できない)。
- * 肉体ダメージで、ダメージ種別 X(防御力なし)。
- * @param {{actor:{uuid:string,name:string}, value:number, by:string}} args
- */
-export function selfDamageRollFlag({ actor, value, by = "" }) {
-    const flag = buildRlDamageRollFlag({ targets: [{ uuid: actor.uuid, name: actor.name }], category: "physical", value,
-        damageType: "X", note: by ? `〈${by}〉` : "" });
-    return { ...flag, noReduction: { by } };
 }
 
 /**

@@ -260,7 +260,7 @@ export function evadePlan(f, { rowIndex, actorId, by, resolveActorId }) {
 
 // ─── 破壊(《天変地異》《突破》) ────────────────────────────────────────────
 
-/** Select undestroyed equipment; retain service immunity, ignore legacy category restrictions. */
+/** ［破壊］できるアウトフィット。サービスと、すでに［破壊］されたものは除く。分類では絞らない。 */
 export function listDestroyableOutfits(target) {
     const out = [];
     for (const it of (target?.items ?? [])) {
@@ -351,10 +351,9 @@ export function miracleTargetOutcome(result, targetType, category) {
     return terminal ? { op: "terminal", kind: terminalKindFor(category) } : { op: "chart", value };
 }
 
-/** Keep the miracle-origin rule; effect selection and scene restrictions are table decisions. */
-export function recoveryCandidateAllowed(entry, _usage, { byMiracle }) {
-    if (entry?.fromMiracle && !byMiracle) return false;
-    return true;
+/** 回復の選択に並べてよいか。神業による状態は神業でしか消せない(ほかは卓が選ぶ)。 */
+export function recoveryCandidateAllowed(entry, { byMiracle = false } = {}) {
+    return !entry?.fromMiracle || byMiracle;
 }
 
 /**

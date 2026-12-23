@@ -1,5 +1,6 @@
-/** A condition-sheet entry point into the shared recovery flow.
- * The user selects a healer and treatment usage; usage ranges do not filter choices.
+/**
+ * @fileoverview シートの状態のクリックから始める治療。治療する人と用途を選び、回復の処理(recovery-flow)へ渡す。
+ * どのダメージをどの用途で治療できるかは卓が判断する(用途は絞らない)。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -10,6 +11,7 @@ import { usageDisplayName } from "../rules/usage-types.mjs";
 import { usageParentName } from "../core/usage-derivation.mjs";
 import { buildIncapableEffectData } from "../rules/time-boundary.mjs";
 import { getSessionState } from "../session/session-state.mjs";
+import { OUTFIT_STATUS_GRANTS } from "../rules/outfit-status-grant.mjs";
 
 
 /**
@@ -132,15 +134,28 @@ async function pickTreater() {
     return id ? game.actors.get(id) : null;
 }
 
-/** GM が委譲された治療/回復の状態除去を代行する(treatmentApply ソケット)。 */
-export async function applyTreatmentDelegated({ patientUuid, removeIds }) {
+/** GM が委譲された治療/回復を代行する(treatmentApply ソケット)。 */
+export async function applyTreatmentDelegated({ patientUuid, removeIds, outfits = [], byMiracle = false }) {
     const patient = await fromUuid(patientUuid).catch(() => null);
     if (!patient) return;
     const ids = (removeIds ?? []).filter(id => patient.effects.get(id));
-    if (!ids.length) return;
-    const rest = buildPostTreatmentRest(patient, ids);
-    await patient.deleteEmbeddedDocuments("ActiveEffect", ids);
+    const rest = byMiracle ? null : buildPostTreatmentRest(patient, ids);
+    if (ids.length) await patient.deleteEmbeddedDocuments("ActiveEffect", ids);
     if (rest) await patient.createEmbeddedDocuments("ActiveEffect", [rest]);
+    await clearRecoveredOutfits(patient, outfits);
+}
+
+/**
+ * 回復したアウトフィットの［故障］［破壊］のフラグを切る(それ以外の欄は書き換えない)。
+ * @param {Actor} patient
+ * @param {Array<{id: string, status: string}>} outfits status はフラグの名前(isMalfunction・isDestroyed)
+ */
+export async function clearRecoveredOutfits(patient, outfits) {
+    for (const { id, status } of outfits ?? []) {
+        const field = Object.values(OUTFIT_STATUS_GRANTS).find(def => def.param === status)?.field;
+        const outfit = field ? patient.items.get(id) : null;
+        if (outfit) await outfit.update({ [field]: false });
+    }
 }
 
 /**

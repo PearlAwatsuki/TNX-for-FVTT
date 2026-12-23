@@ -9,7 +9,7 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import {
     readChoiceDefs, choiceOptions, choiceCount, choiceEffectUpdates, choiceSystemUpdates, pendingChoices, CHOICE_TIMINGS,
-    itemsBrokenAfterCheck, itemsConsumedOnUse,
+    itemsConsumedOnUse,
 } from "../rules/item-choices.mjs";
 import { formDialog } from "../ui/tnx-dialog.mjs";
 
@@ -35,22 +35,6 @@ export async function setItemChoices(item, values) {
         return { _id: u._id, [path]: u.changes, ...flags, ...(u.statuses ? { statuses: u.statuses } : {}) };
     });
     if (updates.length) await item.updateEmbeddedDocuments("ActiveEffect", updates);
-}
-
-/**
- * 判定のあとで、判定に使った技能の「判定のあとで［故障］にする」欄で選んだアウトフィットを［故障］にする
- * (全弾集中「選択した武器は判定後、［故障］する」)。
- * @param {Actor} actor
- * @param {string[]} skillIds 判定に使った技能
- */
-export async function breakChosenItemsAfterCheck(actor, skillIds) {
-    const ids = itemsBrokenAfterCheck((skillIds ?? []).map(id => actor?.items?.get(id)));
-    for (const id of ids) {
-        const it = actor.items.get(id);
-        if (!it || it.system?.isMalfunction === true) continue;
-        await it.update({ "system.isMalfunction": true });
-        ui.notifications?.info(`「${it.name}」が［故障］しました。`);
-    }
 }
 
 /**

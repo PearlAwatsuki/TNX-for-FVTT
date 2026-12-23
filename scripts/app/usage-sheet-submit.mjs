@@ -51,8 +51,6 @@ export async function submitUsageForm(sheet, event, form, formData) {
         "uses.max":   String(raw["uses.max"] ?? usage.uses?.max ?? ""),
         "uses.spent": Math.max(0, Math.trunc(Number(raw["uses.spent"] ?? usage.uses?.spent ?? 0)) || 0),
 
-        reactionAreaAttack:  raw["reactionAreaAttack"]  ?? usage.reactionAreaAttack,
-        reactionFailsAttack: raw["reactionFailsAttack"] ?? usage.reactionFailsAttack,
     };
 
     // 対決不可にもリアクション可: リアクションタイプの設定

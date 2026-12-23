@@ -11,14 +11,14 @@ import { runSerial } from "./serial-queue.mjs";
 import { SKILL_STORAGE_MIGRATION } from "./skill-storage-migration.mjs";
 
 import { resolveUsageSkills } from "../rules/skill-chain-resolution.mjs";
-import { planAutoConsumeTargets, consumeParticipant } from "../rules/usage-parameters.mjs";
+import { withoutEffectRows } from "../rules/usage-parameters.mjs";
 import { resolveAttackWeapons, resolveAttackRangeSpan, resolvePhysicalAttackWeapons } from "../rules/attack-weapons.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { loadDictionarySkillItems } from "../dictionary/skill-dictionary.mjs";
 import { findItemByIdentificationKey } from "./identification.mjs";
 import { isReactionType, executionFormOf, defaultConfrontationForType, effectiveBaseSkillId } from "../rules/usage-types.mjs";
 import { normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
-import { deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
+import { deriveUsageSettings, planComboRows } from "../rules/usage-skill-sync.mjs";
 
 export const CHAIN_SKILL_TYPES = ["generalSkill", "styleSkill"];
 
@@ -271,11 +271,11 @@ function applyChainDefaults(item, actor, actions) {
 }
 
 /**
- * 用途を作るときに、参加技能から発動パラメータと消費行を導出する。
+ * 用途を作るときに、参加技能から発動パラメータ・消費行・適用される効果の行を導出する。
  * 発動パラメータ(タイミング・対象・射程・目標値・対決)は deriveUsageSettings と同じ規則で導く
  * (一意に決まらなければ「-」)。以後の導出は、供給元が変化したときに
- * 用途シート・技能の更新・使用武器の変更から行う。消費行は消費先の設定へ書き入れる可視の設定で、
- * 実行時の権威は consumeTargets のまま(planAutoConsumeTargets)。
+ * 用途シート・技能の更新・使用武器の変更から行う。消費行と効果の行は用途の一覧へ書き入れる可視の設定で、
+ * 実行時の権威は保存された行のまま(planComboRows)。
  * @param {Item} item 用途を持つアイテム
  * @param {object} usage 用途エントリ(平データで可)
  * @returns {Promise<object>} 用途へ合わせるパッチ(フィールドの値そのもの)
@@ -304,26 +304,19 @@ export async function deriveUsageAutoFill(item, usage) {
         patch.confrontation = defaultConfrontationForType(usage.type);
     }
 
-    // 消費行: 組み合わせに合わせて消費先の設定へ書き入れる(planAutoConsumeTargets。
-    // 用途シートで組み合わせを変えたときと同じ規則・書き入れた技能を autoConsumeItemIds に記録する)
-    const baseId = effectiveBaseSkillId(usage, item);
-    const ids = new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean));
-    const skills = [...ids].map(id => (id === item.id ? item : getItem(id))).filter(Boolean);
-    const consumePlan = planAutoConsumeTargets(usage, skills.map(s => consumeParticipant(s, item.id)));
-    patch.consumeTargets = consumePlan.consumeTargets;
-    patch.autoConsumeItemIds = consumePlan.autoConsumeItemIds;
+    // 消費行と適用される効果の行: 用途シートで組み合わせを変えたときと同じ規則で書き入れる。作るときは親の効果も入れる
+    Object.assign(patch, planComboRows(usage, item, id => (id === item.id ? item : getItem(id)), { withParent: true }).patch);
 
     return patch;
 }
 
 /** 導出が書き入れる用途のフィールド(applyUsageParameters が触れうるもの)。 */
 const DERIVED_USAGE_KEYS = ["timing", "target", "isFixedTarget", "targetOther", "range", "rangeMax", "isFixedRange",
-    "rangeOther", "targetValue", "targetValueNumber", "targetValueOther", "confrontation", "autoConfrontationRows",
-    "effects", "autoEffects", "damageEffects", "autoDamageEffects"];
+    "rangeOther", "targetValue", "targetValueNumber", "targetValueOther", "confrontation", "autoConfrontationRows"];
 
 const DERIVATION_SKILL_PATHS = ["system.timing", "system.ignoresComboTiming", "system.target", "system.isFixedTarget", "system.targetOther",
     "system.range", "system.isFixedRange", "system.rangeOther", "system.targetValue", "system.targetValueNumber",
-    "system.targetValueOther", "system.confrontation", "system.grantEffects", "system.grantDamageEffects"];
+    "system.targetValueOther", "system.confrontation"];
 // 使用武器の実射程(resolveWeaponRangeSpan)が読むもの: 射程・準備(準備不要を含む)・白兵/射撃の区分
 const WEAPON_PATHS = ["system.range", "system.isPrepared", "system.noPrepareRequired", "system.isRangedWeapon", "system.isMeleeWeapon"];
 const changedAny = (diff, paths) => {
@@ -335,11 +328,11 @@ const changedAny = (diff, paths) => {
  * アクターの用途のうち、条件に合うものを組み合わせた技能から導き直して保存する(変化したときだけ)。
  * @param {Actor} actor
  * @param {(usage: object, item: Item) => boolean} [selects] 導き直す用途(既定=すべて)
- * @param {{consumption?: boolean}} [opts] consumption=組み合わせが変わった(参加技能の削除)ので消費行も
- *        導き直す(planAutoConsumeTargets・外れた技能の自動の行だけ外す)。技能の更新では消費行を変えない
- *        (技能側で後から使用回数の制限を変えても既存の用途の行は変わらない)
+ * @param {{combo?: boolean}} [opts] combo=組み合わせが変わった(参加技能の削除)ので、消費行と適用される効果の行も
+ *        合わせる(planComboRows・外れた技能の自動の行だけ外す)。技能の更新ではどちらも変えない
+ *        (技能側で後から使用回数の制限や効果を変えても既存の用途の行は変わらない)
  */
-export async function rederiveActorUsages(actor, selects = () => true, { consumption = false } = {}) {
+export async function rederiveActorUsages(actor, selects = () => true, { combo = false } = {}) {
     if (!actor?.isOwner) return;
     const getItem = id => actor.items.get(id) ?? null;
     // 用途の親: アクターの各アイテムと、アクター自身(アクター内用途=技能の組み合わせ)
@@ -354,7 +347,7 @@ export async function rederiveActorUsages(actor, selects = () => true, { consump
                 if (!selects(usage, item)) return usage;
                 const result = deriveUsageSettings(usage, item, getItem, options);
                 changed ||= result.changed;
-                if (consumption) changed = planConsumptionInto(result.usage, item, getItem) || changed;
+                if (combo) changed = planComboInto(result.usage, item, getItem) || changed;
                 return result.usage;
             });
             return changed ? next : null;
@@ -362,17 +355,12 @@ export async function rederiveActorUsages(actor, selects = () => true, { consump
     }
 }
 
-/** 用途の消費行を、いまの参加者(親・ベース・組み合わせ技能)に合わせる(用途シートの _syncAutoConsume と同じ規則)。 */
-function planConsumptionInto(usage, item, getItem) {
+/** 用途の消費行と効果の行を、いまの参加者に合わせる(用途シートの _syncComboRows と同じ規則)。 */
+function planComboInto(usage, item, getItem) {
     if (item.type === "miracle" || Number.isFinite(usage.fixedResult)) return false;
-    const baseId = effectiveBaseSkillId(usage, item);
-    const ids = [...new Set([item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
-    const participants = ids.map(id => (id === item.id ? item : getItem(id))).filter(Boolean);
-    const plan = planAutoConsumeTargets(usage, participants.map(it => consumeParticipant(it, item.id)));
-    if (!plan.changed) return false;
-    usage.consumeTargets = plan.consumeTargets;
-    usage.autoConsumeItemIds = plan.autoConsumeItemIds;
-    return true;
+    const { patch, changed } = planComboRows(usage, item, getItem);
+    if (changed) Object.assign(usage, patch);
+    return changed;
 }
 
 /** 用途がその技能を参加者(親・ベース・組み合わせ)に含むか。 */
@@ -401,7 +389,7 @@ export function registerUsageDerivationHooks() {
     Hooks.on("deleteItem", (item, _options, userId) => {
         if (userId !== game.user.id || !item.actor) return;
         if (CHAIN_SKILL_TYPES.includes(item.type)) {
-            rederiveActorUsages(item.actor, (usage, parent) => usageUsesSkill(usage, parent, item.id), { consumption: true });
+            rederiveActorUsages(item.actor, (usage, parent) => usageUsesSkill(usage, parent, item.id), { combo: true });
         } else if (item.system?.range !== undefined) {
             rederiveActorUsages(item.actor);
         }
@@ -410,6 +398,25 @@ export function registerUsageDerivationHooks() {
         if (userId !== game.user.id) return;
         if (changedAny(diff, ["system.weaponRefs"])) rederiveActorUsages(actor);
     });
+    // 効果を削除したら、それを参照していた用途の行も外す
+    Hooks.on("deleteActiveEffect", async (effect, _options, userId) => {
+        const item = effect.parent;
+        if (userId === game.user.id && item?.documentName === "Item" && item.isOwner) await removeEffectRows(item, effect.id);
+    });
+}
+
+/**
+ * 削除した効果・「1回だけ行う処理」を参照していた用途の行を外す(持ち主のアクターの、すべての用途から)。
+ * @param {Item} item 効果・処理を持っていた技能・アウトフィット
+ * @param {string} effectId
+ */
+export async function removeEffectRows(item, effectId) {
+    const actor = item.actor;
+    const parents = actor ? [...actor.items, ...(Array.isArray(actor.system?.actions) ? [actor] : [])] : [item];
+    for (const parent of parents) {
+        if (!withoutEffectRows(parent.system?.actions, parent.id, item.id, effectId)) continue;
+        await updateUsageActions(parent, current => withoutEffectRows(current, parent.id, item.id, effectId));
+    }
 }
 
 /** アクターに属さない技能(辞典・ワールド直下)の自身の用途を導き直す。 */

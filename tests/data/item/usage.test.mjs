@@ -150,16 +150,6 @@ describe("UsageTemplate.defineSchema()（防御タイプの設定）", () => {
     expect(entry.defenceCategories.element).toBeInstanceOf(MockStringField);
     expect(entry.defenceCategories.options.initial).toEqual(["physical", "mental", "social"]);
   });
-
-  it("recoveryEffects は BooleanField・既定 false（《人命救助》＝スタイル技能の効果も解除できる）", () => {
-    expect(entry.recoveryEffects).toBeInstanceOf(MockBooleanField);
-    expect(entry.recoveryEffects.options.initial).toBe(false);
-  });
-
-  it("recoverySceneLimit は StringField・既定 none（terminal=終端状態のみそのシーン／all=すべてそのシーン）", () => {
-    expect(entry.recoverySceneLimit).toBeInstanceOf(MockStringField);
-    expect(entry.recoverySceneLimit.options.initial).toBe("none");
-  });
 });
 
 // ─── 即死・社会戦タイプの設定 ────────────────────────────────────
@@ -180,18 +170,5 @@ describe("UsageTemplate.defineSchema()（即死・社会戦タイプの設定）
     expect(entry.miracleEffect).toBeInstanceOf(MockStringField);
     expect(entry.miracleEffect.options.initial).toBe("");
     expect(entry.miracleInterference).toBeUndefined();
-  });
-});
-
-describe("破壊タイプ（神業専用）: 破壊できるアウトフィットの分類", () => {
-  const entry = UsageTemplate.defineSchema().actions.element.fields;
-
-  it("destroyableCategories は ArrayField(StringField)（大分類キー・小分類キーの混在＝repairableCategories と同じキー空間）", () => {
-    expect(entry.destroyableCategories).toBeInstanceOf(MockArrayField);
-    expect(entry.destroyableCategories.element).toBeInstanceOf(MockStringField);
-  });
-
-  it("初期値は「全て」を表す1件（空欄を許容しない・全ては列挙でなく専用の値で表す）", () => {
-    expect(entry.destroyableCategories.options.initial()).toEqual(["all"]);
   });
 });

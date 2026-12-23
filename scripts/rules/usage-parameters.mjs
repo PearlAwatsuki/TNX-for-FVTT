@@ -25,6 +25,8 @@
  *   受け値の修正、許可、ダメージ種別)はフラグを持たない。
  * - 消費は「消費先の設定そのもの」へ書き入れる(planAutoConsumeTargets)。実行時に消費を担保するのは
  *   保存された消費行だけ。
+ * - 付ける効果も、組み合わせた技能の分を用途の「適用される効果」へ書き入れる(planAutoEffects)。どの効果を
+ *   付けるかは用途だけが決め、技能の側に設定は無い。
  */
 
 import { targetRank, rangeRank, RANGE_PHYSICAL } from "./usage-autofill.mjs";
@@ -179,17 +181,27 @@ export function deriveRange(usage, skills, resolveWeaponRange = null) {
     return out;
 }
 
-/** 目標値: 数値があれば最大。数値が無ければ、実値・「その他」・「なし」の順に、一つに決まるときだけ導く。 */
+/**
+ * 目標値: 最も高いもの。数字と、「その他」「解説参照」に @ で書いた式(〈スーパードクター〉＝治療する肉体ダメージ)を比べる
+ * (式の値は判定のときに決まるので、max(…) の式にする)。どちらも無ければ、実値・「その他」の文・「なし」の順に、
+ * 一つに決まるときだけ導く。
+ */
 export function deriveTargetValue(skills) {
     if (!hasParameterSupplier(skills)) return null;
     const entries = skills.map(s => ({ targetValue: s.system?.targetValue, number: s.system?.targetValueNumber, otherText: s.system?.targetValueOther ?? "" }));
-    const numbers = entries.filter(e => e.targetValue === "number");
-    if (numbers.length) return { targetValue: "number", targetValueNumber: Math.max(...numbers.map(e => e.number ?? 0)), targetValueOther: "" };
+    const numbers = entries.filter(e => e.targetValue === "number").map(e => e.number ?? 0);
+    const highest = numbers.length ? [Math.max(...numbers)] : [];
+    const formulas = [...new Set(entries.filter(e => isFallback(e.targetValue) && e.otherText.includes("@")).map(e => e.otherText.trim()))];
+    if (formulas.length) {
+        const parts = [...highest, ...formulas];
+        return { targetValue: "other", targetValueNumber: 0, targetValueOther: parts.length > 1 ? `max(${parts.join(", ")})` : parts[0] };
+    }
+    if (highest.length) return { targetValue: "number", targetValueNumber: highest[0], targetValueOther: "" };
     const real = entries.filter(e => e.targetValue && !["blank", "none"].includes(e.targetValue) && !isFallback(e.targetValue));
     if (real.length) return uniqueOf(real.map(e => ({ targetValue: e.targetValue, targetValueNumber: 0, targetValueOther: "" }))) ?? blank("targetValue");
     const fallbacks = entries.filter(e => isFallback(e.targetValue));
     if (fallbacks.length) return uniqueOf(fallbacks.map(e => ({ targetValue: "other", targetValueNumber: 0,
-        targetValueOther: e.targetValue === "other" ? e.otherText : "" }))) ?? blank("targetValue");
+        targetValueOther: e.otherText }))) ?? blank("targetValue");
     if (entries.some(e => e.targetValue === "none")) return { targetValue: "none", targetValueNumber: 0, targetValueOther: "" };
     return blank("targetValue");
 }
@@ -241,47 +253,85 @@ export function deriveConfrontation(usage, skills, skillHasReactionQualification
 const effectRowKey = (ref, parentId) =>
     `${ref?.itemId && ref.itemId !== parentId ? ref.itemId : ""}:${ref?.effectId ?? ""}`;
 
-/** 導出する効果の一覧: 用途の一覧・自動の印・技能の一覧。ダメージ時は攻撃だけが持つ。 */
-const GRANT_EFFECT_LISTS = Object.freeze([
-    { list: "effects", auto: "autoEffects", skillField: "grantEffects", attackOnly: false },
-    { list: "damageEffects", auto: "autoDamageEffects", skillField: "grantDamageEffects", attackOnly: true },
+/** 用途の「適用される効果」の一覧と、技能から書き入れを済ませた行の記録。ダメージ時は攻撃だけが持つ。 */
+const EFFECT_LISTS = Object.freeze([
+    { list: "effects", auto: "autoEffects", attackOnly: false },
+    { list: "damageEffects", auto: "autoDamageEffects", attackOnly: true },
 ]);
 
 /**
- * 適用される効果: 参加スタイル技能の「適用される効果」を、用途の
- * 効果の一覧(一般・ダメージ時)へ導く。用途に手で入れた行は残し、自動で入れた行に印
- * (autoEffects・autoDamageEffects)を付けて、外した技能の行だけを入れ替える(対決行と同じ形)。
- * 手で入れた行と同じ効果は二重に入れない。ダメージ時の一覧は攻撃の用途だけが持つ。
- * 技能の効果は技能が持つので、上書きのフラグは持たない。
- * @param {object} usage 用途(平データ)
- * @param {Array<{id:string, type:string, system:object}>} skills 参加技能
- * @param {string} parentId 用途の親の ID(親の効果は itemId 空で入れる)
- * @returns {object} 用途へ入れる値(effects・autoEffects・damageEffects・autoDamageEffects)
+ * 技能を使ったときに付ける効果と、行う処理(エフェクト・「1回だけ行う処理」の ID)。どの効果をいつ付けるかは用途だけが決めるので、その技能自身の
+ * 用途のうち自分の行を持つ最初のものと同じ分け方をする。用途に行が無ければ「用途で付ける」効果
+ * (transfer が false)と処理を、すべて一般の一覧に置く。
+ * @param {{id:string, system?:object, effects?:Iterable<object>}} skill
+ * @returns {{effects: string[], damageEffects: string[]}}
  */
-export function deriveGrantEffects(usage, skills, parentId) {
-    const out = {};
-    for (const { list, auto, skillField, attackOnly } of GRANT_EFFECT_LISTS) {
-        const autoCounts = countKeys(usage[auto] ?? []);
-        const manual = (usage[list] ?? []).filter(ref => !takeKey(autoCounts, effectRowKey(ref, parentId)));
-        const rows = manual.map(ref => structuredClone(ref));
+function skillGrantLists(skill) {
+    const own = rows => (rows ?? []).filter(ref => ref?.effectId && (!ref.itemId || ref.itemId === skill.id)).map(ref => ref.effectId);
+    for (const usage of skill?.system?.actions ?? []) {
+        const lists = { effects: own(usage?.effects), damageEffects: own(usage?.damageEffects) };
+        if (lists.effects.length || lists.damageEffects.length) return lists;
+    }
+    return { effects: [...[...(skill?.effects ?? [])].filter(e => e?.transfer === false).map(e => e.id),
+        ...(skill?.system?.processes ?? []).map(p => p._id)], damageEffects: [] };
+}
+
+/**
+ * 組み合わせに合わせて、「適用される効果」へ書き入れる行を計画する(冪等・消費行の planAutoConsumeTargets と同じ考え方)。
+ * autoEffects・autoDamageEffects は「書き入れを済ませた行」の記録で、
+ * - 新たに加わった技能は、その技能の効果の行を足す
+ * - 外れた技能は、書き入れた行を外す
+ * - 記録済みの行は触らない(用途で外した行を戻さない)
+ * 用途の親の効果は用途の一覧で決めるので、用途を作るとき(withParent)だけ入れ、以後は触らない。
+ * @param {object} usage 用途(平データ)
+ * @param {Array<{id:string, type:string}>} participants 参加者(親・ベース・組み合わせ)。技能以外は無視する
+ * @param {string} parentId 用途の親の ID(親の効果は itemId 空で入れる)
+ * @param {{withParent?: boolean}} [options]
+ * @returns {{effects: object[], autoEffects: string[], damageEffects: object[], autoDamageEffects: string[], changed: boolean}}
+ */
+export function planAutoEffects(usage, participants, parentId, { withParent = false } = {}) {
+    const skills = (participants ?? []).filter(s => SKILL_TYPES.has(s?.type) && (withParent || s.id !== parentId));
+    const present = new Set(skills.map(s => s.id));
+    const ownerOf = key => key.slice(0, key.indexOf(":"));
+    const plan = { changed: false };
+    for (const { list, auto, attackOnly } of EFFECT_LISTS) {
+        const before = usage[auto] ?? [];
+        const record = before.filter(key => present.has(ownerOf(key)));
+        const gone = new Set(before.filter(key => ownerOf(key) && !present.has(ownerOf(key))));
+        const rows = (usage[list] ?? []).filter(ref => !gone.has(effectRowKey(ref, parentId))).map(ref => structuredClone(ref));
         const have = new Set(rows.map(ref => effectRowKey(ref, parentId)));
-        const autoKeys = [];
-        if (!attackOnly || isAttackType(usage.type)) {
-            for (const skill of skills.filter(s => s?.type === "styleSkill")) {
-                for (const effectId of (skill.system?.[skillField] ?? []).filter(Boolean)) {
-                    const ref = { itemId: skill.id === parentId ? "" : skill.id, effectId };
-                    const key = effectRowKey(ref, parentId);
-                    if (have.has(key)) continue;
-                    have.add(key);
-                    rows.push(ref);
-                    autoKeys.push(key);
-                }
+        for (const skill of !attackOnly || isAttackType(usage.type) ? skills : []) {
+            for (const effectId of skillGrantLists(skill)[list]) {
+                const ref = { itemId: skill.id === parentId ? "" : skill.id, effectId };
+                const key = effectRowKey(ref, parentId);
+                if (record.includes(key)) continue;
+                if (ref.itemId) record.push(key);
+                if (have.has(key)) continue;
+                have.add(key);
+                rows.push(ref);
             }
         }
-        out[list] = rows;
-        out[auto] = autoKeys;
+        plan[list] = rows;
+        plan[auto] = record;
+        plan.changed ||= !sameValue(usage[list] ?? [], rows) || !sameValue(before, record);
     }
-    return out;
+    return plan;
+}
+
+/**
+ * 削除した効果の行を用途から外す。
+ * @param {Array<object>} actions 用途の配列(平データ)
+ * @param {string} parentId 用途の親の ID
+ * @param {string} itemId 効果を持っていたアイテムの ID
+ * @param {string} effectId
+ * @returns {?Array<object>} 書き換えた配列。参照している行が無ければ null
+ */
+export function withoutEffectRows(actions, parentId, itemId, effectId) {
+    const key = effectRowKey({ itemId, effectId }, parentId);
+    const stays = ref => effectRowKey(ref, parentId) !== key;
+    if ((actions ?? []).every(usage => EFFECT_LISTS.every(({ list }) => (usage[list] ?? []).every(stays)))) return null;
+    return actions.map(usage => ({ ...usage,
+        ...Object.fromEntries(EFFECT_LISTS.map(({ list }) => [list, (usage[list] ?? []).filter(stays)])) }));
 }
 
 /**
@@ -291,14 +341,11 @@ export function deriveGrantEffects(usage, skills, parentId) {
  * @param {Array<{id:string, type:string, system:object}>} args.skills 参加技能(親・ベース・組み合わせ。技能以外は無視)
  * @param {(usage: object) => ({range:string, rangeMax:string}|null)} [args.resolveWeaponRange] 射程「武器」の実射程
  * @param {(key: string, method: string) => boolean} [args.skillHasReactionQualification] 対決行の吸収判定
- * @param {string} [args.parentId] 用途の親の ID(適用される効果の導出に使う)
  */
 export function deriveUsageParameters(usage, { skills = [], resolveWeaponRange = null,
-    skillHasReactionQualification = () => false, parentId = "" } = {}) {
+    skillHasReactionQualification = () => false } = {}) {
     const skillItems = skills.filter(s => s && SKILL_TYPES.has(s.type));
     return {
-        // 上書きのフラグを持たない項目(applyUsageParameters が常に書き入れる)
-        grantEffects:  deriveGrantEffects(usage, skillItems, parentId),
         timing:        deriveTiming(skillItems),
         target:        deriveTarget(skillItems),
         range:         deriveRange(usage, skillItems, resolveWeaponRange),
@@ -329,11 +376,6 @@ export function applyUsageParameters(usage, derived) {
             usage[key] = structuredClone(v);
             changed = true;
         }
-    }
-    for (const [key, v] of Object.entries(derived.grantEffects ?? {})) {
-        if (sameValue(usage[key] ?? [], v)) continue;
-        usage[key] = structuredClone(v);
-        changed = true;
     }
     return changed;
 }

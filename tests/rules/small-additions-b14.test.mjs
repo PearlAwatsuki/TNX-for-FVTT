@@ -83,8 +83,8 @@ describe("取得したトループ・エニグマの人数・エニグマポイ�
     });
 });
 
-describe("デビルメイクライ「そのシーンの間、攻撃の対象は《血脈》（《魔性》も含む）を使用できなくなる。また効果中の《血脈》を解除する」", async () => {
-    const { collectActorEffectBuffs, grantedEffectIdsFrom } = await import("../../scripts/data/item/helpers.mjs");
+describe("デビルメイクライ「そのシーンの間、攻撃の対象は《血脈》（《魔性》も含む）を使用できなくなる」", async () => {
+    const { collectActorEffectBuffs } = await import("../../scripts/data/item/helpers.mjs");
     const giant = () => ({ id: "g", type: "styleSkill", system: { identificationKey: "bloodline_giant_demonic", timing: [{ value: "always" }] },
         effects: [{ id: "ge", name: "魔性（常に発現）", active: true, transfer: true, flags: {}, changes: [{ key: "system.check.all", value: "1" }] }] });
     const ban = () => ({ id: "b", name: "デビルメイクライ", active: true, transfer: false, flags: { [SYS]: { ignoredItemEffects: "bloodline_*", grantedFrom: "Actor.X.Item.w.ActiveEffect.t" } }, changes: [] });
@@ -92,14 +92,6 @@ describe("デビルメイクライ「そのシーンの間、攻撃の対象は�
     it("キャラクターに付いた効果でも、識別キーの始まりで(*)、そのアイテムの効果を受けない", () => {
         expect(collectActorEffectBuffs(actorOf([giant()])).map(e => e.name)).toEqual(["魔性（常に発現）"]);
         expect(collectActorEffectBuffs(actorOf([giant()], [ban()])).map(e => e.name)).not.toContain("魔性（常に発現）");
-    });
-    it("解除する効果: その識別キーの技能・アイテムで付いた効果だけ", () => {
-        const bloodline = { id: "s", type: "styleSkill", system: { identificationKey: "bloodline_night" }, effects: [] };
-        const melee = { id: "m", type: "generalSkill", system: { identificationKey: "melee" }, effects: [] };
-        const copy = (id, itemId) => ({ id, name: id, active: true, flags: { [SYS]: { grantedFrom: `Actor.A.Item.${itemId}.ActiveEffect.z` } }, changes: [] });
-        const actor = actorOf([bloodline, melee], [copy("c1", "s"), copy("c2", "m"), { id: "c3", name: "c3", flags: {}, changes: [] }]);
-        expect(grantedEffectIdsFrom(actor, "bloodline_*")).toEqual(["c1"]);
-        expect(grantedEffectIdsFrom(actor, "")).toEqual([]);
     });
 });
 

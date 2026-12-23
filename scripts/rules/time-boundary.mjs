@@ -57,10 +57,11 @@ export const TNX_DURATIONS = Object.freeze({
     act:            "アクト中",
     nextCheck:      "次の1回の判定まで",
     nextDamageTaken: "次に受けるダメージまで",
+    damageTreated:  "与えたダメージを治療するまで",
 });
 
 /** 出来事で終わる持続。受け損ねてもアクトの終わりには切れる。アイテムから移した効果(定義)は消さない */
-const EVENT_DURATIONS = Object.freeze(["nextCheck", "nextDamageTaken"]);
+const EVENT_DURATIONS = Object.freeze(["nextCheck", "nextDamageTaken", "damageTreated"]);
 const isEventDuration = (d) => EVENT_DURATIONS.includes(d);
 
 
@@ -282,13 +283,34 @@ const CLEAR_ALL_BS = new Set([
 function isUntreatedGated(effect, bsKinds, aliveIds, aliveDamageMessages = new Set()) {
     const flags = effect?.flags?.[SYSTEM_ID] ?? {};
     const perKind = flags.conditions ?? {};
-    const gated = bsKinds.some(k => (perKind[k]?.durationNote ?? flags.durationNote) === "治療まで");
+    const gated = readEffectDuration(effect) === "damageTreated"
+        || bsKinds.some(k => (perKind[k]?.durationNote ?? flags.durationNote) === "治療まで");
     if (!gated) return false;
     // 技能で付けたもの(凶刃「〈凶刃〉を組み合わせて与えたダメージを治療するまで」): 付けたダメージのカードから
     // 生じた負傷が残っている間
     if (flags.untreatedDamage) return aliveDamageMessages.has(flags.untreatedDamage);
     const woundId = flags.woundSource || "";
     return !!woundId && aliveIds.has(woundId);
+}
+
+/** 負傷が生じたダメージのカードの ID(damageApplication＝「カードのID:対象の行」)。負傷でなければ空 */
+const woundMessageOf = (effect) => {
+    const f = effect?.flags?.[SYSTEM_ID];
+    return f?.woundCategory && typeof f.damageApplication === "string" ? f.damageApplication.split(":")[0] : "";
+};
+
+/**
+ * 負傷が治療されて消えたときに終わる、持続「与えたダメージを治療するまで」の効果(〈封印〉「〈封印〉を組み合わせて
+ * 与えたダメージが治療されるまで持続する」・〈アタッチメント〉)。同じダメージの負傷がまだ残っていれば終わらない。
+ * @param {Array<object>|null|undefined} effects そのアクターに乗っている効果
+ * @param {object} deleted 消えた効果
+ * @returns {string[]} 消す効果の id
+ */
+export function planTreatedDamageExpiry(effects, deleted) {
+    const message = woundMessageOf(deleted);
+    const list = effects ?? [];
+    if (!message || list.some(e => e?.id !== deleted.id && woundMessageOf(e) === message)) return [];
+    return list.filter(e => readEffectDuration(e) === "damageTreated" && e.flags[SYSTEM_ID].untreatedDamage === message).map(e => e.id);
 }
 
 /**
@@ -312,9 +334,7 @@ export function planConditionRecovery(effects, boundary, { isMainActor = false }
 
     const aliveIds = new Set(list.map(e => e?.id));
     // 残っている負傷が生じたダメージのカード(damageApplication＝「カードのID:対象の行」)
-    const aliveDamageMessages = new Set(list.map(e => e?.flags?.[SYSTEM_ID])
-        .filter(f => f?.woundCategory && typeof f.damageApplication === "string")
-        .map(f => f.damageApplication.split(":")[0]));
+    const aliveDamageMessages = new Set(list.map(woundMessageOf).filter(Boolean));
     for (const effect of list) {
         const kinds = getConditionKinds(effect);
         const bsKinds = kinds.filter(k => CONDITION_KINDS[k]?.group === "bs");

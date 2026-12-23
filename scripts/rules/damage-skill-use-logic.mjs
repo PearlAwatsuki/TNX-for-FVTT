@@ -1,7 +1,7 @@
 /**
  * @fileoverview ダメージのカードから技能を使うときの純ロジック。
  *
- * カードの「このダメージを修正する技能を使う」は、押した人が操作しているキャラクターの用途を、リアクションの一覧と同じく組み合わせも
+ * カードの「このダメージを修正する技能・アイテムを使う」は、押した人が操作しているキャラクターの用途を、リアクションの一覧と同じく組み合わせも
  * 並べて出し、修正する対象を選ばせ、判定(または宣言)の後に、組み合わせた技能のダメージ修正を合算して
  * その対象の修正行へ積む(flow/damage-skill-use.mjs)。ここは DOM・game に触れない部分。
  */
@@ -9,6 +9,7 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
 import { timingConflict } from "./usage-parameters.mjs";
 import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
+import { usageProcesses } from "./once-process.mjs";
 
 /** ダメージのカードが出ている間に使えるタイミング(適用の直後はカードが閉じているので含めない)。 */
 export const DAMAGE_CARD_TIMINGS = Object.freeze(["preCalcDamge", "onCalcDmage", "postClacDamge", "preDamage"]);
@@ -18,7 +19,10 @@ const normalize = item => ({ ...item.system, id: item.id, identificationKey: ite
 const inTiming = (item, timingKeys) => (item.system?.timing ?? []).some(t => timingKeys.includes(t?.value));
 const usedAlone = item => (item.system?.comboSkill ?? []).some(r => r?.value === "single");
 const noCombo = item => (item.system?.noComboTotal ?? item.system?.noCombo) === true;
-const hasDamageModify = item => String(item.system?.damageBonusSelf ?? "").trim() !== "" || item.system?.damageBonusManual === true;
+/** そのダメージだけを増減する処理(1回だけ行う処理)を、この用途で行うか。 */
+const runsDamageModify = (item, usage) => usageProcesses(null, item, usage).some(e => e.process.kind === "damageModify");
+const hasDamageModify = item => String(item.system?.damageBonusSelf ?? "").trim() !== "" || item.system?.damageBonusManual === true
+    || (item.system?.processes ?? []).some(p => p.kind === "damageModify");
 // タイミングが「説明」「その他」「空欄」の技能(〈烈火の如く〉〈免罪符〉〈ナイトホース〉など)は、ダメージ修正を持てば
 // ダメージのカードから使える。組み合わせのタイミングの条件(timingConflict)でも、これらは制約を持たない
 const OPEN_TIMINGS = new Set(["blank", "other", "explanation"]);
@@ -44,11 +48,12 @@ function validCombination(participants, usage) {
  * - 足す技能: 同じタイミングの非アクションのスタイル技能で、ダメージ修正(式または手入力)を持ち、技能欄が
  *   「単独」でないもの。検証は組み合わせ不可・タイミング・共通スート。同じ構成は1件にまとめる。
  * - 保存した技能の組み合わせ(アクター内用途)は、その構成で別に並べる。
- * @param {{skills: object[], combos?: object[], timingKeys?: string[]}} args
+ * - アウトフィットは、そのダメージだけを増減する処理を行う宣言の用途(鎧皮)だけを並べる(outfit が真)。技能とは組み合わせない。
+ * @param {{skills: object[], combos?: object[], outfits?: object[], timingKeys?: string[]}} args
  * @returns {Array<{itemId:string, baseId:string, skillIds:string[], usageId:?string, comboId:?string, usageName:string,
- *   executionForm:"check"|"declaration"}>} skillIds はベースが先頭
+ *   executionForm:"check"|"declaration", outfit?:boolean}>} skillIds はベースが先頭
  */
-export function enumerateDamageSkillOptions({ skills, combos = [], timingKeys = DAMAGE_CARD_TIMINGS }) {
+export function enumerateDamageSkillOptions({ skills, combos = [], outfits = [], timingKeys = DAMAGE_CARD_TIMINGS }) {
     const owned = (skills ?? []).filter(levelOk);
     const byId = id => owned.find(s => s.id === id);
     const extras = owned.filter(s => s.type === "styleSkill" && s.system?.isAction !== true && !usedAlone(s)
@@ -87,11 +92,19 @@ export function enumerateDamageSkillOptions({ skills, combos = [], timingKeys = 
         push({ itemId: ids[0], baseId: ids[0], skillIds: ids, usageId: combo._id ?? null, comboId: combo._id ?? null, usageName: "" },
             participants, combo);
     }
+    for (const outfit of outfits ?? []) {
+        const usages = (outfit.system?.actions ?? []).filter(u => usable(u) && executionFormOf(u) === "declaration" && runsDamageModify(outfit, u));
+        for (const usage of usages) {
+            options.push({ itemId: outfit.id, baseId: outfit.id, skillIds: [outfit.id], usageId: usage._id ?? null, comboId: null,
+                usageName: usages.length > 1 ? (usage.name ?? "") : "", executionForm: "declaration", outfit: true });
+        }
+    }
     return options;
 }
 
 /**
  * 修正する対象の選択肢。適用済み・神業で防がれた対象は選べない。対象：自分の技能では、使う人自身の行だけを選べる。
+ * dealt=自分が与えるダメージを増やす技能(対象：自身の［ダメージ増加技能］)では、自分の攻撃のダメージだけを選べる。
  * others=対象のダメージを代わりに受ける技能(〈セルフサクリファイス〉)では、使う人自身の行は選べない。
  * @param {{targets?: object[], applicationRows?: object}} f ダメージのカードのフラグ
  * @param {{actorUuid?: string, targetMode?: string}} options
@@ -101,10 +114,12 @@ export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "", 
     const targets = f?.targets ?? [];
     const self = targetMode === "self";
     const present = self && targets.some(t => t?.uuid === actorUuid);
+    const notDealt = targetMode === "dealt" && f?.attackerUuid !== actorUuid;
     return targets.map((t, index) => {
         let reason = "";
         if (f?.applicationRows?.[index]?.status === "done") reason = "適用済みです";
         else if (t?.protectedBy) reason = `《${t.protectedBy.name ?? "神業"}》で防がれています`;
+        else if (notDealt) reason = "あなたが与えるダメージではありません";
         else if (self && !present) reason = "あなたはこのダメージの対象ではありません";
         else if (self && t?.uuid !== actorUuid) reason = "対象：自分の技能です";
         else if (others && t?.uuid === actorUuid) reason = "あなた自身の行です";
@@ -119,13 +134,14 @@ export function filterRowsByCategory(rows, category) {
 
 /**
  * 対象の修正行(targets[i].mods)へ積む行。採用された各行を1行ずつ(重複で不採用になった行は出さない)、
- * ［ダメージ軽減技能］の上乗せがあれば軽減を増やす行を足す。checkMessageId は再判定で行を置き換えるための印。
+ * ［ダメージ軽減技能］の上乗せがあれば軽減を増やす行を足す。checkMessageId は再判定で行を置き換えるための印、
+ * inCalc は増やす行の印(防御側の修正と10上限の前に足す・damage.mjs の splitDamageMods)。
  * @param {{sources: Array<{name:string, value:number, note?:string}>, bonus?: number, bonusLabel?: string, checkMessageId?: ?string}} args
- * @returns {Array<{label:string, value:number, checkMessageId:?string}>}
+ * @returns {Array<{label:string, value:number, checkMessageId:?string, inCalc?:boolean}>}
  */
 export function buildDamageModifyRows({ sources, bonus = 0, bonusLabel = "", checkMessageId = null }) {
     const rows = (sources ?? []).filter(s => !s.note && Number.isFinite(Number(s.value)))
-        .map(s => ({ label: s.name, value: Number(s.value), checkMessageId }));
+        .map(s => ({ label: s.name, value: Number(s.value), checkMessageId, ...(Number(s.value) > 0 ? { inCalc: true } : {}) }));
     if (bonus) rows.push({ label: bonusLabel, value: -bonus, checkMessageId });
     return rows;
 }

@@ -1,6 +1,7 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
 import { effectiveBaseSkillId, isMiracleType, isReactionType, isAttackType } from "./usage-types.mjs";
-import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, derivableUsageFields } from "./usage-parameters.mjs";
+import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, derivableUsageFields,
+    planAutoConsumeTargets, consumeParticipant, planAutoEffects } from "./usage-parameters.mjs";
 import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
@@ -27,6 +28,23 @@ function usageParticipants(usage, parent, getItem) {
     const baseId = effectiveBaseSkillId(usage, parent);
     const ids = [...new Set([parent.id, baseId, ...(usage.skillRefs ?? []).map(ref => ref.itemId)].filter(Boolean))];
     return ids.map(id => id === parent.id ? parent : getItem(id)).filter(Boolean);
+}
+
+/**
+ * 組み合わせに合わせて用途へ書き入れる行(消費行・適用される効果の行)を計画する。用途シートで組み合わせを
+ * 変えたとき・用途を作るとき(withParent)・参加技能を削除したとき・判定中に組み合わせを足したときに使う。
+ * @param {object} usage 用途
+ * @param {{id:string, type?:string, system?:object}} parent 用途の親
+ * @param {(id: string) => ?object} [getItem] 参加技能の解決(アクター所持・辞典)
+ * @param {{withParent?: boolean}} [options] withParent=親の技能の効果も入れる(用途を作るとき)
+ * @returns {{patch: object, changed: boolean}} patch=用途へ合わせる欄
+ */
+export function planComboRows(usage, parent, getItem = () => null, { withParent = false } = {}) {
+    const participants = usageParticipants(usage, parent, getItem);
+    const { changed: consumeChanged, ...consume } =
+        planAutoConsumeTargets(usage, participants.map(item => consumeParticipant(item, parent.id)));
+    const { changed: effectsChanged, ...effects } = planAutoEffects(usage, participants, parent.id, { withParent });
+    return { patch: { ...consume, ...effects }, changed: consumeChanged || effectsChanged };
 }
 
 /**
@@ -69,7 +87,6 @@ export function deriveUsageSettings(usage, parent, getItem = () => null, options
         skills: usageParticipants(next, parent, getItem),
         resolveWeaponRange: options.resolveWeaponRange ?? null,
         skillHasReactionQualification: options.skillHasReactionQualification ?? (() => false),
-        parentId: parent.id,
     });
     const changed = applyUsageParameters(next, derived);
     return { usage: next, changed, applies: true };

@@ -1,12 +1,13 @@
 /**
- * @fileoverview ダメージのカードの「このダメージを修正する技能を使う」。
+ * @fileoverview ダメージのカードの「このダメージを修正する技能・アイテムを使う」。
  *
  * 誰でも押せる。押した人が操作しているキャラクター(GM 権限なら選択中のトークン)の用途を、リアクションの
  * 一覧と同じく組み合わせも並べて出し、修正する対象を選ばせ、判定(または宣言)をする。判定が成立したら、
  * 組み合わせた技能のダメージ修正を、判定の修正・攻撃のダメージ修正と同じ規則で合算し(同じ式キーの重複は
  * 重複可でなければ不採用)、選んだ対象の修正行(targets[i].mods)へ積む。
- * 判定は通常の起動関数(activateItemCheck)で行い、完了継続 damageModify(check-continuations.mjs)が
- * completeDamageModify を呼ぶ。再判定では、その判定の行を置き換える。
+ * アウトフィットは、1回だけ行う処理「そのダメージだけを増減する」を行う宣言の用途(鎧皮)を並べ、同じように積む。
+ * 判定も宣言も通常の起動関数(activateItemCheck)で行う。判定は完了継続 damageModify(check-continuations.mjs)が、
+ * 宣言は消費の後に、completeDamageModify を呼ぶ。再判定では、その判定の行を置き換える。
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
@@ -20,18 +21,22 @@ import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { evaluateBonusRows, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { collectActorEffectBuffs, gatherReductionSkillSources } from "../data/item/helpers.mjs";
-import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
+import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
+import { ONCE_PROCESS_OPTIONS, processConditionMet, processDamageRows, usageProcesses } from "../rules/once-process.mjs";
+import { attackContextOf } from "./once-process.mjs";
 import { resolveUserIdentityActor } from "./attack-flow.mjs";
 import { applyDamagePatch } from "./damage-flow.mjs";
-import { reductionSkillBlockReason, rowsReadFumble, cardSwapChoices, selfDamageRollFlag } from "../rules/damage-handling.mjs";
-import { evaluateSelfBonus } from "../rules/tnx-formula.mjs";
+import { reductionSkillBlockReason, rowsReadFumble, cardSwapChoices } from "../rules/damage-handling.mjs";
 
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
 /** 用途の対象欄から、選び方を決める。自身=自分の行だけ・単体=1つ・それ以外=複数可 */
-const targetModeOf = usage => (usage?.target === "self" ? "self" : usage?.target === "single" ? "single" : "multi");
+const targetModeOf = (usage, participants) => {
+    if (usage?.target === "self") return participants.some(p => p.system?.unique === "damageIncrease") ? "dealt" : "self";
+    return usage?.target === "single" ? "single" : "multi";
+};
 
 /**
- * 「このダメージを修正する技能を使う」ボタン。
+ * 「このダメージを修正する技能・アイテムを使う」ボタン。
  * @param {ChatMessage} message ダメージのカード
  */
 export async function openDamageSkillUse(message) {
@@ -39,53 +44,23 @@ export async function openDamageSkillUse(message) {
     if (!f || f.applied || f.miracle) return;
     const actor = resolveUserIdentityActor();
     if (!actor) return;
-    const skills = actor.items.filter(i => SKILL_TYPES.includes(i.type));
     const combos = actor.system.actions ?? [];
-    const options = enumerateDamageSkillOptions({ skills, combos });
-    if (!options.length) { ui.notifications.warn("使える技能がありません。"); return; }
+    const options = enumerateDamageSkillOptions({ combos, skills: actor.items.filter(i => SKILL_TYPES.includes(i.type)),
+        outfits: actor.items.filter(i => OUTFIT_ITEM_TYPES.has(i.type)) });
+    if (!options.length) { ui.notifications.warn("使える技能・アイテムがありません。"); return; }
 
     const option = await pickOption(actor, options);
     if (!option) return;
     const item = actor.items.get(option.itemId);
     if (!item) return;
-    // 軽減、減少できないダメージ・［ダメージ軽減技能］を使えないダメージ(〈カミカゼ〉・ノベンバーレイン)
-    const participants = option.skillIds.map(id => actor.items.get(id)).filter(Boolean);
-    const blocked = reductionSkillBlockReason(f, participants);
-    if (blocked) {
-        const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
-        await TnxCheckFlow.noticeBlocked(blocked);
-        return;
-    }
-    // 対象のダメージを代わりに受ける(〈セルフサクリファイス〉)・対象が使ったカードを入れ替える(〈ショウアップ〉)
-    const takesDamageFor = participants.some(p => p.system?.takesDamageFor === true);
-    const swapsCard = participants.some(p => p.system?.swapsCard === true);
     const combo = option.comboId ? combos.find(u => u._id === option.comboId) : null;
     const chosen = await usageForOption(actor, item, option, combo);
     if (!chosen) return;
     const resolution = resolveUsageSettings(chosen.usage, combo ? actor : item, id => actor.items.get(id));
     const errors = resolution.diagnostics.filter(d => d.error);
     if (errors.length) { ui.notifications.warn(errors.map(d => d.message).join("\n")); return; }
-    const effective = resolution.effective;
-
-    let swap = null;
-    if (swapsCard) {
-        swap = await pickSwapCard(f);
-        if (!swap) return;
-    }
-    const targetIndices = swapsCard ? [] : await pickTargets(f, actor, takesDamageFor ? "single" : targetModeOf(effective), { others: takesDamageFor });
-    if (!targetIndices) return;
-    const cc = { messageId: message.id, actorId: actor.id, sourceItemId: item.id, targetIndices, skillIds: option.skillIds,
-        rows: foundry.utils.deepClone(effective.damageBonuses ?? []), ...(swap ? { swap } : {}) };
-
-    if (option.executionForm === "declaration") {
-        // 宣言: 判定を行わない。消費は使用時に確定する
-        const rows = resolveConsumeRowsForActor(actor, item, effective.consumeTargets, { usage: effective });
-        const plan = await promptConsumption(actor, rows, { name: item.name });
-        if (plan === null) return;
-        await applyConsumptionPlan(plan);
-        await completeDamageModify(cc, null, { actorId: actor.id });
-        return;
-    }
+    const cc = await planDamageModify(message, actor, item, resolution.effective, option.skillIds);
+    if (!cc) return;
     const { activateItemCheck } = await import("./item-activation.mjs");
     await activateItemCheck(actor, item, {
         ...(chosen.usageId ? { usageId: chosen.usageId } : {}),
@@ -93,23 +68,83 @@ export async function openDamageSkillUse(message) {
     });
 }
 
+/** 使えない理由を警告のダイアログで知らせる(押せなくはしない)。 */
+async function noticeBlocked(reason) {
+    const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
+    await TnxCheckFlow.noticeBlocked(reason);
+}
+
+/**
+ * シート・HUD から宣言した「そのダメージだけを増減する」処理を、適用していない一番新しいダメージのカードに使う。
+ * @param {Actor} actor
+ * @param {Item} item
+ * @param {object} usage 実効の用途
+ * @returns {Promise<?object>} 修正する対象と行。カードが無い・使えない・やめたら null
+ */
+export async function planLatestDamageModify(actor, item, usage) {
+    const message = [...(game.messages?.contents ?? [])].reverse().find(m => {
+        const f = m.getFlag?.(SYSTEM_ID, "damageRoll");
+        return f && !f.applied && !f.miracle;
+    });
+    if (!message) { await noticeBlocked(`「${item.name}」で修正するダメージのカードがありません。`); return null; }
+    return planDamageModify(message, actor, item, usage, [item.id]);
+}
+
+/**
+ * 修正する対象と、積む行を決める。使えなければ理由を知らせる。
+ * @param {ChatMessage} message ダメージのカード
+ * @param {Actor} actor 使う人
+ * @param {Item} item 用途の親
+ * @param {object} effective 実効の用途
+ * @param {string[]} skillIds 使う技能・アウトフィット(ベースが先頭)
+ * @returns {Promise<?object>} completeDamageModify へ渡す文脈
+ */
+async function planDamageModify(message, actor, item, effective, skillIds) {
+    const f = message.getFlag(SYSTEM_ID, "damageRoll");
+    // 軽減、減少できないダメージ・［ダメージ軽減技能］を使えないダメージ(〈カミカゼ〉・ノベンバーレイン)
+    const participants = skillIds.map(id => actor.items.get(id)).filter(Boolean);
+    const blocked = reductionSkillBlockReason(f, participants);
+    if (blocked) { await noticeBlocked(blocked); return null; }
+    // そのダメージだけを増減する処理: 系統と攻撃の条件に合うものだけ
+    const modify = usageProcesses(actor, item, effective).filter(e => e.process.kind === "damageModify");
+    const inCategory = modify.filter(e => e.process.categories?.[f.category || "physical"] === true);
+    const context = attackContextOf(f);
+    const usable = inCategory.filter(e => processConditionMet(e.process, context));
+    if (modify.length && !usable.length && !(effective.damageBonuses ?? []).length) {
+        const categories = Object.entries(ONCE_PROCESS_OPTIONS.category).filter(([key]) => modify.some(e => e.process.categories?.[key]));
+        await noticeBlocked(`「${item.name}」は、このダメージには使えません（${inCategory.length ? "攻撃が条件に合いません"
+            : `${categories.map(([, label]) => label).join("・")}ダメージのときに使えます`}）。`);
+        return null;
+    }
+    // 対象のダメージを代わりに受ける(〈セルフサクリファイス〉)・対象が使ったカードを入れ替える(〈ショウアップ〉)
+    const takesDamageFor = participants.some(p => p.system?.takesDamageFor === true);
+    const swapsCard = participants.some(p => p.system?.swapsCard === true);
+    const swap = swapsCard ? await pickSwapCard(f) : null;
+    if (swapsCard && !swap) return null;
+    const targetIndices = swapsCard ? [] : await pickTargets(f, actor, takesDamageFor ? "single" : targetModeOf(effective, participants), { others: takesDamageFor });
+    if (!targetIndices) return null;
+    return { messageId: message.id, actorId: actor.id, sourceItemId: item.id, targetIndices, skillIds,
+        rows: [...foundry.utils.deepClone(effective.damageBonuses ?? []), ...processDamageRows(usable)], ...(swap ? { swap } : {}) };
+}
+
 /** 用途と組み合わせの一覧(リアクションの一覧と同じ見せ方)。 */
 async function pickOption(actor, options) {
     if (options.length === 1) return options[0];
-    const toOption = (option, index) => {
+    const groups = { skill: [], combo: [], outfit: [] };
+    for (const [index, option] of options.entries()) {
         const combo = option.comboId ? (actor.system.actions ?? []).find(u => u._id === option.comboId) : null;
-        const skillsText = formatSkillCombination(option.skillIds.map(id => actor.items.get(id)).filter(Boolean));
+        const skillsText = option.outfit ? actor.items.get(option.itemId)?.name ?? ""
+            : formatSkillCombination(option.skillIds.map(id => actor.items.get(id)).filter(Boolean));
         const body = (combo ? usageDisplayName(combo, usageParentName(actor, combo)) : skillsText)
             + (option.usageName ? `（${option.usageName}）` : "");
-        return { value: String(index), body, tooltip: combo ? `${body}（${skillsText}）` : body };
-    };
-    const skillOptions = options.map(toOption).filter((_, i) => !options[i].comboId);
-    const comboOptions = options.map(toOption).filter((_, i) => options[i].comboId);
+        groups[combo ? "combo" : option.outfit ? "outfit" : "skill"]
+            .push({ value: String(index), body, tooltip: combo ? `${body}（${skillsText}）` : body });
+    }
+    // 見出しは、2種類以上が並ぶときだけ出す
+    const shown = [["技能", groups.skill], ["技能の組み合わせ", groups.combo], ["アウトフィット", groups.outfit]].filter(([, list]) => list.length);
     const picked = await ChoiceButtonDialog.prompt({
-        title: "ダメージを修正する技能を選ぶ",
-        groups: comboOptions.length
-            ? [{ label: skillOptions.length ? "技能" : "", options: skillOptions }, { label: "技能の組み合わせ", options: comboOptions }]
-            : [{ label: "", options: skillOptions }],
+        title: "ダメージを修正する技能・アイテムを選ぶ",
+        groups: shown.map(([label, list]) => ({ label: shown.length > 1 ? label : "", options: list })),
         width: 360,
     });
     return picked === null ? null : options[Number(picked)] ?? null;
@@ -145,10 +180,11 @@ async function pickTargets(f, actor, targetMode, { others = false } = {}) {
     const choices = damageModifyTargetChoices(f, { actorUuid: actor.uuid, targetMode, others });
     const selectable = choices.filter(c => c.selectable);
     if (!selectable.length) {
-        ui.notifications.warn(choices.find(c => c.reason)?.reason || "修正できる対象がありません。");
+        await noticeBlocked(`${choices.find(c => c.reason)?.reason || "修正できる対象がありません"}。`);
         return null;
     }
-    if (selectable.length === 1) return [selectable[0].index];
+    // 自分が与えるダメージを増やす技能は、その攻撃のダメージ全体に乗る(対象を選ばない)
+    if (selectable.length === 1 || targetMode === "dealt") return selectable.map(c => c.index);
     const multi = targetMode === "multi";
     const picked = await ListSelectionDialog.prompt({
         title: "ダメージを修正する対象を選ぶ",
@@ -266,25 +302,11 @@ function cardLabel(result) {
 
 /**
  * ダメージのカードから使った技能の、修正のほかに起きること(一覧 B-12)。判定が成立した初回だけ。
- * - 使った人が受けるダメージ(〈カミカゼ〉): 軽減、減少できないダメージのカードを出す
  * - 対象のダメージを代わりに受ける(〈セルフサクリファイス〉): 選んだ対象の行を、使った人が受けるようにする
  * - カードの入れ替え(〈ショウアップ〉): 選んだカードを、この判定のカードと入れ替える
  */
 async function afterDamageSkill(message, cc, result, actor, cardName) {
     const skills = (cc.skillIds ?? [cc.sourceItemId]).map(id => actor.items.get(id)).filter(Boolean);
-    for (const skill of skills) {
-        const formula = String(skill.system?.selfDamage ?? "").trim();
-        if (!formula) continue;
-        const value = (await evaluateSelfBonus(formula, actor, result, null, skill, null, {}))?.value ?? 0;
-        if (!(value > 0)) continue;
-        const damageRoll = selfDamageRollFlag({ actor, value, by: skill.name });
-        await ChatMessage.create({
-            content: await foundry.applications.handlebars.renderTemplate("systems/tokyo-nova-axleration/templates/chat/damage-card.hbs",
-                { categoryLabel: { physical: "肉体", mental: "精神", social: "社会" }[damageRoll.category] }),
-            speaker: ChatMessage.getSpeaker({ actor }),
-            flags: { [SYSTEM_ID]: { damageRoll } },
-        });
-    }
     const f = message.getFlag(SYSTEM_ID, "damageRoll");
     if (!f || f.applied) return;
     const taker = skills.find(s => s.system?.takesDamageFor === true);

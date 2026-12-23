@@ -3,8 +3,7 @@
  *
  * 使用回数のあるアウトフィット(オペトランク・奇跡の生還)は、宣言の用途で「次の判定まで」の効果を自分に付け、
  * その効果でスートを変える。使用回数は宣言したときに消費するので、ここでは見ない。
- * `check.suitChange.previous`(フォーリングスター)は、これから行う判定ではなく、宣言した時点で直前の判定を
- * 選んだスートで出し直す(flow/suit-replay.mjs)。
+ * 行った後の判定のスートを変えること(フォーリングスター)は、続く効果ではないので、1回だけ行う処理で書く(flow/suit-replay.mjs)。
  */
 
 import { checkContextConditionsMet, collectActorEffectBuffs, parseEffectTargetKey } from "../data/item/helpers.mjs";
@@ -20,19 +19,10 @@ import { checkContextConditionsMet, collectActorEffectBuffs, parseEffectTargetKe
 export function canChangeSuit(buffs, { context = null, control = false } = {}) {
   const applies = (c, e) => {
     const parsed = parseEffectTargetKey(c?.key);
-    if (parsed?.scope !== "suitChange" || parsed.previous || !!parsed.control !== !!control) return false;
+    if (parsed?.scope !== "suitChange" || !!parsed.control !== !!control) return false;
     return checkContextConditionsMet(c.key, e, context);
   };
   return (buffs ?? []).some(e => e?.active !== false && (e?.changes ?? []).some(c => applies(c, e)));
-}
-
-/**
- * 直前の判定のスートを変える行(check.suitChange.previous)を持つか。
- * @param {?Array<{key:string}>} changes 効果の行
- * @returns {boolean}
- */
-export function changesPreviousSuit(changes) {
-  return (changes ?? []).some(c => parseEffectTargetKey(c?.key)?.previous === true);
 }
 
 /**

@@ -903,17 +903,13 @@ describe("使用時付与のアイテム着地（analyzeGrantLanding / itemGrant
     expect(analyzeGrantLanding(zone, items)).toBe("item");
     expect(analyzeGrantLanding([{ key: "system.attack.value" }], items, { self: true })).toBe("item");
   });
-  it("着地種別: 効果が終わるときに［故障］［破壊］にする行は、アイテムを選ばせない(id で指した行)", () => {
-    expect(analyzeGrantLanding([{ key: "item.#w1.system.malfunctionAtEnd" }], items)).toBe("actor");
-  });
   it("候補: 分類で指す行の条件(準備しているか・この攻撃に使った武器か)でも絞る", () => {
     const prepared = [{ ...weapon, system: { ...weapon.system, isPrepared: true } }, weapon2];
     expect(itemGrantCandidates(prepared, [{ key: "system.category.weapon.attack[prepared==1]" }]).map(i => i.id)).toEqual(["w1"]);
     expect(itemGrantCandidates(prepared, [{ key: "system.category.weapon.attack[used==1]" }], { usedIds: ["w2"] }).map(i => i.id)).toEqual(["w2"]);
   });
-  it("着地種別: 【CSカレント】・【AR】のキーはキャラクターへ着地する(用途で付ける1カットの上書き)", () => {
+  it("着地種別: 【CSカレント】のキーはキャラクターへ着地する(用途で付ける1カットの上書き)", () => {
     expect(analyzeGrantLanding([{ key: "system.combatSpeed.current" }])).toBe("actor");
-    expect(analyzeGrantLanding([{ key: "system.actionRank.value" }])).toBe("actor");
     expect(analyzeGrantLanding([{ key: "system.combatSpeedMod" }])).toBe("item");
   });
 

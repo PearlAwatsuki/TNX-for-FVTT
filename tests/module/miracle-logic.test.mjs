@@ -297,18 +297,15 @@ describe("evadePlan()（攻撃カードの自分の対象行を回避にする�
 // 効果文《人命救助》「任意のスタイル技能の効果を解除する」・《腹心》《人命救助》「［完全死亡］［精神崩壊］
 // はそのシーンで受けたものしか」・《黄泉還り》他人には「そのシーン中に受けたダメージしか」。
 // 印のゲートの受け側: 神業由来(fromMiracle)の状態・効果は神業の治療でしか除去できない。
-describe("recoveryCandidateAllowed: selection replaces usage restrictions", () => {
-    it("ignores old scene limits and effect permission flags", () => {
-        for (const recoverySceneLimit of ["none", "all", "terminal"]) {
-            for (const isCondition of [true, false]) {
-                expect(recoveryCandidateAllowed({ isCondition, isTerminal: true, receivedScene: { act: "old", number: 1 } },
-                    { recoverySceneLimit, recoveryEffects: false }, { byMiracle: false, currentScene: { act: "new", number: 2 } })).toBe(true);
-            }
-        }
+// それ以外(いつ受けたか・いくつ回復するか)は卓が選ぶので、絞らない。
+describe("recoveryCandidateAllowed（回復の選択に並べてよいか）", () => {
+    it("神業による状態は、神業でしか選べない", () => {
+        expect(recoveryCandidateAllowed({ fromMiracle: true })).toBe(false);
+        expect(recoveryCandidateAllowed({ fromMiracle: true }, { byMiracle: true })).toBe(true);
     });
-    it("preserves the rule for miracle-origin effects", () => {
-        expect(recoveryCandidateAllowed({ fromMiracle: true }, {}, { byMiracle: false })).toBe(false);
-        expect(recoveryCandidateAllowed({ fromMiracle: true }, {}, { byMiracle: true })).toBe(true);
+    it("ほかの状態と効果は、いつでも選べる", () => {
+        expect(recoveryCandidateAllowed({ fromMiracle: false })).toBe(true);
+        expect(recoveryCandidateAllowed({ fromMiracle: false }, { byMiracle: true })).toBe(true);
     });
 });
 
@@ -601,65 +598,32 @@ describe("miracleIdentityMatches()（打ち消しの限定＝同じ神業かの�
     });
 });
 
-describe("listDestroyableOutfits()（破壊タイプ・破壊できるアウトフィットの分類で候補を絞る）", () => {
+describe("listDestroyableOutfits()（破壊タイプ・［破壊］できるアウトフィットの一覧）", () => {
     const gun      = { id: "i1", name: "拳銃",   type: "weapon",    system: { majorCategory: "weapon",  minorCategory: "ranged" } };
-    const sword    = { id: "i2", name: "刀",     type: "weapon",    system: { majorCategory: "weapon",  minorCategory: "melee" } };
     const car      = { id: "i3", name: "車",     type: "vehicle",   system: { majorCategory: "vehicle", minorCategory: "groundVehicle" } };
     const house    = { id: "i4", name: "自宅",   type: "residence", system: { majorCategory: "housing", minorCategory: "residence" } };
     const contact  = { id: "i5", name: "コネ",   type: "general",   system: { majorCategory: "service", minorCategory: "social" } };
     const skill    = { id: "i6", name: "〈運転〉", type: "generalSkill", system: {} };
 
-    it("旧大分類指定で候補を制限しない", () => {
+    it("アウトフィットを分類で絞らない（どれを壊すかは適用する人が選ぶ）", () => {
         const target = { items: [gun, car, house] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["vehicle", "housing"] }).map(i => i.id))
-            .toEqual(["i1", "i3", "i4"]);
-    });
-
-    it("旧小分類指定で候補を制限しない", () => {
-        const target = { items: [gun, sword, car] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["melee"] }).map(i => i.id))
-            .toEqual(["i1", "i2", "i3"]);
+        expect(listDestroyableOutfits(target).map(i => i.id)).toEqual(["i1", "i3", "i4"]);
     });
 
     it("破壊済みのアウトフィットは候補にしない", () => {
         const wrecked = { id: "i7", name: "残骸", type: "vehicle", system: { majorCategory: "vehicle", minorCategory: "groundVehicle", isDestroyed: true } };
         const target = { items: [car, wrecked] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["vehicle"] }).map(i => i.id))
-            .toEqual(["i3"]);
+        expect(listDestroyableOutfits(target).map(i => i.id)).toEqual(["i3"]);
     });
 
-    it("副分類でも合致する（主分類・副分類の「両方の分類として扱う」）", () => {
-        const bioBlade = { id: "i8", name: "生体刃", type: "weapon", system: {
-            majorCategory: "item", minorCategory: "biotech",
-            additionalCategories: [{ major: "weapon", minor: "melee" }],
-        } };
-        const target = { items: [bioBlade] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["weapon"] }).map(i => i.id))
-            .toEqual(["i8"]);
-    });
-
-    it("「全て」（初期値）はアウトフィットを分類で絞らない", () => {
-        const target = { items: [gun, car, house] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["all"] }).map(i => i.id))
-            .toEqual(["i1", "i3", "i4"]);
-    });
-
-    it("サービス大分類は破壊免疫のため「全て」でも候補に出ない", () => {
+    it("サービス大分類は［破壊］されないため候補に出ない", () => {
         const target = { items: [gun, contact] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["all"] }).map(i => i.id))
-            .toEqual(["i1"]);
+        expect(listDestroyableOutfits(target).map(i => i.id)).toEqual(["i1"]);
     });
 
     it("アウトフィットでないアイテムは候補にしない", () => {
         const target = { items: [skill, gun] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: ["weapon"] }).map(i => i.id))
-            .toEqual(["i1"]);
-    });
-
-    it("分類未設定でも未破壊の装備を選択できる", () => {
-        const target = { items: [gun, car] };
-        expect(listDestroyableOutfits(target, { destroyableCategories: [] })).toEqual([gun, car]);
-        expect(listDestroyableOutfits(target, {})).toEqual([gun, car]);
+        expect(listDestroyableOutfits(target).map(i => i.id)).toEqual(["i1"]);
     });
 });
 

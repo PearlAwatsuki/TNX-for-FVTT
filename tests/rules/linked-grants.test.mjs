@@ -110,6 +110,10 @@ describe("付ける効果の行を作る", () => {
         expect(linkedSourceUsage(weapon)).toEqual({ effects: [{ effectId: "t" }] });
         expect(linkedSourceUsage({ system: {}, effects: [{ id: "p", transfer: true }] })).toBeNull();
     });
+    it("1回だけ行う処理だけを持つアイテムは、その処理を足す(チューンランス「この武器でダメージを与えた場合、［故障］にする」)", () => {
+        expect(linkedSourceUsage({ system: { actions: [], processes: [{ _id: "x", kind: "outfitStatus" }] }, effects: [] }))
+            .toEqual({ effects: [{ effectId: "x" }] });
+    });
 });
 
 describe("カードの効果の欄に足す", () => {

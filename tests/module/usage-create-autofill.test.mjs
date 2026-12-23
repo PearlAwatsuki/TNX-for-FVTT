@@ -32,10 +32,10 @@ beforeAll(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-async function createUsage(type, { fixed = false, system = {} } = {}) {
+async function createUsage(type, { fixed = false, system = {}, effects = [] } = {}) {
     const item = {
         id: "parent-skill", type: fixed ? "generalSkill" : "styleSkill", isOwner: true,
-        parent: fixed ? { type: "extra" } : null,
+        parent: fixed ? { type: "extra" } : null, effects,
         system: {
             actions: [], target: "single", isFixedTarget: true,
             range: "short", isFixedRange: true,
@@ -71,6 +71,12 @@ describe("用途作成時の自動入力", () => {
                 targetCondition: system.damageBonusSelfCondition });
             expect(result.effective.damageType).toBe(type === "physicalAttack" ? "P" : "");
         });
+
+    it("「技能：射撃」のスタイル技能に足した物理攻撃は射撃攻撃になる(〈ショックシュート〉)", async () => {
+        const comboSkill = [{ value: "skillName", name: "ranged" }];
+        expect((await createUsage("physicalAttack", { system: { comboSkill } })).attackWeaponKind).toBe("ranged");
+        expect((await createUsage("mentalAttack", { system: { comboSkill } })).attackWeaponKind).toBeUndefined();
+    });
 
     it("does not copy skill permissions into new local settings", async () => {
         const usage = await createUsage("check", { system: { allowSuitChange: true, checkBonusSelf: "3" } });
@@ -127,5 +133,10 @@ describe("用途作成時の自動入力", () => {
     it("作成時に書き入れた消費行の参加技能を記録する(組み合わせから外れたときに外すため)", async () => {
         const usage = await createUsage("check");
         expect(usage.autoConsumeItemIds).toEqual([""]);
+    });
+
+    it("技能の「用途で付ける」効果を、適用される効果へ入れる(常に働く効果は入れない)", async () => {
+        const usage = await createUsage("check", { effects: [{ id: "always", transfer: true }, { id: "give", transfer: false }] });
+        expect(usage.effects).toEqual([{ itemId: "", effectId: "give" }]);
     });
 });

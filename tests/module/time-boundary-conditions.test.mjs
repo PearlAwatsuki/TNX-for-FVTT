@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { TNX_BOUNDARIES, planConditionRecovery, actionRecoveryPrompt, planActEndDamageCleanup,
          buildIncapableEffectData, planSceneDeadlineExpiry, appearanceBlockOf,
-         collectLostCharacters, planPoisonTicks, planSceneDeferredFiring } from "../../scripts/rules/time-boundary.mjs";
+         collectLostCharacters, planPoisonTicks, planSceneDeferredFiring, planTreatedDamageExpiry, durationExpiresAt } from "../../scripts/rules/time-boundary.mjs";
 
 const SCOPE = "tokyo-nova-axleration";
 
@@ -370,5 +370,27 @@ describe("〈凶刃〉の衰弱: 付けたダメージのカードの負傷を�
     it("負傷が治療されて消えていれば回復する", () => {
         const e = [fromDamage("a", "MSG1"), damageWound("w", "MSG2:0")];
         expect(plan(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).toContain("a");
+    });
+});
+
+describe("持続「与えたダメージを治療するまで」(〈封印〉〈アタッチメント〉)", () => {
+    const lasting = (id, messageId) => ({ id, statuses: [], flags: { [SCOPE]: { tnxDuration: "damageTreated", untreatedDamage: messageId } } });
+    const wound = (id, application) => ({ id, statuses: ["social-9"], flags: { [SCOPE]: { conditionKind: "social-9", woundCategory: "social", damageApplication: application } } });
+    it("そのダメージの負傷が治療されて消えたら終わる", () => {
+        expect(planTreatedDamageExpiry([lasting("a", "MSG1"), lasting("b", "MSG2")], wound("w", "MSG1:0"))).toEqual(["a"]);
+    });
+    it("同じダメージの負傷がまだ残っていれば終わらない", () => {
+        expect(planTreatedDamageExpiry([lasting("a", "MSG1"), wound("w2", "MSG1:0")], wound("w", "MSG1:0"))).toEqual([]);
+    });
+    it("負傷でないものが消えても終わらない", () => {
+        expect(planTreatedDamageExpiry([lasting("a", "MSG1")], { id: "x", flags: { [SCOPE]: { damageApplication: "MSG1:0" } } })).toEqual([]);
+    });
+    it("カットやシーンの終わりでは終わらず、アクトの終わりには終わる", () => {
+        for (const b of [TNX_BOUNDARIES.mainProcessEnd, TNX_BOUNDARIES.cutProgressionEnd, TNX_BOUNDARIES.exit]) expect(durationExpiresAt("damageTreated", b)).toBe(false);
+        expect(durationExpiresAt("damageTreated", TNX_BOUNDARIES.actEnd)).toBe(true);
+    });
+    it("BS に付けても、カット進行の終わりに回復しない(〈封印〉の重圧)", () => {
+        const e = [{ id: "a", statuses: ["pressure"], flags: { [SCOPE]: { conditionKind: "pressure", tnxDuration: "damageTreated", untreatedDamage: "MSG1" } } }, wound("w", "MSG1:0")];
+        expect(plan(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).not.toContain("a");
     });
 });

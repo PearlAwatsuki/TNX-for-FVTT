@@ -11,7 +11,7 @@ import { itemDisplayName } from "../core/identification.mjs";
 import { isOutfitMalfunctioning } from "../data/item/helpers.mjs";
 import { OUTFIT_TYPES, getMajorCategoryLabel, getMinorCategoryLabel } from "../data/item/outfit-categories.mjs";
 
-/** Equipment eligibility follows its current state, not a usage whitelist. */
+/** ［故障］しているアウトフィット。分類では絞らない(どれを直せるかは使う人が選ぶ)。 */
 export function listRepairableOutfits(target) {
     const out = [];
     for (const it of (target?.items ?? [])) {
@@ -50,9 +50,9 @@ export async function useRepair(item, usage) {
     // 対象欄の値では分岐・ブロックしない(複数ターゲット時は先頭の1体)
     const target = resolveTargetedOrSelf(actor);
 
-    const candidates = listRepairableOutfits(target, usage);
+    const candidates = listRepairableOutfits(target);
     if (!candidates.length) {
-        ui.notifications.warn(`「${target.name}」に、この技能で修理できる故障したアウトフィットがありません。`);
+        ui.notifications.warn(`「${target.name}」に、故障したアウトフィットがありません。`);
         return;
     }
     const chosen = await promptRepairSelection(target, candidates);

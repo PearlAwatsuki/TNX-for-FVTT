@@ -176,17 +176,12 @@ describe("フォーリングスターを宣言する", () => {
         expect(deps.applyConsumption).toHaveBeenCalled();
         expect(item.postDescriptionCard).toHaveBeenCalled();
     });
-    it("同じ用途にほかの効果もあれば、出し直したあとに出すカードに載せる(スートを変える効果は載せない)", async () => {
+    it("同じ用途にほかの効果もあれば、出し直したあとに出すカードに載せる", async () => {
         const { actor, item, usage, deps } = fixture([checkMessage("m", "a")]);
         const other = { effects: [{ name: "ほかの効果" }], targets: [], sourceActorUuid: "Actor.a" };
         deps.otherEffects.mockResolvedValue(other);
         await replay.useLastCheckSuitChange(actor, item, usage, deps);
         expect(item.postDescriptionCard).toHaveBeenCalledWith({ usageEffects: other });
-        const row = (key) => ({ data: { system: { changes: [{ key }] } } });
-        const suit = { name: "スート", ...row("system.check.suitChange.previous") }, bonus = { name: "ほか", ...row("system.check.all") };
-        expect(replay.withoutSuitChange({ effects: [suit, bonus], targets: [] })).toEqual({ effects: [bonus], targets: [] });
-        expect(replay.withoutSuitChange({ effects: [suit], targets: [] })).toBeNull();
-        expect(replay.withoutSuitChange(null)).toBeNull();
     });
     it("出し直せないときは、理由を出して止め、何も消費しない", async () => {
         const { actor, item, usage, deps } = fixture([]);
@@ -257,12 +252,10 @@ describe("出し直しの置き換え", () => {
 });
 
 describe("宣言の用途から使う", () => {
-    const suitEffect = (key) => ({ id: "e", name: "直前の判定のスートを変える", uuid: "Item.fs.ActiveEffect.e", flags: {},
-        toObject: () => ({ _id: "e", name: "直前の判定のスートを変える", system: { changes: [{ key, type: "override", value: "1" }] }, flags: {} }) });
-    const star = (key = "system.check.suitChange.previous") => ({ id: "fs", name: "フォーリングスター",
-        effects: { get: (id) => (id === "e" ? suitEffect(key) : null) }, postDescriptionCard: vi.fn() });
+    const star = () => ({ id: "fs", name: "フォーリングスター", effects: { get: () => null },
+        system: { processes: [{ _id: "e", kind: "suit" }] }, postDescriptionCard: vi.fn() });
 
-    it("適用される効果が check.suitChange.previous の行を持つ宣言は、対象を決めずに出し直しへ進む(判定が無ければ理由を出して止める)", async () => {
+    it("「直前の判定のカードのスートを変える」処理を行う宣言は、対象を決めずに出し直しへ進む(判定が無ければ理由を出して止める)", async () => {
         const { useDeclarationUsage } = await import("../../scripts/flow/item-activation.mjs");
         vi.stubGlobal("game", { messages: { contents: [] }, user: { targets: new Set() } });
         const notice = vi.spyOn(Flow, "noticeBlocked").mockResolvedValue();

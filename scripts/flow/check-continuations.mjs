@@ -80,7 +80,7 @@ export const CONTINUATIONS = Object.freeze({
             await completeCoveringFromCheck(cc, result, { coverer: game.actors.get(actorId) ?? null });
         },
     },
-    // ダメージの修正: ダメージのカードの「このダメージを修正する技能を使う」で行った判定。成立なら、組み合わせた技能の
+    // ダメージの修正: ダメージのカードの「このダメージを修正する技能・アイテムを使う」で行った判定。成立なら、組み合わせた技能の
     // ダメージ修正を合算して選んだ対象の修正行へ積む。再判定では、その判定の行を置き換える
     damageModify: {
         async apply(cc, result, { suitMismatch, messageId = null, actorId = null, render = null } = {}) {

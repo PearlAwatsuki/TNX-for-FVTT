@@ -24,8 +24,8 @@ import { useRepair } from "./repair-flow.mjs";
 import { buildUsageCheckContext, resolveUsageSkillSet } from "./usage-check-context.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { useAttack, useOpposedCheck, completeReactionFromCheck } from "./attack-flow.mjs";
-import { prepareUsageEffectPayload, resolveUsageEffectData } from "./usage-effects.mjs";
-import { changesPreviousSuit } from "../rules/suit-change.mjs";
+import { prepareUsageEffectPayload } from "./usage-effects.mjs";
+import { usageProcesses } from "../rules/once-process.mjs";
 import { useMiracleWithoutUsage, postMiracleCard, resolveMiracleRewrite, useMiracleDamage, useMiracleDestroy, resolveMiracleCopyFromLog } from "./miracle-flow.mjs";
 import { withDefaultMiracleConsumption, withoutConsumption } from "../rules/miracle.mjs";
 import { isAttackUsage } from "../data/item/common/usage.mjs";
@@ -170,7 +170,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         // 保存しない用途が渡される(selectReactionSkill)。資格は判定の直前に最終検証で確かめる
         selectedUsage = reaction.usage;
     } else if (openExtra.damageModify?.usage) {
-        // ダメージのカードの「このダメージを修正する技能を使う」で選んだ組み合わせ: 構成を書き入れた保存しない用途。
+        // ダメージのカードの「このダメージを修正する技能・アイテムを使う」で選んだ組み合わせ: 構成を書き入れた保存しない用途。
         // 判定の文脈(完了継続 damageModify)には用途そのものは持たせない
         const { usage, ...rest } = openExtra.damageModify;
         selectedUsage = usage;
@@ -452,7 +452,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
 
     // 神業専用タイプは判定を行わない。宣言は宣言の経路(神業カード＋適用効果)
     if (selectedUsage.type === "declaration" || isMiracleType(selectedUsage.type)) {
-        return await useDeclarationUsage(actor, item, selectedUsage, { asOther }) === true;
+        return await useDeclarationUsage(actor, item, selectedUsage, { asOther, damageModify: openExtra.damageModify ?? null }) === true;
     }
 
     // リアクションの適用効果は攻撃者へ返す(リアクションの対象は「なし」=万一 AE があれば攻撃者に
@@ -511,16 +511,24 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
  * 宣言(実行フラグなし)の使用: 判定を行わず、
  * 使用回数の消費(使用時に確定・適用)→解説カード(postDescriptionCard)を投稿する。
  * 適用効果があればカード末尾に「効果を適用」ボタンが注入される。
+ * @param {object} [options]
+ * @param {?object} [options.damageModify] ダメージのカードで選んだ、修正する対象と行(damage-skill-use.mjs)。対象はその行の人
  */
-export async function useDeclarationUsage(actor, item, usage, { asOther = null } = {}) {
-    // 直前の判定のスートを変える効果(check.suitChange.previous。フォーリングスター)を適用する宣言: 使った人の
-    // 直前の判定を出し直す。対象は決めない。消費は出し直しが済んでから
-    if (resolveUsageEffectData(actor, item, usage).some(e => changesPreviousSuit(e.data.system?.changes ?? e.data.changes)))
-        return useLastCheckSuitChange(actor, item, usage);
+export async function useDeclarationUsage(actor, item, usage, { asOther = null, damageModify = null } = {}) {
+    const processes = usageProcesses(actor, item, usage).map(e => e.process.kind);
+    // 直前の判定のカードのスートを変える(フォーリングスター): 使った人の直前の判定を出し直す。対象は決めない。
+    // 消費は出し直しが済んでから
+    if (processes.includes("suit")) return useLastCheckSuitChange(actor, item, usage);
+    // そのダメージだけを増減する(鎧皮)をシートなどから宣言した: 適用していない一番新しいダメージのカードに使う
+    if (!damageModify && processes.includes("damageModify")) {
+        const { planLatestDamageModify } = await import("./damage-skill-use.mjs");
+        damageModify = await planLatestDamageModify(actor, item, usage);
+        if (!damageModify) return;
+    }
     // 対象解決: 宣言も判定系と同じ決定表駆動の対象解決を通す(自身/単体の
     // 自動セルフ等)。レティクル頼みにしない=対象=自身の宣言がノーターゲットで
     // 「対象なし」になるのを避ける。キャンセルは中止(消費より前に置く)
-    const resolvedTargetRefs = await resolveUsageTargetRefs(actor, usage);
+    const resolvedTargetRefs = damageModify ? damageModifyTargetRefs(damageModify) : await resolveUsageTargetRefs(actor, usage);
     if (resolvedTargetRefs === null) return;
 
     // 分身は本体側カウンターへ差し替えて共有(Troops.md)。神業の既定消費は起動関数で用途に
@@ -529,8 +537,10 @@ export async function useDeclarationUsage(actor, item, usage, { asOther = null }
     const plan = await promptConsumption(actor, rows, { name: usage.name || item.name });
     if (plan === null) return;
     await applyConsumptionPlan(plan);
-
-
+    if (damageModify) {
+        const { completeDamageModify } = await import("./damage-skill-use.mjs");
+        await completeDamageModify(damageModify, null, { actorId: actor.id });
+    }
 
     // 用途の適用効果: ペイロードを組んで解説カードに載せる(判定を伴わない用途=宣言等)。
     // 使用カードはアイテムの解説カードに統合——宣言は

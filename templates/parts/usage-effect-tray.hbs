@@ -42,4 +42,8 @@
     {{#if hasApplyButton}}
     <button type="button" class="tnx-chat-btn" data-action="trayApply">効果を適用</button>
     {{/if}}
+    {{!-- 1回だけ行う処理: 処理ごとのボタン。行ったら印を付ける(もう一度押すと、もう一度行うかを尋ねる) --}}
+    {{#each processes}}
+    <button type="button" class="tnx-chat-btn" data-action="trayProcess" data-key="{{this.key}}">{{#if this.done}}<i class="fas fa-check"></i> {{/if}}{{this.label}}</button>
+    {{/each}}
 </div>

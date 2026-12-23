@@ -79,6 +79,11 @@ describe("ダメージを与える対象の状態", () => {
         expect(conditionTextMet("target.effectBySelf.marking==1", own(me), { target: targetStateFacts(marked, me) })).toBe(true);
         const byOther = makeActor({ id: "t2", effects: [copy("Actor.other.Item.m2.ActiveEffect.e")] });
         expect(conditionTextMet("target.effectBySelf.marking==1", own(me), { target: targetStateFacts(byOther, me) })).toBe(false);
+        // target.effect は、だれが付けたかを見ない(魔骨弾「対象が〈魔性〉の効果中の場合」)
+        for (const t of [marked, byOther]) {
+            expect(conditionTextMet("target.effect.mark*==1", own(me), { target: targetStateFacts(t, me) })).toBe(true);
+        }
+        expect(conditionTextMet("target.effect.marking==1", own(me), { target: targetStateFacts(makeActor({ id: "t3" }), me) })).toBe(false);
         delete globalThis.fromUuidSync;
     });
     it("対象が決まっていなければ乗らない", () => {
@@ -245,6 +250,17 @@ describe("選択の欄で選んだものを読む条件・キー(B-6)", () => {
         expect(conditionTextMet("self.wet==1", { bearer: kenpo }, {})).toBe(true);
         expect(conditionTextMet("self.wet==1", { bearer: hakke }, {})).toBe(false);
         expect(me.items.length).toBe(3);
+    });
+    it("自分に付いた効果で、その技能ではバッドステータスを受けていないものとして扱う(〈逆境の灯〉「〈信念の剣〉を使用できる」)", () => {
+        const sword = { id: "k1", type: "styleSkill", system: { identificationKey: "sword_of_faith" },
+            effects: [{ id: "u1", name: "信念の剣（BSを受けていないとき）", active: true, changes: [], flags: { [SYSTEM_ID]: { unusableWhen: "bs.self>=1" } } }] };
+        const other = { id: "k2", type: "styleSkill", system: { identificationKey: "other" },
+            effects: [{ id: "u2", name: "ほかの技能", active: true, changes: [], flags: { [SYSTEM_ID]: { unusableWhen: "bs.self>=1" } } }] };
+        const light = { id: "n1", name: "逆境の灯", active: true, disabled: false, changes: [],
+            flags: { [SYSTEM_ID]: { assumeSkills: "sword_of_faith", assumeFacts: "bs.self=0" } } };
+        const me = (effects) => makeActor({ items: [sword, other], effects, bs: 2 });
+        expect(gatherConditionalUseBlocks(me([])).map(b => b.skills)).toEqual([["sword_of_faith"], ["other"]]);
+        expect(gatherConditionalUseBlocks(me([light])).map(b => b.skills)).toEqual([["other"]]);
     });
     it("自分に付いた効果で、すべてのスタイル技能では対象がBSを受けているものとして扱う(ナイトロード)", () => {
         const kenpo = { id: "k2", type: "styleSkill", system: { identificationKey: "kenpo" }, effects: [] };

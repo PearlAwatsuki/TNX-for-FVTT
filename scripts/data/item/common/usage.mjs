@@ -32,10 +32,13 @@
 import { migrateReactionUsages } from "../../../rules/action-qualifications.mjs";
 import { SystemDataModel } from "../../abstract.mjs";
 import { isAttackType, isReactionType, usesVehicle, defaultConfrontationForType } from "../../../rules/usage-types.mjs";
-import { ALL_CATEGORIES_KEY } from "../outfit-categories.mjs";
 
-/** やめた用途の欄(保存データから取り除く): 判定を修正・再判定を付与・再判定可能・ダメージを修正・ダメージを増加 */
-const RETIRED_USAGE_KEYS = ["modifyCheck", "grantRecheck", "allowRecheck", "modifyDamage", "boostDamage"];
+/** やめた用途の欄(保存データから取り除く): 判定を修正・再判定を付与・再判定可能・ダメージを修正・ダメージを増加・
+ * 回復の範囲(何を回復するかは使うときに選ぶ)・修理できる分類・破壊できる分類(どれを選ぶかは適用する人が決める)・
+ * リアクションの追加の挙動(技能の「リアクションの修正」が持つ) */
+const RETIRED_USAGE_KEYS = ["modifyCheck", "grantRecheck", "allowRecheck", "modifyDamage", "boostDamage",
+    "recoveryTargets", "recoveryExcludes", "recoveryAll", "recoveryCount", "recoveryEffects", "recoverySceneLimit",
+    "repairableCategories", "destroyableCategories", "reactionAreaAttack", "reactionFailsAttack"];
 
 /**
  * 攻撃用途か。攻撃は行動種別タイプ(物理攻撃/精神攻撃/社会攻撃)で表す(旧 check+damageCategory は migrateData で攻撃タイプへ移行する)。
@@ -163,7 +166,8 @@ export class UsageTemplate extends SystemDataModel {
                     attackWeaponKind: new fields.StringField({ initial: "melee" }),
 
                     // この用途使用時に付与する ActiveEffect の参照。itemId=効果が乗っているアイテム
-                    // (親アイテム＝空／組み合わせ技能／使用武器のいずれか)。
+                    // (親アイテム＝空／組み合わせ技能／使用武器のいずれか)。effectId は、技能・アウトフィットの
+                    // 「1回だけ行う処理」(system.processes)の _id でもよい。
                     // itemId 空＝親アイテム(this._item)の効果を指す(旧データの互換)。
                     effects: new fields.ArrayField(
                         new fields.SchemaField({
@@ -182,8 +186,8 @@ export class UsageTemplate extends SystemDataModel {
                             effectId: new fields.StringField({ initial: "" }),
                         })
                     ),
-                    // 参加技能の「適用される効果」から導出が自動で入れた行の印(`itemId:effectId`・親は itemId 空)。
-                    // 外した技能の行だけを入れ替える(autoConfrontationRows と同じ考え方)
+                    // 組み合わせた技能の効果の行のうち、書き入れを済ませたものの記録(`itemId:effectId`)。
+                    // 用途で外した行を戻さず、組み合わせから外した技能の行だけを外す(planAutoEffects)
                     autoEffects:       new fields.ArrayField(new fields.StringField(), { initial: [] }),
                     autoDamageEffects: new fields.ArrayField(new fields.StringField(), { initial: [] }),
 
@@ -251,47 +255,11 @@ export class UsageTemplate extends SystemDataModel {
                     // 同じ型)。無印「判定」の機構のため制御判定は対象外(用語規約)。
                     allowSuitChange: new fields.BooleanField({ initial: false }),
 
-                    // check/declaration: 回復。BS/戦闘不能/負傷を除去する
-                    // 回復・治療系スタイル技能の表現。使用はアイテムロール→対象解決→**対象が現在
-                    // 受けている状態から回復対象を選択**→宣言=即除去/判定=成功で除去(ctx.recovery)。
-                    // - recoveryTargets: 範囲の行 {group, kind}(group=bs/incapacitation/physical/
-                    //   mental/social・kind 空=グループ全体・複数行 OR)。社会負傷の回復は専用スタイル
-                    //   技能か神業のみの経路=範囲に「負傷(社会)」を設定した用途がそれ。
-                    // - recoveryExcludes: 除外タグ(タグ自身+そのタグを与える負傷を除外=「指定タグを
-                    //   含むもの以外すべて」)。通例は完全死亡・精神崩壊を除外(全回復系でも治療不可)。
-                    // - recoveryAll: 該当すべてを回復 / recoveryCount: 回復数(All=false のとき)。
-                    // - 目標値は発動タブの目標値設定で表す(旧・回復専用の式欄
-                    //   recoveryTargetFormula は migrateData で目標値「その他」へ移送)。
-                    //   解説参照/その他の式は @condition.magnitude/@condition.woundValue を参照可
-                    //   (woundValue=治療対象のダメージのチャート値)。
-                    // - 治療メニュー(シートの状態クリック)起点も同じ用途起動を使う(入口照合は treatment-flow)。
-                    //   目標値はコードに持たず(気絶15等)、分岐は範囲＋目標値設定で表現し、通常ダメージ用の用途は戦闘不能系タグを
-                    //   全て除外に入れる設定規約とする。
-                    // ※旧 recovery フラグは治療タイプへ移行する(migrateData)。
-                    //   回復範囲の設定群は治療タイプの設定として温存する。
-                    recoveryTargets: new fields.ArrayField(
-                        new fields.SchemaField({
-                            group: new fields.StringField({ initial: "" }),
-                            kind:  new fields.StringField({ initial: "" }),
-                        })
-                    ),
-                    recoveryExcludes: new fields.ArrayField(new fields.StringField()),
-                    recoveryAll: new fields.BooleanField({ initial: false }),
-                    recoveryCount: new fields.NumberField({ initial: 1, integer: true, min: 1 }),
-                    // 防御タイプの「受けた後に消す」(神業の治癒)で足す回復設定:
-                    // - recoveryEffects: スタイル技能から付与された効果(付与コピー)も回復対象に並べて
-                    //   剥がせる(《人命救助》「任意のスタイル技能の効果を解除する」)。
-                    // - recoverySceneLimit: 受けたシーンの制限。none=なし / terminal=終端状態(完全死亡・
-                    //   精神崩壊)だけそのシーンで受けたものに限る(《腹心》《人命救助》) / all=すべてそのシーン
-                    //   (《黄泉還り》を他人に使うとき)。状態が持つ「受けたシーン」と照合する
-                    recoveryEffects: new fields.BooleanField({ initial: false }),
-                    recoverySceneLimit: new fields.StringField({ initial: "none" }),
-
                     // ─── 防御タイプ(神業専用) ───
                     // 動作: negate=打ち消し(判定を失敗させる/宣言の効果適用をキャンセル・《チャイ》《平和》)
                     //       prevent=適用前に防ぐ(ダメージカードの対象行が消える・《難攻不落》《守護神》《友情》)
                     //       evade=回避(攻撃カードで自分の行を回避に・物理のみ・《脱出》)
-                    //       cure=受けた後に消す(治療の宣言形＋上の回復設定・《腹心》《黄泉還り》《人命救助》《霧散》)
+                    //       cure=受けた後に消す(治療の宣言形・《腹心》《黄泉還り》《人命救助》《霧散》)
                     // 範囲(prevent): all=一回の攻撃・神業まるごと / one=選んだ1人
                     // 系統(prevent): 防げる系統。《難攻不落》は社会を外す。既定は3系統すべて
                     defenceAction: new fields.StringField({ initial: "prevent" }),
@@ -321,25 +289,6 @@ export class UsageTemplate extends SystemDataModel {
                     // insensible=次の行動を神業以外で妨げられなくする(《不可知》)
                     miracleEffect: new fields.StringField({ initial: "" }),
 
-                    // 修理(repair タイプ): この用途で修理できるアウトフィットの
-                    // 分類キーのホワイトリスト(小分類キーまたは大分類キー=その大分類全体)。
-                    // 使用→対象解決(未ターゲット=自分)→対象所持の故障アウトフィットのうち分類が
-                    // 合致するものを選択→判定成功で故障(isMalfunction)を解除。
-                    // 空=どの故障アウトフィットも列挙しない(未設定は修理対象なし)。破壊は修理対象外。
-                    repairableCategories: new fields.ArrayField(new fields.StringField()),
-
-                    // 破壊(miracleDestroy タイプ): この用途で破壊できるアウトフィットの
-                    // 分類キーのホワイトリスト(小分類キーまたは大分類キー=その大分類全体・
-                    // repairableCategories と同じキー空間)。神業ごとに壊せる範囲が違う
-                    // (《天変地異》「住居やヴィークルなどのアウトフィットをひとつ[破壊]」)ため、
-                    // 用途側で選ぶ。**空欄は許容しない**——初期値は
-                    // 「全てのアウトフィット」(ALL_CATEGORIES_KEY)の1件で、シートは最後の1つを
-                    // 削除させない。「全て」は大分類の列挙ではなく**専用の値**で表す(列挙では
-                    // 「たまたま全部選んだ」と区別がつかない)。既存の破壊用途もこの初期値で
-                    // 埋まる(フィールド追加前のデータ=現状どおり全部壊せる)。
-                    destroyableCategories: new fields.ArrayField(new fields.StringField(), {
-                        initial: () => [ALL_CATEGORIES_KEY],
-                    }),
 
 
 
@@ -357,16 +306,6 @@ export class UsageTemplate extends SystemDataModel {
                     // メジャーとして払う=肩代わり)。将来の神業の特別措置もここで例外を明示できる。
                     // grantsInterrupt が真のときだけ意味を持つ。
                     interruptConsumesAr: new fields.BooleanField({ initial: true }),
-
-                    // check(リアクション): リアクション用途の追加挙動。用途の
-                    // 「リアクション」セクションで設定する。両者は独立(成功/勝利が引き金)。
-                    // - reactionAreaAttack: 範囲攻撃へのリアクション。リアクション成功時、同じ攻撃の
-                    //   全対象を回避で解決する(リアクションした本人も対象の一人)。
-                    // - reactionFailsAttack: 攻撃を失敗させる。リアクションの勝利時、攻撃を「失敗」状態に
-                    //   する(全対象が被弾しない=各自がリアクションせずとも良い。攻撃者の行動はメイン
-                    //   プロセス終了時に通常消費・追加の状態は付与しない)。
-                    reactionAreaAttack: new fields.BooleanField({ initial: false }),
-                    reactionFailsAttack: new fields.BooleanField({ initial: false }),
 
                     // ※旧 covering フラグはカバータイプへ移行する(migrateData)。
                     //   カバー: ダメージ算出の直前に他者への予定ダメージを自身へ付け替える行動
@@ -501,7 +440,7 @@ export class UsageTemplate extends SystemDataModel {
         if (Array.isArray(source.actions)) {
             source.actions = source.actions.map(a => {
                 let migrated = a._id ? a : { ...a, _id: foundry.utils.randomID() };
-                // やめた欄(判定を修正・再判定を付与・再判定可能・ダメージを修正・ダメージを増加)は保存データから取り除く
+                // やめた欄は保存データから取り除く
                 for (const key of RETIRED_USAGE_KEYS) {
                     if (key in migrated) { const { [key]: _retired, ...rest } = migrated; migrated = rest; }
                 }

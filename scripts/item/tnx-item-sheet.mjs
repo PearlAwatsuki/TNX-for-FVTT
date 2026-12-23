@@ -2,12 +2,14 @@ import { QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, ACTION_QUALIFICATION
     vehicleSwitchableActions } from "../rules/action-qualifications.mjs";
 import { isValueEntry, syncViewModeCheckboxes } from "../ui/sheet-input-state.mjs";
 import { bindListDragDrop } from "../ui/list-drag-drop.mjs";
+import { bindOnceProcessEditor, prepareOnceProcessContext } from "../ui/once-process-editor.mjs";
 import { restoreEnchantmentEditValues } from "../rules/enchantment-attributes.mjs";
 import { captureScrollTop, restoreScrollTop } from "../ui/scroll-preserve.mjs";
 import { EffectsSheetMixin } from "../ui/effects-sheet-mixin.mjs";
 import { TnxUsageSheet, USAGE_TYPES } from "../app/tnx-usage-sheet.mjs";
 import { deriveUsageAutoFill, updateUsageActions, resolveUsageSiblingSkills } from "../core/usage-derivation.mjs";
 import { usageTypeLabelsFor, defaultUsageTypeFor } from "../rules/usage-types.mjs";
+import { defaultAttackWeaponKind } from "../rules/attack-weapons.mjs";
 import { withUsageHiddenResets, usageEnvOf } from "../rules/usage-hidden-fields.mjs";
 import { withHiddenResets } from "../core/hidden-resets.mjs";
 import { defaultConfrontationForType, executionFormOf, usageDisplayName, usesVehicle, npcAcquireUsageDefaults } from "../rules/usage-types.mjs";
@@ -173,6 +175,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
         context.usesOwnerName = bunshinOwner?.name ?? "";
 
         EffectsSheetMixin.prepareEffectsContext(this.item, context);
+        prepareOnceProcessContext(this.item, context);
 
         if (this.item.type === "generalSkill" || this.item.type === "styleSkill") {
             // 設定タブ: 各フラグはテンプレートの用途別のまとまりに直接置く。ここは行動資格のチェックだけを用意する。
@@ -327,6 +330,9 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             });
         }
 
+        // 1回だけ行う処理。技能シートのプルダウン一括リスナより先に登録し、そちらへは渡さない
+        bindOnceProcessEditor(this);
+
         for (const input of el.querySelectorAll("[data-action-qualification]")) {
             input.addEventListener("change", (event) => this._onActionQualificationChange(event));
         }
@@ -422,6 +428,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             skillRefs:   [],
             weaponRefs:  [],
             damageType:  "",
+            ...(type === "physicalAttack" ? { attackWeaponKind: defaultAttackWeaponKind(this.item) } : {}),
             checkBonuses: [],
             damageBonuses: [],
             // 対決欄の系統既定: 攻撃=物理はドッジ+パリー等・移動/離脱は各妨害リアクション行

@@ -15,7 +15,7 @@ import { CHECK_KINDS } from "./check-kinds.mjs";
 /**
  * キーが判定・攻撃の条件を見るなら、その種類。見ないキーは null(アイテム自身の値の条件を見る)。
  * @param {string} key 変更のキー(公開の綴りでも内部の綴りでもよい。[ ] は外して渡す)
- * @returns {"check"|"dealt"|"taken"|"parry"|"opposing"|"usesFree"|"control"|"reduction"|"grant"|"formula"|null}
+ * @returns {"check"|"dealt"|"taken"|"parry"|"opposing"|"usesFree"|"control"|"reduction"|"grant"|"formula"|"ignore"|null}
  */
 export function conditionContextOf(key) {
   const k = toRuntimeEffectKey(String(key ?? "").replace(/\[.*$/, "").trim());
@@ -36,10 +36,12 @@ export function conditionContextOf(key) {
   if (/^system\.formula\./.test(k)) return "formula";
   // ［ダメージ軽減技能］の軽減量(覚悟「自分に対して行なう」)
   if (/^damage\.reductionSkill/.test(k)) return "reduction";
+  // 状態の効果・判定への修正を受けない(この判定についての条件と、効果を持つアイテム自身の値の条件の両方を読む)
+  if (/^ignore\./.test(k)) return "ignore";
   return null;
 }
 
-const ALL = ["check", "dealt", "taken", "parry", "opposing", "usesFree", "control", "reduction", "grant"];
+const ALL = ["check", "dealt", "taken", "parry", "opposing", "usesFree", "control", "reduction", "grant", "ignore"];
 const ATTACKING = ["check", "dealt", "opposing", "usesFree"];
 
 /**
@@ -65,12 +67,12 @@ const CONTEXT_CONDITIONS = [
     yes: "攻撃に使った武器に電制がある(「－」は無い・0 は有る)", no: "攻撃に使った武器に電制が無い" },
   ...[["major", "メジャーアクション(イニシアチブのメジャーを含む)"], ["minor", "マイナーアクション"],
     ["reaction", "リアクション"], ["move", "ムーブ"], ["auto", "オートアクション"]].map(([action, label]) => ({
-    path: `timing.${action}`, on: ["check"], yes: `この判定のタイミングが${label}`, no: `この判定のタイミングが${label}でない`,
+    path: `timing.${action}`, on: ["check", "ignore"], yes: `この判定のタイミングが${label}`, no: `この判定のタイミングが${label}でない`,
   })),
   { path: "bounty.used", on: ["check"], yes: "この判定で報酬点を使った", no: "この判定で報酬点を使っていない" },
   // 判定の種類(登場・情報収集・購入は判定の始め方で決まる。ほかは判定ダイアログの「判定の種類」で選ぶ)
   ...Object.entries(CHECK_KINDS).map(([kind, label]) => ({
-    path: `kind.${kind}`, on: ["check"], yes: `この判定が${label}`, no: `この判定が${label}でない`,
+    path: `kind.${kind}`, on: ["check", "ignore"], yes: `この判定が${label}`, no: `この判定が${label}でない`,
   })),
   { path: "stun.declared", on: ["check", "dealt"], yes: "この攻撃でスタン攻撃を宣言した", no: "この攻撃でスタン攻撃を宣言していない" },
   { path: "attack.single", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「単体」", no: "攻撃の対象が「単体」でない" },
@@ -195,10 +197,10 @@ const KEYED_CONDITIONS = [
   { head: "key", list: "outfits", on: "item",
     entry: "値を変えるアイテムの識別キー(識別キーを続けて入れる)",
     yes: (name) => `値を変えるアイテムが${name}`, no: (name) => `値を変えるアイテムが${name}でない` },
-  { head: "combined", list: "skills", on: ATTACKING.concat("taken"),
+  { head: "combined", list: "skills", on: ATTACKING.concat("taken", "ignore"),
     entry: "組み合わせた技能(識別キーを続けて入れる)",
     yes: (name) => `この判定・攻撃に${name}を組み合わせた`, no: (name) => `この判定・攻撃に${name}を組み合わせていない` },
-  { head: "style", list: "styles", on: ATTACKING.concat("taken"),
+  { head: "style", list: "styles", on: ATTACKING.concat("taken", "ignore"),
     entry: "組み合わせたスタイル技能のスタイル(識別キーを続けて入れる)",
     yes: (name) => `この判定・攻撃に${name}のスタイル技能を組み合わせた`, no: (name) => `この判定・攻撃に${name}のスタイル技能を組み合わせていない` },
   { head: "effect", list: "effectSources", on: ALL,
@@ -209,6 +211,10 @@ const KEYED_CONDITIONS = [
     entry: "ダメージを与える対象が、攻撃する人の付けた効果を受けている(付けた技能・アイテムの識別キーを続けて入れる)",
     yes: (name) => `ダメージを与える対象が、攻撃する人が${name}で付けた効果を受けている`,
     no: (name) => `ダメージを与える対象が、攻撃する人が${name}で付けた効果を受けていない` },
+  { head: "target.effect", list: "effectSources", on: ["check", "dealt"],
+    entry: "対象が受けている効果(だれが付けたかは見ない。付けた技能・アイテムの識別キーを続けて入れる)",
+    yes: (name) => `対象が${name}の効果を受けている(判定では対象の全員)`,
+    no: (name) => `対象が${name}の効果を受けていない` },
   { head: "self.prepared.key", list: "outfits", on: "any", ops: true,
     entry: "準備しているアイテムの数(識別キーを続けて入れる)",
     yes: (name) => `この効果を持つキャラクターが準備している${name}の数(数は書き換えて使う)`,
@@ -324,8 +330,10 @@ export function conditionSuggestions(input, catalog = {}) {
       push(`${c.path}==0`, c.no);
     }
   };
-  if (!kind) {
+  if (!kind || kind === "ignore") {
     for (const [path, label] of ITEM_VALUE_CONDITIONS) push(`${path}>=1`, `アイテムの${label}が1以上(数と比べ方は書き換えて使う)`);
+  }
+  if (!kind) {
     for (const c of ITEM_TARGET_CONDITIONS) pushEach(c);
     if (/^(system\.category\.|item\.)/.test(toRuntimeEffectKey(base.trim()))) for (const c of [SOURCE_CONDITION, COMBINE_CONDITION, PARENT_CONDITION, USED_CONDITION]) pushEach(c);
   }

@@ -55,7 +55,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
             suffix: typeLabel ? stripSkillCategory(this.item.name ?? "", typeLabel) : (this.item.name ?? ""),
         };
         // 製作技能の対応分類: 大分類 optgroup＋（大分類全体）＋小分類の単一セレクト。
-        // サービスとその配下は選択肢に存在しない(buildCategoryKeyGroups の既定)。
+        // サービスとその配下は選択肢に存在しない(buildCategoryKeyGroups が出さない)。
         if (context.onomastic.isCraft) {
             const current = system.craftCategory ?? "";
             context.craftCategoryGroups = buildCategoryKeyGroups().map((g) => ({

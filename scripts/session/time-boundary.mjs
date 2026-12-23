@@ -20,9 +20,8 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import { TNX_HOOKS } from "../rules/combat-events.mjs";
 import { TNX_BOUNDARIES, planEffectExpiry, planItemGrantExpiry, planItemBoundaryUpdates, planActorBoundaryUpdates, planConditionRecovery, planActEndDamageCleanup, planSceneDeadlineExpiry, planPoisonTicks,
-         planSceneDeferredFiring, buildForcedExitFlags } from "../rules/time-boundary.mjs";
+         planSceneDeferredFiring, planTreatedDamageExpiry, buildForcedExitFlags } from "../rules/time-boundary.mjs";
 import { CONDITION_KINDS, getConditionKinds } from "../rules/conditions.mjs";
-import { planOutfitStatusAtEnd } from "../rules/outfit-status-grant.mjs";
 import { listAppearingActors } from "./appearance-state.mjs";
 import { postPoisonDrawPrompt } from "../flow/condition-resolution.mjs";
 import { getSessionState, leaveTeam } from "./session-state.mjs";
@@ -40,16 +39,12 @@ function isApplier() {
  * アクターに乗っている効果に加え、**アイテムに着地した付与コピー**も実体として失効させる
  *。アイテムに乗る供給元の定義(消すとアイテムの設定そのものが失われる)と転送コピー
  * (供給元が正)は残す——判別は `planItemGrantExpiry` が持つ。
- * 「効果が終わるときに［故障］／［破壊］」の行があれば、そのアウトフィットのフラグを入れる。
  * @param {Actor} actor
  * @param {string} boundary TNX_BOUNDARIES の値
  */
 async function expireEffectsOn(actor, boundary) {
-    const effects = actor?.effects?.contents ?? [];
-    const ids = planEffectExpiry(effects, boundary);
-    const broken = planOutfitStatusAtEnd(effects, actor?.items ?? [], boundary);
+    const ids = planEffectExpiry(actor?.effects?.contents ?? [], boundary);
     if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
-    if (broken.length) await actor.updateEmbeddedDocuments("Item", broken);
     for (const { itemId, effectIds } of planItemGrantExpiry(actor?.items ?? [], boundary)) {
         await actor.items.get(itemId)?.deleteEmbeddedDocuments("ActiveEffect", effectIds);
     }
@@ -162,6 +157,14 @@ export function registerTimeBoundaries() {
         } else if (data?.phase === "cleanup") {
             applyBoundary(TNX_BOUNDARIES.cleanup, listAppearingActors());
         }
+    });
+
+    // 負傷が治療されて消えたら、「与えたダメージを治療するまで」の効果を終える(〈封印〉〈アタッチメント〉)
+    Hooks.on("deleteActiveEffect", (effect) => {
+        const actor = effect.parent;
+        if (!isApplier() || actor?.documentName !== "Actor") return;
+        const ids = planTreatedDamageExpiry(actor.effects?.contents ?? [], effect);
+        if (ids.length) actor.deleteEmbeddedDocuments("ActiveEffect", ids);
     });
 
     // カットの終了(次カット境界)。

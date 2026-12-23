@@ -88,7 +88,8 @@ const STYLE_SKILL_RULES = [
     { hidden: s => s.target !== "other", fields: ["targetOther"] },
     { hidden: s => s.range !== "other", fields: ["rangeOther"] },
     { hidden: s => s.targetValue !== "number", fields: ["targetValueNumber"] },
-    { hidden: s => s.targetValue !== "other", fields: ["targetValueOther"] },
+    // 目標値の自由入力(式)は「解説参照」でも書ける(記載は「解説参照」のまま、判定の目標値だけを式で決める)
+    { hidden: s => s.targetValue !== "other" && s.targetValue !== "explanation", fields: ["targetValueOther"] },
     // 判定(許可): AR消費は割り込みがオンのときだけ
     { hidden: s => !s.grantsInterrupt, fields: ["interruptConsumesAr"] },
     // 他の技能との関係

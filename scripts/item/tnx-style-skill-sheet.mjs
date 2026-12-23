@@ -5,9 +5,6 @@ import { MIRACLE_PACK } from "../dictionary/dictionary-browser-data.mjs";
 import { STAND_IN_KINDS } from "../rules/designation-response.mjs";
 import { hiddenStyleSkillFields } from "../rules/skill-hidden-fields.mjs";
 
-/** 適用される効果の行の追加・削除ボタン(data-target)と、その一覧の欄。 */
-const GRANT_EFFECT_ROWS = Object.freeze({ grantEffect: "grantEffects", grantDamageEffect: "grantDamageEffects" });
-
 export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
     static DEFAULT_OPTIONS = {
@@ -56,12 +53,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
         // 代用対象の選択肢: 一般技能辞典(compendium)を identificationKey→名前 で読み込む(辞典内/直下でも選択可)
         context.substituteSkillChoices = await loadSkillChoices([SKILL_PACKS.general]);
-        // 適用される効果: この技能のエフェクトから選ぶ
-        context.ownEffectChoices = Object.fromEntries([...this.item.effects].map(e => [e.id, e.name]));
-        context.grantEffectLists = Object.entries(GRANT_EFFECT_ROWS).map(([target, field]) => ({
-            target, field, rows: system[field],
-            title: field === "grantEffects" ? "適用される効果" : "適用される効果（ダメージ時）",
-        }));
         // 指定充足宣言: 条件=あらゆる社会+社会下位区分。行ビューはチェック状態を展開
         context.standInConditions = { society: "あらゆる社会", ...SOCIETY_CLASSES };
         // 判定種別の正本は STAND_IN_KINDS(拡張可能)。行ごとにチェック状態へ展開する
@@ -576,9 +567,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             const list = [...normalizedSs.ignoreComboSkills];
             list.push("");
             updateData["system.ignoreComboSkills"] = list;
-        } else if (GRANT_EFFECT_ROWS[target]) {
-            const key = GRANT_EFFECT_ROWS[target];
-            updateData[`system.${key}`] = [...normalizedSs[key], ""];
         } else if (target === "standIn") {
             const list = [...normalizedSs.designationStandIn];
             list.push({ kinds: [], condition: "society" });
@@ -607,7 +595,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         else if (target === "substitute") spliceList([...normalizedSs.substituteTarget], "system.substituteTarget");
         else if (target === "standIn")    spliceList([...normalizedSs.designationStandIn], "system.designationStandIn");
         else if (target === "ignoreCombo") spliceList([...normalizedSs.ignoreComboSkills], "system.ignoreComboSkills");
-        else if (GRANT_EFFECT_ROWS[target]) spliceList([...normalizedSs[GRANT_EFFECT_ROWS[target]]], `system.${GRANT_EFFECT_ROWS[target]}`);
 
         if (Object.keys(updateData).length) await this._update(updateData);
     }
@@ -649,8 +636,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const confrontCascadeMatch = fieldName.match(/^system\.confrontation\.(\d+)\.(skillDict|skillGroup|skillSub|name)$/);
         const timingMatch   = fieldName.match(/^system\.timing\.(\d+)\.value$/);
         const timingSubMatch = fieldName.match(/^system\.timing\.(\d+)\.(actionName|processName)$/);
-        // 識別キー・エフェクトの行(代用対象・無視する指定技能・適用される効果): 1行だけ送ると他の行が空になるため、配列全体を送る
-        const keyListMatch  = fieldName.match(/^system\.(substituteTarget|ignoreComboSkills|grantEffects|grantDamageEffects)\.(\d+)$/);
+        // 識別キーの行(代用対象・無視する指定技能): 1行だけ送ると他の行が空になるため、配列全体を送る
+        const keyListMatch  = fieldName.match(/^system\.(substituteTarget|ignoreComboSkills)\.(\d+)$/);
         if (keyListMatch) {
             const list = [...ns[keyListMatch[1]]];
             list[Number(keyListMatch[2])] = value;
@@ -775,11 +762,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         system.ignoreComboSkills = Array.isArray(system.ignoreComboSkills) ? system.ignoreComboSkills
             : Object.values(system.ignoreComboSkills ?? {});
         if (!system.ignoreComboSkills.length) system.ignoreComboSkills = [""];
-        // 適用される効果: 同じく空でも1行(空の行)を出す
-        for (const key of Object.values(GRANT_EFFECT_ROWS)) {
-            system[key] = Array.isArray(system[key]) ? system[key] : Object.values(system[key] ?? {});
-            if (!system[key].length) system[key] = [""];
-        }
 
         // 指定充足宣言: 行の配列 {kinds, condition}。空配列のまま(フィラー行なし)
         system.designationStandIn = ensureArray(system.designationStandIn)

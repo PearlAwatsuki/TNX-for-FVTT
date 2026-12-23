@@ -20,7 +20,7 @@ import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
 import { weaponUnavailableReason, usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
-import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
+import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings, planComboRows } from "../rules/usage-skill-sync.mjs";
 import { usageResolutionOptions, findUsageById } from "../core/usage-derivation.mjs";
 import { timingConflict, timingConflictMessage } from "../rules/usage-parameters.mjs";
 import { isReactionType } from "../rules/usage-types.mjs";
@@ -31,7 +31,7 @@ import { ghostCanInteract, preparedVehicle, targetsIncludeVehicleCrew } from "..
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources } from '../data/item/helpers.mjs';
+import { gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill } from '../data/item/helpers.mjs';
 import { CHECK_KINDS, checkKindOf, controlTargetForKind, identityDetectTargetValue } from '../rules/check-kinds.mjs';
 import { actorCanChangeSuit } from '../rules/suit-change.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
@@ -64,7 +64,7 @@ import { CONTINUATIONS } from "./check-continuations.mjs";
 import { captureNextCheckEffects, matchNextCheckEffects, checkCriteria, resolveNextCheckEntry } from "../rules/next-check-expiry.mjs";
 import { suitReplayBlockReason, replayCardCheckValue, restoreExpiredEffects } from "./suit-replay.mjs";
 import { expireNextCheckEffects, expireResolvedAttackEffects } from "../core/next-check-expiry.mjs";
-import { ensureUseChoices, breakChosenItemsAfterCheck, consumeChosenItemsOnUse } from "./item-choices-flow.mjs";
+import { ensureUseChoices, consumeChosenItemsOnUse } from "./item-choices-flow.mjs";
 
 /**
  * @typedef {object} CheckContext
@@ -385,11 +385,12 @@ export class TnxCheckFlow {
             return;
         }
         const combined = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
-        const { usage } = deriveUsageSettings(combined, parent, id => actor.items.get(id) ?? null,
-            usageResolutionOptions(actor, parent));
+        const getItem = id => actor.items.get(id) ?? null;
+        const { usage } = deriveUsageSettings(combined, parent, getItem, usageResolutionOptions(actor, parent));
+        Object.assign(usage, planComboRows(usage, parent, getItem).patch);
         ctx.usageTiming = effectiveUsageTiming(usage, parent.system);
         if (ctx.attack) ctx.attack.confrontation = structuredClone(usage.confrontation ?? []);
-        // 付与効果: 起動時と同じ対象で、導き直した効果の一覧から組み直す(usage-effects は判定の流れを
+        // 付与効果: 起動時と同じ対象で、足した技能の効果を加えた一覧から組み直す(usage-effects は判定の流れを
         // 読み込むため、ここでは遅延して読み込む)
         const { prepareUsageEffectPayload } = await import("./usage-effects.mjs");
         effectHolder.usageEffects = await prepareUsageEffectPayload(actor, parent, usage,
@@ -1184,6 +1185,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // 判定の対象(条件 target.*。攻撃は攻撃の対象、それ以外は開いたときにターゲットしていたキャラクター)
             targets: TnxCheckFlow._targetFacts(actor, ctx),
             fromDeck: ctx?.fromDeck === true, // 山札から行なった判定(条件 card.fromDeck。スーパークール)
+            // この判定で回復しようとしている、自分の状態(キー ignore.recovering。〈獅子心〉)
+            recoveringIds: (ctx?.recovery?.patients ?? []).filter(p => p?.patientUuid === actor?.uuid).flatMap(p => p.removeIds ?? []),
         };
     }
 
@@ -1289,15 +1292,25 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      * @param {Actor} actor
      * @param {object} ctx  判定コンテキスト(type / skillIds 等)
      * @param {string} abilityKey  スートから決まる能力値キー
-     * @returns {{total:number, sources:Array<{name:string, value:number}>}}
+     * @returns {{total:number, sources:Array<{name:string, value:number}>, ignored:?object}} ignored=この判定で受けない修正
      */
     static _computeCheckBonus(actor, ctx, abilityKey, formulaOptions = {}) {
         if (!actor) return { total: 0, sources: [] };
         const effects = collectActorEffectBuffs(actor);
 
         const criteria = TnxCheckFlow._checkCriteria(actor, ctx, abilityKey);
-        const sources = gatherCheckBonusSources(effects, criteria, createEffectBonusEvaluator(actor, formulaOptions),
-            TnxCheckFlow._checkContext(actor, ctx));
+        const context = TnxCheckFlow._checkContext(actor, ctx);
+        const evaluate = createEffectBonusEvaluator(actor, formulaOptions);
+        // この判定で受けない修正(〈不屈の盾〉〈ウルトラリラックス〉)は 0 にして、理由を内訳に残す
+        const ignored = gatherIgnoredCheckMods(effects, context);
+        const withoutIgnored = (rows, styleSkill = false) => rows.map(r => {
+            const note = ignoredCheckModNote(ignored, { value: r.value, styleSkill });
+            return note ? { name: r.name, value: 0, note } : r;
+        });
+        const gather = (list, styleSkill) => withoutIgnored(gatherCheckBonusSources(list, criteria, evaluate, context), styleSkill);
+        const sources = ignored.styleSkill
+            ? [...gather(effects.filter(e => !effectFromStyleSkill(e))), ...gather(effects.filter(effectFromStyleSkill), true)]
+            : gather(effects);
 
         // コンディション(BS)由来の達成値修正を合流する(酩酊=上方判定 -n、萎縮/憎悪=攻撃判定。
         // 萎縮/憎悪の発火に必要な isAttack/targetMatched は攻撃判定モデル(攻撃フロー)が供給する)。
@@ -1319,9 +1332,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 攻撃する側からのドッジの達成値の修正: 攻撃の記録で数値になったものを修正行として加える
         const attackFlags = ctx.reaction?.attackMessageId
             ? globalThis.game?.messages?.get?.(ctx.reaction.attackMessageId)?.getFlag?.(SYSTEM_ID, "attackCheck") : null;
-        const all = [...sources, ...condSources, ...(jamSource ? [jamSource] : []), ...opposingDodgeSources(attackFlags, ctx.reaction),
-            ...TnxCheckFlow._reactionAgainstSources(actor, ctx)];
-        return { total: all.reduce((s, e) => s + e.value, 0), sources: all };
+        const all = [...sources, ...condSources, ...(jamSource ? [jamSource] : []),
+            ...withoutIgnored([...opposingDodgeSources(attackFlags, ctx.reaction), ...TnxCheckFlow._reactionAgainstSources(actor, ctx)])];
+        return { total: all.reduce((s, e) => s + e.value, 0), sources: all, ignored };
     }
 
     /**
@@ -1365,14 +1378,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      */
     static _gatherConditions(actor, ctx = null) {
         if (!actor) return [];
-        // リアクションの判定では、リアクションの判定でだけ無視するもの(ignore.bs.<種別>.reaction)も無視する
-        if (TnxCheckFlow._isReactionCheck(ctx)) {
-            return getEffectiveConditions(actor, { reaction: true }).filter(c => !c.effectIgnored);
-        }
         // 実効コンディションのうち、無視ゲート済み(effectIgnored)を除いた=効果が実際に適用される行。
         // 存在自体(バッヂ表示・回復)は別経路(getEffectiveConditions を経由=ignore ゲートの単一正本)。
         // ここは達成値ペナルティ・電子妨害・重圧ブロックの消費に使う。
-        return getEffectiveConditions(actor).filter(c => !c.effectIgnored);
+        // リアクションの判定では、リアクションの判定でだけ無視するもの(ignore.bs.<種別>.reaction)も無視する。
+        // 判定についての条件(ignore.bs[combined.close_wounds==1] など)は、この判定の文脈で見る
+        return getEffectiveConditions(actor, { reaction: TnxCheckFlow._isReactionCheck(ctx),
+            context: ctx ? TnxCheckFlow._checkContext(actor, ctx) : null }).filter(c => !c.effectIgnored);
     }
 
     /**
@@ -1587,14 +1599,18 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const checkContext = TnxCheckFlow._checkContext(actor, ctx);
             const self = await evaluateSelfBonus(ctx.checkBonusSelf, actor, partial, null, parentItem, null,
                 { withReferences: true, stackable: ctx.checkBonusSelfStackable === true, context: checkContext });
+            // この判定で受けない修正(〈不屈の盾〉〈ウルトラリラックス〉)
+            const ignoreNote = (value, item) => ignoredCheckModNote(checkInfo.ignored, { value, styleSkill: item?.type === "styleSkill" });
+            const selfNote = self ? ignoreNote(self.value, parentItem) : "";
             if (self) {
-                checkBonus += self.value;
-                checkInfo.sources.push({ ...self, name: `判定ボーナス（${self.name}）` });
+                if (!selfNote) checkBonus += self.value;
+                checkInfo.sources.push({ ...(selfNote ? { value: 0, note: selfNote } : self), name: `判定ボーナス（${self.name}）` });
             }
             if (ctx.checkBonuses?.length) {
                 // 武器の欄の「条件」は、効果の条件と同じくこの判定の文脈で確かめる(self.* は武器の持ち主)
                 const when = (text, row) => conditionTextMet(text, { bearer: actor.items.get(row.origin?.itemId) ?? actor }, checkContext);
-                const { total, sources } = await evaluateBonusRows(ctx.checkBonuses, actor, partial, null, null, parentItem, { withReferences: true, when, context: checkContext });
+                const { total, sources } = await evaluateBonusRows(ctx.checkBonuses, actor, partial, null, null, parentItem, { withReferences: true, when, context: checkContext,
+                    ignoreNote: (value, row) => ignoreNote(value, actor.items.get(row.origin?.itemId)) });
                 checkBonus += total;
                 for (const s of sources) checkInfo.sources.push({ ...s, name: `判定ボーナス（${s.name}）` });
             }
@@ -1800,9 +1816,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             await consumeAfterResolution(actor, afterConsume, result);
         }
 
-        // 判定のあとで、選んだアウトフィットを［故障］にする(全弾集中・緊急回避ボム)。再判定では二重にしない
-        if (!ctx.recheckMessageId && actor.isOwner) await breakChosenItemsAfterCheck(actor, ctx.skillIds);
-        // 使うときに選んだアウトフィットを1つ消費する(グラスBEE「選択し、消費する」)。攻撃に使った武器の欄も見る
+        // 使うときに選んだアウトフィットを1つ消費する(グラスBEE「選択し、消費する」)。攻撃に使った武器の欄も見る。再判定では二重にしない
         if (!ctx.recheckMessageId && actor.isOwner) await consumeChosenItemsOnUse(actor, [...(ctx.skillIds ?? []), ...(ctx.attack?.attackWeaponIds ?? [])]);
 
         // 判定者を持たない人の判定(誰でも押せる再判定など)では、判定者の効果を消せないため触らない

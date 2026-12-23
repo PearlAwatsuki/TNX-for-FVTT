@@ -10,6 +10,18 @@ const skill = (id, system = {}) => ({ id, name: id, type: "styleSkill", system: 
     isAction: false, comboSkill: [], actions: [], ...system } });
 const checkUsage = (extra = {}) => ({ _id: "u1", type: "check", skillRefs: [], ...extra });
 
+describe("アウトフィット", () => {
+    const outfit = (id, processes, usage = {}) => ({ id, name: id, type: "general", system: { identificationKey: id, processes,
+        actions: [{ _id: `u-${id}`, type: "declaration", effects: processes.map(p => ({ itemId: "", effectId: p._id })), ...usage }] } });
+    it("そのダメージだけを増減する処理を、宣言の用途で行うアウトフィットも並べる(鎧皮)", () => {
+        const options = enumerateDamageSkillOptions({ skills: [], outfits: [
+            outfit("鎧皮", [{ _id: "p", kind: "damageModify" }]), outfit("チューンランス", [{ _id: "q", kind: "outfitStatus" }]),
+            outfit("隠した用途", [{ _id: "r", kind: "damageModify" }], { hideFromUsageSelection: true })] });
+        expect(options).toEqual([{ itemId: "鎧皮", baseId: "鎧皮", skillIds: ["鎧皮"], usageId: "u-鎧皮", comboId: null, usageName: "",
+            executionForm: "declaration", outfit: true }]);
+    });
+});
+
 describe("enumerateDamageSkillOptions(組み合わせの列挙)", () => {
     const a = skill("a", { damageBonusSelf: "-3", actions: [checkUsage()] });
     const b = skill("b", { damageBonusSelf: "-2", actions: [checkUsage({ _id: "u2" })] });
@@ -104,6 +116,12 @@ describe("damageModifyTargetChoices(修正する対象)", () => {
         const choices = damageModifyTargetChoices(f, { actorUuid: "X", targetMode: "self" });
         expect(choices.every(c => !c.selectable)).toBe(true);
         expect(choices[0].reason).toBe("あなたはこのダメージの対象ではありません");
+    });
+    it("自分が与えるダメージを増やす技能では、自分の攻撃のダメージの、適用していない行をすべて選べる", () => {
+        expect(damageModifyTargetChoices({ ...f, attackerUuid: "X" }, { actorUuid: "X", targetMode: "dealt" }).map(c => c.selectable)).toEqual([true, false, false]);
+        const others = damageModifyTargetChoices({ ...f, attackerUuid: "Y" }, { actorUuid: "A", targetMode: "dealt" });
+        expect(others.every(c => !c.selectable)).toBe(true);
+        expect(others[0].reason).toBe("あなたが与えるダメージではありません");
     });
 });
 

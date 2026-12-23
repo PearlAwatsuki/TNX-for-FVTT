@@ -21,6 +21,48 @@ describe("付与AEの構造属性", () => {
         applyEnchantmentAttributes(item);
         expect(item.system.guardValue.mode).toBe("value");
     });
+    it("使ったときに自分へ付ける設定の効果は、使う前は効かず、付いたものだけが効く", () => {
+        const item = outfit([change("system.range.max", "short")]);
+        for (const s of [item.system, item._source.system]) s.range = { min: "close", max: "none" };
+        item.effects[0].parent = item;
+        applyEnchantmentAttributes(item);
+        expect(item.system.range).toEqual({ min: "close", max: "none" });
+        item.effects[0].flags[SYSTEM_ID].grantInstanceId = "g1";
+        applyEnchantmentAttributes(item);
+        expect(item.system.range).toEqual({ min: "close", max: "short" });
+    });
+    describe("アウトフィット自身の常時の効果(付与でない効果)", () => {
+        const own = (key, value, over = {}) => {
+            const item = outfit([change(key, value)]);
+            for (const s of [item.system, item._source.system]) { s.range = { min: "close", max: "none" }; s.isPrepared = true; }
+            Object.assign(item.effects[0], { type: "base", transfer: true, flags: {}, parent: item }, over);
+            return item;
+        };
+        it("射程を変えられる(ソニックスクリュー「射：至近～近」)", () => {
+            const item = own("system.range.max", "short");
+            applyEnchantmentAttributes(item);
+            expect(item.system.range).toEqual({ min: "close", max: "short" });
+            expect(item._source.system.range.max).toBe("none");
+        });
+        it("条件を満たさないときは変えない", () => {
+            const item = own("system.range.max[self.skill.from_outer_space>=1]", "short");
+            applyEnchantmentAttributes(item);
+            expect(item.system.range.max).toBe("none");
+        });
+        it("準備していないアウトフィットの効果は効かない(ほかの常時の効果と同じ)", () => {
+            const item = own("system.range.max", "short");
+            item.system.isPrepared = false;
+            applyEnchantmentAttributes(item);
+            expect(item.system.range.max).toBe("none");
+        });
+        it("準備先に適用する効果と、自動で適用しない効果は、自身には効かせない", () => {
+            for (const over of [{ flags: { [SYSTEM_ID]: { applyToParent: true } } }, { transfer: false }]) {
+                const item = own("system.range.max", "short", over);
+                applyEnchantmentAttributes(item);
+                expect(item.system.range.max).toBe("none");
+            }
+        });
+    });
     it("小分類から大分類も変え、保存元を保持して解除時に復元する", () => {
         const item = outfit([change("system.minorCategory", "bodyArmor")]);
         applyEnchantmentAttributes(item);

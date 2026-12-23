@@ -12,7 +12,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { buildDamageStates, getDamageChartValue } from "../data/damage-chart.mjs";
-import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, evalEffectConditions,
+import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, effectRowConditionsMet,
   WET_IDENT_KEY, isWetIdentKey, isWetActor } from "../data/item/helpers.mjs";
 import { conditionNeedsDraw } from "./condition-resolution.mjs";
 import { SUIT_TO_ABILITY } from "./tnx-check-engine.mjs";
@@ -259,17 +259,24 @@ const cloneData = (data) => (globalThis.foundry?.utils?.deepClone ?? structuredC
  *   判定したカード」)。スートで制御値、衰弱は数字で強度。判定のカードが分からなければそのまま(山札から引く)
  * - `durationNote: "治療まで"` を、ダメージのカードから付けたとき: そのカードを記録する(凶刃「〈凶刃〉を組み合わせて
  *   与えたダメージを治療するまで回復しない」。そのカードの負傷が残っている間は回復しない＝time-boundary)
+ * - 持続「与えたダメージを治療するまで」の効果にも、同じくカードを記録する(〈アタッチメント〉)
+ * - 萎縮・憎悪の対象: 効果に書いていなければ、付けた人(触れえざる者「この［BS：萎縮］の対象はあなたとなる」)
  * @param {object} data 付ける効果のデータ
- * @param {{result?:?{suit?:string, cardValue?:number}, damageMessageId?:?string}} context
+ * @param {{result?:?{suit?:string, cardValue?:number}, damageMessageId?:?string, granterUuid?:?string}} context
+ *   granterUuid は付けた人(自分に付けるときは渡さない)
  * @returns {object}
  */
-export function applyConditionGrantContext(data, { result = null, damageMessageId = null } = {}) {
+export function applyConditionGrantContext(data, { result = null, damageMessageId = null, granterUuid = null } = {}) {
   const conds = data?.flags?.[SYSTEM_ID]?.conditions ?? {};
   const fromCheck = Object.keys(conds).filter(k => conds[k]?.cardFrom === "check" && SUIT_TO_ABILITY[result?.suit]);
-  const untreated = !!damageMessageId && Object.values(conds).some(v => v?.durationNote === "治療まで");
-  if (!fromCheck.length && !untreated) return data;
+  const untreated = !!damageMessageId && (data?.flags?.[SYSTEM_ID]?.tnxDuration === "damageTreated"
+    || Object.values(conds).some(v => v?.durationNote === "治療まで"));
+  const aimed = granterUuid ? [...(data?.statuses ?? [])]
+    .filter(k => CONDITION_KINDS[k]?.targetField === true && !conds[k]?.targetUuid) : [];
+  if (!fromCheck.length && !untreated && !aimed.length) return data;
   const copy = cloneData(data);
-  const f = copy.flags[SYSTEM_ID];
+  const f = ((copy.flags ??= {})[SYSTEM_ID] ??= {});
+  for (const kind of aimed) (f.conditions ??= {})[kind] = { ...(f.conditions[kind] ?? {}), targetUuid: granterUuid };
   for (const kind of fromCheck) {
     const v = f.conditions[kind];
     v.targetAbility = SUIT_TO_ABILITY[result.suit];
@@ -343,15 +350,17 @@ export function gatherPartSlotMods(conditions) {
 /**
  * 無視ルール(parseEffectTargetKey の scope:"ignore")が、あるコンディションに一致するか(純関数)。
  * @param {{mode:string, group?:string, kind?:string, category?:?string}} rule
- * @param {{group?:?string, kind?:string, damageCategory?:?string}} ctx コンディションの分類/由来系統
+ * @param {{group?:?string, kind?:string, damageCategory?:?string, recovering?:boolean}} ctx コンディションの分類/由来系統・
+ *   この判定で回復しようとしている状態か
  * @returns {boolean}
  */
-export function ignoreRuleMatches(rule, { group, kind, damageCategory } = {}) {
+export function ignoreRuleMatches(rule, { group, kind, damageCategory, recovering = false } = {}) {
   if (!rule) return false;
   switch (rule.mode) {
     case "all":    return true;
     case "group":  return rule.group === group;
     case "kind":   return rule.kind === kind;
+    case "recovering": return recovering;
     // ダメージ由来系統(無視は damageCategory があるときだけ・系統 null=全ダメージ由来)
     case "damage": return damageCategory !== null && damageCategory !== undefined
       && (rule.category === null || rule.category === damageCategory);
@@ -362,19 +371,21 @@ export function ignoreRuleMatches(rule, { group, kind, damageCategory } = {}) {
 /**
  * 正規形の effects(collectActorEffectBuffs 相当)から ignore.* ルールを集める(純関数)。
  * 各ルールに供給元(効果名 `source`)を添える(バッヂ tooltip「『〈供給元〉』により無視」用)。
- * キーの条件は効果を持つアイテム自身(bearer)の値で評価し、満たさない行は規則にしない。
+ * キーの条件のうち、アイテムの値の条件([level==3] 等。〈シェイクオフ〉)は効果を持つアイテム自身(bearer)の値で、
+ * 判定についての条件([combined.close_wounds==1] 等)はこの判定の文脈で見る。満たさない行は規則にしない。
  * @param {Array<{name?:string, active?:boolean, changes?:Array<{key:string}>}>} effectBuffs
+ * @param {{reaction?:boolean, context?:?object}} [options] context=この判定の文脈(TnxCheckFlow._checkContext)。
+ *   判定の外では渡さない(判定についての条件を持つ行は効かない)
  * @returns {Array<object>} parseEffectTargetKey の scope:"ignore" 結果 + { source }
  */
-export function gatherIgnoreRules(effectBuffs, { reaction = false } = {}) {
+export function gatherIgnoreRules(effectBuffs, { reaction = false, context = null } = {}) {
   const rules = [];
   for (const e of (effectBuffs ?? [])) {
     if (e?.active === false) continue;
     for (const c of (e?.changes ?? [])) {
       const p = parseEffectTargetKey(c?.key);
       if (p?.scope !== "ignore" || (p.reactionOnly && !reaction)) continue;
-      // キーの条件([level==3] 等)は効果を持つアイテム自身の値で見る(〈シェイクオフ〉レベル3)
-      if (p.conditions?.length && !evalEffectConditions(e?.bearer?.system ?? {}, p.conditions)) continue;
+      if (!effectRowConditionsMet(p.conditions, e, context)) continue;
       rules.push({ ...p, source: e?.name });
     }
   }
@@ -388,11 +399,13 @@ export function gatherIgnoreRules(effectBuffs, { reaction = false } = {}) {
  * バッヂ表示)は別途 readConditions/actor.effects を使う(無視されても残るため)。
  * ダメージ由来系統は各効果の woundCategory(負傷自身)または woundSource→元負傷の woundCategory で辿る。
  * @param {Actor} actor
+ * @param {{reaction?:boolean, context?:?object}} [options] context=この判定の文脈。recoveringIds に、この判定で
+ *   回復しようとしている状態の効果の id を持つ(キー ignore.recovering)
  * @returns {Array<object>} readConditions の各行 + { effectIgnored:boolean }
  */
-export function getEffectiveConditions(actor, { reaction = false } = {}) {
+export function getEffectiveConditions(actor, { reaction = false, context = null } = {}) {
   const buffs = collectActorEffectBuffs(actor);
-  const rules = gatherIgnoreRules(buffs, { reaction });
+  const rules = gatherIgnoreRules(buffs, { reaction, context });
   const modifierRules = gatherConditionModifierRules(buffs);
   // 負傷(woundCategory を持つ効果) id → 系統
   const woundCat = new Map();
@@ -409,9 +422,10 @@ export function getEffectiveConditions(actor, { reaction = false } = {}) {
     // 手動オーバーライド(卓ツール・バッヂのコンテキストメニュー): このインスタンスの効果を止める。
     // ignore.* AE ルールと同じ effectIgnored に合流する(第2ソース)。
     const manuallyIgnored = f.manuallyIgnored === true;
+    const recovering = (context?.recoveringIds ?? []).includes(effect?.id);
     for (const c of readConditions(effect)) {
       const group = c.def?.group ?? null;
-      const matched = rules.filter(r => ignoreRuleMatches(r, { group, kind: c.kind, damageCategory }));
+      const matched = rules.filter(r => ignoreRuleMatches(r, { group, kind: c.kind, damageCategory, recovering }));
       // 供給元名(重複排除・tooltip 用)。ルール由来のみ(手動は別途 manuallyIgnored で示す)
       const ignoredBy = [...new Set(matched.map(r => r.source).filter(Boolean))].join("・");
       out.push({ ...applyConditionModifierRules(c, modifierRules),

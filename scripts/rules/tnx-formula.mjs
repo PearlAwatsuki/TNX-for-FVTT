@@ -384,10 +384,11 @@ export function createEffectBonusEvaluator(actor, { result = null, target = null
  *   when=行の条件(row.when。武器の欄の「条件」。効果のキーの [ ] の中と同じ書き方)の確かめ方。判定・ダメージの
  *   文脈を持つ呼ぶ側が渡す。渡されなければ、条件のある行は乗らない(文脈の無いところの効果の条件と同じ)
  *   context=判定・ダメージの文脈(スタイル技能の行の式の値に足す効果の条件 combined.* を読む)
+ *   ignoreNote=その行の修正を受けない理由(受けるなら空。〈不屈の盾〉)。受けない行は 0 にして理由を残す
  * @returns {Promise<{total:number, sources:Array<{name:string, value:number, note?:string}>}>}
  *   note=対象条件・行の条件で無効化された理由(あれば。表示側が名前と併せて出す)
  */
-export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false, when = null, context = null } = {}) {
+export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false, when = null, context = null, ignoreNote = null } = {}) {
     let total = 0;
     const sources = [];
     const baseData = buildFormulaData(actor, result, bearer, target); // @item/@target は全行で共通
@@ -422,6 +423,11 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
             continue;
         }
         if (val === 0) continue;
+        const ignored = ignoreNote?.(val, row);
+        if (ignored) {
+            sources.push({ name, value: 0, note: ignored });
+            continue;
+        }
         total += val;
         sources.push({ name, value: val, ...(withReferences ? {
             referenceKeys: formulaReferenceKeys(row.formula, { actor, bearer, target }), stackable: row.stackable === true,

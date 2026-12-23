@@ -202,3 +202,18 @@ export function resolveAttackRangeValue(weapons) {
     const span = resolveAttackRangeSpan(weapons);
     return span.max !== "none" ? span.max : span.min;
 }
+
+/**
+ * 物理攻撃の用途を足したときの白兵攻撃／射撃攻撃の初期値。〈射撃〉でだけ行える攻撃(一般技能〈射撃〉・「技能：射撃」の
+ * スタイル技能)と、射撃武器としてだけ使う武器は射撃攻撃、それ以外は白兵攻撃。
+ * @param {{type?:string, system?:object}} item 用途を持つアイテム
+ * @returns {"melee"|"ranged"}
+ */
+export function defaultAttackWeaponKind(item) {
+    const s = item?.system ?? {};
+    const skills = item?.type === "generalSkill" ? [s.identificationKey]
+        : item?.type === "styleSkill" ? (s.comboSkill ?? []).filter(row => row.value === "skillName").map(row => row.name) : [];
+    const ranged = skills.length ? skills.includes("ranged") && !skills.includes("melee")
+        : s.isRangedWeapon === true && s.isMeleeWeapon !== true;
+    return ranged ? "ranged" : "melee";
+}

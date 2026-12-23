@@ -81,3 +81,30 @@ describe("リアクションの判定だけ無視する ignore.bs.<種別>.react
         expect(row(getEffectiveConditions(actor, { reaction: true }), "doped-minor").effectIgnored).toBe(true);
     });
 });
+
+describe("状態の効果を無視するキーに書く、この判定についての条件", () => {
+    const ignored = (actor, context) => row(getEffectiveConditions(actor, { context }), "doped-minor").effectIgnored;
+    it("〈クローズウーンズ〉: その技能を組み合わせた判定でだけ、バッドステータスの効果を無視する", () => {
+        const actor = actorOf(bs("a", "doped-minor"), buff("s", "クローズウーンズ", "system.ignore.bs[combined.close_wounds==1]", ""));
+        expect(ignored(actor, { skillKeys: ["close_wounds"] })).toBe(true);
+        expect(ignored(actor, { skillKeys: ["medicine"] })).toBe(false);
+        expect(ignored(actor, null)).toBe(false); // 判定の外(シートの表示・制御値)では無視しない
+    });
+    it("〈逆境の灯〉: メジャーアクションの判定でだけ無視する", () => {
+        const actor = actorOf(bs("a", "doped-minor"), buff("s", "逆境の灯", "system.ignore.bs[timing.major==1]", ""));
+        expect(ignored(actor, { timing: { value: "action", actionName: "major" } })).toBe(true);
+        expect(ignored(actor, { timing: { value: "action", actionName: "minor" } })).toBe(false);
+    });
+    it("〈獅子心〉: その判定で回復しようとしている状態だけを無視する", () => {
+        const actor = actorOf(bs("a", "doped-minor"), bs("b", "doped-major"),
+            buff("s", "獅子心", "system.ignore.recovering[combined.lionheart==1]", ""));
+        const rows = getEffectiveConditions(actor, { context: { skillKeys: ["lionheart"], recoveringIds: ["a"] } });
+        expect(row(rows, "doped-minor").effectIgnored).toBe(true);
+        expect(row(rows, "doped-major").effectIgnored).toBe(false);
+        expect(ignored(actor, { skillKeys: ["lionheart"] })).toBe(false); // 回復の判定でないとき
+    });
+    it("無視させている効果の名前が残る(バッヂの説明に出す)", () => {
+        const actor = actorOf(bs("a", "doped-minor"), buff("s", "獅子心", "system.ignore.recovering", ""));
+        expect(row(getEffectiveConditions(actor, { context: { recoveringIds: ["a"] } }), "doped-minor").ignoredBy).toBe("獅子心");
+    });
+});

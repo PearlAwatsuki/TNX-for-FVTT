@@ -8,6 +8,7 @@
 
 import { SystemDataModel } from "../../abstract.mjs";
 import { computeFlagEffectiveValues } from "../helpers.mjs";
+import { onceProcessesField } from "./once-process.mjs";
 import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
 
 const OLD_REDUCTION_KEYS = ["damageReductionSelf", "damageReductionCategories", "damageReductionSelfStackable"];
@@ -43,6 +44,7 @@ export class SkillBaseTemplate extends SystemDataModel {
         club:    new fields.BooleanField({ initial: false }),
       }),
       isAction: new fields.BooleanField({ initial: false }),
+      processes: onceProcessesField(), // 1回だけ行う処理
       actionQualifications: new fields.ArrayField(new fields.StringField({ initial: "" })),
 
       // 行動(設定タブ「行動」): この技能で行える行動(行動資格のみを持つ)。
@@ -81,10 +83,7 @@ export class SkillBaseTemplate extends SystemDataModel {
       }),
       // 値を使うときに入力する(装備で値が決まる技能など)。オンなら式・重複可・対象条件は持たない
       damageBonusManual: new fields.BooleanField({ initial: false }),
-      // ダメージのカードから使ったときに起きること(一覧 B-12・flow/damage-skill-use.mjs):
-      // selfDamage=使った人が受けるダメージ(式。〈カミカゼ〉「追加したカードの数字と同じだけの肉体ダメージをあなたに適用する。
-      // 軽減、減少できない」)。肉体ダメージ。判定が成立したとき、軽減、減少できないダメージのカードを出す
-      selfDamage: new fields.StringField({ initial: "" }),
+      // ダメージのカードから使ったときに起きること(flow/damage-skill-use.mjs):
       // 対象が受けるダメージを、対象ではなく使った人に適用する(〈セルフサクリファイス〉)。系統は「適用系統」
       takesDamageFor: new fields.BooleanField({ initial: false }),
       // 判定に使ったカードを、対象が効果に使ったカード(ダメージカード・ダメージを修正した判定のカード)と入れ替える(〈ショウアップ〉)

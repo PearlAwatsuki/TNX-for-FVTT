@@ -247,8 +247,8 @@ export const AE_FLAG_PARAMS = Object.freeze([
   "isFullAuto", "isLaser", "isFleshChange",
   // アウトフィット共通
   "isMutantOrgan", "isShiki", "noPrepareRequired", "isConsumption",
-  // 故障/破壊(使用不可状態。サービス大分類は免疫=isOutfit* ヘルパーで無効化)。オンの行は効果を付けるときに
-  // フラグを入れるだけで着地しない(turnsOutfitStatusOn)。着地するのはオフの行(「［故障］しない」)だけ
+  // 故障/破壊(使用不可状態。サービス大分類は免疫=isOutfit* ヘルパーで無効化)。効果で書けるのはオフの行
+  // (「［故障］しない」)だけ。オンにすることは1回で終わるので、効果の行としては効かせない(isOneTimeChange)
   "isMalfunction", "isDestroyed",
   // 技能(共通)
   "usesBounty",
@@ -262,24 +262,23 @@ export const AE_FLAG_PARAMS = Object.freeze([
   //   実効読みへの一括掃引が構造的に安全でないため、このレジストリには含めない。
 ]);
 
+/** 消費・回復する値(キャラクターの【AR】・報酬点・人数、アウトフィットの残弾・使用回数・個数)。上限(max)は含めない */
+const CONSUMABLE_PATHS = new Set(["actionRank.value", "bounty", "heads.value", "ammo.spent", "uses.spent", "quantity.value"]);
+
 /**
- * ［故障］／［破壊］をオンにする行か。効果を付けるときにアウトフィットのフラグを入れるための行
- * (rules/outfit-status-grant.mjs)なので、残っている効果の行としては効かせない。状態はアウトフィットのフラグだけが持ち、
- * 修理・アクト終了・シートの切り替えは、フラグを消すだけで直る。オフの行(「［故障］しない」)は、
- * 効いている間だけフラグを打ち消すふつうの行。
- * @param {string} path アイテムのパラメータ(実効綴りも可)
+ * 効果(ActiveEffect)では書けない行か。効果で書けるのは、続いている間だけ働くこと。アウトフィットを［故障］／［破壊］に
+ * すること(オン)と、消費・回復する値の増減は、その場で終わって結果だけが残るので、効果の行としては効かせない。
+ * 技能・アウトフィットの「1回だけ行う処理」(rules/once-process.mjs)か、用途の消費で書く。
+ * オフの行(「［故障］しない」)は、続いている間だけ印を打ち消すふつうの行。
+ * @param {string} path パラメータ(実効綴りも可)
  * @param {*} value 行の値
  * @returns {boolean}
  */
-export function turnsOutfitStatusOn(path, value) {
-  return ["isMalfunction", "isDestroyed"].includes(String(path ?? "").replace(/Total$/, "")) && parseBooleanFlagValue(value) === true;
+export function isOneTimeChange(path, value) {
+  const base = String(path ?? "").replace(/Total$/, "");
+  if (base === "isMalfunction" || base === "isDestroyed") return parseBooleanFlagValue(value) === true;
+  return CONSUMABLE_PATHS.has(base);
 }
-
-/**
- * 効果が終わるときに、アウトフィットを［故障］／［破壊］にする行のパラメータ。アイテムの値を変える行ではなく、
- * 効果が終わるときにだけ読む(rules/outfit-status-grant.mjs の planOutfitStatusAtEnd)。
- */
-export const OUTFIT_STATUS_AT_END_PARAMS = Object.freeze(["malfunctionAtEnd", "destroyedAtEnd"]);
 
 /** フラグの素パス → 実効パス(`suits.spade`→`suits.spadeTotal`・`isFullAuto`→`isFullAutoTotal`)。 */
 export function flagTotalPath(path) {
@@ -577,6 +576,8 @@ export function checkChangeMatches(key, criteria) {
  * - target.damage.<系統>: ダメージを与える対象が受けているダメージ(| で区切ると合計)
  * - target.effectBySelf.<識別キー>(末尾 * で前方一致): ダメージを与える対象が、攻撃する人がその識別キーの技能・アイテムで
  *   付けた効果を受けている(〈ハンターズクオリ〉＝あなたの〈マーキング〉)
+ * - target.effect.<識別キー>: 対象が、その識別キーの技能・アイテムの効果を受けている。だれが付けたかは見ない
+ *   (魔骨弾「対象が〈魔性〉の効果中の場合」)。判定では対象の全員
  * - attacker.granter: このダメージを与えたのが、この効果を付けたキャラクター(受ける側。〈マーキング〉)
  * - weapon.hack: 攻撃に使った武器に電制がある(「－」なら無い。0 は有る。バーチャルアーマー)
  * - kind.<種類>: この判定の種類(rules/check-kinds.mjs の CHECK_KINDS。| で区切るとどれか)。フーダニット＝
@@ -1080,7 +1081,8 @@ export function targetStateFacts(target, attacker = null) {
  * かのように効果を適用して使用できる」＝assumeFacts "self.wet=1"、スマグラー「ヴィークルを準備していなくても、
  * 選択したスタイル技能を使用できる」＝"self.prepared.cat.vehicle=1"。その技能の効果の条件と「使えない条件」に効く。
  * 技能に @styleSkill と書けばすべてのスタイル技能。状態は target.bs も書ける(ナイトロード「スタイル技能では対象が
- * バッドステータスを受けているものとして扱える」＝"target.bs=1")。
+ * バッドステータスを受けているものとして扱える」＝"target.bs=1")。bs.self は、バッドステータスを受けていても使える
+ * 技能に書く(〈逆境の灯〉「〈信念の剣〉を使用できる」＝"bs.self=0")。
  * @param {string} path
  * @param {?object} eff 条件を見る効果(bearer＝効果を持つ技能)
  * @returns {number|undefined} あるものとして扱わなければ undefined
@@ -1219,7 +1221,8 @@ function checkContextValue(path, eff, context) {
   if (head === "covering" && name === "any") return yes(Array.isArray(context.coverItemIds));
   if (head === "effect" && rest[0] === "cat" && rest.length > 1) return countEffectsFromCategory(bearerActor(eff), rest.slice(1).join("."));
   if (head === "effect" && name) return yes(actorUnderEffectFrom(bearerActor(eff), name));
-  if (head === "bs" && name === "self") return Number(bearerActor(eff)?.system?.badStatusCount ?? 0);
+  // バッドステータスを受けていないものとして扱う技能(〈逆境の灯〉「〈信念の剣〉を使用できる」＝assumeFacts "bs.self=0")
+  if (head === "bs" && name === "self") return assumedFactValue(path, eff) ?? Number(bearerActor(eff)?.system?.badStatusCount ?? 0);
   // 舞台がこの効果を持つオプションの準備先の住宅施設(準備した住宅施設が舞台の場合)
   if (head === "scene" && name === "stage.parent") {
     const host = eff?.bearer?.system?.parentItemId;
@@ -1298,6 +1301,7 @@ function checkContextValue(path, eff, context) {
       const pattern = name.slice("effectBySelf.".length);
       return yes((t.effectsBySelf ?? []).some(k => keyMatches(pattern, k)));
     }
+    if (rest[0] === "effect" && rest.length > 1) return t.actor ? yes(actorUnderEffectFrom(t.actor, rest.slice(1).join("."))) : NaN;
     return NaN;
   }
   return NaN;
@@ -1753,6 +1757,58 @@ export function gatherCheckBonusSources(effects, criteria, evaluateValue = Numbe
   return _gatherBonusSources(effects, (key) => checkChangeMatches(key, criteria), { evaluateValue, context });
 }
 
+/** 判定で受けないことにできる修正: スタイル技能・アウトフィットによるマイナスの修正 / スタイル技能による修正(プラスも) */
+const IGNORED_CHECK_MODS = ["minus", "styleSkill"];
+
+/**
+ * この判定で受けない修正(system.ignore.check.minus・system.ignore.check.styleSkill)と、受けなくしている効果の名前。
+ * バッドステータスによる修正は system.ignore.bs で書く。
+ * @param {Array<object>} effects 判定する人の効果(collectActorEffectBuffs)
+ * @param {?object} [context] この判定の文脈(TnxCheckFlow._checkContext)
+ * @returns {{minus:string, styleSkill:string}} 受けなくしている効果の名前。無ければ空
+ */
+export function gatherIgnoredCheckMods(effects, context = null) {
+  const names = { minus: [], styleSkill: [] };
+  for (const e of (effects ?? [])) {
+    if (e?.active === false) continue;
+    for (const c of (e?.changes ?? [])) {
+      const p = parseEffectTargetKey(c?.key);
+      if (p?.scope === "ignoreCheckMods" && effectRowConditionsMet(p.conditions, e, context)) names[p.selector].push(e.name || "(無名効果)");
+    }
+  }
+  return Object.fromEntries(Object.entries(names).map(([k, list]) => [k, [...new Set(list)].join("・")]));
+}
+
+/**
+ * その修正をこの判定で受けない理由(内訳に残す文)。受けるなら空。
+ * @param {?{minus:string, styleSkill:string}} ignored {@link gatherIgnoredCheckMods}
+ * @param {{value:number, styleSkill?:boolean}} row 修正の値と、スタイル技能によるものか
+ * @returns {string}
+ */
+export function ignoredCheckModNote(ignored, { value, styleSkill = false } = {}) {
+  const by = (styleSkill && ignored?.styleSkill) || (value < 0 && ignored?.minus) || "";
+  return by ? `「${by}」により受けない` : "";
+}
+
+/** 効果の元がスタイル技能か(スタイル技能が持つ効果・スタイル技能の用途で付けた効果) */
+export function effectFromStyleSkill(eff) {
+  return eff?.bearer?.type === "styleSkill" || grantSourceItem(bearerActor(eff), eff?.grantedFrom)?.type === "styleSkill";
+}
+
+/**
+ * 行の条件が満たされるか。アイテムの値の条件(level==3 など)は効果を持つアイテムの値で、判定についての条件はこの判定の
+ * 文脈で見る(文脈が無いところでは、判定についての条件を持つ行は効かない)。
+ * @param {Array<{path:string, op:string, value:number}>} conditions
+ * @param {{bearer?:object}} eff 正規形の効果
+ * @param {?object} [context]
+ * @returns {boolean}
+ */
+export function effectRowConditionsMet(conditions, eff, context = null) {
+  const list = conditions ?? [];
+  return evalEffectConditions(eff?.bearer?.system ?? {}, list.filter(c => !CHECK_CONTEXT_PATH.test(c.path)))
+    && contextConditionsMet(list, eff, context);
+}
+
 /**
  * ダメージ対象バフ(`damage.vsStyle.*` / `damage.vsWorks.*` / `damage.vsWet[.系統]` /
  * `damage.vsNotWet[.系統]`)の変更キーが、攻撃対象に合致するか(wet 系は)。
@@ -2133,7 +2189,7 @@ export function itemKindLabel(item) {
 }
 
 export function itemChangeTargets(parsed, item) {
-  if (!parsed?.path || OUTFIT_STATUS_AT_END_PARAMS.includes(parsed.path)) return false;
+  if (!parsed?.path) return false;
   if (parsed.scope === "skill") {
     if (parsed.capability && !["generalSkill", "styleSkill"].includes(item.type)) return false;
     // item.#<id>: その id のアイテム(選択の欄で選んだアウトフィット。愛車「選択したヴィークルの制」)
@@ -2262,8 +2318,7 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       // 準備先転送・選択先転送・置き換えた部位への転送は素のキーのみ(混在非対応)。partAdd(system.part.<キー>)と name も素のキー形
       if (!["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
     } else if (!itemChangeTargets(parsed, targetItem)) continue;
-    // ［故障］［破壊］のオンの行は、付けるときにフラグを入れるための行なので、写す効果には入れない
-    if (turnsOutfitStatusOn(parsed.path, c.value)) continue;
+    if (isOneTimeChange(parsed.path, c.value)) continue; // 効果では書けない行
     // キーの条件は写した先のキーに残し、乗せる先の値で毎回見る。効果を持つアイテムと比べる条件
     // (source・parent・combine)は、ここで見て写した先には残さない
     const kept = splitLandingConditions(c.key, targetItem, { sourceItem: bearer });
@@ -2510,25 +2565,6 @@ export function ignoredItemKeysOf(actor, scope = SYSTEM_ID) {
 }
 
 /**
- * キャラクターに付いた効果のうち、その識別キーの技能・アイテムの用途で付いたもの(flags.grantedFrom の元のアイテムで見る)の id。
- * 効果の flags.dispelEffectsFrom(「,」で区切る・末尾 * で前方一致)を付けたときに消すもの
- * (デビルメイクライ「効果中の《血脈》を解除する」＝bloodline_*)。
- * @param {?Actor} actor
- * @param {string} raw
- * @returns {string[]}
- */
-export function grantedEffectIdsFrom(actor, raw, scope = SYSTEM_ID) {
-  const patterns = blockedSkillKeys(raw);
-  if (!patterns.length) return [];
-  const out = [];
-  for (const e of (actor?.effects ?? [])) {
-    const key = grantSourceItem(actor, e?.flags?.[scope]?.grantedFrom)?.system?.identificationKey;
-    if (key && patterns.some(p => keyMatches(p, key))) out.push(e.id);
-  }
-  return out;
-}
-
-/**
  * アウトフィット由来のパッシブ通常AEは、準備済みまたは準備不要の場合だけ有効。
  * 持ち主が効果を受けないアイテム(ignoredItemKeysOf。ディスポーザル→N.I.K.鑑札)の効果も無効。
  */
@@ -2617,11 +2653,11 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
 }
 
 /**
- * 素のキーのうち、品自身の欄ではなくキャラクターの値を指すもの。用途で付ける1カットの上書きで
- * 【CSカレント】・【AR】そのものを変える(キャラクターに付いた効果として適用パスが着地させる)。
- * 品にこの名前の欄は無い(品の CS は combatSpeedMod)。
+ * 素のキーのうち、アイテム自身の欄ではなくキャラクターの値を指すもの。用途で付ける1カットの上書きで
+ * 【CSカレント】そのものを変える(キャラクターに付いた効果として適用パスが着地させる)。
+ * アイテムにこの名前の欄は無い(アイテムの CS は combatSpeedMod)。
  */
-export const ACTOR_FIELD_SELF_PATHS = Object.freeze(new Set(["combatSpeed.current", "actionRank.value"]));
+export const ACTOR_FIELD_SELF_PATHS = Object.freeze(new Set(["combatSpeed.current"]));
 
 /** 解析済みのキーが、キャラクターの値を指す素のキー({@link ACTOR_FIELD_SELF_PATHS})か */
 export function isActorFieldSelfKey(parsed) {
@@ -2642,9 +2678,9 @@ export function isActorFieldSelfKey(parsed) {
 export function analyzeGrantLanding(changes, items = null, { self = false } = {}) {
   for (const c of (changes ?? [])) {
     const p = parseEffectTargetKey(c?.key);
-    if (!p || OUTFIT_STATUS_AT_END_PARAMS.includes(p.path)) continue;
+    if (!p) continue;
     // 素のパラメータキー=「乗っているアイテム自身」。付与では付与先を選ばせる。
-    // 【CSカレント】・【AR】のキーはキャラクターへ着地する
+    // 【CSカレント】のキーはキャラクターへ着地する
     if (p.scope === "self" && !isActorFieldSelfKey(p)) return "item";
     if (!self && (p.scope === "skill" || p.scope === "category") && grantTargetsOutfit(p, items)) return "item";
   }
@@ -2796,9 +2832,8 @@ export function parseEffectTargetKey(key) {
     // (用途の適用効果で対象へ付与=他者バフ)。判定バフと同じ実行時系統=値バフ適用からは除外。
     // 無印「判定」の機構のため制御判定には効かない(判定フロー側でゲート)
     // check.suitChange.control＝制御判定でだけスートを変えられる(奇跡の生還「制御判定のカードのスートを変更」)
-    // check.suitChange.previous＝直前の判定のスートを変えて出し直す。宣言の用途の「適用される効果」に入れる(フォーリングスター)
     if (x === "suitChange") {
-      return { scope: "suitChange", conditions, control: segs[2] === "control", previous: segs[2] === "previous" };
+      return segs[2] && segs[2] !== "control" ? null : { scope: "suitChange", conditions, control: segs[2] === "control" };
     }
     // 判定が成立するスートを足す: check.extraSuit＝値のスート(エクシードジーン「その判定は、選択したスートでも成立」)。
     // 条件はその判定の文脈で見る(style.hiruko＝ヒルコのスタイル技能を組み合わせた判定)
@@ -2894,14 +2929,12 @@ export function parseEffectTargetKey(key) {
     // - damage.dealtFinal=<数>: 攻撃のダメージをその値に変更する(着色弾)
     // - damage.dealtNoReductionSkill: 攻撃のダメージに［ダメージ軽減技能］を使えない(ノベンバーレイン)
     // - damage.dealtAsCondition.<BS>=<強度>: ダメージの代わりにその BS を与える。強度 @damage は適用する前のダメージ(パルサー)
-    // - damage.dealtBounty.<系統>=<最大>: その系統のダメージを与えたとき、与えたダメージに等しい報酬点を得る(〈営業〉)
     // - damage.takenAsOption.<系統>=<系統> / damage.takenChartShiftOption.<系統>: 受けるダメージの系統を変える・
     //   チャートの参照をひとつずらす。ダメージの適用で選び、元のアイテムの使用回数を使う(トランプ・ハピネス)
     const DAMAGE_CATS = ["physical", "mental", "social"];
-    if (segs[1] === "dealtApplyAs" || segs[1] === "dealtBounty" || segs[1] === "takenAsOption" || segs[1] === "takenChartShiftOption") {
+    if (segs[1] === "dealtApplyAs" || segs[1] === "takenAsOption" || segs[1] === "takenChartShiftOption") {
       if (segs.length !== 3 || !DAMAGE_CATS.includes(segs[2])) return null;
       if (segs[1] === "dealtApplyAs") return { scope: "damageApplyAs", category: segs[2], conditions };
-      if (segs[1] === "dealtBounty") return { scope: "damageBounty", category: segs[2], conditions };
       return { scope: "damageTakenOption", mode: segs[1] === "takenAsOption" ? "category" : "chartShift", category: segs[2], conditions };
     }
     if (segs[1] === "dealtFinal" && segs.length === 2) return { scope: "damageFinal", conditions };
@@ -2959,7 +2992,7 @@ export function parseEffectTargetKey(key) {
       return null;
     }
     // ［ダメージ軽減技能］の軽減量: damage.reductionSkill[.<系統>|.<技能の識別キー>]。値は正で軽減量を
-    // 増やす。効くのは［ダメージ軽減技能］が参加した用途をダメージのカードの「このダメージを修正する技能を使う」で使ったときだけで、
+    // 増やす。効くのは［ダメージ軽減技能］が参加した用途をダメージのカードの「このダメージを修正する技能・アイテムを使う」で使ったときだけで、
     // 1回の使用につき1回足す(rules/damage-skill-use-logic.mjs の reductionSkillBonus)
     if (segs[1] === "reductionSkill") {
       return { scope: "damageReductionSkill", selector: segs.length > 2 ? segs.slice(2).join(".") : null, conditions };
@@ -2998,6 +3031,13 @@ export function parseEffectTargetKey(key) {
   if (segs[0] === "ignore") {
     const x = segs[1];
     if (x === "all") return { scope: "ignore", mode: "all", conditions };
+    // その判定で回復しようとしている状態だけ(〈獅子心〉「そのバッドステータスの効果が適用されるより前に行なえる」)
+    if (x === "recovering" && segs.length === 2) return { scope: "ignore", mode: "recovering", conditions };
+    // 判定への修正を受けない: ignore.check.minus(〈不屈の盾〉)・ignore.check.styleSkill(〈ウルトラリラックス〉)
+    if (x === "check") {
+      return segs.length === 3 && IGNORED_CHECK_MODS.includes(segs[2])
+        ? { scope: "ignoreCheckMods", selector: segs[2], conditions } : null;
+    }
     if (x === "bs") {
       return segs.length > 2
         ? { scope: "ignore", mode: "kind", kind: segs.slice(2).join("."), conditions }

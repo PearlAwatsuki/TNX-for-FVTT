@@ -29,7 +29,6 @@ import {
   arFloorAllows,
   csZeroOnlyAtProcessEnd,
   buildCsZeroUpdate,
-  storedActionRank,
 } from "../rules/combat-progression.mjs";
 import { compareTurnOrder, nextActiveMain, firstSpotId, nextSpotId } from "../rules/combat-turn-order.mjs";
 import { TNX_HOOKS, planPhaseEvents } from "../rules/combat-events.mjs";
@@ -160,7 +159,7 @@ export class TnxCombat extends Combat {
       interruptConsumesAr: this.interruptConsumesAr,
       actors: this.combatants.map(combatant => ({
         combatantId: combatant.id,
-        ar: storedActionRank(combatant.actor),
+        ar: Number(combatant.actor?.system?.actionRank?.value ?? 0),
         csCurrent: Number(combatant.actor?.system?.combatSpeed?.current ?? 0),
       })),
     };
@@ -355,7 +354,7 @@ export class TnxCombat extends Combat {
     // 3. 行動不能(イニシアチブで CS 最上位なのに行動できない者)の AR−1＋CS0(Combat_Flow §4)
     for (const id of (plan.penalizedIds ?? [])) {
       const actor = this.actorOf(id);
-      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system, storedActionRank(actor)), BOOKKEEPING);
+      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system), BOOKKEEPING);
     }
 
     // 4. 次カットのセットアップ開始＝再シード(CSカレント←CS・AR←付与値=クリンナップの AR 全回復を
@@ -606,7 +605,7 @@ export class TnxCombat extends Combat {
   async _applyArConsumption(consumers) {
     for (const id of consumers) {
       const actor = this.actorOf(id);
-      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system, storedActionRank(actor)), BOOKKEEPING);
+      if (actor) await applyActorUpdate(actor, buildArDecrementUpdate(actor.system), BOOKKEEPING);
     }
     for (const id of csZeroOnlyAtProcessEnd(consumers, this.arReduced)) {
       const actor = this.actorOf(id);
@@ -630,7 +629,7 @@ export class TnxCombat extends Combat {
       if (options.tnxCombatBookkeeping) return;
       const next = foundry.utils.getProperty(changes, "system.actionRank.value");
       if (next === undefined) return;
-      if ((Number(next) || 0) < storedActionRank(actor)) options.tnxArReduced = true;
+      if ((Number(next) || 0) < (Number(actor.system?.actionRank?.value) || 0)) options.tnxArReduced = true;
     });
     Hooks.on("updateActor", (actor, _changes, options) => {
       if (!options.tnxArReduced || options.tnxCombatBookkeeping) return;

@@ -112,11 +112,6 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // 「技能：〈白兵〉」のスタイル技能を組み合わせ可能」など)。用途の一覧と参加した技能の一覧を合わせて効く
       // (skill-chain-resolution.mjs の comboIgnoreKeys)
       ignoreComboSkills: new fields.ArrayField(new fields.StringField({ initial: "" })),
-      // 適用される効果: この技能のエフェクトのうち、組み合わせた用途で付与するもの
-      // (エフェクトの ID)。用途の「適用される効果」(一般・攻撃では命中時)と「（ダメージ時）」へ、自動で入れた
-      // 印を付けて導く(usage-parameters.mjs の deriveGrantEffects)。タイミングは一覧の所属で決まる(AE には持たせない)
-      grantEffects:       new fields.ArrayField(new fields.StringField({ initial: "" })),
-      grantDamageEffects: new fields.ArrayField(new fields.StringField({ initial: "" })),
       // ウェットの対象には効果がない: この技能のエフェクトをウェットの対象へ付与しない。
       // 用途の同名の欄(用途のダメージ全体と効果をすべて無効にする)と違い、この技能の効果だけに効く。
       // この技能のダメージ修正は「対象条件」(ウェット・には無効)で表す

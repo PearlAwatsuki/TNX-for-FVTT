@@ -1,4 +1,4 @@
-/** 「効果を適用」で、効果の［故障］［破壊］の行と、自分に付ける効果の分類の行をどう付けるか(カードのボタンから通す)。 */
+/** 「効果を適用」で、自分に付ける効果の分類の行をどう付けるか(カードのボタンから通す)。RL が直接付ける画面も同じ。 */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
 
@@ -80,48 +80,6 @@ describe("自分に付ける効果の、分類で指す行", () => {
   });
 });
 
-describe("効果の［故障］［破壊］の行", () => {
-  it("自分に付ける効果は、当てはまるアウトフィットに印を付け、効果としては残さない(〈アーマーパージ〉と同じ形)", async () => {
-    const source = makeActor("me", ownItems());
-    const { dialogs, collapsed } = await applyCard({ source, effects: [effect("放棄", [["system.category.weapon.isMalfunction[prepared==1]", "true"]], { self: true })] });
-    expect(dialogs).toEqual([]);
-    expect(source.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w1", "system.isMalfunction": true }, { _id: "w2", "system.isMalfunction": true }]);
-    expect(source.createEmbeddedDocuments).not.toHaveBeenCalled();
-    expect(collapsed).toBe(true);
-  });
-  it("相手に付ける効果は、付ける人が当てはまるアウトフィットから選ぶ(〈斬裁剣〉)", async () => {
-    const source = makeActor("me", []);
-    const foe = makeActor("foe", [...ownItems(), outfit("sv", "保険", "general", "service", "service")]);
-    const { dialogs } = await applyCard({ source, others: [foe], targets: [{ uuid: foe.uuid, name: "foe" }], picks: [[0, 2]],
-      effects: [effect("斬裁剣", [["system.category.outfit.isMalfunction", "true"]])] });
-    expect(dialogs).toEqual([{ title: "「斬裁剣」で［故障］にするアウトフィット（foe）", choices: ["刀", "銃", "タップ"] }]);
-    expect(foe.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w1", "system.isMalfunction": true }, { _id: "t1", "system.isMalfunction": true }]);
-    expect(foe.createEmbeddedDocuments).not.toHaveBeenCalled();
-  });
-  it("選ぶのをやめたら何も書き換えず、畳まない(やり直せる)", async () => {
-    const source = makeActor("me", []);
-    const foe = makeActor("foe", ownItems());
-    const { collapsed } = await applyCard({ source, others: [foe], targets: [{ uuid: foe.uuid, name: "foe" }], picks: [null],
-      effects: [effect("斬裁剣", [["system.category.outfit.isMalfunction", "true"]])] });
-    expect(foe.updateEmbeddedDocuments).not.toHaveBeenCalled();
-    expect(collapsed).toBe(false);
-  });
-  it("効果が終わるときの行は、付けるときに決まった武器を指す行にして効果に残す(〈粉砕剣〉)", async () => {
-    const source = makeActor("me", ownItems());
-    await applyCard({ source, attackCheck: { attackWeaponIds: ["w1"] },
-      effects: [effect("粉砕剣", [["system.category.weapon.malfunctionAtEnd[used==1]", "true"]], { self: true, tnxDuration: "mainProcess" })] });
-    expect(source.updateEmbeddedDocuments).not.toHaveBeenCalled();
-    expect(createdChanges(source)).toEqual([[{ key: "item.#w1.system.malfunctionAtEnd", type: "override", value: "true" }]]);
-  });
-  it("ほかの行のある効果は、残りの行だけを効果として付ける。当てはまるアウトフィットが無ければ知らせる", async () => {
-    const source = makeActor("me", ownItems());
-    const { warn } = await applyCard({ source, effects: [effect("限界突破", [["system.category.vehicle.malfunctionAtEnd[prepared==1]", "true"], ["system.cs.value", "2", "add"]],
-      { self: true, tnxDuration: "scene" })] });
-    expect(warn).toHaveBeenCalledWith("「限界突破」で［故障］にするアウトフィットが「me」にありません。");
-    expect(createdChanges(source)[0].map(c => c.key)).toEqual(["system.cs.value"]);
-  });
-});
-
 describe("RLが効果を直接付ける画面", () => {
   /** 「新規作成」で組んだ効果を、対象へ付ける。pick＝開いたダイアログで付けるチェックの番号(選択欄なら値) */
   async function grantByRl(foe, changes, { pick = null, itemId = null } = {}) {
@@ -145,12 +103,6 @@ describe("RLが効果を直接付ける画面", () => {
     await TnxRlGrantEffectApp._onSubmit.call({ _picker: { getTargets: () => [{ uuid: foe.uuid, name: foe.name }] }, _composed: composed }, null, form, null);
     return { warn, info };
   }
-  it("［故障］の行は、カードから付けるときと同じく、対象のアウトフィットを選んで印を付ける", async () => {
-    const foe = makeActor("foe", ownItems());
-    await grantByRl(foe, [["system.category.outfit.isMalfunction", "true"]], { pick: [1] });
-    expect(foe.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w2", "system.isMalfunction": true }]);
-    expect(foe.createEmbeddedDocuments).not.toHaveBeenCalled();
-  });
   it("アイテムの値を変える行は、選んだアイテムに付ける(キャラクターに付けて何も起きない、を無くす)", async () => {
     const foe = makeActor("foe", ownItems());
     const gun = foe.items.get("w2");

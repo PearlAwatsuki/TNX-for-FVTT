@@ -14,9 +14,7 @@ import { migrateReactionUsages } from "../rules/action-qualifications.mjs";
  */
 
 import { resolveUsageSkills, comboLockAnalysis, isComboRequired } from "../rules/skill-chain-resolution.mjs";
-import { ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
 import { captureScrollTop, restoreScrollTop } from "../ui/scroll-preserve.mjs";
-import { applyTriggerDisable } from "../ui/ui-trigger-disable.mjs";
 import { USAGE_TYPE_LABELS, executionFormOf, usageDisplayName, effectiveBaseSkillId } from "../rules/usage-types.mjs";
 import {
     CHAIN_SKILL_TYPES,
@@ -29,8 +27,8 @@ import {
 import { prepareUsageContext, ACQUIRE_MODES } from "./usage-sheet-context.mjs";
 
 import { submitUsageForm } from "./usage-sheet-submit.mjs";
-import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS, deriveUsageSettings } from "../rules/usage-skill-sync.mjs";
-import { USAGE_OVERRIDE_FIELDS, planAutoConsumeTargets, consumeParticipant } from "../rules/usage-parameters.mjs";
+import { migrateUsageSettings, restoreUsageSettings, USAGE_SKILL_FIELDS, deriveUsageSettings, planComboRows } from "../rules/usage-skill-sync.mjs";
+import { USAGE_OVERRIDE_FIELDS } from "../rules/usage-parameters.mjs";
 
 import { UsageSettingsMigrationDialog } from "../ui/tnx-dialog.mjs";
 
@@ -80,8 +78,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
             consumeRowDelete:      TnxUsageSheet._onConsumeRowDelete,
             confrontRowAdd:        TnxUsageSheet._onConfrontRowAdd,
             confrontRowDelete:     TnxUsageSheet._onConfrontRowDelete,
-            repairCategoryDelete:  TnxUsageSheet._onRepairCategoryDelete,
-            destroyCategoryDelete: TnxUsageSheet._onDestroyCategoryDelete,
             negateMiracleDelete: TnxUsageSheet._onNegateMiracleDelete,
             incrementConsumeAmount: TnxUsageSheet._onConsumeAmountInc,
             decrementConsumeAmount: TnxUsageSheet._onConsumeAmountDec,
@@ -195,12 +191,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                 });
         }
 
-        // 破壊できる分類は空欄を許容しない: 残り1つになったら削除トリガーを無効化する
-        if ((this.usage?.destroyableCategories ?? []).length <= 1) {
-            applyTriggerDisable(this.element, '[data-action="destroyCategoryDelete"]',
-                () => ({ reason: "1つ以上必要" }));
-        }
-
         if (context.editable) {
             this.element.querySelector("select.negate-miracle-select")?.addEventListener("change", async (ev) => {
                 ev.stopPropagation();
@@ -231,38 +221,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
                     }
                     await this._patchUsage({ skillRefs: [...usage.skillRefs, { itemId }] });
                     await this._enforceComboRequirements();
-                    this.render({ force: true });
-                });
-            }
-
-            // 修理できる分類(小分類キー): ドロップダウン選択で即時追加
-            for (const select of this.element.querySelectorAll("select.repair-category-select")) {
-                select.addEventListener("change", async (ev) => {
-                    ev.stopPropagation();
-                    const key = ev.target.value;
-                    if (!key) return;
-                    const usage = this.usage;
-                    if (!usage || (usage.repairableCategories ?? []).includes(key)) { ev.target.value = ""; return; }
-                    await this._patchUsage({ repairableCategories: [...(usage.repairableCategories ?? []), key] });
-                    this.render({ force: true });
-                });
-            }
-
-            // 破壊できる分類: ドロップダウン選択で即時追加
-            for (const select of this.element.querySelectorAll("select.destroy-category-select")) {
-                select.addEventListener("change", async (ev) => {
-                    ev.stopPropagation();
-                    const key = ev.target.value;
-                    if (!key) return;
-                    const usage = this.usage;
-                    const current = usage?.destroyableCategories ?? [];
-                    if (!usage || current.includes(key)) { ev.target.value = ""; return; }
-                    // 「全て」と個別の分類は排他: 「全て」を選べばそれだけになり、
-                    // 「全て」の状態で分類を選べばその分類だけに絞られる
-                    const next = key === ALL_CATEGORIES_KEY
-                        ? [ALL_CATEGORIES_KEY]
-                        : [...current.filter(k => k !== ALL_CATEGORIES_KEY), key];
-                    await this._patchUsage({ destroyableCategories: next });
                     this.render({ force: true });
                 });
             }
@@ -600,28 +558,6 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render({ force: true });
     }
 
-    static async _onRepairCategoryDelete(_event, target) {
-        const key = target.dataset.key;
-        const usage = this.usage;
-        if (!usage || !key) return;
-        await this._patchUsage({ repairableCategories: (usage.repairableCategories ?? []).filter(k => k !== key) });
-        this.render({ force: true });
-    }
-
-    /**
-     * 破壊できる分類の削除。**最後の1つは削除しない**(空欄を許容しない)。
-     * 行が1つのときは _onRender でトリガー自体を無効化しているが、DOM 経由の発火に備えて弾く。
-     */
-    static async _onDestroyCategoryDelete(_event, target) {
-        const key = target.dataset.key;
-        const usage = this.usage;
-        if (!usage || !key) return;
-        const rest = (usage.destroyableCategories ?? []).filter(k => k !== key);
-        if (!rest.length) return;
-        await this._patchUsage({ destroyableCategories: rest });
-        this.render({ force: true });
-    }
-
     /** 「無視する指定技能」の行を削除する。解除で指定技能(アクション)が引き込まれて
      * アクション重複になる場合は解除できない(先に該当の参加技能を外す)。 */
     static async _onIgnoreComboDelete(_event, target) {
@@ -940,38 +876,32 @@ export class TnxUsageSheet extends HandlebarsApplicationMixin(ApplicationV2) {
      * - ベースが決まっているとき、mandatory のうちベース・親(暗黙コンボ)以外を全て skillRefs に自動追加
      *   (指定技能がベースでなくなった/別アクションがベースになった場合のはじき出し対応)。
      * 変更があったときだけ update し、true を返す。
-     * 続けて、組み合わせに合わせて消費行を消費先の設定へ書き入れる(_syncAutoConsume)。
+     * 続けて、組み合わせに合わせて消費行と適用される効果の行を書き入れる(_syncComboRows)。
      * 組み合わせを変える操作(フォーム送信・技能の追加/削除・無視する指定技能・個数のトリム)は
      * すべてここを通る。
      */
     async _enforceComboRequirements() {
         const changed = await this._enforceComboChain();
-        const consumeChanged = await this._syncAutoConsume();
-        return changed || consumeChanged;
+        const rowsChanged = await this._syncComboRows();
+        return changed || rowsChanged;
     }
 
     /**
-     * 組み合わせ(親・ベース・組み合わせ技能)のうち使用回数に制限のある技能の消費行を、消費先の
-     * 設定へ書き入れる。実行時に消費するのは保存された行だけ。規則は
-     * planAutoConsumeTargets(外れた技能の自動の行だけ外す・手で消した/変えた行は戻さない)。
+     * 組み合わせ(親・ベース・組み合わせ技能)のうち、使用回数に制限のある技能の消費行を消費先の設定へ、
+     * 加わった技能の効果を「適用される効果」へ書き入れる。実行時に使うのは保存された行だけ。規則は
+     * planComboRows(外れた技能の自動の行だけ外す・手で消した/変えた行は戻さない)。
      * 神業は消費が空のとき自身の使用回数を既定で消費する別の仕組み(withDefaultMiracleConsumption)を
      * 持つため対象外。固定値判定は消費の設定欄を出さないため対象外。
      * @returns {Promise<boolean>} 書き換えたか
      */
-    async _syncAutoConsume() {
+    async _syncComboRows() {
         const usage = this.usage;
         if (!usage || this._item.type === "miracle" || Number.isFinite(usage.fixedResult)) return false;
-        // 参加者は親(種類を問わない=自動入力 deriveConsumeTargets と同じ)・ベース・組み合わせ技能。
         // アクター外(辞典・ワールド直下)は直近レンダーの同輩技能で解決する
-        const baseId = effectiveBaseSkillId(usage, this._item);
-        const ids = [...new Set([this._item.id, baseId, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean))];
-        const participants = ids
-            .map(id => id === this._item.id ? this._item
-                : (this._ownerActor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id)))
-            .filter(Boolean);
-        const plan = planAutoConsumeTargets(usage, participants.map(it => consumeParticipant(it, this._item.id)));
-        if (!plan.changed) return false;
-        await this._patchUsage({ consumeTargets: plan.consumeTargets, autoConsumeItemIds: plan.autoConsumeItemIds });
+        const { patch, changed } = planComboRows(usage, this._item,
+            id => this._ownerActor?.items.get(id) ?? this._siblingSkills?.find(i => i.id === id));
+        if (!changed) return false;
+        await this._patchUsage(patch);
         this.render({ force: true });
         return true;
     }

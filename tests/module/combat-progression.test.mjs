@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   arDecrement, planAdvance,
-  buildArDecrementUpdate, buildWaitUpdate, buildSetupConfirmUpdate, storedActionRank,
+  buildArDecrementUpdate, buildWaitUpdate, buildSetupConfirmUpdate,
   pushInterruptFrame, popInterruptFrame,
 } from "../../scripts/rules/combat-progression.mjs";
 
@@ -177,24 +177,6 @@ describe("割り込み（挿入メイン）＝サスペンド／レジューム�
       const stack = [{ phase: "main", mainCombatantId: "a", arCommitted: [], consumesAr: null }];
       popInterruptFrame(stack);
       expect(stack).toHaveLength(1);
-    });
-  });
-});
-
-// 相手の【AR】を −1 する効果(加算): AR を書き込む処理は、効果を引く前の保存値から計算する。
-// 効果が切れれば保存値に戻る
-describe("効果を引く前の AR(保存値)", () => {
-  it("保存値を返す(効果で −1 された値ではない)", () => {
-    const actor = { _source: { system: { actionRank: { value: 3 } } }, system: { actionRank: { value: 2 } } };
-    expect(storedActionRank(actor)).toBe(3);
-  });
-  it("保存値が無ければ今の値、どちらも無ければ 0", () => {
-    expect(storedActionRank({ system: { actionRank: { value: 2 } } })).toBe(2);
-    expect(storedActionRank(null)).toBe(0);
-  });
-  it("AR を1消費する記帳は、渡した保存値から1引く", () => {
-    expect(buildArDecrementUpdate({ actionRank: { value: 1 } }, 3)).toEqual({
-      "system.combatSpeed.current": 0, "system.actionRank.value": 2,
     });
   });
 });

@@ -13,7 +13,6 @@ import { getComboSuits } from "../rules/tnx-check-engine.mjs";
 import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/skill-chain-resolution.mjs";
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
-import { buildCategoryKeyGroups, categoryKeyLabel, ALL_CATEGORIES_KEY } from "../data/item/outfit-categories.mjs";
 import { firstAttackWeapon, attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, usageWeaponSettingsInput, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible } from "../rules/parry-weapons.mjs";
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
@@ -29,6 +28,7 @@ import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-pa
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
+import { findProcess, processLabel } from "../rules/once-process.mjs";
 
 // ─── ダメージ修正の対象条件(照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
@@ -126,6 +126,19 @@ export function buildSkillBonusSourceOptions(usage, baseId, getItem) {
 export function weaponBonusSourceOptions(weapons) {
     return (weapons ?? []).filter(it => it?.system?.identificationKey)
         .map(it => ({ value: it.system.identificationKey, label: it.name }));
+}
+
+/**
+ * 「適用される効果」に入れられるもの(効果と「1回だけ行う処理」)のプルダウンの行。値は「アイテムの ID|効果・処理の ID」。
+ * @param {Item} host 効果・処理を持つアイテム
+ * @param {string} itemId 用途の親は空
+ * @param {(id: string) => boolean} isAdded すでに一覧に入っているか
+ * @returns {Array<{value:string, name:string}>}
+ */
+export function usageEffectRowOptions(host, itemId, isAdded) {
+    return [...[...host.effects].map(e => ({ id: e.id, name: e.name })),
+        ...(host.system?.processes ?? []).map(p => ({ id: p._id, name: `${processLabel(p)}（1回だけ行う処理）` }))]
+        .filter(row => !isAdded(row.id)).map(row => ({ value: `${itemId}|${row.id}`, name: row.name }));
 }
 
 /** 「適用される効果」の候補の元: 親アイテム＋参加技能(ベース＋組み合わせ)＋使用武器(重複なし)。 */
@@ -324,31 +337,6 @@ export async function prepareUsageContext(sheet, context) {
         ].map(r => ({ ...r, checked: cats.has(r.key) }));
     }
 
-    // 修理: この用途で修理できるアウトフィットの分類ホワイトリスト
-    // (小分類キーまたは大分類キー。大分類キー=その大分類全体)。
-    // 選択済み=行表示(大分類/小分類ラベル)・追加=大分類 optgroup +（大分類全体）+ 小分類 option の1セレクト。
-    // サービス大分類は故障/破壊しない(免疫)ため候補から除外する。
-    context.isRepair = usage.type === "repair";
-    if (context.isRepair) {
-        const selected = new Set(usage.repairableCategories ?? []);
-        context.repairCategoryRows = [...selected].map(k => ({ key: k, label: categoryKeyLabel(k) }));
-        // 選択肢の構造は共通ビルダー(outfit-categories.mjs・製作技能の対応分類と共用)
-        context.repairCategoryChoices = buildCategoryKeyGroups({ excludeKeys: selected });
-    }
-
-    // 破壊: この用途で破壊できるアウトフィットの分類ホワイトリスト。
-    // 器は修理と同じ(大分類キー/小分類キーの混在)。**空欄は許容しない**ため、行が1つのときは
-    // 削除をグレーアウト＋クリック不能にする(_onRender の applyTriggerDisable)。
-    context.isMiracleDestroy = usage.type === "miracleDestroy";
-    if (context.isMiracleDestroy) {
-        const selected = new Set(usage.destroyableCategories ?? []);
-        context.destroyCategoryRows = [...selected].map(k => ({ key: k, label: categoryKeyLabel(k) }));
-        context.destroyCategoryChoices = buildCategoryKeyGroups({ excludeKeys: selected });
-        // 「全て」は分類の列挙ではなく専用の選択肢(選ぶと他の分類と入れ替わる)
-        context.destroyAllChoice = selected.has(ALL_CATEGORIES_KEY)
-            ? null : { value: ALL_CATEGORIES_KEY, label: categoryKeyLabel(ALL_CATEGORIES_KEY) };
-    }
-
     // NPC取得(Troops.md)。取得先を用途で設定するのはアウトフィット
     // (取得類型は明示選択・実行形式は取得類型で決まる=エキストラ=判定なし)。技能・組み合わせの
     // 取得先は参加したトループ取得技能が持ち(技能シートの「NPC取得」)、実効設定に内容を出す。
@@ -390,7 +378,6 @@ export async function prepareUsageContext(sheet, context) {
         const aDoc = aRef.uuid ? await fromUuid(aRef.uuid).catch(() => null) : null;
         context.hasAcquireActor = !!aRef.uuid;
         context.acquireActorName = aDoc?.name ?? (aRef.name ? `${aRef.name}（削除済み）` : "");
-        context.acquireModeLabel = ACQUIRE_MODES[mode] ?? "";
         context.acquireCount = Math.max(1, usage.acquireCount ?? 1);
     }
 
@@ -719,7 +706,6 @@ export async function prepareUsageContext(sheet, context) {
         const TYPE_LABELS = { item: "アイテム", actionRank: "AR", bounty: "報酬点" };
         // 消費行の解決前／解決後: 判定を行う用途だけが選べる
         const timingSelectable = consumeTimingSelectable(usage);
-        context.consumeTimingSelectable = timingSelectable;
         context.consumeRows = (usage.consumeTargets ?? []).map((t, idx) => {
             const type = t.type || "item";
             const resource = ["ammo", "quantity"].includes(t.resource) ? t.resource : "uses";
@@ -767,7 +753,6 @@ export async function prepareUsageContext(sheet, context) {
                 resourceOptions: resourceOpts.map(o => ({ ...o, selected: o.value === resource })),
             };
         });
-        context.hasConsumeActor = !!actor;
     }
 
     // エフェクト: 用途使用時に適用する ActiveEffect の参照。供給元は親アイテム(空 itemId)＋参加技能
@@ -781,24 +766,24 @@ export async function prepareUsageContext(sheet, context) {
     const addedKey = (itemId, effectId) => `${itemId || parentId}:${effectId}`;
     // 追加済みリストの行(保存値=itemId 空=親をそのまま remove ハンドラへ渡す)。
     // 一般=effects と攻撃専用のダメージ時=damageEffects で共用
-    // 参加技能の「適用される効果」から導出が入れた行(autoEffects)は、技能が持つ効果なので
-    // 用途では外せない(削除ボタンを出さない。外すのは技能の一覧か組み合わせ)
-    const buildAdded = (list, autoKeys) => (list ?? []).map(e => {
+    // 組み合わせた技能の効果の行も用途で外せる(どの効果を付けるかは用途が決める)
+    const buildAdded = list => (list ?? []).map(e => {
         const host = getEffItem(e.itemId);
         const eff = host?.effects.get(e.effectId);
+        const process = eff ? null : findProcess(host, e.effectId);
         const fromParent = !e.itemId || e.itemId === parentId;
         return {
             itemId: e.itemId ?? "", effectId: e.effectId,
-            auto: (autoKeys ?? []).includes(`${fromParent ? "" : e.itemId}:${e.effectId}`),
-            name: eff?.name ?? `(削除済み: ${e.effectId})`,
+            name: eff?.name ?? (process ? processLabel(process) : `(削除済み: ${e.effectId})`),
+            isProcess: !!process,
             sourceName: fromParent ? "" : (host?.name ?? ""),   // 親由来は帰属表示を省く
             // 効果種別(AE 設定の「付与先」)。既定の通常効果は表示せず
             // 代償効果だけタグを出す
             grantSelf: eff?.flags?.[SYSTEM_ID]?.grantTarget === "self",
         };
     });
-    context.addedEffects = buildAdded(usage.effects, usage.autoEffects);
-    context.addedDamageEffects = buildAdded(usage.damageEffects, usage.autoDamageEffects);
+    context.addedEffects = buildAdded(usage.effects);
+    context.addedDamageEffects = buildAdded(usage.damageEffects);
     // 未追加の効果を供給元アイテムごとにグループ化(選択値=`itemId|effectId`・親は itemId 空)。
     // 除外はリストごと(同じ効果を一般とダメージ時の両方へ入れることは妨げない)
     const buildGroups = (list) => {
@@ -806,15 +791,13 @@ export async function prepareUsageContext(sheet, context) {
         return contribItems
             .map(it => ({
                 label: it.name,
-                options: [...it.effects]
-                    .filter(e => !addedSet.has(addedKey(it.id, e.id)))
-                    .map(e => ({ value: `${it.id === parentId ? "" : it.id}|${e.id}`, name: e.name })),
+                options: usageEffectRowOptions(it, it.id === parentId ? "" : it.id, id => addedSet.has(addedKey(it.id, id))),
             }))
             .filter(g => g.options.length);
     };
     context.availableEffectGroups = buildGroups(usage.effects);
     context.availableDamageEffectGroups = buildGroups(usage.damageEffects);
-    context.hasAnyEffect = contribItems.some(it => it.effects.size > 0);
+    context.hasAnyEffect = contribItems.some(it => it.effects.size > 0 || it.system?.processes?.length > 0);
 
     return context;
 }

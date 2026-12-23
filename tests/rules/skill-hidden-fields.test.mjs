@@ -86,6 +86,11 @@ describe("非表示になる項目の表", () => {
         expect(hidden.find(e => e.path === "vehicleActions")).toEqual({ path: "vehicleActions", value: [] });
         expect(paths(base())).not.toContain("vehicleActions");
     });
+    it("目標値の自由入力(式)は「その他」と「解説参照」のときに出る", () => {
+        expect(paths(base({ targetValue: "other" }))).not.toContain("targetValueOther");
+        expect(paths(base({ targetValue: "explanation" }))).not.toContain("targetValueOther");
+        expect(paths(base({ targetValue: "control" }))).toContain("targetValueOther");
+    });
     it("取得数に含まないは秘技・奥義のときだけ出る", () => {
         expect(paths(base({ styleSkillCategory: "mystery" }))).not.toContain("excludeFromCount");
     });

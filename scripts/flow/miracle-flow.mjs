@@ -153,8 +153,7 @@ export async function handleNegateMiracleDamageClick(message) {
 // ─── 破壊(《天変地異》《突破》) ────────────────────────────────────────────
 // 効果文「アウトフィットをひとつ［破壊］」。アウトフィットの破壊のみ(トループ壊滅は即死に含める)。使用→対象解決→未破壊のアウトフィットから1つ選ぶ→神業カードに結果行と
 // 適用ボタン(誰でも)→isDestroyed を立てる。キャスト・ゲストへの直接ダメージは無い。
-// 候補は用途の destroyableCategories(分類ホワイトリスト・空欄不可/初期値=サービス以外の全大分類)
-// で絞る——神業ごとに壊せる範囲が違う(《天変地異》「住居やヴィークルなど」)。
+// 候補は分類で絞らない。どれを壊せるか(《天変地異》「住居やヴィークルなど」)は使う人が選ぶ。
 
 /**
  * 破壊タイプの使用。
@@ -169,7 +168,7 @@ export async function useMiracleDestroy(actor, item, usage, { asOther = null } =
     if (vehicleTargets.length && !vehicleItem) { ui.notifications.warn("ヴィークルの参照先が見つかりません。"); return false; }
     const target = vehicleItem?.actor ?? await resolveSingleTarget(actor, usage);
     if (!target) return false;
-    const candidates = listDestroyableOutfits(target, usage).filter(i => !vehicleItem || i.uuid === vehicleItem.uuid);
+    const candidates = listDestroyableOutfits(target).filter(i => !vehicleItem || i.uuid === vehicleItem.uuid);
     if (!candidates.length) { ui.notifications.warn(`「${target.name}」に破壊できるアウトフィットがありません。`); return false; }
     const rows = resolveConsumeRowsForActor(actor, item, usage.consumeTargets, { usage });
     const plan = await promptConsumption(actor, rows, { name: item.name });

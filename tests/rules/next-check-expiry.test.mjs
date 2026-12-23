@@ -120,16 +120,6 @@ describe("次の1回の判定まで", () => {
         expect(item.deleteEmbeddedDocuments).toHaveBeenCalledWith("ActiveEffect", ["grant"]);
         expect(item.effects.has("definition")).toBe(true);
     });
-    it("アウトフィットに付いた効果が「終わるときに［故障］」の行を持てば、終わるときにそのアウトフィットのフラグを入れる", async () => {
-        const grant = effect("grant", "system.malfunctionAtEnd");
-        grant.system.changes[0].value = "true";
-        grant.flags[SYSTEM_ID].grantedFrom = "Item.s.ActiveEffect.e";
-        const item = grant.parent = { id: "w", documentName: "Item", system: {}, effects: collection([grant]), deleteEmbeddedDocuments: vi.fn(async () => {}) };
-        const actor = actorWith([], [item]);
-        actor.updateEmbeddedDocuments = vi.fn(async () => {});
-        await expireNextCheckEffects(actor, { actorUuid: actor.uuid, entries: captureNextCheckEffects(actor) });
-        expect(actor.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w", "system.isMalfunction": true }]);
-    });
     it("シーン境界を越えて残り、アクト終了で実体のみ失効する", () => {
         const active = effect("active");
         const passive = effect("passive", undefined, { transfer: true });

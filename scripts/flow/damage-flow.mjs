@@ -28,7 +28,7 @@ import { openDamageDraw } from "./damage-draw.mjs";
 import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { applyDamageChartResult } from "./condition-resolution.mjs";
-import { defenceAgainstAttack, computeDamage, splitSharedBonusRows } from "../rules/damage.mjs";
+import { defenceAgainstAttack, computeDamage, splitDamageMods, splitSharedBonusRows } from "../rules/damage.mjs";
 import { vehicleDefenceItems } from "../session/vehicle-state.mjs";
 import { vehicleDamageCategory } from "../rules/vehicle.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
@@ -59,11 +59,9 @@ import { currentTargetRefs } from "./target-resolution.mjs";
 import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.mjs";
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
-import { outfitStatusUpdatesOnEnd } from "../rules/outfit-status-grant.mjs";
 import { findUsageById } from "../core/usage-derivation.mjs";
 import { damageRollHandling, targetAsCondition, asConditionEffectData, asConditionLabel, asConditionText, damageTakenOptions, applyTakenOption, damageTakenExpiryIds,
     damageOverrideTotals } from "../rules/damage-handling.mjs";
-import { buildBountyGrantData } from "../rules/bounty-grant.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
 const SUIT_SYMBOL = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
@@ -272,8 +270,8 @@ export async function finalizeDamageRoll(ctx, form, played) {
     // 代償効果(self)も同乗して引き継がれる。
     // 対象なし攻撃(RL 手動運用)は命中解決が無い=一般効果もこのカードで拾えるよう残す
     const attackEffects = attackMessage.getFlag(SYSTEM_ID, "usageEffects") ?? null;
-    const dataEntries = (attackEffects?.effects ?? []).filter(e => e?.data);
-    const carriedEntries = hitTargets.length ? splitEffectsByTiming(dataEntries).damage : dataEntries;
+    const entries = (attackEffects?.effects ?? []).filter(e => e?.data || e?.process);
+    const carriedEntries = hitTargets.length ? splitEffectsByTiming(entries).damage : entries;
     let usageEffects = null;
     if (attackEffects && carriedEntries.length) {
         usageEffects = { ...attackEffects, effects: carriedEntries };
@@ -324,7 +322,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackPower,
                     // 対象なし(RL 手動運用)のときの修正行。対象がいる場合は各対象の bonusRows が正
                     damageBonuses: damageBonusRows,
-                    mods: [],   // 事後修正(カードの「このダメージを修正する技能を使う」で積む)
+                    mods: [],   // 事後修正(カードの「このダメージを修正する技能・アイテムを使う」で積む)
                     attackSourceName: f.attackSourceName ?? "",
                     diff: f.diff ?? null,
                     achievement: f.achievement ?? null,
@@ -352,12 +350,10 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     // 「ウェットの対象には効果がない」(用途): ウェットの対象行は
                     // ダメージ算出全体を 0 にする(対象ごと・内訳に「ウェット無効」)
                     noEffectVsWet: f.noEffectVsWet === true,
-                    // 黒死の書(このチャートで適用)・着色弾(ダメージを変更)・ノベンバーレイン(［ダメージ軽減技能］を使えない)・
-                    // 〈営業〉(与えたダメージに等しい報酬点)
+                    // 黒死の書(このチャートで適用)・着色弾(ダメージを変更)・ノベンバーレイン(［ダメージ軽減技能］を使えない)
                     ...(handling.applyAs ? { applyAs: handling.applyAs } : {}),
                     ...(handling.finalOverride ? { finalOverride: handling.finalOverride } : {}),
                     ...(handling.noReductionSkill ? { noReductionSkill: handling.noReductionSkill } : {}),
-                    ...(handling.bounty ? { bounty: handling.bounty } : {}),
                     applied: false,
                     appliedResult: null,
                 },
@@ -568,7 +564,7 @@ export function renderDamageCard(message, html) {
     // 10上限は恒久軽減(防御力・受け値=対象ごと)の後＝算出の一番最後の
     // ため、共有台帳には出さず各対象行の内訳に表示する
     const stunLabel = f.category === "mental" ? "説得" : "スタン";
-    // 事後修正(カードの「このダメージを修正する技能を使う」で積んだ行=算出後〜適用前・対象ごとの
+    // 事後修正(カードの「このダメージを修正する技能・アイテムを使う」で積んだ行=算出後〜適用前・対象ごとの
     // 10上限の後に乗る)。上書きは「→N」表記
     for (const m of (f.mods ?? [])) {
         row(ledger, `事後修正（${esc(m.label || "用途")}）`,
@@ -682,12 +678,12 @@ export function renderDamageCard(message, html) {
         }
     }
 
-    // 「このダメージを修正する技能を使う」: 誰でも押せる。押した人が操作しているキャラクターの技能でダメージを修正する
+    // 「このダメージを修正する技能・アイテムを使う」: 誰でも押せる。押した人が操作しているキャラクターの技能でダメージを修正する
     if (!f.miracle) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tnx-chat-btn tnx-damage-skill-btn";
-        btn.innerHTML = '<i class="fas fa-hand-sparkles"></i> このダメージを修正する技能を使う';
+        btn.innerHTML = '<i class="fas fa-hand-sparkles"></i> このダメージを修正する技能・アイテムを使う';
         btn.addEventListener("click", () => import("./damage-skill-use.mjs").then(m => m.openDamageSkillUse(message))
             .catch(error => ui.notifications.warn(error?.message ?? String(error))));
         area.appendChild(btn);
@@ -1195,29 +1191,45 @@ export function buildDamageTargets(hitTargets) {
  * 攻撃側の加算(カード合算+攻撃力+用途のダメージ修正(FA 値含む)+手動修正)→恒久軽減(防御力・受け値=
  * permanentMitigation・対象ごと)→スタン/説得の10上限(算出の一番最後)→事後修正(mods・
  * 算出後〜適用前=キャップ後に乗る)→適用時の軽減(applyMitigation=手動・社会報酬点)。
- * extraPostMods は対象ごとの防御側事後修正(t.mods)を共有の事後修正と同じ段に合流させる。
+ * targetMods は対象ごとの修正行(t.mods)。技能・アイテムで増やした行は攻撃側の加算に、ほかは事後修正に入れる(splitDamageMods)。
  * bonusRows はその対象のダメージ修正行(対象ごと評価)。省略時は対象なし用の
  * `f.damageBonuses`(旧カードもここに全行を持つため互換で動く)。
  * @returns {{cardSum:number, modsSum:number, attackerTotal:number, raw:number, calc:number,
  *   attack:number, final:number, stage:number, capped:boolean}}
  *   attackerTotal=攻撃側の数字(raw+共有事後修正。上限・軽減に依存しない)
  */
-function damageRollTotals(f, { bonusRows = null, permanentMitigation = 0, extraPostMods = 0, applyMitigation = 0 } = {}) {
+function damageRollTotals(f, { bonusRows = null, permanentMitigation = 0, targetMods = [], applyMitigation = 0 } = {}) {
     const cardSum = (f.cards ?? []).reduce((s, c) => s + (Number(c.value) || 0), 0);
     const bonusSum = (bonusRows ?? f.damageBonuses ?? []).reduce((s, b) => s + (Number(b.value) || 0), 0);
     const modsSum = (f.mods ?? []).reduce((s, m) => s + (Number(m.value) || 0), 0);
+    const { increase, after } = splitDamageMods(targetMods);
     const r = computeDamage({
         damageCard: cardSum,
         attackPower: Number(f.attackPower) || 0,
         // RL 任意付与は判定を経由しないため、カードでも攻撃力でもない素の値として乗る
-        modifier: bonusSum + (Number(f.manualMod) || 0) + rlGrantAmount(f),
+        modifier: bonusSum + (Number(f.manualMod) || 0) + rlGrantAmount(f) + increase,
         mitigation: permanentMitigation,
-        postModifier: modsSum + extraPostMods,
+        postModifier: modsSum + after,
         applyMitigation,
         stun: f.stun === true,
     });
     // ダメージを決まった値に変える効果(着色弾)
     return { cardSum, modsSum, attackerTotal: r.raw + modsSum, ...r, ...damageOverrideTotals(r, f) };
+}
+
+/**
+ * 与えたダメージ(1回だけ行う処理の式の @damage)。適用済みの行は確定した値、まだの行は適用予定の値。
+ * 神業で防がれた行と、ダメージの代わりにバッドステータスなどを与えた行は 0。
+ * @param {object} f damageRoll フラグ
+ * @param {?string} [uuid] その対象の行だけ。null なら全員の合計
+ */
+export function dealtDamageOf(f, uuid = null) {
+    return (f?.targets ?? []).reduce((sum, t, i) => {
+        if ((uuid && t?.uuid !== uuid) || t?.protectedBy) return sum;
+        const row = f.applicationRows?.[i];
+        const done = row?.status === "done" ? row.result : null;
+        return sum + (done ? (done.asCondition ? 0 : Number(done.final) || 0) : targetPlannedPreview(f, t).final);
+    }, 0);
 }
 
 /**
@@ -1259,7 +1271,7 @@ function targetPlannedPreview(f, t) {
     const takenRows = (actor ? collectDamageTakenRows(actor, f, t) : []).filter(r => !(f.noReduction && Number(r.value) < 0));
     const takenSum = takenRows.reduce((s, r) => s + (Number(r.value) || 0), 0);
     const auto = defence + parry + reduction - takenSum;
-    const { final, capped } = damageRollTotals(f, { bonusRows, permanentMitigation: auto, extraPostMods: modsSum });
+    const { final, capped } = damageRollTotals(f, { bonusRows, permanentMitigation: auto, targetMods: t.mods });
     return { final, auto, defence, parry, reduction, takenRows, modsSum, bountySum, otherModsSum: modsSum - bountySum, capped, bonusRows };
 }
 
@@ -1419,10 +1431,10 @@ async function openMitigationDialog(message, applyCategory = null) {
             auto -= tr.value;
             parts.push(`${tr.name} ${signedDisplay("＋", tr.value)}`);
         }
-        // その対象の防御側の事後修正。共有の攻撃側合計と同じ段=10上限の後に乗せる。負=軽減
+        // その対象の修正行の合計(内訳の表示用。計算に入れる位置は splitDamageMods が分ける)。負=軽減
         const modsSum = (r.mods ?? []).reduce((s, m) => s + (Number(m.value) || 0), 0);
         // 受けるダメージを変える効果(トランプ・ハピネス)。受ける人の効果から、このダメージで選べるもの
-        const planned = damageRollTotals(f, { bonusRows: r.bonusRows, permanentMitigation: auto, extraPostMods: modsSum });
+        const planned = damageRollTotals(f, { bonusRows: r.bonusRows, permanentMitigation: auto, targetMods: r.mods });
         const takenOptions = damageTakenOptions(collectActorEffectBuffs(r.receiver), r.applyCategory, planned.final);
         return { ...r, index: i, autoMitigation: auto, mitigationParts: parts, modsSum, ownBonusRows, takenOptions };
     });
@@ -1474,7 +1486,7 @@ async function openMitigationDialog(message, applyCategory = null) {
             const totals = r.wetNullified ? { final: 0, stage: 0 } : damageRollTotals(f, {
                 bonusRows: r.bonusRows,
                 permanentMitigation: r.autoMitigation,
-                extraPostMods: r.modsSum,
+                targetMods: r.mods,
                 applyMitigation: v.manual,
             });
             const { final, stage, applyCategory: cat } = applyTakenOption({ applyCategory: r.applyCategory, final: totals.final, stage: totals.stage },
@@ -1515,15 +1527,15 @@ async function openMitigationDialog(message, applyCategory = null) {
     for (const r of rows) {
         const v = result[r.index] ?? { manual: 0 };
         // 防御力・受け値(autoMitigation)=恒久軽減(算出の内・10上限の前)。手動軽減は適用時の軽減
-        // (applyMitigation)。r.modsSum=その対象の防御側事後修正(per-target・キャップ後。
-        // 報酬点による軽減=bounty マーカー行もこの段=対象行クリックで宣言済みの値)。
+        // (applyMitigation)。r.mods=その対象の修正行(増やした行は算出の内・軽減は上限の後。
+        // 報酬点による軽減=bounty マーカー行も上限の後=対象行クリックで宣言済みの値)。
         // ウェット無効の対象は算出全体が 0
         const totals = r.wetNullified
             ? { final: 0, stage: 0, capped: false }
             : damageRollTotals(f, {
                 bonusRows: r.bonusRows,
                 permanentMitigation: r.autoMitigation,
-                extraPostMods: r.modsSum,
+                targetMods: r.mods,
                 applyMitigation: v.manual,
             });
         const option = r.takenOptions.find(o => o.value === v.taken) ?? null;
@@ -1560,8 +1572,6 @@ async function openMitigationDialog(message, applyCategory = null) {
         const done = await applyDamageRowFor(message, r.srcIndex, r.revision, input, r.receiver);
         // 「次に受けるダメージまで」の効果(トランプ・ハピネスを宣言して付けた効果)は、受けた系統(変える前)で消える
         if (done) await expireDamageTakenEffects(r.receiver, r.applyCategory);
-        // 〈営業〉: 社会ダメージを与えたら、与えたダメージに等しい報酬点(最大)を攻撃した人が受け取るカードを出す
-        if (done && f.bounty && category === "social" && final > 0 && !r.asCondition) await postDamageBountyCard(f, r, final);
     }
 }
 
@@ -1572,23 +1582,7 @@ async function openMitigationDialog(message, applyCategory = null) {
 async function expireDamageTakenEffects(actor, category) {
     if (!actor?.isOwner) return;
     const ids = damageTakenExpiryIds(actor.effects ?? [], category);
-    const broken = outfitStatusUpdatesOnEnd(ids.map(id => actor.effects.get(id)), actor.items);
     if (ids.length) await actor.deleteEmbeddedDocuments("ActiveEffect", ids);
-    if (broken.length) await actor.updateEmbeddedDocuments("Item", broken);
-}
-
-/** 〈営業〉の報酬点のカード(攻撃した人が「受け取る」を押す)。 */
-async function postDamageBountyCard(f, r, final) {
-    const attacker = resolveSync(f.attackerUuid);
-    if (!attacker) return;
-    const amount = Math.min(final, Number(f.bounty.max) || final);
-    const data = buildBountyGrantData({ targets: [{ uuid: attacker.uuid, name: attacker.name }], amount,
-        note: `${f.bounty.by}（「${r.name}」に与えた社会ダメージ ${final}・最大${f.bounty.max}）` });
-    await ChatMessage.create({
-        content: await foundry.applications.handlebars.renderTemplate("systems/tokyo-nova-axleration/templates/chat/bounty-grant.hbs",
-            { amountLabel: `＋${amount}`, note: data.note, targets: data.targets }),
-        flags: { [SYSTEM_ID]: { bountyGrant: data } },
-    });
 }
 
 /** 通常のダメージカードの1対象行の効果。カードに記録する結果を返す。 */
@@ -1613,7 +1607,7 @@ async function applyNormalRowEffect(message, f, srcIndex, actor, confirmed) {
     }
     if (confirmed.asCondition) {
         const application = `${message.id}:${srcIndex}`;
-        const data = asConditionEffectData(confirmed.asCondition, confirmed.final);
+        const data = asConditionEffectData(confirmed.asCondition, confirmed.final, { granterUuid: f.attackerUuid ?? null });
         const label = asConditionLabel(confirmed.asCondition, confirmed.final);
         if (!data) return { ...confirmed, applyText: `ダメージ 0（［${label}］を与えない）` };
         if (!actor.effects.some(e => e.flags?.[SYSTEM_ID]?.damageApplication === application)) {

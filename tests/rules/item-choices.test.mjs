@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   readChoiceDefs, substituteChoiceChanges, choiceEffectUpdates, choiceOptions, pendingChoices, choiceCount, choiceSystemUpdates,
-  targetChoiceDef, applyTargetChoice, itemsBrokenAfterCheck,
+  targetChoiceDef, applyTargetChoice,
 } from "../../scripts/rules/item-choices.mjs";
 
 const SYS = "tokyo-nova-axleration";
@@ -204,14 +204,5 @@ describe("効果を付けるときに、付ける相手の技能・アイテム�
     expect(out.system.changes.map(c => c.key)).toEqual(["system.check.physicalAttack[weapon.id.w5==1]", "system.check.all"]);
     expect(out.flags[SYS].targetChoice).toBeUndefined();
     expect(out.flags[SYS].stackable).toBe(true);
-  });
-});
-
-describe("判定のあとで、選んだアウトフィットを［故障］にする(全弾集中「選択した武器は判定後、［故障］する」)", () => {
-  it("判定に使った技能の、breaksAfterCheck の欄で選んだものを返す", () => {
-    const focus = withChoices([{ key: "a", kind: "item", timing: "use", breaksAfterCheck: true, value: ["w1"] }]);
-    const other = withChoices([{ key: "a", kind: "item", timing: "use", value: ["w2"] }]);
-    expect(itemsBrokenAfterCheck([focus, other, null])).toEqual(["w1"]);
-    expect(readChoiceDefs(focus)[0].breaksAfterCheck).toBe(true);
   });
 });

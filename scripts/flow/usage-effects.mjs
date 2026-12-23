@@ -21,7 +21,8 @@
  *   1つでもあれば**アイテム着地**=付与先アクターの所持アイテムから選択して付与(候補はキーとその条件で絞る。
  *   1件なら無確認・0件は警告してスキップ)。それ以外は**アクター着地**。混在は非対応。
  *   代償効果の分類・識別キーは**アクター着地**=使用者の持ち物のうち、当てはまるものすべてに効く。
- * - **［故障］［破壊］の行**: 効果としては残さず、アウトフィットのフラグを入れる(rules/outfit-status-grant.mjs)。
+ * - **1回だけ行う処理**(rules/once-process.mjs): 効果の行と並べて載せ、処理ごとのボタンで行う(flow/once-process.mjs)。
+ *   行った処理はカードに記し(flags.processRuns)、もう一度押したら、もう一度行うかを尋ねる(押せなくはしない)。
  * - **ターゲット**: 起動時の対象解決(決定表駆動)で確定済みのレティクルが正。通常効果が
  *   無ければターゲットは読まない。
  * - **付与**: 供給元 AE を複製して生成(有効化・flags.grantedFrom で由来を記録)。同一効果
@@ -34,18 +35,18 @@ import { isEnchantment, normalizeEffectKindData } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
 import { currentTargetActors } from "./target-resolution.mjs";
-import { analyzeGrantLanding, itemGrantCandidates, resolveLandingRows, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext, conditionTextMet, grantedEffectIdsFrom, isOutfitItem, isOutfitServiceImmune, parseEffectTargetKey, turnsOutfitStatusOn } from "../data/item/helpers.mjs";
-import { isWetActor, applyConditionMagnitudeMods, applyConditionGrantContext, conditionAbilityChoices, setConditionAbility, getConditionKinds, CONDITION_KINDS } from "../rules/conditions.mjs";
+import { analyzeGrantLanding, itemGrantCandidates, resolveLandingRows, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext, conditionTextMet } from "../data/item/helpers.mjs";
+import { isWetActor, applyConditionMagnitudeMods, applyConditionGrantContext, conditionAbilityChoices, setConditionAbility, CONDITION_KINDS } from "../rules/conditions.mjs";
 import { createEffectBonusEvaluator, evaluateFormulaSync } from "../rules/tnx-formula.mjs";
 import { applyGrantReplacement, replaceConditionMagnitudeFormulas, grantSourceFormulaData, grantSourceItem } from "../rules/grant-replacement.mjs";
 import { targetChoiceDef, applyTargetChoice, choiceOptions } from "../rules/item-choices.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
-import { OUTFIT_STATUS_GRANTS, splitOutfitStatusChanges, outfitStatusTargets, outfitStatusAtEndRows, outfitStatusUpdates,
-    hasWeaponCondition, captureWeaponChoices, captureGrantDataList } from "../rules/outfit-status-grant.mjs";
-import { requestAuthority } from "../core/authority-request.mjs";
-import { ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
+import { hasWeaponCondition, captureWeaponChoices, captureGrantDataList } from "../rules/outfit-status-grant.mjs";
+import { findProcess, processConditionMet, processLabel } from "../rules/once-process.mjs";
+import { attackContextOf, runOnceProcess } from "./once-process.mjs";
+import { ChoiceButtonDialog, confirmDialog } from "../ui/tnx-dialog.mjs";
 import { drawsOnGrant, applyDrawnCard } from "../rules/drawn-card.mjs";
 import { drawCardWithJoker } from "./condition-resolution.mjs";
 import { entryAppliesTo } from "../rules/linked-grants.mjs";
@@ -153,8 +154,16 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
             const host = (!ref.itemId || ref.itemId === parentItem?.id)
                 ? parentItem
                 : actor?.items?.get(ref.itemId);
+            const vsWet = host?.type === "styleSkill" && host.system?.noEffectVsWet === true ? { noEffectVsWet: true } : {};
             const eff = host?.effects?.get(ref.effectId);
-            if (!eff) continue;
+            if (!eff) {
+                // 1回だけ行う処理。スートの変更は宣言したとき、そのダメージの増減はダメージのカードで行うため、ここには載せない
+                const process = findProcess(host, ref.effectId);
+                if (!process || process.kind === "suit" || process.kind === "damageModify") continue;
+                out.push({ name: host.name, process: { ...process, hostUuid: host.uuid },
+                    grantTarget: process.target === "self" ? "self" : "target", timing, ...vsWet });
+                continue;
+            }
             const data = buildGrantedEffectData(eff);
             // 神業由来の印: 用途の親が神業なら付与コピーに刻む(供給元が組み合わせ側でも
             // 「神業の用途から生じた効果」であることに変わりない)。読み手は治療・
@@ -166,7 +175,7 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
                 grantTarget: eff.flags?.[SYSTEM_ID]?.grantTarget === "self" ? "self" : "target",
                 timing,
                 // 技能の「ウェットの対象には効果がない」: その技能のエフェクトだけをウェットの対象へ付与しない
-                ...(host?.type === "styleSkill" && host.system?.noEffectVsWet === true ? { noEffectVsWet: true } : {}),
+                ...vsWet,
                 ...(isEnchantment(data) ? { enchantment: {
                     mode: eff.flags?.[SYSTEM_ID]?.applyToParent === true ? "parent"
                         : (eff.flags?.[SYSTEM_ID]?.applyToSelf === true
@@ -278,7 +287,6 @@ export async function createOrRefreshGrant(doc, data, { match = null } = {}) {
         data.flags[SYSTEM_ID].grantInstanceId = globalThis.foundry?.utils?.randomID?.() ?? globalThis.crypto.randomUUID();
     }
     const f = data.flags?.[SYSTEM_ID] ?? {};
-    await dispelOnGrant(doc, f);
     if ((f.grantedFrom || f.effectId) && f.stackable !== true) {
         const existing = doc.effects?.find(e => (f.grantedFrom
             ? e.flags?.[SYSTEM_ID]?.grantedFrom === f.grantedFrom
@@ -289,16 +297,6 @@ export async function createOrRefreshGrant(doc, data, { match = null } = {}) {
         }
     }
     await doc.createEmbeddedDocuments("ActiveEffect", [foundry.utils.deepClone(data)]);
-}
-
-/**
- * 付ける効果に「付けたときに解除する効果」(flags.dispelEffectsFrom＝技能・アイテムの識別キー)があれば、
- * 付け先のキャラクターに付いている、その技能・アイテムで付いた効果を消す(デビルメイクライ「効果中の《血脈》を解除する」)。
- */
-async function dispelOnGrant(doc, f) {
-    if (!f?.dispelEffectsFrom || doc?.documentName !== "Actor") return;
-    const ids = grantedEffectIdsFrom(doc, f.dispelEffectsFrom);
-    if (ids.length) await doc.deleteEmbeddedDocuments("ActiveEffect", ids);
 }
 
 /**
@@ -315,7 +313,8 @@ export async function grantUsageEffect(targetActor, entry, replacement = {}) {
     const formulaData = grantSourceFormulaData(entry.data, { sourceActor: source, result: replacement.result ?? null });
     // 判定のカードで決めるBS(大音声)・ダメージを治療するまで回復しないBS(凶刃)の値も、付けるときに入れる
     let withMagnitude = applyConditionGrantContext(replaceConditionMagnitudeFormulas(entry.data, (f) => evaluateFormulaSync(f, formulaData)),
-        { result: replacement.result ?? null, damageMessageId: replacement.damageMessageId ?? null });
+        { result: replacement.result ?? null, damageMessageId: replacement.damageMessageId ?? null,
+            granterUuid: source && source.uuid !== targetActor?.uuid ? source.uuid : null });
     // 付ける状態の強度に、使用者の「与える」と付与先の「受ける」加算を足す。修正の行の条件は、付けた攻撃の武器と
     // 付けた元の効果がスタイル技能のものかで読む(Lポイズン)
     const sourceItem = grantSourceItem(entry.data);
@@ -364,19 +363,8 @@ export async function grantUsageEffect(targetActor, entry, replacement = {}) {
     }
     const self = entry.self === true || entry.grantTarget === "self";
     const landingContext = { sourceItem, usedIds: magnitudeContext.weaponIds };
-    // ［故障］［破壊］の行は、効果としては残さず、アウトフィットのフラグを入れる。効果が終わるときの行は、
-    // 決まったアウトフィットを id で指す行にして、キャラクターに付ける効果に残す
-    let endRows = [];
-    const { marks, rest } = splitOutfitStatusChanges(changesOf(entry.data));
-    if (marks.length) {
-        const marked = await markOutfitStatus(targetActor, marks, { name: entry.name, self, context: landingContext });
-        if (!marked) return "cancel";
-        endRows = marked;
-        if (!rest.length && !endRows.length && !getConditionKinds(entry.data).length) return true;
-        entry = { ...entry, data: withChanges(entry.data, rest) };
-    }
     // 自分に付ける効果の行の、攻撃に使った武器・元のオプションの準備先などの条件は、付けるときに決めておく
-    if (self) entry = { ...entry, data: withChanges(entry.data, resolveLandingRows(rest, targetActor?.items, landingContext)) };
+    if (self) entry = { ...entry, data: withChanges(entry.data, resolveLandingRows(changesOf(entry.data), targetActor?.items, landingContext)) };
     // 着地は**付与先の所持アイテムの種別**で決まる: 技能・神業だけを狙うペイロードは
     // アクターへ着地し、遠隔適用で実効値に届く(付与先を選ばせない・持続の失効掃引にも乗る)
     const changes = changesOf(entry.data);
@@ -392,8 +380,6 @@ export async function grantUsageEffect(targetActor, entry, replacement = {}) {
         const data = applyGrantReplacement(foundry.utils.deepClone(entry.data),
             { ...replacement, targetActor, targetBearer: item });
         await createOrRefreshGrant(item, withChanges(data, rewriteGrantChangesForItem(changesOf(data))));
-        // 効果が終わるときに［故障］［破壊］にする行は、キャラクターの側に残す
-        if (endRows.length) await createOrRefreshGrant(targetActor, withChanges(entry.data, endRows));
         // 成功報告の通知は出さない(不成立の警告のみ残す)
         return true;
     }
@@ -411,7 +397,7 @@ export async function grantUsageEffect(targetActor, entry, replacement = {}) {
         }
         return true;
     }
-    await createOrRefreshGrant(targetActor, applyGrantReplacement(withChanges(entry.data, [...changes, ...endRows]), { ...replacement, targetActor }));
+    await createOrRefreshGrant(targetActor, applyGrantReplacement(entry.data, { ...replacement, targetActor }));
     return true;
 }
 
@@ -449,58 +435,6 @@ async function pickMultiple(title, choices) {
 }
 
 /**
- * 効果の［故障］／［破壊］の行に当てはまるアウトフィットを決めて、フラグを入れる。自分に付ける効果の分類・識別キーの行は
- * 当てはまるものすべて。相手に付けるときと、素のキーの行は、付ける人が当てはまるものから複数選ぶ。
- * すべて決まってから書き換える(途中でやめたら何も書き換えない)。
- * @param {Actor} actor 付ける先
- * @param {Array<{kind:string, atEnd:boolean, parsed:object}>} marks
- * @param {{name:string, self:boolean, context:object}} options
- * @returns {Promise<Array<object>|null>} 効果が終わるときの行(キャラクターに付ける効果に残す)。やめたら null
- */
-async function markOutfitStatus(actor, marks, { name, self, context }) {
-    const now = [];
-    const endRows = [];
-    for (const [kind, { label }] of Object.entries(OUTFIT_STATUS_GRANTS)) {
-        for (const atEnd of [false, true]) {
-            const rows = marks.filter(m => m.kind === kind && m.atEnd === atEnd);
-            if (!rows.length) continue;
-            const candidates = outfitStatusTargets(actor?.items, rows, context);
-            if (!candidates.length) {
-                ui.notifications.warn(`「${name}」で${label}にするアウトフィットが「${actor?.name ?? ""}」にありません。`);
-                continue;
-            }
-            const ids = self && !rows.some(m => m.parsed.scope === "self") ? candidates.map(i => i.id)
-                : await pickMultiple(`「${name}」で${atEnd ? "効果が終わるときに" : ""}${label}にするアウトフィット（${actor.name}）`,
-                    candidates.map(i => ({ id: i.id, name: i.name })));
-            if (ids === null) return null;
-            if (atEnd) endRows.push(...outfitStatusAtEndRows(kind, ids));
-            else if (ids.length) now.push({ targetUuid: actor.uuid, kind, itemIds: ids });
-        }
-    }
-    for (const data of now) {
-        if (game.user.isGM || actor.isOwner) { await applyDelegatedOutfitStatus(data); continue; }
-        // 相手を書き換える権限が無ければ、神業の破壊と同じく RL に代行させる
-        try { await requestAuthority("outfitStatus", data, applyDelegatedOutfitStatus); }
-        catch (error) { ui.notifications.warn(`適用を依頼できませんでした（${error?.message ?? error}）。`); }
-    }
-    return endRows;
-}
-
-/**
- * アウトフィットを［故障］／［破壊］にする書き込み(RL の代行の受け口を兼ねる)。
- * 誰でも「効果を適用」を押せるため、要求者の所有権は問わない(神業の破壊と同じ)。
- * @param {{targetUuid:string, kind:string, itemIds:string[]}} data
- */
-export async function applyDelegatedOutfitStatus(data, _user) {
-    const resolved = await fromUuid(data?.targetUuid).catch(() => null);
-    const actor = resolved?.actor ?? resolved;
-    if (!actor?.items) throw new Error("相手が見つかりません。");
-    const allowed = new Set([...actor.items].filter(i => isOutfitItem(i) && !isOutfitServiceImmune(i.system)).map(i => i.id));
-    const updates = outfitStatusUpdates(data.kind, (data.itemIds ?? []).filter(id => allowed.has(id)));
-    if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
-}
-
-/**
  * 効果の適用先を攻撃・対決判定のカードの対象リストから解決する。
  * チェックの付いた対象のみ(targetIncludedOf)。**カバー宣言済みの対象はカバーした側へ付け替える**
  * (「カバー時は効果もダメージもカバー側」裁定)。カバーした側が自分も対象なら1件に畳む。
@@ -534,15 +468,13 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
         const resolved = await fromUuid(ref.uuid).catch(() => null);
         const actor = resolved?.actor ?? resolved;
         if (!actor?.createEmbeddedDocuments) continue;
-        // 相手を操作できなくても、アウトフィットを［故障］［破壊］にするだけの効果は RL に代行させて付ける
-        const list = game.user.isGM || actor.isOwner ? entries : entries.filter(e => onlyMarksOutfits(e.data));
-        if (list.length < entries.length) denied.push(actor.name ?? ref.name);
+        if (!game.user.isGM && !actor.isOwner) { denied.push(actor.name ?? ref.name); continue; }
         const replacement = { sourceActor, result: grantCheckResult(message, ref.uuid),
             // ダメージのカードから付けたとき、そのカード(凶刃「ダメージを治療するまで回復しない」)
             damageMessageId: message?.getFlag?.(SYSTEM_ID, "damageRoll") ? message.id : null,
             // 付けたカードの攻撃の記録(BSの強度への修正の条件 weapon.*)
             record: message?.getFlag?.(SYSTEM_ID, "attackCheck") ?? message?.getFlag?.(SYSTEM_ID, "damageRoll") ?? null };
-        for (const e of list) {
+        for (const e of entries) {
             // 付ける相手を絞った行(連動して付ける効果の対象の条件。メイクバディ「他人を対象にした」)
             if (!entryAppliesTo(e, ref.uuid)) continue;
             if (await grantUsageEffect(actor, e, replacement) === "cancel") cancelled = true;
@@ -552,12 +484,6 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
         ui.notifications.warn(`${denied.map(n => `「${n}」`).join("・")}への効果付与は対象の操作者（か RL）が行います。`);
     }
     return { cancelled };
-}
-
-/** アウトフィットを今［故障］／［破壊］にする行だけの効果か(付ける先に効果を作らない)。 */
-function onlyMarksOutfits(data) {
-    const { marks, rest } = splitOutfitStatusChanges(changesOf(data));
-    return marks.length > 0 && !rest.length && marks.every(m => !m.atEnd) && !getConditionKinds(data).length;
 }
 
 /**
@@ -608,7 +534,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
     return {
         // timing を必ず載せる(落とすと splitEffectsByTiming が全てダメージ時と
         // 見なし、命中時効果がダメージ適用時に付与される)。self=代償効果の印
-        effects: entries.map(e => ({ name: e.name, data: e.data, timing: e.timing,
+        effects: entries.map(e => ({ name: e.name, ...(e.process ? { process: e.process } : { data: e.data }), timing: e.timing,
             ...(e.enchantment ? { enchantment: e.enchantment } : {}),
             ...(e.noEffectVsWet ? { noEffectVsWet: true } : {}),
             ...(e.grantTarget === "self" ? { self: true } : {}) })),
@@ -637,7 +563,7 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
  */
 function usageEffectTrayContext(message) {
     const payload = message.getFlag(SYSTEM_ID, "usageEffects");
-    if (!(payload?.effects ?? []).some(e => e?.data)) return null;
+    if (!(payload?.effects ?? []).some(isTrayEntry)) return null;
     // 打ち消された効果(神業《チャイ》《平和》)はトレイごと消える(データには negatedBy が残る)
     if (payload.negatedBy) return null;
 
@@ -669,19 +595,17 @@ function usageEffectTrayContext(message) {
     }
     // 付ける条件(flags.grantConditions)を攻撃の記録で見て、合わない効果は出さない・付けない(〈雷電〉＝“生身”の攻撃だけ)
     const record = damageF ?? attackF;
-    // 武器の分類の条件(weapon.cat.*。核酸毒＝生体装備)は攻撃した人の持ち物で読む
     if (record) {
-        let attacker = null;
-        try { attacker = record.attackerUuid ? globalThis.fromUuidSync?.(record.attackerUuid, { strict: false }) ?? null : null; } catch { attacker = null; }
-        attacker = attacker?.actor ?? attacker;
-        entries = entries.filter(e => !e?.data || grantConditionsMet(e.data, { ...attackRecordContext(record), attacker }));
+        const context = attackContextOf(record);
+        entries = entries.filter(e => e?.process ? processConditionMet(e.process, context) : grantConditionsMet(e?.data, context));
     }
-    if (!entries.some(e => e?.data)) return null;
+    entries = entries.filter(isTrayEntry);
+    if (!entries.length) return null;
     // 「ウェットの対象には効果がない」(noEffectVsWet): ウェットの対象行に印を付ける
     // (トレイでグレーアウト+注記・適用からも除外。判定時点でなく描画/押下時点の状態で判定)。
     // 技能の同名の設定はその技能の効果だけに効く: 付与する効果がすべてそうなら行ごと外し、
     // 一部なら行は残して、その効果だけをウェットの対象へ付与しない(wet の印)
-    const targetEntries = entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
+    const targetEntries = entries.filter(e => !isEnchantment(e.data) && e.self !== true);
     const allGated = payload.noEffectVsWet === true
         || (targetEntries.length > 0 && targetEntries.every(e => e.noEffectVsWet === true));
     const anyGated = allGated || entries.some(e => e?.noEffectVsWet === true);
@@ -699,8 +623,15 @@ function usageEffectTrayContext(message) {
         anyGated,
         hasTargetRows,
         sourceActorUuid: payload.sourceActorUuid ?? null,
+        record: record ?? null,
     };
 }
+
+/** カードの効果の欄に出す行か(効果のデータか、1回だけ行う処理を持つ)。 */
+const isTrayEntry = e => !!(e?.data || e?.process);
+
+/** 行った処理をカードに記すときの名前(同じ処理でも、持っているアイテムが違えば別)。 */
+const processKey = ({ process }) => `${String(process.hostUuid ?? "").split(".").pop()}_${process._id}`;
 
 /**
  * 対象行の uuid がウェットのアクターを指すか(同期解決・解決不能は false=ゲートしない)。
@@ -748,7 +679,9 @@ export async function renderUsageEffectButton(message, html) {
                     wetBlocked: e.noEffectVsWet === true && !ctx.allGated && ctx.refs.some(r => r.wet) })),
             hasEnchantmentDrop: ctx.entries.some(e => e.enchantment?.mode === "drop"),
             enchantmentTargetName: message.getFlag(SYSTEM_ID, "enchantmentTarget")?.name ?? "",
-            hasApplyButton: ctx.entries.some(e => !isEnchantment(e.data) || e.enchantment?.mode !== "drop"),
+            hasApplyButton: ctx.entries.some(e => e.data && (!isEnchantment(e.data) || e.enchantment?.mode !== "drop")),
+            processes: ctx.entries.filter(e => e.process).map(e => ({ key: processKey(e), label: `${e.name}：${processLabel(e.process)}`,
+                done: message.getFlag(SYSTEM_ID, "processRuns")?.[processKey(e)] === true })),
         });
     const drop = block.querySelector('[data-drop-area="enchantment"]');
     drop?.addEventListener("dragover", event => event.preventDefault());
@@ -772,6 +705,9 @@ export async function renderUsageEffectButton(message, html) {
         });
     block.querySelector('[data-action="trayApply"]')
         ?.addEventListener("click", () => applyUsageEffectsFromTray(message, block));
+    for (const button of block.querySelectorAll('[data-action="trayProcess"]')) {
+        button.addEventListener("click", () => runProcessFromTray(message, block, button.dataset.key));
+    }
     // 判定・宣言の対象のチェック: 変えた値を対象の included に保存する
     if (ctx.mode === "persist") {
         for (const box of block.querySelectorAll(".tnx-effect-target-row input[data-index]")) {
@@ -805,27 +741,11 @@ async function applyUsageEffectsFromTray(message, block) {
     if (!ctx) return;
     const targetEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
     const selfEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self === true);
-    // 対象の行が無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する
-    let refs = ctx.refs;
-    let picked = null;
-    if (!ctx.hasTargetRows && targetEntries.length) {
-        refs = currentTargetActors().map(a => {
-            const wet = ctx.anyGated && isWetTargetRef(a.uuid);
-            return { uuid: a.uuid, name: a.name, ...(wet ? { wet: true } : {}), ...(wet && ctx.allGated ? { wetBlocked: true } : {}) };
-        });
-        if (!refs.length) { ui.notifications.warn("ターゲットしているキャラクターがいません。"); return; }
-        picked = refs.map(r => ({ uuid: r.uuid, name: r.name }));
-    }
-    // ウェット無効(noEffectVsWet)の対象行はチェック不能だが、押下時点の状態でも除外する(二重ガード)
-    const blocked = new Set(refs.filter(r => r.wetBlocked).map(r => r.uuid));
-    // 攻撃・対決判定のカードは対象の行のチェック(カードに保存済み)、それ以外はこの欄のチェック
-    const checked = (picked ?? (ctx.mode === "fixed" ? ctx.refs.map(r => ({ uuid: r.uuid, name: r.name }))
-        : [...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => ({ uuid: cb.dataset.uuid, name: cb.dataset.name }))))
-        .filter(r => !blocked.has(r.uuid));
+    const picked = checkedTrayRefs(ctx, block, { needed: targetEntries.length > 0 });
+    if (!picked) return;
     // 技能の「ウェットの対象には効果がない」: ウェットの対象へはその技能の効果を付与しない
-    const wetRefs = new Set(refs.filter(r => r.wet).map(r => r.uuid));
-    const dryChecked = checked.filter(r => !wetRefs.has(r.uuid));
-    const wetChecked = checked.filter(r => wetRefs.has(r.uuid));
+    const dryChecked = picked.filter(r => !r.wet);
+    const wetChecked = picked.filter(r => r.wet);
     const wetEntries = targetEntries.filter(e => e.noEffectVsWet !== true);
 
     let cancelled = false;
@@ -846,6 +766,61 @@ async function applyUsageEffectsFromTray(message, block) {
     if (!cancelled) block.classList.add("collapsed");
 }
 
+/**
+ * 押した時点の適用先(チェックの付いた対象の行)。攻撃・対決判定のカードは対象の行のチェック(カードに保存済み)、
+ * それ以外はこの欄のチェックを読む。対象の行が無いカードは、押した人がターゲットしているキャラクター。
+ * ウェット無効(noEffectVsWet)の行はチェック不能だが、押下時点の状態でも外す(二重ガード)。
+ * @param {object} ctx {@link usageEffectTrayContext}
+ * @param {HTMLElement} block
+ * @param {{needed:boolean}} options needed=対象に働く行がある(ターゲットもいなければ知らせてやめる)
+ * @returns {?Array<{uuid:string, name:string, wet:boolean}>} やめるなら null
+ */
+function checkedTrayRefs(ctx, block, { needed }) {
+    let refs = ctx.refs;
+    let uuids = null;
+    if (!ctx.hasTargetRows && needed) {
+        refs = currentTargetActors().map(a => {
+            const wet = ctx.anyGated && isWetTargetRef(a.uuid);
+            return { uuid: a.uuid, name: a.name, ...(wet ? { wet: true } : {}), ...(wet && ctx.allGated ? { wetBlocked: true } : {}) };
+        });
+        if (!refs.length) { ui.notifications.warn("ターゲットしているキャラクターがいません。"); return null; }
+    } else if (ctx.mode !== "fixed") {
+        uuids = [...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => cb.dataset.uuid);
+    }
+    return refs.filter(r => !r.wetBlocked && (!uuids || uuids.includes(r.uuid)))
+        .map(r => ({ uuid: r.uuid, name: r.name, wet: r.wet === true }));
+}
+
+/** 1回だけ行う処理を行い、行ったことをカードに記す。すでに行っていれば、もう一度行うかを尋ねる。 */
+async function runProcessFromTray(message, block, key) {
+    const ctx = usageEffectTrayContext(message);
+    const entry = ctx?.entries.find(e => e.process && processKey(e) === key);
+    if (!entry) return;
+    const label = processLabel(entry.process);
+    if (message.getFlag(SYSTEM_ID, "processRuns")?.[key] === true && !await confirmDialog({
+        title: entry.name,
+        content: `<p>「${foundry.utils.escapeHTML(label)}」は、このカードですでに行いました。もう一度行いますか？</p>`,
+        yes: "もう一度行う", no: "やめる",
+    })) return;
+    const sourceDoc = ctx.sourceActorUuid ? await fromUuid(ctx.sourceActorUuid).catch(() => null) : null;
+    const sourceActor = sourceDoc?.actor ?? sourceDoc;
+    const self = entry.self === true;
+    const picked = self ? [] : checkedTrayRefs(ctx, block, { needed: true });
+    if (!picked) return;
+    const refs = self ? (sourceActor ? [{ uuid: sourceActor.uuid, name: sourceActor.name }] : [])
+        : picked.filter(r => !(r.wet && entry.noEffectVsWet === true) && entryAppliesTo(entry, r.uuid));
+    const damageRoll = message.getFlag(SYSTEM_ID, "damageRoll") ?? null;
+    // damage-flow はこのファイルを読み込むため、使うときに読み込む(読み込みの循環を避ける)
+    const dealt = damageRoll ? (await import("./damage-flow.mjs")).dealtDamageOf : null;
+    const done = await runOnceProcess(entry, {
+        refs, sourceActor,
+        resultFor: uuid => grantCheckResult(message, uuid),
+        damageFor: uuid => dealt ? dealt(damageRoll, self ? null : uuid) : 0,
+        weaponIds: attackRecordContext(ctx.record).weaponIds,
+    });
+    if (done) await TnxSocketHandler.applyMessagePatch(message, { [`flags.${SYSTEM_ID}.processRuns.${key}`]: true });
+}
+
 /** 付与操作を同一GMへ集約し、複数クライアントからの二重付与を防ぐ。 */
 async function requestEnchantmentGrant(message, targetUuid) {
     const gm = game.users.activeGM;
@@ -854,17 +829,6 @@ async function requestEnchantmentGrant(message, targetUuid) {
         return true;
     }
     return applyEnchantmentGrant(message.id, targetUuid, game.user.id);
-}
-
-/** アウトフィットに付ける効果の［故障］／［破壊］の行で、付けるアウトフィットのフラグを入れる。 */
-async function markEnchantedOutfit(item, marks, entry) {
-    for (const [kind, { label }] of Object.entries(OUTFIT_STATUS_GRANTS)) {
-        const rows = marks.filter(m => m.kind === kind);
-        if (!rows.length) continue;
-        if (outfitStatusTargets([item], rows, { sourceItem: grantSourceItem(entry.data) }).length) {
-            await item.parent.updateEmbeddedDocuments("Item", outfitStatusUpdates(kind, [item.id]));
-        } else ui.notifications.warn(`「${entry.name}」では「${item.name}」を${label}にできません。`);
-    }
 }
 
 /** クライアントが渡した効果データを使わず、保存済みの用途カードから付与内容を解決する。 */
@@ -922,12 +886,7 @@ export async function applyEnchantmentGrant(messageId, targetUuid, userId) {
             const grantKey = `${message.uuid}:${identity}`;
             if (item.effects.some(e => e.flags?.[SYSTEM_ID]?.usageGrantKey === grantKey)) continue;
             data.flags[SYSTEM_ID].usageGrantKey = grantKey;
-            // ［故障］［破壊］のオンの行は、効果としては残さず、付けるアウトフィットのフラグを入れる
-            const rows = changesOf(data);
-            await markEnchantedOutfit(item, splitOutfitStatusChanges(rows).marks.filter(m => !m.atEnd), entry);
-            const left = rows.filter(c => !turnsOutfitStatusOn(parseEffectTargetKey(c?.key)?.path, c?.value));
-            if (rows.length && !left.length) continue;
-            await createOrRefreshGrant(item, withChanges(data, left));
+            await createOrRefreshGrant(item, data);
         }
         return true;
     });

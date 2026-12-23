@@ -104,16 +104,9 @@ describe("UsageTemplate.defineSchema()", () => {
       expect(Object.keys(entryFields.skillRefs.element.fields)).toEqual(["itemId"]);
     });
 
-    it("回復範囲の設定フィールド群が存在する（旧 recovery フラグは持たず治療タイプで表す）", () => {
-      expect(entryFields).not.toHaveProperty("recovery");
-      expect(entryFields.recoveryTargets).toBeInstanceOf(MockArrayField);
-      expect(Object.keys(entryFields.recoveryTargets.element.fields)).toEqual(["group", "kind"]);
-      expect(entryFields.recoveryExcludes).toBeInstanceOf(MockArrayField);
-      expect(entryFields.recoveryExcludes.element).toBeInstanceOf(MockStringField);
-      expect(entryFields.recoveryAll.options.initial).toBe(false);
-      expect(entryFields.recoveryCount.options.initial).toBe(1);
-      // 回復専用の目標値式は持たない(発動タブの目標値を使う)
-      expect(entryFields).not.toHaveProperty("recoveryTargetFormula");
+    it("回復・修理の範囲を絞る欄は持たない（何を回復・修理できるかは卓が選ぶ）", () => {
+      for (const key of ["recovery", "recoveryTargets", "recoveryExcludes", "recoveryAll", "recoveryCount", "recoveryEffects",
+        "recoverySceneLimit", "recoveryTargetFormula", "repairableCategories", "destroyableCategories"]) expect(entryFields).not.toHaveProperty(key);
     });
 
     it("スート変更可能（allowSuitChange）は BooleanField で initial false、待ち受け式 grantSuitChange は持たない", () => {

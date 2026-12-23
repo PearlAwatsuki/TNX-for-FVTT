@@ -1,0 +1,164 @@
+/** 「1回だけ行う処理」を、カードのボタンから行う(flow/usage-effects.mjs の効果の欄・flow/once-process.mjs)。 */
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { JSDOM } from "jsdom";
+
+const SYSTEM_ID = "tokyo-nova-axleration";
+foundry.applications.api.HandlebarsApplicationMixin ??= Base => Base;
+foundry.applications.api.ApplicationV2 ??= class {};
+const { renderUsageEffectButton, resolveUsageEffectData } = await import("../../scripts/flow/usage-effects.mjs");
+await import("../../scripts/flow/damage-flow.mjs"); // 式の @damage を読むときに読み込まれるもの
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const outfit = (id, name, system = {}) => ({ id, name, type: "weapon", uuid: `Item.${id}`, documentName: "Item", effects: [],
+    system: { majorCategory: "weapon", minorCategory: "melee", ...system } });
+const makeActor = (id, { items = [], system = {}, isOwner = true } = {}) => ({
+    id, uuid: `Actor.${id}`, name: id, documentName: "Actor", isOwner, effects: [], getRollData: () => ({}),
+    system: { actionRank: { value: 2, inCombat: true }, bounty: 1, bountyBase: 3, ...system },
+    items: Object.assign([...items], { get: (i) => items.find(x => x.id === i) ?? null }),
+    update: vi.fn(async () => {}), updateEmbeddedDocuments: vi.fn(async () => []), createEmbeddedDocuments: vi.fn(async () => []),
+});
+const process = extra => ({ _id: "p", name: "", kind: "outfitStatus", target: "target", status: "malfunction", outfits: "", resource: "ar",
+    formula: "", category: "physical", categories: {}, draws: 0, irreducible: false, condition: "", hostUuid: "Item.w1", ...extra });
+const row = (name, extra, more = {}) => ({ name, timing: "hit", process: process(extra), ...(extra.target === "self" ? { self: true } : {}), ...more });
+
+/** カードを描いて、処理のボタンを押す。picks=一覧で選ぶ id(null=やめる)、confirm=もう一度行うか */
+async function press({ rows, targets = [], source, others = [], flags = {}, picks = [], confirm = true, isGM = true }) {
+    const d = new JSDOM('<div class="tnx-card"></div>');
+    const warn = vi.fn();
+    const created = [];
+    const requests = [];
+    const lists = [];
+    const user = { isGM, id: "u", update: async (data) => { requests.push(data); } };
+    vi.stubGlobal("document", d.window.document);
+    vi.stubGlobal("game", { user, users: { activeGM: isGM ? user : { id: "gm" } }, messages: { get: () => null } });
+    vi.stubGlobal("ui", { notifications: { warn, info: vi.fn() } });
+    const docs = [source, ...others, ...[source, ...others].flatMap(a => [...a.items])];
+    vi.stubGlobal("fromUuidSync", (uuid) => docs.find(a => a.uuid === uuid) ?? null);
+    vi.stubGlobal("fromUuid", async (uuid) => docs.find(a => a.uuid === uuid) ?? null);
+    vi.stubGlobal("ChatMessage", { getSpeaker: () => ({}), create: async (data) => { created.push(data); } });
+    foundry.utils.deepClone = structuredClone;
+    foundry.utils.randomID = () => "req";
+    foundry.utils.escapeHTML = (s) => String(s);
+    let buttons = [];
+    foundry.applications.handlebars = { renderTemplate: async (path, data) => {
+        if (!path.endsWith("usage-effect-tray.hbs")) return "";
+        buttons = data.processes;
+        return (data.targets ?? []).map(t => `<label class="tnx-effect-target-row"><input type="checkbox" checked data-uuid="${t.uuid}" data-name="${t.name}"></label>`).join("")
+            + data.processes.map(p => `<button data-action="trayProcess" data-key="${p.key}">${p.label}</button>`).join("");
+    } };
+    const { DialogV2 } = foundry.applications.api;
+    vi.spyOn(DialogV2, "confirm").mockImplementation(async () => confirm);
+    vi.spyOn(DialogV2, "wait").mockImplementation(async (o) => {
+        lists.push({ title: o.window.title, content: o.content });
+        const pick = picks[lists.length - 1];
+        if (pick === null) return false;
+        const element = new JSDOM(`<form>${o.content}</form>`).window.document.querySelector("form");
+        for (const box of element.querySelectorAll("input")) box.checked = pick.includes(box.value);
+        return o.buttons[0].callback(null, null, { element });
+    });
+    const store = { usageEffects: { effects: rows, targets, sourceActorUuid: source.uuid }, ...flags };
+    const message = { id: "m", isAuthor: true, getFlag: (_s, key) => store[key], update: vi.fn(async () => {}) };
+    await renderUsageEffectButton(message, d.window.document.body);
+    const shown = buttons.map(b => ({ label: b.label, done: b.done }));
+    d.window.document.querySelector('[data-action="trayProcess"]')?.click();
+    for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 0));
+    d.window.close();
+    return { shown, warn, created, lists, requests, message };
+}
+const at = a => [{ uuid: a.uuid, name: a.name }];
+
+describe("カードから「1回だけ行う処理」を行う", () => {
+    it("用途の一覧にある処理を、効果とは別の行としてカードに載せる(スートの変更・そのダメージの増減は載せない)", () => {
+        const host = { id: "k", name: "急所攻撃", type: "styleSkill", uuid: "Item.k", effects: new Map(), system: { processes: [
+            process({ _id: "a", kind: "resource", formula: "-1" }), process({ _id: "b", kind: "suit" }), process({ _id: "c", kind: "damageModify" })] } };
+        const refs = ["a", "b", "c"].map(effectId => ({ itemId: "", effectId }));
+        const out = resolveUsageEffectData(null, host, { effects: [], damageEffects: refs });
+        expect(out).toHaveLength(1);
+        expect(out[0]).toMatchObject({ name: "急所攻撃", timing: "damage", grantTarget: "target", process: { _id: "a", hostUuid: "Item.k" } });
+    });
+
+    it("相手のアウトフィットを一覧から選んで［故障］にし、行ったことをカードに記す(〈斬裁剣〉)", async () => {
+        const source = makeActor("me");
+        const foe = makeActor("foe", { items: [outfit("w1", "刀"), outfit("w2", "銃")] });
+        const r = await press({ source, others: [foe], targets: at(foe), rows: [row("斬裁剣", {})], picks: [["w2"]] });
+        expect(r.shown).toEqual([{ label: "斬裁剣：対象のアウトフィットを［故障］にする", done: false }]);
+        expect(r.lists[0].title).toBe("「斬裁剣」で［故障］にするアウトフィット（foe）");
+        expect(foe.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w2", "system.isMalfunction": true }]);
+        expect(r.message.update).toHaveBeenCalledWith({ [`flags.${SYSTEM_ID}.processRuns.w1_p`]: true });
+    });
+
+    it("選ぶのをやめたら何も書き換えず、行ったことにもしない", async () => {
+        const source = makeActor("me");
+        const foe = makeActor("foe", { items: [outfit("w1", "刀")] });
+        const r = await press({ source, others: [foe], targets: at(foe), rows: [row("斬裁剣", {})], picks: [null] });
+        expect(r.lists).toHaveLength(1);
+        expect(foe.updateEmbeddedDocuments).not.toHaveBeenCalled();
+        expect(r.message.update).not.toHaveBeenCalled();
+    });
+
+    it("攻撃に使った武器は選ばせずに［故障］にする(〈粉砕剣〉)", async () => {
+        const source = makeActor("me", { items: [outfit("w1", "刀"), outfit("w2", "銃")] });
+        const r = await press({ source, rows: [row("粉砕剣", { target: "self", outfits: "weapon" })], flags: { attackCheck: { attackWeaponIds: ["w1"] } } });
+        expect(r.lists).toEqual([]);
+        expect(source.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "w1", "system.isMalfunction": true }]);
+    });
+
+    it("対象の【AR】を減らす(〈急所攻撃〉)。操作できない相手は RL に頼む", async () => {
+        const source = makeActor("me");
+        const foe = makeActor("foe");
+        await press({ source, others: [foe], targets: at(foe), rows: [row("急所攻撃", { kind: "resource", formula: "-1" })] });
+        expect(foe.update).toHaveBeenCalledWith({ "system.actionRank.value": 1 });
+        const other = makeActor("other", { isOwner: false });
+        const r = await press({ source, others: [other], targets: at(other), isGM: false, rows: [row("急所攻撃", { kind: "resource", formula: "-1" })] });
+        expect(other.update).not.toHaveBeenCalled();
+        expect(Object.values(r.requests[0])[0]).toMatchObject({ gm: "gm", kind: "processResource" });
+    });
+
+    it("カット進行中でない相手の【AR】は変えられないと知らせる", async () => {
+        const source = makeActor("me");
+        const foe = makeActor("foe", { system: { actionRank: { value: 0, inCombat: false } } });
+        const r = await press({ source, others: [foe], targets: at(foe), rows: [row("急所攻撃", { kind: "resource", formula: "-1" })] });
+        expect(r.warn).toHaveBeenCalledWith("「foe」はカット進行中でないため、【AR】がありません。");
+        expect(r.message.update).not.toHaveBeenCalled();
+    });
+
+    it("与えたダメージに等しい報酬点を得る(〈営業〉。最大20)", async () => {
+        const source = makeActor("me");
+        const foe = makeActor("foe");
+        const applied = final => ({ damageRoll: { category: "social", targets: at(foe), applicationRows: { 0: { status: "done", result: { final } } } } });
+        const rows = [row("営業", { kind: "resource", resource: "bounty", target: "self", formula: "min(20, @damage)" }, { timing: "damage" })];
+        vi.stubGlobal("Roll", class { // Foundry の式の計算の代わり(@damage と min だけ)
+            constructor(f, data) { this.f = f.replace(/@damage/g, data.damage); this.isDeterministic = true; }
+            evaluateSync() { this.total = Function("min", `return ${this.f}`)(Math.min); return this; }
+        });
+        await press({ source, others: [foe], rows, flags: applied(8) });
+        expect(source.update).toHaveBeenCalledWith({ "system.bounty": 9 });
+    });
+
+    it("自分にダメージを与えるカードを出す。軽減、減少できないダメージなら、その印を付ける(〈カミカゼ〉)", async () => {
+        const source = makeActor("me");
+        const r = await press({ source, rows: [row("カミカゼ", { kind: "damage", target: "self", formula: "7", irreducible: true })] });
+        expect(r.created).toHaveLength(1);
+        expect(r.created[0].flags[SYSTEM_ID].damageRoll).toMatchObject({ category: "physical", damageType: "X", rlGrant: { value: 7 },
+            noReduction: { by: "カミカゼ" }, targets: [{ uuid: "Actor.me", name: "me" }] });
+    });
+
+    it("このカードですでに行った処理は、もう一度行うかを尋ねる(押せなくはしない)", async () => {
+        const make = () => [makeActor("me"), makeActor("foe")];
+        const rows = [row("急所攻撃", { kind: "resource", formula: "-1" })];
+        let [source, foe] = make();
+        const r = await press({ source, others: [foe], targets: at(foe), rows, flags: { processRuns: { w1_p: true } }, confirm: false });
+        expect(r.shown[0].done).toBe(true);
+        expect(foe.update).not.toHaveBeenCalled();
+        [source, foe] = make();
+        await press({ source, others: [foe], targets: at(foe), rows, flags: { processRuns: { w1_p: true } }, confirm: true });
+        expect(foe.update).toHaveBeenCalled();
+    });
+
+    it("攻撃の条件に合わない処理は出さない", async () => {
+        const source = makeActor("me", { items: [outfit("w1", "刀")] });
+        const rows = [row("重破撃", { target: "self", outfits: "weapon", condition: "weapon.flesh==1" })];
+        const r = await press({ source, rows, flags: { attackCheck: { attackWeaponIds: ["w1"] } } });
+        expect(r.shown).toEqual([]);
+    });
+});

@@ -1,5 +1,5 @@
 /**
- * @fileoverview 直前の判定のカードのスートを変える宣言(「適用される効果」が check.suitChange.previous の行を持つ用途)。
+ * @fileoverview 1回だけ行う処理「直前の判定のカードのスートを変える」を行う宣言。
  *
  * フォーリングスター「判定の直後に使用することで、判定したカードを任意のスートに変更する。1アクトに1回使用可能」。
  * 宣言すると、使った人が最後に行った判定の結果カードを探し、選んだスートで出し直す。カードの数字は出したカードのまま
@@ -13,7 +13,6 @@ import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } from "./usage-consumption.mjs";
 import { ListSelectionDialog } from "../ui/tnx-dialog.mjs";
-import { changesPreviousSuit } from "../rules/suit-change.mjs";
 
 const SUIT_LABELS = Object.freeze({
     spade: "♠ スペード（理性）",
@@ -87,16 +86,6 @@ async function chooseSuit(card) {
     });
 }
 
-/**
- * 用途の「適用される効果」から、直前の判定のスートを変える効果を除いたもの(出し直しで済んでいる)。
- * @param {?{effects:Array<object>}} payload
- * @returns {?object} 残らなければ null
- */
-export function withoutSuitChange(payload) {
-    const effects = (payload?.effects ?? []).filter(e => !changesPreviousSuit(e?.data?.system?.changes ?? e?.data?.changes));
-    return effects.length ? { ...payload, effects } : null;
-}
-
 async function defaultDeps() {
     // 判定の流れはこのファイルを読み込む(出し直しの判定で使う)ので、循環しないよう使うときに読む
     const { TnxCheckFlow } = await import("./tnx-check-flow.mjs");
@@ -108,7 +97,7 @@ async function defaultDeps() {
         applyConsumption: applyConsumptionPlan,
         notice: (reason) => TnxCheckFlow.noticeBlocked(reason),
         replayWithSuit: (message, suit) => TnxCheckFlow.replayWithSuit(message, suit),
-        otherEffects: async (actor, item, usage) => withoutSuitChange(await prepareUsageEffectPayload(actor, item, usage)),
+        otherEffects: prepareUsageEffectPayload,
     };
 }
 

@@ -17,7 +17,6 @@ import { isActorInStartedCombat } from "../data/helpers.mjs";
 import { registerOutfitPreparationHooks } from "./outfit-preparation.mjs";
 import { conditionNeedsDraw, postDrawPrompt, postControlNegatePrompt, promptWoundSkillSelection, promptEffectSkillBlock } from "../flow/condition-resolution.mjs";
 import { applyAsOtherEffectCopy } from "../flow/miracle-flow.mjs";
-import { storedActionRank } from "../rules/combat-progression.mjs";
 
 // アイテム狙いの AE の物理転送+片方向同期(後から元の効果を更新しても反映させる)。**供給元が正**:
 // - 効果の作成/更新時・アイテムの追加/装着系更新時に、**自動適用(transfer)オン**の効果の
@@ -153,7 +152,7 @@ async function applyWoundActionRank(actor, effect, kinds) {
         const live = new Set(Array.from(actor.effects, sourceKey));
         const patch = { [`flags.${SYSTEM_ID}.woundActionRanks`]: [...prior.filter(id => live.has(id)), source] };
         if (combat && game.combat === combat && combat.round === round && isActorInStartedCombat(actor) && losses.length) {
-            let current = storedActionRank(actor); // 効果を引く前の AR から減らす
+            let current = actor.system.actionRank.value;
             for (const { def } of losses) current = def.actionRankLoss === "all" ? 0 : Math.max(0, current - def.actionRankLoss);
             patch["system.actionRank.value"] = current;
         }

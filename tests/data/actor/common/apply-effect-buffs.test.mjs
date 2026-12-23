@@ -106,6 +106,14 @@ describe("_applyEffectBuffs 実行検証（アイテム AE）", () => {
     runBuffs([weapon]);
     expect(weapon.system.attack.damageTypeTotal).toBe("S");
   });
+  it("射程のように選択肢で決まる欄は、数の計算に通さない(値は構造属性の処理が入れる)", () => {
+    const effect = effectMock({ changes: [{ key: "system.range.max", mode: 5, value: "short" }] });
+    const weapon = weaponMock([effect]);
+    weapon.system.range = { min: "close", max: "short" };
+    runBuffs([weapon]);
+    expect(weapon.system.range).toEqual({ min: "close", max: "short" });
+    expect(effect.apply).not.toHaveBeenCalled();
+  });
   it("system.attack.damageType（上書き・値 S）→ 実効 damageTypeTotal が S になり素値は不変", () => {
     const weapon = weaponMock([effectMock({ changes: [
       { key: "system.attack.damageType", mode: 5, value: "S" },
@@ -216,9 +224,9 @@ describe("_applyEffectBuffs 実行検証（アイテム AE）", () => {
   });
 });
 
-// 【AR】・【CSカレント】を変える効果: 用途の「適用される効果」で対象のキャラクターに
-// 付ける持続「カット中」の上書き AE で表す。キーは実データの system.combatSpeed.current と system.actionRank.value
-describe("キャラクターに付いた効果で【CSカレント】・【AR】を変える", () => {
+// 【CSカレント】を変える効果: 用途の「適用される効果」で対象のキャラクターに
+// 付ける持続「カット中」の上書き AE で表す。キーは実データの system.combatSpeed.current
+describe("キャラクターに付いた効果で【CSカレント】を変える", () => {
   function runActorEffect(changes) {
     const effect = effectMock({ changes });
     const actor = {
@@ -238,9 +246,8 @@ describe("キャラクターに付いた効果で【CSカレント】・【AR】
     expect(calls.map(c => c.key)).toEqual(["system.combatSpeed.currentTotal"]);
     expect(calls[0].doc.documentName).toBe("Actor");
   });
-  it("system.actionRank.value は AR に着地する", () => {
-    const calls = runActorEffect([{ key: "system.actionRank.value", mode: 5, value: "0" }]);
-    expect(calls.map(c => c.key)).toEqual(["system.actionRank.value"]);
+  it("消費・回復する値(【AR】・報酬点)は、効果では変わらない(1回だけ行う処理か、用途の消費で変える)", () => {
+    expect(runActorEffect([{ key: "system.actionRank.value", mode: 2, value: "-1" }, { key: "system.bounty", mode: 2, value: "5" }])).toEqual([]);
   });
   it("ほかのキャラクターの素の system.* キーは今までどおり何にも着地しない", () => {
     const calls = runActorEffect([{ key: "system.combatSpeed.value", mode: 5, value: "1" }]);

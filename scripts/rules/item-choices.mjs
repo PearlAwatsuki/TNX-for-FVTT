@@ -54,8 +54,6 @@ export function readChoiceDefs(item) {
         value: asList(d.value),
         // 選んだ部位を、このアイテムの部位の欄に書く(テンタクルウィップ)
         ...(d.setsPart === true ? { setsPart: true } : {}),
-        // 判定のあとで、選んだアウトフィットを［故障］にする(全弾集中・緊急回避ボム)
-        ...(d.breaksAfterCheck === true ? { breaksAfterCheck: true } : {}),
         // 使うときに、選んだアウトフィットを1つ消費する(グラスBEE「使用時に携帯しているドラッグひとつを選択し、消費する」)
         ...(d.consumesOnUse === true ? { consumesOnUse: true } : {}),
     }));
@@ -68,15 +66,6 @@ export function readChoiceDefs(item) {
  */
 export function itemsConsumedOnUse(items) {
     return [...new Set((items ?? []).flatMap(i => readChoiceDefs(i).filter(d => d.consumesOnUse).flatMap(d => d.value)))];
-}
-
-/**
- * 判定に使った技能のうち「判定のあとで［故障］にする」欄で選んだアウトフィットの id。
- * @param {Array<?object>} items 判定に使った技能
- * @returns {string[]}
- */
-export function itemsBrokenAfterCheck(items) {
-    return [...new Set((items ?? []).flatMap(i => readChoiceDefs(i).filter(d => d.breaksAfterCheck).flatMap(d => d.value)))];
 }
 
 /**

@@ -2019,8 +2019,6 @@
 
 ol.item-list { padding: 0; }
 
-a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
-
 /* 閲覧モード: 二列レイアウト */
 .skills-list-view {
     display: flex;
@@ -2656,6 +2654,25 @@ a.item-control.item-delete[disabled] { color: var(--tnx2-text-muted); }
 }
 .tokyo-nova.sheet.view-mode .tnx-uses-extra-add-row,
 .tokyo-nova.sheet.view-mode .tnx-uses-extra-del { display: none; }
+
+/* 1回だけ行う処理(エフェクトタブ): 効果の一覧の下に置く。見出しの行の右端に削除 */
+.tnx-once-processes { margin-top: 12px; }
+.tnx-once-process__title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+.tnx-process-add-row {
+    display: flex;
+    justify-content: flex-end;
+    font-size: 0.85em;
+}
+.tnx-process-add,
+.tnx-process-del {
+    cursor: pointer;
+    color: var(--tnx2-text-muted);
+}
 
 .skill-level-container {
     display: flex;

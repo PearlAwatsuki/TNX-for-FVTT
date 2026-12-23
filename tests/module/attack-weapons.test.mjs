@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-const { resolveAttackRangeValue, resolveAttackRangeSpan, attackWeaponDisplayName, resolvePhysicalAttackWeapons } =
+const { resolveAttackRangeValue, resolveAttackRangeSpan, attackWeaponDisplayName, resolvePhysicalAttackWeapons, defaultAttackWeaponKind } =
   await import("../../scripts/rules/attack-weapons.mjs");
 
 const w = (min, max) => ({ system: { range: { min, max } } });
@@ -111,4 +111,19 @@ it("武器が持つ攻撃の用途は、戦闘タブの「攻撃で使用」で�
   actor.system.weaponRefs.attackItemId = "gone";
   expect(resolvePhysicalAttackWeapons(actor, usage, turret).error).toBeNull();
   expect(resolveAttackWeapons(actor, usage, skill)).toEqual([]);
+});
+
+// 物理攻撃の用途を足したときの白兵攻撃／射撃攻撃: 〈射撃〉で行う攻撃は射撃攻撃、〈白兵〉で行う攻撃は白兵攻撃
+describe("用途を足したときの白兵攻撃・射撃攻撃", () => {
+    const skill = (...names) => ({ type: "styleSkill", system: { comboSkill: names.map(name => ({ value: "skillName", name })) } });
+    it.each([
+        ["一般技能〈射撃〉", { type: "generalSkill", system: { identificationKey: "ranged" } }, "ranged"],
+        ["一般技能〈白兵〉", { type: "generalSkill", system: { identificationKey: "melee" } }, "melee"],
+        ["「技能：射撃」のスタイル技能(〈ショックシュート〉)", skill("ranged"), "ranged"],
+        ["「技能：白兵」のスタイル技能", skill("melee"), "melee"],
+        ["「技能：白兵、射撃」のスタイル技能(〈急所攻撃〉)", skill("melee", "ranged"), "melee"],
+        ["どの技能とも組み合わせられるスタイル技能", { type: "styleSkill", system: { comboSkill: [{ value: "any", name: "" }] } }, "melee"],
+        ["射撃武器", { type: "weapon", system: { isRangedWeapon: true, isMeleeWeapon: false } }, "ranged"],
+        ["白兵武器としても射撃武器としても使う武器", { type: "weapon", system: { isRangedWeapon: true, isMeleeWeapon: true } }, "melee"],
+    ])("%s", (_name, item, kind) => expect(defaultAttackWeaponKind(item)).toBe(kind));
 });

@@ -78,14 +78,16 @@ export function linkedItemSpec(row) {
 
 /**
  * そのアイテムを使ったのと同じ効果: 効果を持つ最初の用途。用途が無ければ、アイテムに置いた付ける元の効果
- * (transfer が false のもの。デビルメイクライの「《血脈》を使用できない」)を並べた用途。どちらも無ければ null。
+ * (transfer が false のもの。デビルメイクライの「《血脈》を使用できない」)と、1回だけ行う処理(チューンランス)を並べた用途。
+ * どれも無ければ null。
  * @param {object} item
  * @returns {?{effects:Array<{effectId:string}>}}
  */
 export function linkedSourceUsage(item) {
     const usage = (item?.system?.actions ?? []).find(a => (a?.effects ?? []).length);
     if (usage) return usage;
-    const refs = [...(item?.effects ?? [])].filter(e => e?.transfer === false).map(e => ({ effectId: e.id }));
+    const refs = [...[...(item?.effects ?? [])].filter(e => e?.transfer === false).map(e => ({ effectId: e.id })),
+        ...(item?.system?.processes ?? []).map(p => ({ effectId: p._id }))];
     return refs.length ? { effects: refs } : null;
 }
 
@@ -104,7 +106,7 @@ export function mergeLinkedEntries(payload, entries, targets, sourceActorUuid = 
     if (!payload && !list.length) return null;
     const own = (payload?.effects ?? []).filter(e => !e?.linked);
     if (!list.length && own.length === (payload?.effects ?? []).length) return payload;
-    const ownTarget = own.filter(e => e?.data && e.self !== true);
+    const ownTarget = own.filter(e => (e?.data || e?.process) && e.self !== true);
     const wetGate = ownTarget.length > 0 && ownTarget.every(e => e.noEffectVsWet === true);
     const added = list.map(e => ({
         ...e,

@@ -44,7 +44,6 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             playCard:        TnxHud._onPlayCard,
             drawNeuro:       TnxHud._onDrawNeuro,
             takeFromDiscard: TnxHud._onTakeFromDiscard,
-            useTrump:        TnxHud._onUseTrump,
             resetRlTrump:    TnxHud._onResetRlTrump,
             replenishHand:   TnxHud._onReplenishHand,
             toggleHudColumn:    TnxHud._onToggleHudColumn,
@@ -635,13 +634,6 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
     static async _onTakeFromDiscard(event, _target) {
         event.preventDefault();
         await TnxActionHandler.takeFromDiscard();
-    }
-
-    static async _onUseTrump(event, target) {
-        event.preventDefault();
-        const cardId = target.dataset.cardId;
-        if (!cardId) return;
-        await TnxActionHandler.useTrump(cardId);
     }
 
     static async _onResetRlTrump(event, _target) {

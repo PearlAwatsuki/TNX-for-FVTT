@@ -47,6 +47,7 @@ export { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS } from "../part-he
 import { getMajorCategoryChoices, getMinorCategoryChoices, LEGACY_CATEGORY_MAP, hasClassification, outfitClassifications } from "../outfit-categories.mjs";
 import { modeValueField, migrateUsesValueToSpent, computeItemEffectiveValues } from "../helpers.mjs";
 import { applyModificationsToTotals } from "../modification-params.mjs";
+import { onceProcessesField } from "./once-process.mjs";
 import { migrateUsesMaxToString, computeUsesMaxTotal, usesSchemaField } from "../uses.mjs";
 
 /**
@@ -107,6 +108,7 @@ export class OutfitBaseTemplate extends SystemDataModel {
         value: new fields.NumberField({ required: true, initial: 0 }),
         note:  new fields.StringField({ initial: "" }),
       }), { initial: [] }),
+      processes:         onceProcessesField(), // 1回だけ行う処理
       // ※旧 isCyber フラグのデータは migrateData で副分類サイバーウェアへ移行する。
       isCarrying:        new fields.BooleanField({ initial: true }),
       isConsumption:     new fields.BooleanField({ initial: false }),

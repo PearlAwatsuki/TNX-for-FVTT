@@ -125,6 +125,18 @@ export function computeDamage({ damageCard = 0, attackPower = 0, modifier = 0, m
 }
 
 /**
+ * ダメージのカードから足した修正行を、計算に入れる位置で分ける(Damage_Rules「算出の適用順序」)。
+ * 技能・アイテムで増やした分(inCalc)は手順3＝防御側の修正と10上限の前、軽減(手順5)と手で直した数字は上限の後。
+ * @param {Array<{value:number, inCalc?:boolean}>} mods
+ * @returns {{increase:number, after:number}}
+ */
+export function splitDamageMods(mods) {
+    const out = { increase: 0, after: 0 };
+    for (const m of (mods ?? [])) out[m?.inCalc === true ? "increase" : "after"] += Number(m?.value) || 0;
+    return out;
+}
+
+/**
  * 対象ごとのダメージ修正行を「全対象に共通する行」と「その対象だけの行」に分ける
  * (複数対象は対象ごとに評価する)。
  *

@@ -12,7 +12,7 @@ import { forcedDeletion } from "./forced-deletion.mjs";
 import { getSessionState } from "../session/session-state.mjs";
 import { TNX_DURATIONS } from "../rules/time-boundary.mjs";
 import { CONDITION_KINDS, CONDITION_GROUP_LABELS, getConditionKinds } from "../rules/conditions.mjs";
-import { parseEffectTargetKey, AE_FLAG_PARAMS, OUTFIT_STATUS_AT_END_PARAMS } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, AE_FLAG_PARAMS, isOneTimeChange } from "../data/item/helpers.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { enhanceComboboxes } from "../ui/combobox.mjs";
 import { OUTFIT_CATEGORIES, OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
@@ -27,7 +27,6 @@ import { conditionSuggestions } from "../rules/ae-condition-suggestions.mjs";
 import { SKILL_PACKS, STYLE_PACK } from "../dictionary/skill-dictionary.mjs";
 import { OUTFIT_PACKS } from "../dictionary/outfit-dictionary.mjs";
 import { CHECK_KINDS } from "../rules/check-kinds.mjs";
-import { splitOutfitStatusChanges } from "../rules/outfit-status-grant.mjs";
 
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
 const MIRACLE_PACK = `${SYSTEM_ID}.miracles`;
@@ -100,7 +99,6 @@ export function registerEffectConfigInjection() {
             const p = parseEffectTargetKey(key);
             if (!p?.path) return null;
             const base = p.path.replace(/Total$/, "");
-            if (OUTFIT_STATUS_AT_END_PARAMS.includes(p.path)) return p.path;
             return AE_FLAG_PARAMS.includes(base) ? base : (AE_FLAG_PARAMS.includes(p.path) ? p.path : null);
         };
         const VALUE_CHOICE_RULES = [
@@ -194,13 +192,12 @@ export function registerEffectConfigInjection() {
                 "appearanceTarget", "cyberSecurity", "analogSecurity",                 // 住宅施設
                 "level", "ammo.max", "uses.max",                                      // 技能・実効容量
                 ...AE_FLAG_PARAMS,                                                     // 特性フラグ(§2.3c)
-                ...OUTFIT_STATUS_AT_END_PARAMS,                                        // 効果が終わるときに［故障］［破壊］
             ];
 
             // 判定バフ(§2.7): 固定＋能力値・制御判定は全列挙、識別キー狙いは `<key>`(識別キー)雛形。
             // 社会下位区分は有限4値のため実キーで全列挙(SOCIETY_CLASSES と対応)
             const checkKeys = [
-                "check.all", "check.cardValue", "check.suitChange", "check.suitChange.control", "check.suitChange.previous",
+                "check.all", "check.cardValue", "check.suitChange", "check.suitChange.control",
                 ...abilities.map(a => `check.${a}`),
                 ...abilities.map(a => `controlCheck.${a}`),
                 // その能力値の制御判定に自動成功する(ブラックシープ・スタミナシード)
@@ -225,8 +222,8 @@ export function registerEffectConfigInjection() {
                 ...abilities.map(a => `system.control.${a}`),
                 "system.cs.base", "system.cs.value", "system.cs.current",
                 "system.ar.max",
-                // 【CSカレント】・【AR】そのものを変える(用途で対象に付ける持続「カット中」の上書き)
-                "system.combatSpeed.current", "system.actionRank.value",
+                // 【CSカレント】そのものを変える(用途で対象に付ける持続「カット中」の上書き)
+                "system.combatSpeed.current",
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.fleshGuard",
                 "system.guard.parry",
@@ -264,7 +261,7 @@ export function registerEffectConfigInjection() {
                 "damage.reductionSkill", "damage.reductionSkill.physical", "damage.reductionSkill.mental",
                 "damage.reductionSkill.social", "damage.reductionSkill.<key>",
                 // ダメージの扱いを変える(一覧 B-12・rules/damage-handling.mjs)
-                ...["physical", "mental", "social"].flatMap(c => [`damage.dealtApplyAs.${c}`, `damage.dealtBounty.${c}`,
+                ...["physical", "mental", "social"].flatMap(c => [`damage.dealtApplyAs.${c}`,
                     `damage.takenAsOption.${c}`, `damage.takenChartShiftOption.${c}`]),
                 "damage.dealtFinal", "damage.dealtNoReductionSkill",
                 ...bsKinds.map(k => `damage.dealtAsCondition.${k}`),
@@ -281,6 +278,8 @@ export function registerEffectConfigInjection() {
                 ...bsKinds.map(k => `ignore.bs.${k}`),
                 // リアクションの判定でだけ無視する
                 ...bsKinds.map(k => `ignore.bs.${k}.reaction`),
+                // この判定で回復しようとしている状態・判定へのマイナスの修正・スタイル技能による判定への修正
+                "ignore.recovering", "ignore.check.minus", "ignore.check.styleSkill",
             ];
 
             const escAttr = (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -330,20 +329,21 @@ export function registerEffectConfigInjection() {
             keyInput.setAttribute("list", "tnx-ae-key-suggestions");
         }
         syncChangeValueInputs();
-        // ［故障］［破壊］にする行があるときだけ、いつ働く行かを説明する(置いておくだけの効果に書いても働かないため)
-        const syncOutfitStatusNote = () => {
+        // 効果では書けない行(その場で終わること)があるときだけ、どこに書くかを知らせる
+        const syncOneTimeNote = () => {
             const keyInputs = [...root.querySelectorAll('[name^="changes."][name$=".key"], [name^="system.changes."][name$=".key"]')];
-            const { marks } = splitOutfitStatusChanges(keyInputs.map(el => ({ key: toRuntimeEffectKey(el.value.trim()),
-                value: root.querySelector(`[name="${CSS.escape(el.name.replace(/\.key$/, ".value"))}"]`)?.value })));
-            const note = root.querySelector(".tnx-outfit-status-note");
-            if (!marks.length) { note?.remove(); return; }
+            const found = keyInputs.some(el => isOneTimeChange(parseEffectTargetKey(toRuntimeEffectKey(el.value.trim()))?.path,
+                root.querySelector(`[name="${CSS.escape(el.name.replace(/\.key$/, ".value"))}"]`)?.value));
+            const note = root.querySelector(".tnx-one-time-note");
+            if (!found) { note?.remove(); return; }
             if (note) return;
             const p = document.createElement("p");
-            p.className = "hint tnx-outfit-status-note";
-            p.textContent = "［故障］［破壊］にする行は、効果を付けたときに働きます。オンはアウトフィットのフラグを入れるだけで、効果には残りません。「効果を対象に自動適用」の効果に書いても働きません。";
+            p.className = "hint tnx-one-time-note";
+            p.textContent = "［故障］［破壊］にする行と、【AR】・報酬点・残弾・使用回数・個数を増減する行は、効果では働きません（その場で終わり、続かないため）。"
+                + "技能・アウトフィットの「1回だけ行う処理」か、用途の消費で書いてください。";
             root.querySelector('.tab[data-tab="changes"]')?.appendChild(p);
         };
-        syncOutfitStatusNote();
+        syncOneTimeNote();
         // ネイティブ datalist を独自コンボボックスへ昇格(スクロール可・▼位置固定・テーマ追従)。
         // キー入力＋ partAdd 値入力(tnx-ae-part-relation)をまとめて拾う。
         enhanceComboboxes(root);
@@ -355,7 +355,7 @@ export function registerEffectConfigInjection() {
         };
         root.addEventListener("change", syncKeyInput);
         root.addEventListener("input", syncKeyInput);
-        root.addEventListener("change", syncOutfitStatusNote);
+        root.addEventListener("change", syncOneTimeNote);
         // 選択値・構造行を保存前に検証する。エラーは該当入力欄で表示する。
         const validateAttributeValues = () => {
             for (const keyInput of root.querySelectorAll('[name$=".key"]')) {
@@ -658,14 +658,6 @@ export function registerEffectConfigInjection() {
                     <input type="text" name="flags.${SYSTEM_ID}.ignoredItemEffects" placeholder="アイテムの識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: nik_license"></div>`;
                 ig.querySelector("input").value = flagsNow.ignoredItemEffects ?? "";
                 blockGroups.push(ig);
-                // この効果を付けたときに、付け先が受けている、その技能・アイテムで付いた効果を消す
-                // (デビルメイクライ「効果中の《血脈》を解除する」＝bloodline_*)。usage-effects.mjs の dispelOnGrant
-                const dp = document.createElement("div");
-                dp.classList.add("form-group", "tnx-use-block-field", "tnx-dispel-effects-field");
-                dp.innerHTML = `<label>この効果を付けたときに解除する効果（その技能・アイテムで付いた効果）</label><div class="form-fields">
-                    <input type="text" name="flags.${SYSTEM_ID}.dispelEffectsFrom" placeholder="技能・アイテムの識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: bloodline_*"></div>`;
-                dp.querySelector("input").value = flagsNow.dispelEffectsFrom ?? "";
-                blockGroups.push(dp);
                 // 制御判定に自動成功したとき(controlCheck.autoSuccess.*)、そのたびに自分が受ける BS(ブラックシープ＝衰弱)
                 const as = document.createElement("div");
                 as.classList.add("form-group", "tnx-use-block-field", "tnx-auto-success-status-field");
