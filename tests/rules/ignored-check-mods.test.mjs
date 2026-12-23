@@ -31,8 +31,8 @@ describe("キー system.ignore.check.*", () => {
     });
     it("条件はこの判定で読む", () => {
         const buffs = [{ active: true, name: "ウルトラリラックス", changes: [{ key: "system.ignore.check.styleSkill[combined.ultra_relax==1]", value: "" }] }];
-        expect(gatherIgnoredCheckMods(buffs, { skillKeys: ["ultra_relax"] })).toEqual({ minus: "", styleSkill: "ウルトラリラックス" });
-        expect(gatherIgnoredCheckMods(buffs, { skillKeys: [] })).toEqual({ minus: "", styleSkill: "" });
+        expect(gatherIgnoredCheckMods(buffs, { skillKeys: ["ultra_relax"] })).toEqual({ minus: "", styleSkill: "ウルトラリラックス", styleSkillMinus: "" });
+        expect(gatherIgnoredCheckMods(buffs, { skillKeys: [] })).toEqual({ minus: "", styleSkill: "", styleSkillMinus: "" });
     });
     it("受けない理由の文は、どの効果によるものかを書く", () => {
         const ignored = { minus: "不屈の盾", styleSkill: "" };

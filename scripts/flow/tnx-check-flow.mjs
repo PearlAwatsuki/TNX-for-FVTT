@@ -763,7 +763,7 @@ export class TnxCheckFlow {
     static _cardValueOverride(ctx) {
         if (ctx.type === "controlCheck") return null;
         const actor = game.actors.get(ctx.actorId);
-        return actor ? actorCardValueOverride(actor) : null;
+        return actor ? actorCardValueOverride(actor, TnxCheckFlow._checkContext(actor, ctx)) : null;
     }
 
     /**

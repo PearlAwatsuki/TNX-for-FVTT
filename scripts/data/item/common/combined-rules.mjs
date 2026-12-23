@@ -19,6 +19,7 @@ export function combinedRulesField() {
     }),
     skill:      text(),               // 相手の技能の識別キー
     formula:    text(),
+    cardValue:  new fields.StringField({ initial: "A", choices: COMBINED_RULE_OPTIONS.cardValue.map(o => o.value) }),
     range:      pick("range", "long"), // 延ばせる上限の射程
     // 与える状態を変える: 元の状態・変え方・与える状態・神業にも働くか
     from:       text(),

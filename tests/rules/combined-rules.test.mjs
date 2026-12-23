@@ -1,7 +1,7 @@
 /** 技能の「組み合わせた1回に働く効果」の欄(system.combinedRules)。持続する効果(AE)としては持たない。 */
 import { describe, it, expect } from "vitest";
 import { combinedRuleBuffs, combinedRuleFields, combinedRuleLabel, reduceCombinedRule } from "../../scripts/rules/combined-rules.mjs";
-import { collectActorEffectBuffs, gatherDamageTagMods, gatherUsesFreeKeys } from "../../scripts/data/item/helpers.mjs";
+import { collectActorEffectBuffs, actorCardValueOverride, gatherIgnoredCheckMods, ignoredCheckModNote, gatherDamageTagMods, gatherUsesFreeKeys } from "../../scripts/data/item/helpers.mjs";
 import { damageRollHandling } from "../../scripts/rules/damage-handling.mjs";
 import { confrontationWithEffects } from "../../scripts/rules/reaction-qualification.mjs";
 import { resolveConsumeRowsForActor } from "../../scripts/flow/usage-consumption.mjs";
@@ -94,6 +94,20 @@ describe("組み合わせた1回に働く効果", () => {
         expect(keys({ kind: "ignoreRecovering" })).toEqual(["system.ignore.recovering[combined.k==1] 1"]);
         expect(keys({ kind: "card", formula: "@abilities.passion.value" })).toEqual(["system.formula.card[combined.k==1;formula.styleSkill==1] @abilities.passion.value"]);
         expect(keys({ kind: "coverTaken", formula: "-(@skill.k.level + 1)" })).toEqual(["system.damage.taken[covering.self==1] -(@skill.k.level + 1)"]);
+    });
+    it("スタイル技能によるマイナスの修正だけを受けない(岩の拳「達成値を減少させるスタイル技能の効果を無視できる」)", () => {
+        const b = buffs(skill("rock_fist", [{ kind: "ignoreStyleSkillMinus" }]));
+        const note = (row, skillKeys = ["rock_fist"]) => ignoredCheckModNote(gatherIgnoredCheckMods(b, { skillKeys }), row);
+        expect(note({ value: -4, styleSkill: true })).toContain("rock_fist");
+        expect(note({ value: 4, styleSkill: true })).toBe("");
+        expect(note({ value: -4, styleSkill: false })).toBe("");
+        expect(note({ value: -4, styleSkill: true }, [])).toBe("");
+    });
+    it("判定に使用したカードの数字を変える(ブルズアイ＝エース)。組み合わせた判定だけに働く", () => {
+        const a = actorOf(skill("bullseye", [{ kind: "cardValue", cardValue: "A" }]));
+        expect(actorCardValueOverride(a, { skillKeys: ["bullseye"] })).toBe(1);
+        expect(actorCardValueOverride(a, { skillKeys: ["ranged"] })).toBeNull();
+        expect(combinedRuleLabel({ kind: "cardValue", cardValue: "A" })).toBe("判定に使用したカードの数字をAに変更する");
     });
     it("選択項目で選んだアウトフィットの効果(宴の味)。選んでいなければ働かない", () => {
         const rules = [{ kind: "grantItem", choice: "a", categories: { physical: true, mental: false, social: false } }];

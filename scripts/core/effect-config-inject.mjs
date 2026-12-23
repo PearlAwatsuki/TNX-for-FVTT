@@ -283,7 +283,7 @@ export function registerEffectConfigInjection() {
                 // リアクションの判定でだけ無視する
                 ...bsKinds.map(k => `ignore.bs.${k}.reaction`),
                 // この判定で回復しようとしている状態・判定へのマイナスの修正・スタイル技能による判定への修正
-                "ignore.recovering", "ignore.check.minus", "ignore.check.styleSkill",
+                "ignore.recovering", "ignore.check.minus", "ignore.check.styleSkill", "ignore.check.styleSkillMinus",
             ];
 
             const escAttr = (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

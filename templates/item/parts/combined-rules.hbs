@@ -45,6 +45,12 @@
                     <select class="tnx-combined-rule-field" data-id="{{row.rule._id}}" data-field="choice"><option value="">-</option>{{selectOptions ../combinedRuleOptions.choice selected=row.rule.choice}}</select>
                 </div>
                 {{/if}}
+                {{#if row.show.cardValue}}
+                <div class="form-group">
+                    <label>カードの数字</label>
+                    <select class="tnx-combined-rule-field" data-id="{{row.rule._id}}" data-field="cardValue">{{selectOptions ../combinedRuleOptions.cardValue selected=row.rule.cardValue valueAttr="value" labelAttr="label"}}</select>
+                </div>
+                {{/if}}
                 {{#if row.show.range}}
                 <div class="form-group">
                     <label>上限の射程</label>

@@ -28,7 +28,9 @@ export const COMBINED_RULE_OPTIONS = Object.freeze({
         range:            "射程を1段階延ばす",
         ignoreBs:         "バッドステータスによる修正を受けない",
         ignoreStyleSkill: "スタイル技能による修正を受けない",
+        ignoreStyleSkillMinus: "スタイル技能によるマイナスの修正を受けない",
         ignoreRecovering: "回復しようとしている状態の影響を受けない",
+        cardValue:        "判定に使用したカードの数字を変える",
         card:             "スタイル技能の効果で参照する［カードの数字］を増減する",
         freeUses:         "組み合わせた技能の使用回数を消費しない",
         freeAr:           "組み合わせた技能の【AR】を消費しない",
@@ -36,6 +38,8 @@ export const COMBINED_RULE_OPTIONS = Object.freeze({
     }),
     category: CATEGORY_LABELS,
     range:    Object.freeze({ short: "近", middle: "中", long: "遠", superLong: "超遠" }),
+    // 数字だけのキーは並びが変わるので、並べた一覧で持つ
+    cardValue: Object.freeze(["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"].map(value => ({ value, label: value }))),
     mode:     Object.freeze({ replace: "代わりに与える", add: "同時に与える" }),
     miracle:  Object.freeze({ "": "働かない", gospel: "《神の御言葉》に働く", "*": "すべての神業に働く" }),
 });
@@ -52,7 +56,9 @@ const RULE_FIELDS = Object.freeze({
     range:            ["range", "categories", "condition"],
     ignoreBs:         ["condition"],
     ignoreStyleSkill: ["condition"],
+    ignoreStyleSkillMinus: ["condition"],
     ignoreRecovering: ["condition"],
+    cardValue:        ["cardValue", "condition"],
     card:             ["formula", "condition"],
     freeUses:         ["skill", "condition"],
     freeAr:           ["condition"],
@@ -84,6 +90,7 @@ export function combinedRuleLabel(rule, names = {}) {
         case "grantItem":        return `${damage}があった時、選択したアウトフィットの効果を得る`;
         case "forbidReaction":   return `リアクションに〈${nameOf(rule.skill)}〉を組み合わせられない`;
         case "range":            return `射程を1段階延ばす（最大で${COMBINED_RULE_OPTIONS.range[rule.range] ?? "遠"}）`;
+        case "cardValue":        return `判定に使用したカードの数字を${rule.cardValue || "A"}に変更する`;
         case "card":             return `スタイル技能の効果で参照する［カードの数字］に［${rule.formula ?? ""}］を足す`;
         case "freeUses":         return `組み合わせた〈${nameOf(rule.skill)}〉の使用回数を消費しない`;
         case "coverTaken":       return `代わりに受けるダメージに［${rule.formula ?? ""}］を足す`;
@@ -126,6 +133,8 @@ function ruleChanges(rule, item) {
         case "freeAr":           return [with_("system.uses.free.@ar", "1", self)];
         case "ignoreBs":         return [with_("system.ignore.bs", "1", self)];
         case "ignoreStyleSkill": return [with_("system.ignore.check.styleSkill", "1", self)];
+        case "ignoreStyleSkillMinus": return [with_("system.ignore.check.styleSkillMinus", "1", self)];
+        case "cardValue":        return [{ ...with_("system.check.cardValue", rule.cardValue || "A", self), type: "override" }];
         case "ignoreRecovering": return [with_("system.ignore.recovering", "1", self)];
         case "card":             return formula ? [with_("system.formula.card", formula, self, "formula.styleSkill==1")] : [];
         // 代わりに受けるダメージを受けるのは判定のあとなので、カバーの判定に組み合わせたことを見る

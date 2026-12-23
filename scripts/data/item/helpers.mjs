@@ -1763,18 +1763,18 @@ export function gatherCheckBonusSources(effects, criteria, evaluateValue = Numbe
   return _gatherBonusSources(effects, (key) => checkChangeMatches(key, criteria), { evaluateValue, context });
 }
 
-/** 判定で受けないことにできる修正: スタイル技能・アウトフィットによるマイナスの修正 / スタイル技能による修正(プラスも) */
-const IGNORED_CHECK_MODS = ["minus", "styleSkill"];
+/** 判定で受けないことにできる修正: スタイル技能・アウトフィットによるマイナスの修正 / スタイル技能による修正(プラスも) / スタイル技能によるマイナスの修正 */
+const IGNORED_CHECK_MODS = ["minus", "styleSkill", "styleSkillMinus"];
 
 /**
- * この判定で受けない修正(system.ignore.check.minus・system.ignore.check.styleSkill)と、受けなくしている効果の名前。
+ * この判定で受けない修正(system.ignore.check.minus・.styleSkill・.styleSkillMinus)と、受けなくしている効果の名前。
  * バッドステータスによる修正は system.ignore.bs で書く。
  * @param {Array<object>} effects 判定する人の効果(collectActorEffectBuffs)
  * @param {?object} [context] この判定の文脈(TnxCheckFlow._checkContext)
- * @returns {{minus:string, styleSkill:string}} 受けなくしている効果の名前。無ければ空
+ * @returns {{minus:string, styleSkill:string, styleSkillMinus:string}} 受けなくしている効果の名前。無ければ空
  */
 export function gatherIgnoredCheckMods(effects, context = null) {
-  const names = { minus: [], styleSkill: [] };
+  const names = { minus: [], styleSkill: [], styleSkillMinus: [] };
   for (const e of (effects ?? [])) {
     if (e?.active === false) continue;
     for (const c of (e?.changes ?? [])) {
@@ -1792,7 +1792,7 @@ export function gatherIgnoredCheckMods(effects, context = null) {
  * @returns {string}
  */
 export function ignoredCheckModNote(ignored, { value, styleSkill = false } = {}) {
-  const by = (styleSkill && ignored?.styleSkill) || (value < 0 && ignored?.minus) || "";
+  const by = (styleSkill && ignored?.styleSkill) || (value < 0 && (ignored?.minus || (styleSkill && ignored?.styleSkillMinus))) || "";
   return by ? `「${by}」により受けない` : "";
 }
 
@@ -2501,13 +2501,15 @@ const CARD_LETTER_TO_NUMERIC = Object.freeze({ A: 1, J: 11, Q: 12, K: 13 });
  * 値は A〜K(選択式)。以降の数字規約(手札の絵札=10・A の21固定選択・山札の絵札=FUMBLE)は
  * 上書き後の数字に従う。複数あれば最初の有効値(先勝ち)。
  * @param {Actor} actor
+ * @param {?object} [context] この判定の文脈(条件を見る。TnxCheckFlow._checkContext)
  * @returns {?number} 生のカード数字(1〜13)。無し/不正は null
  */
-export function actorCardValueOverride(actor) {
+export function actorCardValueOverride(actor, context = null) {
   for (const e of collectActorEffectBuffs(actor)) {
     if (!e.active) continue;
     for (const c of (e.changes ?? [])) {
-      if (parseEffectTargetKey(c.key)?.scope !== "cardValue") continue;
+      const p = parseEffectTargetKey(c.key);
+      if (p?.scope !== "cardValue" || !effectRowConditionsMet(p.conditions, e, context)) continue;
       const raw = String(c.value ?? "").trim().toUpperCase();
       const n = CARD_LETTER_TO_NUMERIC[raw] ?? (/^([2-9]|10)$/.test(raw) ? Number(raw) : null);
       if (n !== null) return n;
