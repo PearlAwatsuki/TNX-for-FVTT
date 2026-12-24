@@ -1,6 +1,6 @@
 import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
 import { effectiveBaseSkillId, isMiracleType, isReactionType, isAttackType } from "./usage-types.mjs";
-import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, derivableUsageFields,
+import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, comboRefusal, derivableUsageFields,
     planAutoConsumeTargets, consumeParticipant, planAutoEffects } from "./usage-parameters.mjs";
 import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
 import { overrideProblems } from "./formula-overrides.mjs";
@@ -123,6 +123,8 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     // 組み合わせの条件「全技能のタイミングが同じ」(用途シートに出し、判定の起動を止める)
     const conflict = timingConflict(skills, { reaction: isReactionType(local.type) });
     if (conflict) diagnostics.push({ code: "timing-conflict", error: true, message: timingConflictMessage(conflict) });
+    const refused = comboRefusal(skills);
+    if (refused) diagnostics.push({ code: "combo-refused", error: true, message: refused });
     // ダメージ修正は用途の種類で行き先が変わる: リアクションとカバーでは、成立したときに受けるダメージの軽減
     // (正＝軽減の行へ正負反転して)、それ以外では修正行(系統・手入力・属性つき)
     const reaction = isReactionType(local.type);

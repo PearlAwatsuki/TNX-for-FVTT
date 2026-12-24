@@ -10,7 +10,7 @@
  */
 
 import { SYSTEM_ID } from "../constants.mjs";
-import { gatherDamageHandlingRows, parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { damageHandlingSource as sourceName, gatherDamageHandlingRows, parseEffectTargetKey } from "../data/item/helpers.mjs";
 import { readEffectDuration } from "./time-boundary.mjs";
 import { CONDITION_KINDS, applyConditionGrantContext, conditionDisplayName } from "./conditions.mjs";
 
@@ -19,9 +19,6 @@ const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会"
 const DAMAGE_CATEGORIES = Object.keys(CATEGORY_LABELS);
 /** 強度をダメージの値にする印(damage.dealtAsCondition の値) */
 export const DAMAGE_MAGNITUDE = "@damage";
-
-/** 効果の出どころの名前(アイテム・技能の名前)。宣言で自分に付けた効果(キャラクターが持つ効果)は、効果の名前の「（」より前 */
-const sourceName = (r) => (r.bearer?.documentName === "Actor" ? String(r.name ?? "").replace(/（.*$/, "") : r.bearer?.name) || r.name;
 
 const finiteNumber = (v) => {
     const n = Number(String(v ?? "").trim());
@@ -137,12 +134,40 @@ export function damageTakenOptions(effects, category, final) {
 }
 
 /**
+ * 攻撃した側の効果で、チャートが付ける状態を変えるかどうかを選べるもの(不殺・〈急所外し〉「もし組み合わせた攻撃で
+ * ［仮死］［完全死亡］を与えた場合、［気絶］に変更してもよい」)。受けるダメージを変える効果と同じところで選ぶ。
+ * @param {?{options?: Array<{by:string, replace:Object<string,string>}>}} tagMods ダメージのカードの tagMods(gatherDamageTagMods)
+ * @returns {Array<{value:string, label:string, mode:"tag", replace:Object<string,string>, by:string}>}
+ */
+export function dealtTagOptions(tagMods) {
+    const quote = kind => conditionDisplayName(kind, { quote: true });
+    return (tagMods?.options ?? []).map(({ by, replace }, i) => {
+        const byResult = {};
+        for (const [from, to] of Object.entries(replace)) (byResult[to] ??= []).push(quote(from));
+        const text = Object.entries(byResult).map(([to, list]) => `${list.join("")}を${quote(to)}に変更`).join("・");
+        return { value: `tag:${i}`, label: `${by}（${text}）`, mode: "tag", replace, by };
+    });
+}
+
+/**
+ * 負傷の印に渡す、状態の置き換え・追加。必ず変わる分に、選んだ分(dealtTagOptions の1つ)を合わせる。
+ * @param {?{replace?:Object<string,string>, add?:Object<string,string[]>}} tagMods ダメージのカードの tagMods
+ * @param {?{replace:Object<string,string>}} option 選んだもの(選ばなければ null)
+ * @returns {?{replace:Object<string,string>, add:Object<string,string[]>}} 変えるものが無ければ null
+ */
+export function chosenTagMods(tagMods, option) {
+    const replace = { ...(tagMods?.replace ?? {}), ...(option?.replace ?? {}) }, add = tagMods?.add ?? {};
+    return Object.keys(replace).length || Object.keys(add).length ? { replace, add } : null;
+}
+
+/**
  * 選んだ「受けるダメージを変える効果」を当てる。チャートをずらすときは、参照する項目(21 で頭打ち)からずらす。
+ * 状態を変えるもの(dealtTagOptions)は、ダメージの値も系統も変えない。
  * @param {{applyCategory:string, final:number, stage:number}} current
  * @param {?{mode:string, to?:string, delta?:number}} option
  */
 export function applyTakenOption(current, option) {
-    if (!option) return { ...current };
+    if (!option || option.mode === "tag") return { ...current };
     if (option.mode === "category") return { ...current, applyCategory: option.to };
     const final = Math.min(21, Math.max(0, Math.min(21, current.stage) + (option.delta ?? 0)));
     return { ...current, final, stage: final };

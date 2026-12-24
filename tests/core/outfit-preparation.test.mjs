@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { reconcileOutfitPreparation, registerOutfitPreparationHooks } from "../../scripts/core/outfit-preparation.mjs";
 describe("準備解除の保存", () => {
     it("同時要求でも最新状態を照合し、一度だけ保存する", async () => {
@@ -9,6 +9,29 @@ describe("準備解除の保存", () => {
         await Promise.all([reconcileOutfitPreparation(actor), reconcileOutfitPreparation(actor)]);
         expect(actor.updateEmbeddedDocuments).toHaveBeenCalledTimes(1);
         expect(actor.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "opt", "system.isPrepared": false }], { tnxPreparationReconcile: true });
+    });
+});
+
+describe("準備を外したときの知らせ", () => {
+    const outfit = (id, system = {}) => ({ id, name: id, type: "general", system: { isPrepared: true, part: [], ...system } });
+    const coat = (id) => outfit(id, { part: [{ kind: "bodyPart", partKey: "coat", slots: 1 }] });
+    const makeActor = items => ({ uuid: "Actor.n", items, system: { weaponRefs: {}, partSlots: [{ key: "coat", value: "コート", count: 0 }] },
+        updateEmbeddedDocuments: vi.fn(async (_type, updates) => { for (const u of updates) items.find(i => i.id === u._id).system.isPrepared = false; }) });
+    let warn;
+    beforeEach(() => { warn = vi.fn(); vi.stubGlobal("ui", { notifications: { warn } }); });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("部位が足りずに準備できないアウトフィットは、理由を知らせる(黙って外さない)", async () => {
+        await reconcileOutfitPreparation(makeActor([coat("長ラン")]), ["長ラン"]);
+        expect(warn.mock.calls).toEqual([["「長ラン」の準備を外しました（使う部位の数が足りないため）。"]]);
+    });
+    it("準備先といっしょに外れるオプションは知らせず、オプションだけを準備しようとしたときは知らせる", async () => {
+        const option = () => outfit("スコープ", { isOption: true, parentItemId: "銃", parentSlotKind: "normal", part: [{ kind: "option" }] });
+        const gun = () => outfit("銃", { isPrepared: false });
+        await reconcileOutfitPreparation(makeActor([gun(), option()]));
+        expect(warn).not.toHaveBeenCalled();
+        await reconcileOutfitPreparation(makeActor([gun(), option()]), ["スコープ"]);
+        expect(warn.mock.calls).toEqual([["「スコープ」の準備を外しました（準備先を準備していないため）。"]]);
     });
 });
 

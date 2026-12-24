@@ -566,6 +566,7 @@ export function checkChangeMatches(key, criteria) {
  *   付けた効果を受けている(〈狙撃体勢〉の効果中など)。誰が付けたかは問わない
  * - bs.self: この効果を持つキャラクターが受けているバッドステータスの数(効果を無視しているもの・
  *   バッドステータスとして数える効果〈破砕剣〉も数える)
+ * - bs.self.<状態の種類>: この効果を持つキャラクターが、その状態を受けている(灼鬼＝panic、〈血脈⑬：神族（魔性）〉＝erased)
  * - self.wet: この効果を持つキャラクターがウェット
  * - self.troop: この効果を持つキャラクターがトループ(種類がトループのもの)
  * - control.fromDamage: 肉体・精神ダメージで受けた状態を消すための制御判定(ギガントバトル)
@@ -689,6 +690,8 @@ function actorStateValue(path, actor) {
   if (path.startsWith("effect.cat.")) return countEffectsFromCategory(actor, path.slice("effect.cat.".length));
   if (path.startsWith("effect.")) return yes(actorUnderEffectFrom(actor, path.slice("effect.".length)));
   if (path === "bs.self") return Number(actor.system?.badStatusCount ?? 0);
+  // その状態を受けている(〈血脈⑬：神族（魔性）〉「［抹殺］を受けている間」＝bs.self.erased)
+  if (path.startsWith("bs.self.")) return yes(!!actor.statuses?.has?.(path.slice("bs.self.".length)));
   // ゴーストで登場している(ギーク・カットプロセス・北斎)。ゴーストでも登場していなければ当たらない
   if (path === "self.ghost") return yes(actor.system?.isGhost === true && actor.getFlag?.(SYSTEM_ID, "appearing") === true);
   const segs = path.split(".");
@@ -781,23 +784,34 @@ function countEffectsFromCategory(actor, cats) {
   if (!actor) return NaN;
   const names = String(cats ?? "").split("|").filter(Boolean);
   if (!names.length) return NaN;
-  const all = [...(actor.effects ?? [])];
-  for (const item of (actor.items ?? [])) all.push(...(item.effects ?? []));
-  return all.filter(e => {
-    if (e?.active === false || e?.disabled === true) return false;
+  return receivedEffects(actor).filter(e => {
     const source = grantSourceItem(actor, e.flags?.[SYSTEM_ID]?.grantedFrom);
     return !!source && names.some(c => hasClassification(source.system, c));
   }).length;
+}
+
+/**
+ * キャラクターが受けている効果(キャラクター本人に付いたものと、持っているアイテムのもの)。
+ * 止めてあるもの・効果を受けないアイテム({@link ignoredItemKeysOf})のものは除く
+ * (デビルメイクライ「効果中の《血脈》を解除する」)。
+ * @param {?Actor} actor
+ * @returns {Array<ActiveEffect>}
+ */
+function receivedEffects(actor, scope = SYSTEM_ID) {
+  const out = [];
+  const read = (e, bearer) => {
+    if (e && e.active !== false && e.disabled !== true && !effectSourceIsIgnored(e, bearer, scope)) out.push(e);
+  };
+  for (const e of (actor?.effects ?? [])) read(e, actor);
+  for (const item of (actor?.items ?? [])) for (const e of (item.effects ?? [])) read(e, item);
+  return out;
 }
 
 /** キャラクターが受けている効果を付けた元の、そのキャラクター自身のアイテムの id */
 function grantingOwnItemIds(actor) {
   const ids = new Set();
   if (!actor) return ids;
-  const all = [...(actor.effects ?? [])];
-  for (const item of (actor.items ?? [])) all.push(...(item.effects ?? []));
-  for (const e of all) {
-    if (e?.active === false || e?.disabled === true) continue;
+  for (const e of receivedEffects(actor)) {
     const source = grantSourceItem(actor, e.flags?.[SYSTEM_ID]?.grantedFrom);
     if (source?.id && sameActor(source.actor ?? source.parent, actor)) ids.add(source.id);
   }
@@ -1046,11 +1060,8 @@ export function countOthersInCut(actor, segs) {
  */
 function effectKeysGrantedBy(actor, granter) {
   if (!actor || !granter) return [];
-  const all = [...(actor.effects ?? [])];
-  for (const item of (actor.items ?? [])) all.push(...(item.effects ?? []));
   const keys = [];
-  for (const e of all) {
-    if (e?.active === false || e?.disabled === true) continue;
+  for (const e of receivedEffects(actor)) {
     const source = grantSourceItem(actor, e.flags?.[SYSTEM_ID]?.grantedFrom);
     const key = source?.system?.identificationKey;
     if (key && sameActor(source.actor ?? source.parent, granter)) keys.push(key);
@@ -1142,15 +1153,12 @@ function grantSourceItem(actor, grantedFrom) {
 function actorUnderEffectFrom(actor, name, scope = SYSTEM_ID) {
   if (!actor) return false;
   const matches = (k) => anyKeyMatches(name, k);
-  const all = [...(actor.effects ?? [])];
-  for (const item of (actor.items ?? [])) all.push(...(item.effects ?? []));
-  if (all.some(e => e.active !== false && e.disabled !== true
-    && matches(grantSourceItem(actor, e.flags?.[scope]?.grantedFrom)?.system?.identificationKey))) return true;
+  if (receivedEffects(actor, scope).some(e => matches(grantSourceItem(actor, e.flags?.[scope]?.grantedFrom)?.system?.identificationKey))) return true;
   // 常時の技能の、常に乗る効果(transfer)も「その技能の効果を受けている」に数える
   // (〈血脈：巨人の一族（魔性）〉＝常に魔性を発現している。魔性の効果中を条件にするもの)
   return [...(actor.items ?? [])].some(i => SKILL_TYPES.includes(i?.type) && matches(i.system?.identificationKey)
     && (Array.isArray(i.system?.timing) ? i.system.timing : []).some(t => t?.value === "always")
-    && (i.effects ?? []).some(e => e && e.transfer !== false && e.disabled !== true && e.active !== false));
+    && (i.effects ?? []).some(e => e && e.transfer !== false && e.disabled !== true && e.active !== false && !effectSourceIsIgnored(e, i, scope)));
 }
 
 function checkContextValue(path, eff, context) {
@@ -1223,6 +1231,7 @@ function checkContextValue(path, eff, context) {
   if (head === "effect" && name) return yes(actorUnderEffectFrom(bearerActor(eff), name));
   // バッドステータスを受けていないものとして扱う技能(〈逆境の灯〉「〈信念の剣〉を使用できる」＝assumeFacts "bs.self=0")
   if (head === "bs" && name === "self") return assumedFactValue(path, eff) ?? Number(bearerActor(eff)?.system?.badStatusCount ?? 0);
+  if (head === "bs" && rest[0] === "self") return assumedFactValue(path, eff) ?? actorStateValue(path, bearerActor(eff));
   // 舞台がこの効果を持つオプションの準備先の住宅施設(準備した住宅施設が舞台の場合)
   if (head === "scene" && name === "stage.parent") {
     const host = eff?.bearer?.system?.parentItemId;
@@ -1439,18 +1448,52 @@ export function gatherConditionalUseBlocks(actor) {
 }
 
 /**
- * アイテムの効果の「この条件のとき、このアイテムを準備できない」(flags.unpreparableWhen。書き方はキーの [ ] の中と同じで、
- * 持ち主の状態で読む)に当てはまるときの警告の文。準備は止めない(準備したときに警告を出す。蟻心＝self.troop==0)。
- * @param {?Item} item
+ * アウトフィットを準備したときの警告の文。準備は止めない。
+ * - アイテムの効果の「この条件のとき、このアイテムを準備できない」(flags.unpreparableWhen。書き方はキーの [ ] の中と同じで、
+ *   持ち主の状態で読む)に当てはまる(蟻心＝self.troop==0)。ほかのアウトフィットの準備を見る条件(戦鬼「ATスレイヤーと
+ *   同時に準備できない」＝self.prepared.key.at_slayer>=1)は、相手のほうを後から準備したときも知らせる
+ * - 効果の「使えなくするアイテム」(flags.blockedItems)に当たる(〈血脈⑧：巨人の一族（魔性）〉「防具を準備できない」)
+ * @param {?Item} item 準備したアイテム
  * @returns {string[]}
  */
 export function preparationWarnings(item) {
   const out = [];
-  for (const e of (item?.effects ?? [])) {
-    if (e?.disabled === true) continue;
-    const text = String(e?.flags?.[SYSTEM_ID]?.unpreparableWhen ?? "").trim();
-    if (!text) continue;
-    if (conditionTextMet(text, { bearer: item }, {})) out.push(`「${item.name}」は、この条件のとき準備できません（${text}）。`);
+  const read = (target, onlyAboutPrepared) => {
+    for (const e of (target?.effects ?? [])) {
+      if (e?.disabled === true) continue;
+      const text = String(e?.flags?.[SYSTEM_ID]?.unpreparableWhen ?? "").trim();
+      if (!text || (onlyAboutPrepared && !text.includes("self.prepared."))) continue;
+      if (conditionTextMet(text, { bearer: target }, {})) out.push(`「${target.name}」は、この条件のとき準備できません（${text}）。`);
+    }
+  };
+  read(item, false);
+  for (const other of (item?.actor?.items ?? [])) if (other !== item && isPreparedOutfit(other)) read(other, true);
+  for (const name of itemBlockNames(item?.actor, [item])) out.push(`「${item.name}」は、「${name}」の間は使えません。`);
+  return out;
+}
+
+/**
+ * 効果の「使えなくするアイテム」(flags.blockedItems。「,」で区切る)に、今当たっている効果の名前。
+ * 1つずつは、アイテムの id(ロングチューニング・レンタルハウス＝選んだもの)か、「.」を含むアウトフィットの絞り込み
+ * (〈血脈⑧：巨人の一族（魔性）〉「防具を準備できない。またヴィークルも準備できない」＝cat.armor,cat.vehicle。
+ * この効果を持つアイテム自身には当たらない)。
+ * 条件(unusableWhen)があれば当てはまる間だけ(ロングチューニング＝クライマックスフェイズまで)。
+ * アイテムの効果は、キャラクターに乗るものだけを読む(使って付けたコピーはキャラクターの効果)。
+ * @param {?Actor} actor
+ * @param {Array<Item>} items 使う(準備する)アイテム
+ * @returns {string[]}
+ */
+function itemBlockNames(actor, items) {
+  const out = [];
+  const holders = [...[...(actor?.items ?? [])].flatMap(item => (item?.effects ?? []).filter(e => e?.transfer !== false).map(e => [e, item])),
+    ...[...(actor?.effects ?? [])].map(e => [e, actor])];
+  for (const [e, holder] of holders) {
+    if (!e || e.disabled === true || e.active === false) continue;
+    const blocked = blockedSkillKeys(e.flags?.[SYSTEM_ID]?.blockedItems);
+    if (!items.some(i => blocked.some(b => (b.includes(".") ? i !== holder && outfitMatchesFilterText(i, b) : b === i?.id)))) continue;
+    if (!normalEffectSourceIsAvailable(e, holder)) continue; // 準備していないアウトフィットの効果
+    const text = e.flags?.[SYSTEM_ID]?.unusableWhen;
+    if (!text || !String(text).trim() || conditionTextMet(text, { bearer: holder }, null)) out.push(e.name || holder.name || "(無名効果)");
   }
   return out;
 }
@@ -1478,19 +1521,7 @@ export function weaponUseBlockNames(actor, weaponIds) {
       if (conditionTextMet(text, { bearer: item }, null)) out.push(e.name || item.name || "(無名効果)");
     }
   }
-  // ほかのアイテムの効果が「使えなくするアイテム」(flags.blockedItems＝id を「,」で区切る)に挙げたもの。
-  // 条件(unusableWhen)があれば当てはまる間だけ(ロングチューニング＝クライマックスフェイズまで)
-  // (アイテムの効果は、キャラクターに乗るものだけ。使って付けたコピーはキャラクターの効果)
-  const holders = [...[...(actor?.items ?? [])].flatMap(item => (item?.effects ?? []).filter(e => e?.transfer !== false).map(e => [e, item])),
-    ...[...(actor?.effects ?? [])].map(e => [e, actor])];
-  for (const [e, item] of holders) {
-    if (!e || e.disabled === true || e.active === false) continue;
-    const blocked = blockedSkillKeys(e.flags?.[SYSTEM_ID]?.blockedItems);
-    if (!blocked.some(id => ids.has(id))) continue;
-    const text = e.flags?.[SYSTEM_ID]?.unusableWhen;
-    if (!text || !String(text).trim() || conditionTextMet(text, { bearer: item }, null)) out.push(e.name || item.name || "(無名効果)");
-  }
-  return out;
+  return [...out, ...itemBlockNames(actor, [...(actor?.items ?? [])].filter(i => ids.has(i?.id)))];
 }
 
 /**
@@ -2127,23 +2158,32 @@ export function targetStyleWorksKeys(target) {
 }
 
 /**
- * 与えるダメージのチャートが付ける状態の置き換え・追加(damage.dealtReplaceTag/dealtAddTag)を、攻撃する人の効果から
- * この攻撃の文脈で集める。値＝状態のキー(正しいかは applyDamageTagMods が確かめる)。置き換えは元の状態ごとに先のものを使い、
- * 追加は重ねない。ダメージのカードのフラグに入れるため、ただのオブジェクトで返す。
+ * ダメージの扱いを変える行の出どころの名前(アイテム・技能の名前)。宣言で自分に付けた効果(キャラクターが持つ効果)は、
+ * 効果の名前の「（」より前。
+ */
+export const damageHandlingSource = r => (r.bearer?.documentName === "Actor" ? String(r.name ?? "").replace(/（.*$/, "") : r.bearer?.name) || r.name;
+
+/**
+ * 与えるダメージのチャートが付ける状態の置き換え・追加(damage.dealtReplaceTag/dealtReplaceTagOption/dealtAddTag)を、
+ * 攻撃する人の効果からこの攻撃の文脈で集める。値＝状態のキー(正しいかは applyDamageTagMods が確かめる)。置き換えは元の
+ * 状態ごとに先のものを使い、追加は重ねない。変えるかどうかを選べる置き換えは、出どころごとにまとめる(damage-handling の
+ * dealtTagOptions が選択肢にする)。ダメージのカードのフラグに入れるため、ただのオブジェクトで返す。
  * @param {Array<object>} effects 攻撃する人の効果({@link collectActorEffectBuffs})
  * @param {?object} [context] 攻撃の文脈(attackRecordContext)
- * @returns {?{replace: Object<string,string>, add: Object<string,string[]>}} 無ければ null
+ * @returns {?{replace: Object<string,string>, add: Object<string,string[]>, options?: Array<{by:string, replace:Object<string,string>}>}} 無ければ null
  */
 export function gatherDamageTagMods(effects, context = null) {
-  const replace = {};
-  const add = {};
+  const replace = {}, add = {}, options = {};
   for (const row of gatherDamageHandlingRows(effects, "damageTag", context)) {
     const to = String(row.value ?? "").trim();
     if (!to) continue;
     if (row.mode === "replace") replace[row.tag] ??= to;
+    else if (row.mode === "option") (options[damageHandlingSource(row) ?? ""] ??= {})[row.tag] ??= to;
     else if (!(add[row.tag] ??= []).includes(to)) add[row.tag].push(to);
   }
-  return Object.keys(replace).length || Object.keys(add).length ? { replace, add } : null;
+  const list = Object.entries(options).map(([by, map]) => ({ by, replace: map }));
+  return Object.keys(replace).length || Object.keys(add).length || list.length
+    ? { replace, add, ...(list.length ? { options: list } : {}) } : null;
 }
 
 /** 疑似分類: 分類キーの名前空間で技能をアイテムタイプごと束ねる予約語。 */
@@ -2563,34 +2603,69 @@ function outfitEffectsAvailable(bearer) {
 }
 
 /**
- * キャラクターが効果を受けないアイテムの識別キー(効果の flags.ignoredItemEffects。「,」で区切る。末尾 * で前方一致)。
- * ディスポーザル「あなたはN.I.K.鑑札の効果を受けられない」＝nik_license。キャラクター本人に付いた効果も読む
- * (デビルメイクライで付けた効果＝bloodline_*。常時の《血脈》の効果もそのシーンの間は受けない)。
+ * キャラクターが効果を受けないアイテム(効果の flags.ignoredItemEffects。「,」で区切る)。1つずつは次のどちらか。
+ * - アイテムの識別キー(末尾 * で前方一致): ディスポーザル「あなたはN.I.K.鑑札の効果を受けられない」＝nik_license
+ * - 「.」を含むものは、アウトフィットの絞り込み(数える条件と同じ書き方): 〈血脈③：妖精の一族（魔性）〉「サイバーウェアの
+ *   効果を受けることができなくなる」＝cat.cyberware、〈血脈⑤：人形の一族（魔性）〉＝part.heart
+ * どちらも、うしろに [条件] を付けると、当てはまる間だけになる(キーの [ ] と同じ書き方。〈黄昏の君〉の効果を受けている間は
+ * 弱点を無視する＝cat.cyberware[effect.lord_of_twilight==0])。
+ * キャラクター本人に付いた効果も読む(デビルメイクライで付けた効果＝bloodline_*。常時の《血脈》の効果もそのシーンの間は受けない)。
  * 止めてある効果・準備していないアウトフィットの効果は数えない。
  * @param {?Actor} actor
  * @returns {Set<string>}
  */
 export function ignoredItemKeysOf(actor, scope = SYSTEM_ID) {
   const keys = new Set();
+  const conditional = [];
   const read = (e, holder) => {
     const raw = e?.flags?.[scope]?.ignoredItemEffects;
     if (!raw || e.disabled === true || e.active === false || isEnchantment(e)) return;
     if (holder && (!effectAutoApplies(e, scope) || !outfitEffectsAvailable(holder))) return;
-    for (const k of String(raw).split(",").map(t => t.trim()).filter(Boolean)) keys.add(k);
+    for (const entry of String(raw).split(",").map(t => t.trim()).filter(Boolean)) {
+      const [, key, text] = entry.match(/^([^[\]]*)\[(.*)\]$/) ?? [];
+      if (key) conditional.push({ key: key.trim(), text, bearer: holder ?? actor });
+      else keys.add(entry);
+    }
   };
   for (const item of (actor?.items ?? [])) for (const e of (item.effects ?? [])) read(e, item);
   for (const e of (actor?.effects ?? [])) read(e, null);
+  // 「受けている効果」の条件は、効果を受けないアイテムのものを除いて数える(＝この関数を呼ぶ)。条件を読んでいる間は、
+  // 条件の無いものだけで答える
+  if (conditional.length && !readingIgnoredItems.has(actor)) {
+    readingIgnoredItems.add(actor);
+    try {
+      for (const { key, text, bearer } of conditional) if (conditionTextMet(text, { bearer }, null)) keys.add(key);
+    } finally { readingIgnoredItems.delete(actor); }
+  }
   return keys;
+}
+const readingIgnoredItems = new WeakSet();
+
+/**
+ * 効果の出どころのアイテムが、受けているキャラクターの「効果を受けないアイテム」({@link ignoredItemKeysOf})に当たるか。
+ * 出どころは、用途で付けた効果なら付けた元のアイテム(〈血脈④：鬼の一族（魔性）〉「制御判定を成功にするアウトフィットの
+ * 効果も無効となる」＝使って付けたスタミナシードの効果)、ほかは効果を持つアイテム。
+ */
+function effectSourceIsIgnored(effect, bearer, scope) {
+  const onActor = bearer?.documentName === "Actor";
+  const grantedFrom = effect?.flags?.[scope]?.grantedFrom;
+  const actor = onActor ? bearer : bearer?.parent;
+  if (!actor || (onActor && !grantedFrom)) return false;
+  const entries = ignoredItemKeysOf(actor, scope);
+  if (!entries.size) return false;
+  const source = grantedFrom ? grantSourceItem(actor, grantedFrom) : bearer;
+  if (!source) return false;
+  const key = source.system?.identificationKey;
+  return [...entries].some(p => (p.includes(".") ? outfitMatchesFilterText(source, p) : !!key && keyMatches(p, key)));
 }
 
 /**
  * アウトフィット由来のパッシブ通常AEは、準備済みまたは準備不要の場合だけ有効。
- * 持ち主が効果を受けないアイテム(ignoredItemKeysOf。ディスポーザル→N.I.K.鑑札)の効果も無効。
+ * 受けているキャラクターが効果を受けないアイテムの効果(使って付けたものも)も無効。
  */
 export function normalEffectSourceIsAvailable(effect, bearer, scope = SYSTEM_ID) {
   if (isEnchantment(effect)) return true;
-  if (bearer?.documentName !== "Actor" && bearer?.system?.identificationKey && bearer.parent
-      && [...ignoredItemKeysOf(bearer.parent, scope)].some(p => keyMatches(p, bearer.system.identificationKey))) return false;
+  if (effectSourceIsIgnored(effect, bearer, scope)) return false;
   if (!isOutfitItem(bearer)) return true;
   const f = effect?.flags?.[scope] ?? {};
   if (f.transferredFrom !== undefined || f.grantedFrom !== undefined || f.grantInstanceId) return true;
@@ -2640,7 +2715,7 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
     flags: e.flags, // 効果の印(制御判定の自動成功のたびに受ける BS＝autoSuccessStatus など)
     stackMax: e.flags?.[scope]?.stackMax ?? "", // 重ねたときの上限(同じ効果の合計の大きさ)
   });
-  for (const e of (actor?.effects ?? [])) if (!isEnchantment(e)) push(e, actor);
+  for (const e of (actor?.effects ?? [])) if (!isEnchantment(e) && normalEffectSourceIsAvailable(e, actor, scope)) push(e, actor);
   for (const item of (actor?.items ?? [])) {
     for (const e of (item.effects ?? [])) {
       if (isEnchantment(e)) continue;
@@ -2976,14 +3051,9 @@ export function parseEffectTargetKey(key) {
     // damage.dealtAsItem=<アイテムの id>: ダメージの代わりに、そのアイテムを使ったのと同じ効果を対象に与える。
     // 値は選ぶ欄のひな形 {choice.<欄>} で入れる(グラスBEE「ダメージの代わりに選択したドラッグを対象に適用する」)
     if (segs[1] === "dealtAsItem" && segs.length === 2) return { scope: "damageAsItem", conditions };
-    if ((segs[1] === "dealtReplaceTag" || segs[1] === "dealtAddTag") && segs.length > 2) {
-      return {
-        scope: "damageTag",
-        mode: segs[1] === "dealtReplaceTag" ? "replace" : "add",
-        tag: segs.slice(2).join("."),
-        conditions,
-      };
-    }
+    // dealtReplaceTagOption は、変えるかどうかをダメージの適用で選ぶ(不殺・〈急所外し〉「［気絶］に変更してもよい」)
+    const tagMode = { dealtReplaceTag: "replace", dealtReplaceTagOption: "option", dealtAddTag: "add" }[segs[1]];
+    if (tagMode && segs.length > 2) return { scope: "damageTag", mode: tagMode, tag: segs.slice(2).join("."), conditions };
     if (segs[1] === "dealt") {
       const cat = segs.length > 2 ? segs[2] : null;
       // 白兵/射撃攻撃ダメージバフ: damage.dealt.meleeAttack / damage.dealt.rangedAttack

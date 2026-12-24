@@ -17,6 +17,7 @@ describe("キーの条件の候補", () => {
     expect(v).toContain("system.check.physicalAttack[timing.major==1]");
     expect(v).toContain("system.check.physicalAttack[attack.vehicleCrew==0]");
     expect(v).toContain("system.check.physicalAttack[bs.self>=1]");
+    expect(v).toContain("system.check.physicalAttack[bs.self.panic==1]");
     // ダメージを与える対象だけの条件(トループ・受けているダメージ)は判定には出さない。
     // 攻撃の対象のスタイル・バッドステータスは判定にも出す(判定では対象の全員を見る)
     expect(v.some(x => x.includes("target.troop") || x.includes("target.damage."))).toBe(false);

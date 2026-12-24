@@ -5,8 +5,9 @@ import "../setup.mjs";
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const {
     damageRollHandling, targetAsCondition, asConditionEffectData, damageTakenOptions, applyTakenOption, asConditionText,
-    reductionSkillBlockReason, rowsReadFumble, damageTakenExpiryIds, cardSwapChoices, damageOverrideTotals,
+    reductionSkillBlockReason, rowsReadFumble, damageTakenExpiryIds, cardSwapChoices, damageOverrideTotals, dealtTagOptions, chosenTagMods,
 } = await import("../../scripts/rules/damage-handling.mjs");
+const { applyDamageTagMods } = await import("../../scripts/rules/conditions.mjs");
 const { buildCheckFormulaData } = await import("../../scripts/rules/tnx-formula.mjs");
 
 const eff = (name, key, value, bearer = null) => ({ identity: name, name, active: true, stackable: false, bearer,
@@ -120,6 +121,33 @@ describe("受けるダメージを変える効果を、ダメージの適用で�
         expect(applyTakenOption({ applyCategory: "mental", final: 7, stage: 7 }, up)).toEqual({ applyCategory: "mental", final: 8, stage: 8 });
         expect(applyTakenOption({ applyCategory: "mental", final: 25, stage: 21 }, down)).toEqual({ applyCategory: "mental", final: 20, stage: 20 });
         expect(applyTakenOption({ applyCategory: "mental", final: 7, stage: 7 }, null)).toEqual({ applyCategory: "mental", final: 7, stage: 7 });
+    });
+});
+
+describe("攻撃した側が「変更できる」状態を、ダメージの適用で選ぶ(不殺・〈急所外し〉)", () => {
+    const tagMods = { replace: { stupor: "dominated" }, add: { erased: ["dominated"] },
+        options: [{ by: "急所外し", replace: { dead: "faint", coma: "faint" } }, { by: "不殺", replace: { dead: "faint" } }] };
+    const options = dealtTagOptions(tagMods);
+    it("出どころごとに1つ、変える状態を書いて並べる", () => {
+        expect(options.map(o => o.label)).toEqual(["急所外し（［完全死亡］［仮死］を［気絶］に変更）", "不殺（［完全死亡］を［気絶］に変更）"]);
+        expect(new Set(options.map(o => o.value)).size).toBe(2);
+        expect(dealtTagOptions(null)).toEqual([]);
+        expect(dealtTagOptions({ replace: {}, add: {} })).toEqual([]);
+    });
+    it("選んでも、ダメージの値と系統は変わらない", () => {
+        expect(applyTakenOption({ applyCategory: "physical", final: 25, stage: 21 }, options[0])).toEqual({ applyCategory: "physical", final: 25, stage: 21 });
+    });
+    it("選んだときだけ、必ず変わる分と合わせて負傷の印に渡す。選ばなければ必ず変わる分だけ", () => {
+        expect(chosenTagMods(tagMods, options[0])).toEqual({ replace: { stupor: "dominated", dead: "faint", coma: "faint" }, add: { erased: ["dominated"] } });
+        expect(chosenTagMods(tagMods, null)).toEqual({ replace: { stupor: "dominated" }, add: { erased: ["dominated"] } });
+        expect(chosenTagMods({ replace: {}, add: {}, options: tagMods.options }, null)).toBeNull();
+        expect(chosenTagMods(null, null)).toBeNull();
+    });
+    it("変えたあとの状態を負傷が付ける(［完全死亡］の代わりに［気絶］)", () => {
+        const [state] = applyDamageTagMods([{ statuses: ["dead"], flags: {} }], chosenTagMods(tagMods, options[0]));
+        expect(state.statuses).toEqual(["faint"]);
+        const [kept] = applyDamageTagMods([{ statuses: ["dead"], flags: {} }], chosenTagMods(tagMods, null));
+        expect(kept.statuses).toEqual(["dead"]);
     });
 });
 

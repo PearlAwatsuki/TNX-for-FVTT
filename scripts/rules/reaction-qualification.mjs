@@ -2,7 +2,7 @@ import { getComboSuits } from "./tnx-check-engine.mjs";
 import { qualifiesForReaction, effectiveReactionQualifications, usableInVehicleState } from "./action-qualifications.mjs";
 import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys, matchesComboEntry, unmetCategoryCombo } from "./skill-chain-resolution.mjs";
 import { isWholeCategoryToken, resolveComboSkillName } from "../dictionary/skill-dictionary.mjs";
-import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
+import { timingConflict, timingConflictMessage, comboRefusal } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot, isOpposedConfrontation,
     forbiddenReactionSkills } from "./confrontation.mjs";
 import { gatherDamageHandlingRows } from "../data/item/helpers.mjs";
@@ -93,6 +93,8 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     if (skills.some(s => s.system.isAction && s.id !== base.id))
         return fail("組み合わせにアクション技能があるときは、その技能がベースになります。");
     if (skills.some(s => !levelOk(s))) return fail("参加技能はレベル1以上である必要があります。");
+    const refused = comboRefusal(skills);
+    if (refused) return fail(refused);
     // リアクションの判定はタイミングがリアクション。参加技能のタイミングがそれを含まなければ組み合わせられない
     const conflict = timingConflict(skills, { reaction: true });
     if (conflict) return fail(timingConflictMessage(conflict));
@@ -123,7 +125,6 @@ export function resolveReactionQualification({ base, participants = [], usage, m
         const category = unmetCategoryCombo(root, pool.filter(s => s.id !== skill.id))?.find(e => isWholeCategoryToken(e.name));
         if (category) return fail(`〈${skill.name}〉の技能欄で指定された技能（〈${resolveComboSkillName(category.name)}〉など）が必要です。`);
     }
-    if (skills.length > 1 && skills.some(s => s.system.noCombo)) return fail("組み合わせ不可の技能が含まれています。");
     if (!Number.isFinite(usage?.fixedResult) && !getComboSuits(skills.map(s => s.system)).length)
         return fail("参加技能に共通スートがありません。");
     if (mode === "other") return { ok: true, reason: null };

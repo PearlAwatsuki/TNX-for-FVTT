@@ -61,7 +61,7 @@ import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
 import { findUsageById } from "../core/usage-derivation.mjs";
-import { damageRollHandling, targetAsCondition, asConditionEffectData, asConditionLabel, asConditionText, damageTakenOptions, applyTakenOption, damageTakenExpiryIds,
+import { damageRollHandling, targetAsCondition, asConditionEffectData, asConditionLabel, asConditionText, damageTakenOptions, dealtTagOptions, chosenTagMods, applyTakenOption, damageTakenExpiryIds,
     damageOverrideTotals } from "../rules/damage-handling.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
@@ -1451,9 +1451,10 @@ async function openMitigationDialog(message, applyCategory = null) {
         }
         // その対象の修正行の合計(内訳の表示用。計算に入れる位置は splitDamageMods が分ける)。負=軽減
         const modsSum = (r.mods ?? []).reduce((s, m) => s + (Number(m.value) || 0), 0);
-        // 受けるダメージを変える効果(トランプ・ハピネス)。受ける人の効果から、このダメージで選べるもの
+        // 受けるダメージを変える効果(トランプ・ハピネス)のうち、このダメージで選べるものと、攻撃した側が「変更できる」状態(〈急所外し〉)
         const planned = damageRollTotals(f, { bonusRows: r.bonusRows, permanentMitigation: auto, targetMods: r.mods });
-        const takenOptions = damageTakenOptions(collectActorEffectBuffs(r.receiver), r.applyCategory, planned.final);
+        const takenOptions = [...dealtTagOptions(f.tagMods),
+            ...damageTakenOptions(collectActorEffectBuffs(r.receiver), r.applyCategory, planned.final)];
         return { ...r, index: i, autoMitigation: auto, mitigationParts: parts, modsSum, ownBonusRows, takenOptions };
     });
 
@@ -1475,7 +1476,7 @@ async function openMitigationDialog(message, applyCategory = null) {
                 </div>
             </div>`}
             ${r.takenOptions.length ? `<div class="form-group">
-                <label>受けるダメージを変える</label>
+                <label>ダメージを変える</label>
                 <select name="taken-${r.index}"><option value="">使わない</option>${r.takenOptions.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</select>
             </div>` : ""}
             ${r.asCondition ? `<div class="tnx-damage-fixed">ダメージの代わりに${esc(asConditionText(r.asCondition))}を与える（${esc(r.asCondition.by)}）</div>` : ""}
@@ -1568,6 +1569,7 @@ async function openMitigationDialog(message, applyCategory = null) {
             name: r.name,
             applyCategory: rowCategory,
             ...(option ? { takenOption: option.label } : {}),
+            ...(option?.mode === "tag" ? { tagReplace: option.replace } : {}),
             ...(r.redirectTo ? { redirectTo: r.redirectTo } : {}),
             ...(r.asCondition ? { asCondition: r.asCondition } : {}),
             vehicleRoute: r.vehicleRoute ?? null,
@@ -1634,9 +1636,10 @@ async function applyNormalRowEffect(message, f, srcIndex, actor, confirmed) {
         }
         return { ...confirmed, applyText: `ダメージの代わりに［${label}］を与えた（${confirmed.asCondition.by}）` };
     }
+    const tagMods = chosenTagMods(f.tagMods, confirmed.tagReplace ? { replace: confirmed.tagReplace } : null);
     const applyText = await applyDamageToTarget(actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
         persuade: confirmed.persuade, extraFlags: { damageApplication: `${message.id}:${srcIndex}`,
-            ...(f.insensibleBy ? { fromMiracle: true } : {}), ...(f.tagMods ? { tagMods: f.tagMods } : {}),
+            ...(f.insensibleBy ? { fromMiracle: true } : {}), ...(tagMods ? { tagMods } : {}),
             ...(f.controlFail ? { controlFail: f.controlFail } : {}) },
         entryDealt: f.chartEntryReplace ?? null, // 攻撃に使った武器の効果によるチャートの項目の置き換え
     });

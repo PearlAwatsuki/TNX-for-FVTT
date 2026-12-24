@@ -258,6 +258,7 @@ export function registerEffectConfigInjection() {
                 "damage.vsWet", "damage.vsWet.physical", "damage.vsWet.mental", "damage.vsWet.social",
                 "damage.vsNotWet", "damage.vsNotWet.physical", "damage.vsNotWet.mental", "damage.vsNotWet.social",
                 ...condKinds.map(k => `damage.dealtReplaceTag.${k}`),
+                ...condKinds.map(k => `damage.dealtReplaceTagOption.${k}`),
                 ...condKinds.map(k => `damage.dealtAddTag.${k}`),
                 // 攻撃手段別ダメージ加算
                 "damage.dealt.meleeAttack", "damage.dealt.rangedAttack",
@@ -655,11 +656,12 @@ export function registerEffectConfigInjection() {
                     <input type="text" name="flags.${SYSTEM_ID}.unpreparableWhen" placeholder="例: self.troop==0（; で区切るとすべて）"></div>`;
                 pw.querySelector("input").value = flagsNow.unpreparableWhen ?? "";
                 blockGroups.push(pw);
-                // この効果を持つ間、効果を受けないアイテム(ディスポーザル「N.I.K.鑑札の効果を受けられない」＝nik_license)
+                // この効果を持つ間、効果を受けないアイテム(ディスポーザル「N.I.K.鑑札の効果を受けられない」＝nik_license・
+                // 〈血脈③：妖精の一族（魔性）〉「サイバーウェアの効果を受けることができなくなる」＝cat.cyberware)
                 const ig = document.createElement("div");
                 ig.classList.add("form-group", "tnx-use-block-field", "tnx-ignored-item-effects-field");
                 ig.innerHTML = `<label>この効果を持つ間、効果を受けないアイテム</label><div class="form-fields">
-                    <input type="text" name="flags.${SYSTEM_ID}.ignoredItemEffects" placeholder="アイテムの識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: nik_license"></div>`;
+                    <input type="text" name="flags.${SYSTEM_ID}.ignoredItemEffects" placeholder="識別キー（末尾 * で始まりが同じもの）か、cat.分類・part.部位。「,」で区切る。[条件] も付けられる。例: nik_license, cat.cyberware"></div>`;
                 ig.querySelector("input").value = flagsNow.ignoredItemEffects ?? "";
                 blockGroups.push(ig);
                 // 制御判定に自動成功したとき(controlCheck.autoSuccess.*)、そのたびに自分が受ける BS(ブラックシープ＝衰弱)
@@ -677,11 +679,12 @@ export function registerEffectConfigInjection() {
                 const nowBlocked = flagsNow.blockedSkills;
                 b.querySelector("input").value = Array.isArray(nowBlocked) ? nowBlocked.join(",") : (nowBlocked ?? "");
                 blockGroups.push(b);
-                // この効果を持つ間、ほかのアイテムを使えなくする(ロングチューニング＝選んだ武器。上の条件を書けば、当てはまる間だけ)
+                // この効果を持つ間、ほかのアイテムを使えなくする(ロングチューニング＝選んだ武器・〈血脈⑧：巨人の一族（魔性）〉＝防具とヴィークル。
+                // 上の条件を書けば、当てはまる間だけ)。準備したときと使うときに警告を出す
                 const bi = document.createElement("div");
                 bi.classList.add("form-group", "tnx-use-block-field", "tnx-blocked-items-field");
                 bi.innerHTML = `<label>この効果を持つ間、使えなくするアイテム（上の条件を書けば、当てはまる間だけ）</label><div class="form-fields">
-                    <input type="text" name="flags.${SYSTEM_ID}.blockedItems" placeholder="アイテムの id（「,」で区切る）"></div>`;
+                    <input type="text" name="flags.${SYSTEM_ID}.blockedItems" placeholder="アイテムの id か、cat.分類・part.部位。「,」で区切る。例: cat.armor, cat.vehicle"></div>`;
                 bi.querySelector("input").value = flagsNow.blockedItems ?? "";
                 blockGroups.push(bi);
                 // 選んだ技能だけ、状態をあるものとして扱う(サイバーアデプト＝self.wet=1・スマグラー＝self.prepared.cat.vehicle=1・

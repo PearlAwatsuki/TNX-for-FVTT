@@ -24,7 +24,7 @@ import { CONSUME_SKILL_KEY_PREFIX, consumeTargetItem, consumeKeyTargetName, USAG
 import { orderSkills } from "../ui/skill-select.mjs";
 import { RANGE_SPAN_CAPABLE, normalizeUsageExplanation } from "../rules/usage-autofill.mjs";
 import { CHAIN_SKILL_TYPES, resolveUsageSiblingSkills, usageParentName } from "../core/usage-derivation.mjs";
-import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows } from "../rules/usage-parameters.mjs";
+import { USAGE_OVERRIDE_FIELDS, splitConfrontationRows, isDeclarationSkill, neverCombines } from "../rules/usage-parameters.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
@@ -429,7 +429,8 @@ export async function prepareUsageContext(sheet, context) {
         context.baseSkillFixed = !!baseCandidates && baseCandidates.length <= 1;
 
         // 非ロック候補: 親が技能なら自己(＝親をベース)を先頭に含める(base=親を明示選択可能に)。
-        // 指定技能があるスタイル技能の既定ベースは末端だが、自己選択の余地は残す(手動上書き)
+        // 指定技能があるスタイル技能の既定ベースは末端だが、自己選択の余地は残す(手動上書き)。
+        // 「技能：宣言」の技能は判定をしないので、選択済みでなければ並べない
         const selfBaseOption = parentIsChainSkill
             ? [{ id: parentItemId, name: formatSkillName(sheet._item.name) }] : [];
         // 並びはシートのソート順(手動 sort→正規順→名前・orderSkills)
@@ -440,7 +441,7 @@ export async function prepareUsageContext(sheet, context) {
             })
             : [
                 ...selfBaseOption,
-                ...orderSkills(siblingSkills.filter(i => i.id !== parentItemId))
+                ...orderSkills(siblingSkills.filter(i => i.id !== parentItemId && (i.id === baseId || !isDeclarationSkill(i))))
                     .map(i => ({ id: i.id, name: formatSkillName(i.name) })),
             ];
 
@@ -458,11 +459,11 @@ export async function prepareUsageContext(sheet, context) {
         ].filter(Boolean);
         const currentSuits = getComboSuits(currentSystems);
 
-        // 組み合わせ候補: アクション技能(必ずベース)・組み合わせ不可技能(単独判定のみ)・
+        // 組み合わせ候補: アクション技能(必ずベース)・組み合わせられない技能(「技能：宣言」と組み合わせ不可)・
         // 現在の構成と共通スートを持たない技能 は除外する。並びはシートのソート順(orderSkills)
         context.availableSkills = orderSkills(siblingSkills
             .filter(i => !usedIds.has(i.id)
-                && i.system.isAction !== true && i.system.noCombo !== true
+                && i.system.isAction !== true && !neverCombines(i)
                 && currentSuits.some(suit => readFlag(i.system, `suits.${suit}`))))
             .map(i => ({ id: i.id, name: formatSkillName(i.name) }));
 

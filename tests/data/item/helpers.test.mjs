@@ -816,6 +816,7 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("damage.dealtReplaceTag.mind-break")).toMatchObject({ scope: "damageTag", mode: "replace", tag: "mind-break" });
     expect(parseEffectTargetKey("damage.dealtAddTag.erased")).toMatchObject({ scope: "damageTag", mode: "add", tag: "erased" });
     expect(parseEffectTargetKey("damage.dealtReplaceTag")).toBeNull(); // タグ無し
+    expect(parseEffectTargetKey("damage.dealtReplaceTagOption.coma")).toMatchObject({ scope: "damageTag", mode: "option", tag: "coma" }); // 変更できる(不殺)
   });
 
   it("ダメージ対象バフ: damage.vsStyle.<キー> / damage.vsWorks.<キー>", () => {

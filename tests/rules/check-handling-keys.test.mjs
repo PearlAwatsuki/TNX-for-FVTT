@@ -1,6 +1,6 @@
 /** 判定・攻撃の扱いを変える効果のキー(対決不可・リアクションの組み合わせの禁止・制御判定の自動失敗・軽減できないダメージ・状態の置き換え)。 */
 import { describe, it, expect } from "vitest";
-import { parseEffectTargetKey, checkContextConditionsMet, gatherDamageTagMods, resolveItemTotalPath } from "../../scripts/data/item/helpers.mjs";
+import { parseEffectTargetKey, checkContextConditionsMet, conditionTextMet, evalEffectConditions, gatherDamageTagMods, resolveItemTotalPath } from "../../scripts/data/item/helpers.mjs";
 import { confrontationWithEffects, resolveReactionQualification } from "../../scripts/rules/reaction-qualification.mjs";
 import { controlAutoFailSources } from "../../scripts/rules/control-auto-success.mjs";
 import { damageRollHandling } from "../../scripts/rules/damage-handling.mjs";
@@ -63,6 +63,10 @@ describe("与えるダメージの扱い", () => {
         expect(gatherDamageTagMods(e, { skillKeys: [] })).toEqual({ replace: {}, add: { erased: ["dominated"] } });
         expect(gatherDamageTagMods([], {})).toBeNull();
     });
+    it("damage.dealtReplaceTagOption は、変えるかどうかを選べる置き換えとして、出どころごとにまとめる(不殺・急所外し)", () => {
+        const e = [effect([["system.damage.dealtReplaceTagOption.dead", "faint"], ["system.damage.dealtReplaceTagOption.coma", "faint"]])];
+        expect(gatherDamageTagMods(e, {})).toEqual({ replace: {}, add: {}, options: [{ by: expect.any(String), replace: { dead: "faint", coma: "faint" } }] });
+    });
 });
 
 describe("条件 target.bs.<種類>", () => {
@@ -71,6 +75,39 @@ describe("条件 target.bs.<種類>", () => {
         const key = "system.check.unopposable[target.bs.interference>=1]";
         expect(checkContextConditionsMet(key, {}, { target: facts(["interference"]) })).toBe(true);
         expect(checkContextConditionsMet(key, {}, { target: facts(["panic"]) })).toBe(false);
+    });
+});
+
+describe("条件 bs.self.<種類>", () => {
+    const actor = (...statuses) => ({ id: "a1", documentName: "Actor", system: { badStatusCount: statuses.length }, statuses: new Set(statuses), items: [], effects: [] });
+    const skill = (owner) => ({ id: "s1", type: "styleSkill", actor: owner, parent: owner, system: { identificationKey: "bloodline_divine_demonic" }, effects: [] });
+
+    it("この効果を持つキャラクターが、その状態を受けている(〈血脈⑬：神族（魔性）〉「［抹殺］を受けている間、あなたは〈血脈：神族〉を使用できない」)", () => {
+        expect(conditionTextMet("bs.self.erased==1", { bearer: skill(actor("erased", "panic")) }, null)).toBe(true);
+        expect(conditionTextMet("bs.self.erased==1", { bearer: skill(actor("panic")) }, null)).toBe(false);
+        expect(conditionTextMet("bs.self.erased==0", { bearer: skill(actor()) }, null)).toBe(true);
+    });
+
+    it("判定・ダメージのキーにも書ける(灼鬼＝恐慌を受けている場合さらに)", () => {
+        const key = "system.damage.dealt[bs.self.panic==1]";
+        expect(checkContextConditionsMet(key, { bearer: actor("panic") }, {})).toBe(true);
+        expect(checkContextConditionsMet(key, { bearer: actor("fear") }, {})).toBe(false);
+    });
+
+    it("能力値・制御値などのキーにも書ける", () => {
+        const owner = actor("panic");
+        const item = skill(owner);
+        item.system.parent = item;
+        expect(evalEffectConditions(item.system, parseEffectTargetKey("system.cs.value[bs.self.panic==1]").conditions)).toBe(true);
+        expect(evalEffectConditions(item.system, parseEffectTargetKey("system.cs.value[bs.self.fear==1]").conditions)).toBe(false);
+    });
+
+    it("「あるものとして扱う」状態を先に読む(assumeFacts)", () => {
+        const owner = actor();
+        const item = skill(owner);
+        owner.items = [item, { id: "x", type: "styleSkill", parent: owner, system: { identificationKey: "other" }, effects: [
+            { id: "e", active: true, disabled: false, transfer: true, flags: { "tokyo-nova-axleration": { assumeSkills: "bloodline_divine_demonic", assumeFacts: "bs.self.panic=1" } } }] }];
+        expect(checkContextConditionsMet("system.damage.dealt[bs.self.panic==1]", { bearer: item }, {})).toBe(true);
     });
 });
 

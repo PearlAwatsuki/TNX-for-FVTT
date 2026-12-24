@@ -84,7 +84,8 @@ export function registerDocumentHooks() {
         if (userId !== game.user.id) return;
         const text = overCapMessage(item, changes);
         if (text) ui.notifications.warn(text);
-        // 「この条件のとき、このアイテムを準備できない」に当てはまるのに準備したら、準備した人に知らせる(準備は止めない。蟻心)
+        // 「この条件のとき、このアイテムを準備できない」「使えなくするアイテム」に当てはまるのに準備したら、
+        // 準備した人に知らせる(準備は止めない。蟻心・戦鬼・〈血脈⑧：巨人の一族（魔性）〉)
         if (changes?.system?.isPrepared === true) for (const w of preparationWarnings(item)) ui.notifications.warn(w);
     });
     /**

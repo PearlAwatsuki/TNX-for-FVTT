@@ -137,6 +137,30 @@ export function timingConflict(skills, { reaction = false } = {}) {
 export const timingConflictMessage = names =>
     `タイミングが合わない技能は組み合わせられません（${names.map(n => `〈${n}〉`).join("")}）。`;
 
+/** 技能欄が「宣言」の技能。宣言だけで使い、判定をしない。 */
+export const isDeclarationSkill = skill => (skill?.system?.comboSkill ?? []).some(row => row?.value === "declaration");
+
+/**
+ * ほかの技能と組み合わせられない技能か: 「技能：宣言」の技能と、「組み合わせ不可」の技能(単独の判定だけに使う)。
+ * 技能欄が「単独」の技能は、組み合わせられると書かれた技能があるので、ここでは断らない。
+ */
+export const neverCombines = skill => isDeclarationSkill(skill) || skill?.system?.noCombo === true;
+
+/**
+ * 組み合わせに、ほかの技能と組み合わせられない技能が入っていれば、断る理由の文を返す(無ければ null)。
+ * @param {Array<{id:string, name?:string, system?:object}>} skills 参加技能
+ * @returns {?string}
+ */
+export function comboRefusal(skills) {
+    const members = [...new Map(skills.filter(Boolean).map(s => [s.id, s])).values()];
+    if (members.length < 2) return null;
+    const names = list => list.map(s => `〈${s.name ?? ""}〉`).join("");
+    const declared = members.filter(isDeclarationSkill);
+    if (declared.length) return `「技能：宣言」の技能は判定をしないので、組み合わせられません（${names(declared)}）。`;
+    const alone = members.filter(neverCombines);
+    return alone.length ? `組み合わせ不可の技能は、ほかの技能と組み合わせられません（${names(alone)}）。` : null;
+}
+
 /** 対象: 優先度の最上位が一つの値に決まるときだけ導く。 */
 export function deriveTarget(skills) {
     if (!hasParameterSupplier(skills)) return null;

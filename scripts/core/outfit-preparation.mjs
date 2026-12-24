@@ -9,6 +9,12 @@ export async function reconcileOutfitPreparation(actor, preparedItemIds = []) {
         const invalid = planInvalidOutfitPreparation(actor);
         if (invalid.length) {
             await actor.updateEmbeddedDocuments("Item", invalid.map(({ id }) => ({ _id: id, "system.isPrepared": false })), { tnxPreparationReconcile: true });
+            // 外した理由を知らせる。準備先といっしょに外れたオプションは、それ自身を準備しようとしたときだけ
+            for (const { id, reason, withHost } of invalid) {
+                if (withHost && !preparedItemIds.includes(id)) continue;
+                const item = Array.from(actor.items).find(i => i.id === id);
+                ui.notifications.warn(`「${item?.name ?? ""}」の準備を外しました（${reason}）。`);
+            }
         }
         // 準備した順に最初の武器を設定する。既存の選択や、後から選んだ生身は維持する。
         if (!actor.system.weaponRefs?.attackItemId) {

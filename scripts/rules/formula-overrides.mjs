@@ -40,7 +40,8 @@ const KINDS = Object.freeze({
     damageNoReductionSkill: { label: () => "与えるダメージは［ダメージ軽減技能］で軽減できない" },
     damageNoReduction:      { label: () => "与えるダメージは軽減、減少できない" },
     damageControlFail:      { label: () => "与えるダメージによる対象の制御判定は自動的に失敗する" },
-    damageTag:              { value: "state", state: p => p.tag, label: (p, v) => `${stateLabel(p.tag)}を与える場合、${p.mode === "add" ? "同時に" : "代わりに"}${stateLabel(v)}を与える` },
+    damageTag:              { value: "state", state: p => p.tag, label: (p, v) => `${stateLabel(p.tag)}を与える場合、${p.mode === "option" ? `${stateLabel(v)}に変更できる`
+        : `${p.mode === "add" ? "同時に" : "代わりに"}${stateLabel(v)}を与える`}` },
 });
 
 const VALUES = Object.freeze({

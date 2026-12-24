@@ -7,7 +7,7 @@
  */
 
 import { getComboSuits } from "./tnx-check-engine.mjs";
-import { timingConflict } from "./usage-parameters.mjs";
+import { timingConflict, comboRefusal } from "./usage-parameters.mjs";
 import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
 import { usageProcesses } from "./once-process.mjs";
 import { createEffectBonusEvaluator } from "./tnx-formula.mjs";
@@ -20,7 +20,6 @@ const levelOk = item => Number(item.system?.levelTotal ?? item.system?.level) >=
 const normalize = item => ({ ...item.system, id: item.id, identificationKey: item.system?.identificationKey || item.id });
 const inTiming = (item, timingKeys) => (item.system?.timing ?? []).some(t => timingKeys.includes(t?.value));
 const usedAlone = item => (item.system?.comboSkill ?? []).some(r => r?.value === "single");
-const noCombo = item => (item.system?.noComboTotal ?? item.system?.noCombo) === true;
 /** そのダメージだけを増減する処理(1回だけ行う処理)を、この用途で行うか。 */
 const runsDamageModify = (item, usage) => usageProcesses(null, item, usage).some(e => e.process.kind === "damageModify");
 const hasDamageModify = item => String(item.system?.damageBonusSelf ?? "").trim() !== "" || item.system?.damageBonusManual === true
@@ -36,9 +35,9 @@ const eligible = (item, timingKeys) => inTiming(item, timingKeys) || (openTiming
 /** カードから使える用途: 判定・宣言(攻撃・リアクションなど行動の用途は含めない)。一覧から隠した用途は除く */
 const usable = usage => ["check", "declaration"].includes(usage?.type) && !usage.hideFromUsageSelection;
 
-/** 組み合わせの検証(リアクションと同じ規則): 組み合わせ不可・タイミング・判定なら共通のスート。 */
+/** 組み合わせの検証(リアクションと同じ規則): 組み合わせられない技能・タイミング・判定なら共通のスート。 */
 function validCombination(participants, usage) {
-    if (participants.length > 1 && participants.some(noCombo)) return false;
+    if (comboRefusal(participants)) return false;
     if (timingConflict(participants)) return false;
     if (executionFormOf(usage) === "check" && !getComboSuits(participants.map(normalize)).length) return false;
     return true;

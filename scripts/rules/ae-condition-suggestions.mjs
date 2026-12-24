@@ -93,6 +93,9 @@ const CONTEXT_CONDITIONS = [
     yes: "このダメージを与えたのが、この効果を付けたキャラクター", no: "このダメージを与えたのが、この効果を付けたキャラクターでない" },
   { path: "bs.self", on: ALL, ops: [[">=1", "この効果を持つキャラクターがバッドステータスを受けている"],
     ["==0", "この効果を持つキャラクターがバッドステータスを受けていない"]] },
+  ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.group === "bs").map(([kind, d]) => ({
+    path: `bs.self.${kind}`, on: ALL, yes: `この効果を持つキャラクターが［${d.label}］を受けている`, no: `この効果を持つキャラクターが［${d.label}］を受けていない`,
+  })),
   // 攻撃・パリーに使った武器(受けるダメージでは相手の武器)。絞り込みは数える条件と同じ
   { path: "weapon.hack.14", on: ["check", "dealt", "taken", "parry", "opposing"],
     yes: "攻撃に使った武器の電制が14以上(数は書き換えて使う)", no: "攻撃に使った武器の電制が14以上でない" },

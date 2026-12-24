@@ -118,6 +118,7 @@ describe("上書きの内容の文", () => {
         expect(label("@override.damage.dealtControlFail")).toEqual(["与えるダメージによる対象の制御判定は自動的に失敗する"]);
         expect(label("@override.damage.dealtReplaceTag.stupor(dominated)")).toEqual(["［昏睡］を与える場合、代わりに［支配］を与える"]);
         expect(label("@override.damage.dealtAddTag.erased(dominated)")).toEqual(["［抹殺］を与える場合、同時に［支配］を与える"]);
+        expect(label("@override.damage.dealtReplaceTagOption.dead(faint)")).toEqual(["［完全死亡］を与える場合、［気絶］に変更できる"]);
     });
     it("条件を添える。読めない上書きは出さない", () => {
         expect(overrideLabels(row("@override.ignore.bs[self.wet==1] + @override.nothing", "s"))).toEqual([{ text: "バッドステータスの影響を受けない", conditions: "self.wet==1" }]);
@@ -226,6 +227,8 @@ describe("この1回の攻撃に働く", () => {
         expect(gatherDamageTagMods(replace, {})).toEqual({ replace: { "mind-break": "dominated", stupor: "dominated" }, add: {} });
         const add = overrideBuffs([row("@override.damage.dealtAddTag.erased(dominated)", "possession")], actor);
         expect(gatherDamageTagMods(add, {})).toEqual({ replace: {}, add: { erased: ["dominated"] } });
+        const option = overrideBuffs([row("@skill.possession.level + 2 + @override.damage.dealtReplaceTagOption.dead(faint) + @override.damage.dealtReplaceTagOption.coma(faint)", "possession")], actor);
+        expect(gatherDamageTagMods(option, {})).toEqual({ replace: {}, add: {}, options: [{ by: "possession", replace: { dead: "faint", coma: "faint" } }] });
     });
     it("読めない上書き・上書きに使えない対象条件の行は働かない", () => {
         const actor = actorOf([skill("s")]);

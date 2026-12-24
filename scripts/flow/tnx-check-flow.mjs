@@ -22,7 +22,7 @@ import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
 import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings, planComboRows } from "../rules/usage-skill-sync.mjs";
 import { usageResolutionOptions, findUsageById } from "../core/usage-derivation.mjs";
-import { timingConflict, timingConflictMessage } from "../rules/usage-parameters.mjs";
+import { timingConflict, timingConflictMessage, comboRefusal } from "../rules/usage-parameters.mjs";
 import { isReactionType } from "../rules/usage-types.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { resolveUsageTargetValue } from "../rules/usage-target-value.mjs";
@@ -195,9 +195,11 @@ export class TnxCheckFlow {
         if (!context.appearance && !context.infoGathering && !ghostCanInteract(actor)) {
             return "ゴーストが判定するにはドローンで登場してください。";
         }
-        // 組み合わせの条件「全技能のタイミングが同じ」。判定ダイアログで技能を足すときもここを通る
-        const conflict = timingConflict((context.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean),
-            { reaction: !!context.reaction || isReactionType(context.usageType) });
+        // 組み合わせられない技能と、組み合わせの条件「全技能のタイミングが同じ」。判定ダイアログで技能を足すときもここを通る
+        const skills = (context.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
+        const refused = comboRefusal(skills);
+        if (refused) return refused;
+        const conflict = timingConflict(skills, { reaction: !!context.reaction || isReactionType(context.usageType) });
         if (conflict) return timingConflictMessage(conflict);
         if (context.usageSettingsInput?.settingsVersion === 1) {
             const parent = actor.items.get(context.sourceItemId);
