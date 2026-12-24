@@ -2,7 +2,7 @@
  * @fileoverview 委譲ソケットの受理条件のテスト。
  *
  * 背景: Foundry のソケットは接続中の任意のクライアントが任意のペイロードを投げられる。
- * 委譲ハンドラのうち cutAdvance / interruptGrant / markMajor / teamExit 等は要求者を
+ * 委譲ハンドラのうち cutAdvance / markMajor / teamExit 等は要求者を
  * 検証していたが、treatmentApply / repairApply / modificationApply / miracleSwap は
  * **何も検証していなかった**(userId すら送っていなかった)ため、任意のアクターの状態・
  * 装備を書き換えられる経路になっていた。

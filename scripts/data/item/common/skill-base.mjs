@@ -9,7 +9,8 @@
 import { SystemDataModel } from "../../abstract.mjs";
 import { computeFlagEffectiveValues } from "../helpers.mjs";
 import { onceProcessesField } from "./once-process.mjs";
-import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS } from "../../../rules/action-qualifications.mjs";
+import { qualificationFlags, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS, vehicleActionFlags,
+  VEHICLE_ACTION_FLAG_ROOT } from "../../../rules/action-qualifications.mjs";
 
 const OLD_REDUCTION_KEYS = ["damageReductionSelf", "damageReductionCategories", "damageReductionSelfStackable"];
 
@@ -170,8 +171,9 @@ export class SkillBaseTemplate extends SystemDataModel {
   prepareDerivedData() {
     super.prepareDerivedData?.();
     this.levelTotal = this.level ?? 0;
-    // 行動資格の真偽フラグ: 素の値を行動資格から導く。AE の資格フラグはこの実効値へ着地する
+    // 行動資格と「ヴィークル準備時」の印の真偽フラグ: 素の値を設定から導く。AE のフラグはこの実効値へ着地する
     this[QUALIFICATION_FLAG_ROOT] = qualificationFlags(this);
+    this[VEHICLE_ACTION_FLAG_ROOT] = vehicleActionFlags(this);
     // 特性フラグの実効値: suits.*Total / isActionTotal / usesBountyTotal / noComboTotal 等。
     // AE のオン/オフ上書きはアクターの適用パスが実効側へ効かせる(base 不変)
     computeFlagEffectiveValues(this);

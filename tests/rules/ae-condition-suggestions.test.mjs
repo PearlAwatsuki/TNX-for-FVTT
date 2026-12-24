@@ -162,6 +162,10 @@ describe("キーの条件の候補", () => {
     expect(all).toContain("system.controlAgainst.physical[against.style.");
     const v = values("system.controlAgainst.mental[against.combined.", { skills: [{ key: "cybertech", name: "〈電脳〉" }] });
     expect(v).toContain("system.controlAgainst.mental[against.combined.cybertech==1]");
+    // 〈継承式〉「メジャーアクション以外の判定に対する制御値」
+    expect(values("system.controlAgainst.all[")).toEqual(expect.arrayContaining(["system.controlAgainst.all[against.timing.major==0]", "system.controlAgainst.all[against.timing.major==1]"]));
+    expect(values("system.check.reaction[")).toContain("system.check.reaction[against.timing.major==1]");
+    expect(values("system.controlAgainst.all[")).not.toContain("system.controlAgainst.all[timing.major==1]");
   });
 
   it("出した候補は、そのまま条件として読める", () => {
@@ -271,6 +275,22 @@ describe("自分のスタイルの条件の候補", () => {
     const v = values("system.check.stealth[self.style.", { styles: [{ key: "common", name: "コモン" }] });
     expect(v).toContain("system.check.stealth[self.style.common>=1]");
     expect(v).toContain("system.check.stealth[self.style.common==0]");
+  });
+});
+
+describe("本文にあるのに辞典に入っていなかった効果を書くために足した条件の候補", () => {
+  it("“生身”でのパリー・攻撃の系統・住宅施設そのものが舞台・今の【AR】", () => {
+    const parry = values("system.guard.parry[");
+    expect(parry).toContain("system.guard.parry[parry.flesh==1]");
+    expect(values("system.check.parry[")).toContain("system.check.parry[parry.flesh==0]");
+    expect(values("system.damage.dealt[").some(v => v.includes("parry.flesh"))).toBe(false);
+    for (const key of ["system.check.reaction", "system.damage.dealt", "system.damage.keepReductionSkill"])
+      expect(values(`${key}[`)).toContain(`${key}[attack.category.physical==1]`);
+    const state = values("system.appearancePenalty.value[");
+    for (const text of ["scene.stage.self==1", "self.ar==0", "self.ar>=1"]) expect(state).toContain(`system.appearancePenalty.value[${text}]`);
+  });
+  it("［ダメージ軽減技能］が無効にされない・別の種別の防御力を使うキーは、受けるダメージの条件を見る", () => {
+    expect([conditionContextOf("system.damage.keepReductionSkill"), conditionContextOf("system.damage.takenType.X")]).toEqual(["taken", "taken"]);
   });
 });
 

@@ -45,6 +45,15 @@ describe("効果を受けないアイテムを、分類や部位で指す", () =
         const nameless = outfit("n", "", { cat: "cyberware", effects: [passive("e3", "識別キーの無いサイバーウェア")] });
         expect(names(actorOf([nameless], [ban("cat.cyberware")]))).toEqual([]);
     });
+
+    it("! を付けたものは、ほかの指定に当たっていても効果を受ける(〈血脈Ⅱ③：妖精の一族〉「選択したアウトフィットは…効果を受けている間も、使用効果を適用できる」)", () => {
+        const favourite = () => outfit("f", "chrome_arm", { cat: "cyberware", effects: [passive("e4", "選んだサイバーウェア")] });
+        const keep = text => ({ ...ban(text), id: "keep" });
+        expect(names(actorOf([cyber(), favourite()], [ban("cat.cyberware"), keep("!id.f")]))).toEqual(["選んだサイバーウェア"]);
+        expect(names(actorOf([cyber(), favourite()], [ban("cat.cyberware"), keep("!id.f,!id.c")]))).toEqual(["サイバーウェアの効果", "選んだサイバーウェア"]);
+        expect(names(actorOf([cyber(), favourite()], [ban("cat.cyberware"), keep("!sharp_ear")]))).toEqual(["サイバーウェアの効果"]);
+        expect(names(actorOf([cyber(), favourite()], [keep("!id.f")]))).toEqual(["サイバーウェアの効果", "選んだサイバーウェア"]);
+    });
 });
 
 describe("効果を受けないアイテムに、条件を付ける", () => {

@@ -109,6 +109,51 @@ describe("判定の画面で足す技能", () => {
         expect(seen[0]).toEqual(["close_wounds"]);
         Flow._context = null;
     });
+
+    /** 判定の画面を開いた状態にする。card=使っているダメージのカード */
+    const opened = (skills, more, card = {}) => {
+        const actor = actorOf(skills);
+        const record = { category: "physical", damageType: "S", targets: [{ uuid: "Actor.b", name: "b" }], ...card };
+        game(actor, { packs: new Map(), items: [], messages: new Map([["d", { getFlag: () => record }]]) });
+        vi.spyOn(Flow, "_refreshDialog").mockImplementation(() => {});
+        vi.spyOn(Flow, "noticeBlocked").mockResolvedValue(undefined);
+        Flow._context = { actorId: "a", type: "skillCheck", sourceItemId: "base", baseSkillIds: ["base"], skillIds: ["base"], dialogAddedSkillIds: [], baseConsumeUses: [],
+            usageSettingsInput: { settingsVersion: 1, type: "check", skillRefs: [] }, ...more };
+        return Flow._context;
+    };
+    const armor = { label: "鎧皮", source: "armor", formula: "-5", categories: { physical: true } }; // 1回だけ行う処理の行
+
+    it("ダメージのカードから使う判定では、画面で足した技能のダメージ修正と種別の変更もカードへ積み、外したら戻す(〈戦女神〉＋〈戦女神Ⅱ〉・〈腐敗の指先〉)", async () => {
+        const ctx = opened([skill("base", { damageBonusSelf: "3" }), skill("war_goddess_2", { damageBonusSelf: "@override.damage.dealtNoReductionSkill" }), skill("rotting", { damageType: "X" })],
+            { damageModify: { messageId: "d", skillIds: ["base"], targetIndices: [0], rows: [row("3", "base"), armor] } });
+        expect(await Flow.addDialogSkill("war_goddess_2")).toBe(true);
+        expect(ctx.damageModify.rows.map(r => [r.source, r.formula])).toEqual([["base", "3"], ["war_goddess_2", "@override.damage.dealtNoReductionSkill"], ["armor", "-5"]]);
+        expect(ctx.damageModify).toMatchObject({ skillIds: ["base", "war_goddess_2"], targetIndices: [0], damageType: "" });
+        expect(await Flow.addDialogSkill("rotting")).toBe(true);
+        expect(ctx.damageModify.damageType).toBe("X");
+        for (const id of ["rotting", "war_goddess_2"]) await Flow.removeDialogSkill(id);
+        expect(ctx.damageModify).toMatchObject({ skillIds: ["base"], damageType: "" });
+        expect(ctx.damageModify.rows.map(r => r.source)).toEqual(["base", "armor"]);
+        Flow._context = null;
+    });
+    it("［ダメージ軽減技能］を使えないダメージでは、画面で足そうとしたときも知らせて足さない。無効にされない技能は足せる", async () => {
+        const reduction = (id, formula) => skill(id, { unique: "damageReduction", damageBonusSelf: formula });
+        const ctx = opened([skill("base", { damageBonusSelf: "3" }), reduction("guard", "-5"), reduction("barrier", "-5 + @override.damage.keepReductionSkill")],
+            { damageModify: { messageId: "d", skillIds: ["base"], targetIndices: [0], rows: [row("3", "base")] } }, { noReductionSkill: { by: "戦女神Ⅱ" } });
+        expect(await Flow.addDialogSkill("guard")).toBe(false);
+        expect(Flow.noticeBlocked).toHaveBeenCalledWith("「戦女神Ⅱ」による攻撃のダメージには［ダメージ軽減技能］を使用できません。〈guard〉は使用できません。");
+        expect(ctx.damageModify.rows.map(r => r.source)).toEqual(["base"]);
+        expect(await Flow.addDialogSkill("barrier")).toBe(true);
+        Flow._context = null;
+    });
+    it("足せなかった技能の軽減は、カバーの判定に残らない", async () => {
+        const ctx = opened([skill("base"), skill("rock", { damageBonusSelf: "-5" })],
+            { covering: { messageId: "c", index: 0, damageReductions: [] }, usageType: "covering", usageSettingsInput: { settingsVersion: 1, type: "covering", skillRefs: [] } });
+        vi.spyOn(Flow, "_activationBlockReason").mockReturnValue("使用できません。");
+        expect(await Flow.addDialogSkill("rock")).toBe(false);
+        expect(ctx.covering.damageReductions).toEqual([]);
+        Flow._context = null;
+    });
 });
 
 describe("判定の結果への記録", () => {

@@ -2,7 +2,7 @@ import { newOutfitRowId, ensureOutfitRowIds } from "../rules/outfit-row-operatio
 import { SYSTEM_ID } from "../constants.mjs";
 import { TokyoNovaItemSheet } from "./tnx-item-sheet.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
-import { OUTFIT_CATEGORIES, OUTFIT_TYPES, getMajorCategoryLabel, getMinorCategoryLabel } from "../data/item/outfit-categories.mjs";
+import { OUTFIT_CATEGORIES, getMajorCategoryLabel, getMinorCategoryLabel } from "../data/item/outfit-categories.mjs";
 import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
 import { WEAPON_RANGE_MIN_OPTIONS, WEAPON_RANGE_MAX_OPTIONS, WEAPON_ATTACK_AREAS } from "../data/item/weapon.mjs";
 import { SLOT_KINDS } from "../data/item/common/extensible.mjs";
@@ -10,13 +10,13 @@ import { HOUSING_AREA_RANKS, HOUSING_AREA_MOD_FIELDS } from "../data/item/housin
 import { PART_KINDS, PART_REFERENCE_SUB_KINDS, SHIKI_TYPES } from "../data/item/common/outfit-base.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import {
-    PART_HOST_FEATURE_LABELS, PART_REQUIREMENTS, partRequirement, partIsOptional, selectedPartRows,
+    PART_HOST_FEATURE_LABELS, PART_REQUIREMENTS, partRequirement, partIsOptional,
     findPartKeyByLabel,
     findPartLabelByKey,
-    matchesHostDescriptor,
-    OUTFIT_NAME_SLOT_KIND,
+    OUTFIT_NAME_SLOT_KIND, formatPartDesignation, resolvePartRowsForDisplay,
 } from "../data/item/part-helpers.mjs";
-import { readFlag } from "../data/item/helpers.mjs";
+import { partAlternativeChoices, chosenPartAlternative } from "../rules/part-alternatives.mjs";
+import { isOptionByEffect, optionHostCandidates } from "../rules/option-hosts.mjs";
 import { applyOutfitFlagToggle, isEquipStateFlag, canTogglePreplayPurchase } from "../core/outfit-flags.mjs";
 import { resolveItemNameByKey } from "../core/identification.mjs";
 import { loadSkillChoices, loadOnomasticChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -114,28 +114,6 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         };
     }
 
-    /**
-     * オプションの装備先絞り込みに使うホスト記述子を part 行から取り出す(先頭の option 行)。
-     * 装備先(parentItemId)候補と、アイテム名(hostKey)辞典プルダウンの絞り込みで共有する。
-     * @param {object} system アウトフィットの system
-     * @returns {{hostMajor:string, hostMinor:string, hostMinorExclude:boolean, hostFeature:string, hostKey:string}}
-     */
-    _optionHostSpec(system) {
-        const rows = selectedPartRows(system);
-        const row = rows.find((r) => (r?.kind === "reference" ? r?.refSubKind : r?.kind) === "option") ?? {};
-        return {
-            hostMajor: row.hostMajor ?? "", hostMinor: row.hostMinor ?? "",
-            hostMinorExclude: row.hostMinorExclude === true,
-            hostFeature: row.hostFeature ?? "", hostKey: row.hostKey ?? "",
-        };
-    }
-
-    /** オプションの装備先ホストになり得る Item type */
-    static OUTFIT_HOST_TYPES = new Set([
-        "weapon", "armor", "cyborg", "ianus", "tron", "tap",
-        "vehicle", "residence", "combiner", "general",
-    ]);
-
     /** 型ごとの既定スロットプール(kind の並び) */
     static SLOT_PRESETS = {
         weapon:    ["normal"],
@@ -174,7 +152,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             const s2 = fromUuidSync(source2)?.system;
             if (s1?.schema && s2?.schema) combineParamKeys = combineParamRowKeys(s1, s2);
         }
-        return hiddenOutfitFields(system, { type: this.item.type, combineParamKeys });
+        return hiddenOutfitFields(system, { type: this.item.type, combineParamKeys, optionByEffect: isOptionByEffect(this.item) });
     }
 
     /**
@@ -288,7 +266,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
 
         // ヴィークルの「対応する操縦」(辞典 operate_ 技能)の選択肢。操縦移動判定・搭乗ドッジ上書きに使う
         if (context.isVehicle) {
-            context.operateSkillChoices = await loadOnomasticChoices("operate");
+            context.operateSkillChoices = { ...await loadOnomasticChoices("operate"), "": "小分類に従う" };
         }
 
         // part は編集 UI 用に最低 1 行を保証する(保存はしない。表示用の正規化のみ)
@@ -300,6 +278,8 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         if (!system.part.length) system.part = [{ ...this.constructor.blankPartRow, optional: system.partOptional === true }];
 
         // 部位エディタ: 行ごとの種別連動 UI 用データ(文脈連動の選択肢込み)
+        // 装備先 UI(部位セクション最下部)は、オプション・キャスト所属のときだけ出す
+        context.showOptionHost = this.item.system.isOption && this.item.parent?.documentName === "Actor";
         await this._preparePartEditorData(context, system);
 
         // 特性: 式神装備のタイプ選択肢・派生元アウトフィットの派生データ参照(名前ライブ解決)
@@ -324,28 +304,13 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         Object.assign(majorChoices, { reference: "解説参照", other: "その他" });
         Object.assign(minorChoices, { reference: "解説参照", other: "その他" });
 
-        // isOption のとき: **宣言したホスト記述子**(hostMajor/hostMinor/除外/特徴/hostKey)に一致する
-        // 非オプションのアウトフィットを装備先候補にする。自身の大分類では絞らない
-        // ——搭載兵器(武器)→ヴィークル のような大分類跨ぎが通る。照合はアイテム名辞典と同じ matchesHostDescriptor。
+        // オプションの装備先の候補: 部位の条件(大分類・小分類・除外・特徴・アイテム名)に合うアウトフィット。
+        // 自身の大分類では絞らないので、搭載兵器(武器)→ヴィークル のように大分類をまたげる。
+        // 部位は、編集中の値(効果の無い値)ではなく実効の値で見る(別の部位を選んでいるとき・兵器化した武器)
         const parentItemChoices = { "": "-" };
         const parentSlotChoices = { "": "-" };
-        if (system.isOption && this.item.parent?.documentName === "Actor") {
-            const spec = this._optionHostSpec(system);
-            for (const sibling of this.item.parent.items) {
-                if (sibling.id === this.item.id) continue;
-                if (!OUTFIT_TYPES.has(sibling.type)) continue;
-                if (sibling.system.isOption) continue;
-                const sm = sibling.system;
-                const host = {
-                    majorCategory: sm.majorCategory, minorCategory: sm.minorCategory,
-                    additionalCategories: sm.additionalCategories,
-                    identificationKey: sm.identificationKey ?? "",
-                    isLaser: readFlag(sm, "isLaser"),
-                    isMutantOrgan: readFlag(sm, "isMutantOrgan"),
-                };
-                if (!matchesHostDescriptor(host, spec)) continue;
-                parentItemChoices[sibling.id] = sibling.name;
-            }
+        if (context.showOptionHost) {
+            for (const host of optionHostCandidates(this.item, this.item.parent.items)) parentItemChoices[host.id] = host.name;
             // 親アイテム選択済み: 実スロット(容量>0)があればその種別、無ければ便宜スロット「アイテム名」を候補に
             if (system.parentItemId) {
                 const parentItem = this.item.parent.items.get(system.parentItemId);
@@ -360,8 +325,6 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             }
         }
         context.parentHasSlots = Object.keys(parentSlotChoices).length > 1;
-        // 装備先 UI(部位セクション最下部)は、オプション・キャスト所属のときだけ出す
-        context.showOptionHost = system.isOption && this.item.parent?.documentName === "Actor";
 
         context.options = {
             ...context.options,
@@ -1154,6 +1117,12 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         context.hasPartChoices = candidateRows.length > 0;
         context.selectedPartChoice = candidateRows.some(r => r.index === system.partOrChoice)
             ? system.partOrChoice : candidateRows[0]?.index;
+        // 効果で「別の部位として準備できる」とき、どちらで準備するか
+        context.partAlternativeChoices = isActorOwned
+            ? partAlternativeChoices(this.item, this.item.parent.system?.partSlotsEffective ?? this.item.parent.system?.partSlots ?? [],
+                (key) => this.item.parent.items.find(i => i.system?.identificationKey === key)?.name ?? "")
+            : null;
+        context.selectedPartAlternative = chosenPartAlternative(this.item)?.id ?? "";
         context.partMultiRow = (system.part?.length ?? 0) >= 2;
 
         // 身体部位の選択肢: アクター所属=部位スロットのプルダウン / 直下・辞典=プリセットのプルダウン＋(その他選択時のみ)自由入力
@@ -1261,18 +1230,26 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 replaces: effKind === "bodyPart" ? replacesOf(p) : null,
             };
         }));
+
+        // 部位の行は、効果の乗らない値を編集する欄なので、効果で装備先のあるものに変わったとき(兵器化した武器・
+        // 「準備する部位」でドローンを選んだ武器)は、装備先の欄が出る行が無い。行の下に、いまの部位と装備先の欄を出す
+        const now = this.item.system;
+        context.changedPart = context.showOptionHost && !context.partRows.some(row => row.showOption)
+            ? formatPartDesignation(resolvePartRowsForDisplay(now.part, partSlotsCtx, (key) => resolveItemNameByKey(this.item.parent, key, outfitDictNames)), now.partRelation, now.partOptional)
+            : "";
     }
 
     // ─── 部位配列操作 ───────────────────────────────────────────────────────
 
     /** 保存済み part を配列に正規化して返す(最低 1 行) */
     _normalizedPart() {
-        const raw = foundry.utils.deepClone(this.item._source.system.part);
+        const { part, partOptional, partRelation } = this.item._source.system;
+        const raw = foundry.utils.deepClone(part);
         const list = Array.isArray(raw) ? raw
             : (typeof raw === "object" && raw !== null) ? Object.values(raw)
             : [];
-        if (!list.length) list.push({ ...this.constructor.blankPartRow, optional: this.item.system.partOptional === true });
-        return ensureOutfitRowIds(list, "part").map(row => ({ ...row, requirement: partRequirement(row, this.item.system.partRelation), optional: partIsOptional(row, this.item.system.partOptional) }));
+        if (!list.length) list.push({ ...this.constructor.blankPartRow, optional: partOptional === true });
+        return ensureOutfitRowIds(list, "part").map(row => ({ ...row, requirement: partRequirement(row, partRelation), optional: partIsOptional(row, partOptional) }));
     }
 
     /**

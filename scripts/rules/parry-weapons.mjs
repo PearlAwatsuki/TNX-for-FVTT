@@ -31,6 +31,11 @@ export function effectiveUnarmedGuardValue(actor) {
     return applyChangeOps(sum, actor?.system?.finalValueRules?.fleshGuard);
 }
 
+/** “生身”を使用したパリーか(受けの武器が無いか、生身を書き換える武器。条件 parry.flesh) */
+export function isFleshParry(actor, weapons) {
+    return (weapons ?? []).some(w => w.unarmed === true || readFlag(actor?.items?.get?.(w.itemId)?.system ?? {}, "isFleshChange"));
+}
+
 export function effectiveGuardValue(item) {
     const guard = item?.system?.guardValue;
     // mode=none is the displayed "-" and cannot parry. mode=value with value 0 is valid.

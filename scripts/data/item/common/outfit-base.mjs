@@ -42,6 +42,7 @@ import { isPartlessSystem, isOptionSystem } from "../../../rules/outfit-hidden-f
 
 import { SystemDataModel } from "../../abstract.mjs";
 import { applyEnchantmentAttributes } from "../../../rules/enchantment-attributes.mjs";
+import { offeredPartAdditions } from "../../../rules/part-alternatives.mjs";
 import { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS } from "../part-helpers.mjs";
 export { PART_KINDS, PART_REFERENCE_SUB_KINDS, PART_RELATIONS } from "../part-helpers.mjs";
 import { getMajorCategoryChoices, getMinorCategoryChoices, LEGACY_CATEGORY_MAP, hasClassification, outfitClassifications } from "../outfit-categories.mjs";
@@ -213,8 +214,8 @@ export class OutfitBaseTemplate extends SystemDataModel {
       // partOptionalは旧データ互換。行optionalがnull/未設定の場合にだけ任意を継承する。
       partRelation: new fields.StringField({ initial: "and", choices: PART_RELATIONS }),
       partOrChoice: new fields.NumberField({ initial: 0, min: 0, integer: true }),
-      // AE の or 追加部位(system.part.<キー> 値=or)を選んだときの装備先(部位キー)。
-      // 空文字=本来の部位(base part)を占有。効果が失効すれば自動的に base へ戻る。
+      // 効果で「別の部位として準備できる」とき、選んだ候補の名前(rules/part-alternatives.mjs)。
+      // 空文字＝本来の部位で準備する。その効果が無くなれば、本来の部位に戻る。
       partAltChoice: new fields.StringField({ initial: "" }),
       // 装備先: 部位キーごとに、どの部位に準備するか。choice は "body"(生身)か "g:<識別キー>"
       // (そのアウトフィットが置き換えた・増やした部位)。行が無い部位は自動(生身を先に使う)
@@ -297,15 +298,16 @@ export class OutfitBaseTemplate extends SystemDataModel {
   prepareDerivedData() {
     super.prepareDerivedData?.();
     applyEnchantmentAttributes(this.parent);
+    this.ghostPreparable = false; // 「ゴーストでも準備可能」の素の値。シートの欄は無く、効果だけが切り替える(AE_FLAG_PARAMS)
     computeItemEffectiveValues(this);
     // 改造記録の実効値合流: base→total 化の直後・アクター段 AE の前。
     // AE は改造込みの total の上に重なる(素値+改造が土台・ヴィークル制の上限0はここでクランプ)
     applyModificationsToTotals(this, outfitClassifications(this));
     // 使用回数の最大値(数値または式)の実効値。アクター上ではこの後アクター段で再評価される
     computeUsesMaxTotal(this);
-    // AE による部位行の追加(system.part.<部位キー> 値=and/or)。アクターの適用パス
-    // (_applyEffectBuffs)がここへ {key, relation, slots, source} を積む。base の part は不変。
-    this.partAdded = [];
+    // 効果による部位の追加。「または」(別の部位として準備できる)はここで決まり、「かつ」(さらに使う部位)は
+    // アクターの適用パス(_applyEffectBuffs)が {key, relation, slots, source} を積む。base の part は不変。
+    this.partAdded = offeredPartAdditions(this.parent);
     // オプション判定は部位行から派生する(旧 isOption チェックは kind=option に含まれる)。
     // 部位に kind=option(または解説参照の実部位 option)があれば、このアウトフィットはオプション。
     this.isOption = isOptionSystem(this);

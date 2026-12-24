@@ -58,6 +58,24 @@ describe("報酬点の資格と消費確定", () => {
         expect(actor.system.bounty).toBe(used ? -5 : -1);
     });
 
+    it("報酬点を使ったときだけ乗る「次の判定まで」の効果は、報酬点を使った判定で消え、使わなければ残る（エンベトロープ）", async () => {
+        const { captureNextCheckEffects } = await import("../../scripts/rules/next-check-expiry.mjs");
+        const { actor, execute, prompt } = fixture();
+        const data = { _id: "e", name: "エンベトロープ", transfer: false, disabled: false, flags: { "tokyo-nova-axleration": { tnxDuration: "nextCheck" } },
+            system: { changes: [{ key: "system.check.all[bounty.used==1]", type: "add", value: "1" }] } };
+        const effects = new Map([["e", { ...data, id: "e", toObject: () => structuredClone(data) }]]);
+        effects[Symbol.iterator] = effects.values.bind(effects);
+        actor.effects = effects;
+        actor.deleteEmbeddedDocuments = vi.fn(async () => {});
+        const nextCheckCandidates = captureNextCheckEffects(actor);
+        expect(nextCheckCandidates).toHaveLength(1);
+        prompt.mockResolvedValueOnce(0);
+        expect((await execute(11, { nextCheckCandidates })).nextCheckExpiry.entries).toEqual([]);
+        expect(actor.deleteEmbeddedDocuments).not.toHaveBeenCalled();
+        expect((await execute(11, { nextCheckCandidates })).nextCheckExpiry.entries).toMatchObject([{ effectId: "e" }]);
+        expect(actor.deleteEmbeddedDocuments).toHaveBeenCalledWith("ActiveEffect", ["e"]);
+    });
+
     it.each(["abilityCheck", "controlCheck"])("%s は報酬点を使用できない", async type => {
         const { execute, prompt, actor } = fixture();
         await execute(10, { type });

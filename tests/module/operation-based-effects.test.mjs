@@ -33,13 +33,9 @@ describe("operation-based effects", () => {
         item.system.isMalfunction = false;
         expect(repair.listRepairableOutfits({ items: [item] })).toEqual([]);
     });
-    it("allows editing a treatment target value and keeps that ability for rerolls", () => {
+    it("治療の目標値は、再判定でも入れ直せる", () => {
         Flow._context = { editableTargetValue: true, targetValue: 10 };
-        Flow.setTargetValue("14");
-        expect(Flow._context.targetValue).toBe(14);
         expect(Flow._buildRecheckContext(Flow._context).editableTargetValue).toBe(true);
-        Flow.setTargetValue("");
-        expect(Flow._context.targetValue).toBeNull();
         Flow._context = null;
     });
     it("removes chosen effects only on success, through the normal recovery continuation", async () => {

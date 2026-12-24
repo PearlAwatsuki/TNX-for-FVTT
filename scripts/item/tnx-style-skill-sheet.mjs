@@ -1,4 +1,5 @@
 import { TokyoNovaItemSheet } from "./tnx-item-sheet.mjs";
+import { copyItemSystem } from "./sheet-system.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK, SOCIETY_CLASSES } from "../dictionary/skill-dictionary.mjs";
 import { MIRACLE_PACK } from "../dictionary/dictionary-browser-data.mjs";
@@ -38,8 +39,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
         context.options = TnxSkillUtils.getSkillOptions();
-        const system = TokyoNovaStyleSkillSheet._normalizeSystem(this.item);
-        context.system = system;
+        const system = TokyoNovaStyleSkillSheet._normalizeSystem(this.item, context.system);
         context.TNX = {
             SUITS: {
                 spade:   { label: "スペード", disabled: false },
@@ -615,7 +615,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         // NPC取得の取得類型を変えたら、取得するアクター(種別が類型と一致するもの)と召喚数を戻す
         if (fieldName === "system.npcAcquisition.mode") {
             await this._update({ [fieldName]: value,
-                "system.npcAcquisition.actorRef": { uuid: "", name: "" }, "system.npcAcquisition.count": 1 });
+                "system.npcAcquisition.actorRef": { uuid: "", name: "" }, "system.npcAcquisition.count": "1" });
             return;
         }
 
@@ -728,10 +728,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
     // ─── 静的ヘルパー ──────────────────────────────────────────────────────────
 
-    /** system データの配列フィールドを正規化して返す */
-    static _normalizeSystem(item) {
-        const system = foundry.utils.deepClone(item.system);
-
+    /** system データの写しの配列フィールドを正規化して返す */
+    static _normalizeSystem(item, system = copyItemSystem(item.system)) {
         const ensureArray = (val) => {
             if (Array.isArray(val)) return val;
             if (typeof val === "object" && val !== null && Object.keys(val).length > 0) return Object.values(val);

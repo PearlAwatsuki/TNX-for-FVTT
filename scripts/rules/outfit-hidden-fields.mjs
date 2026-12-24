@@ -79,6 +79,7 @@ function mapRows(list, fn) {
  * @property {string} [type] アイテムの型
  * @property {?Set<string>} [combineParamKeys] 合成元が両方そろっているとき、食い違う(選択欄が出る)
  *   パラメータのキー。合成元の中身を引けないときは null(その場合は合成元の有無だけで判断する)
+ * @property {boolean} [optionByEffect] 効果で、ほかのアウトフィットに装備するものへ変わっているか(装備先の欄が出る)
  */
 
 /**
@@ -159,7 +160,7 @@ export function hiddenOutfitFields(system, env = {}) {
     const hasPartChoices = (Array.isArray(s.part) ? s.part : [])
         .some(r => r?.kind !== "none" && partRequirement(r, s.partRelation) === "or");
     if (!hasPartChoices) add("partOrChoice");
-    if (!isOptionSystem(s)) { add("parentItemId"); add("parentSlotKind"); }
+    if (!isOptionSystem(s) && !env.optionByEffect) { add("parentItemId"); add("parentSlotKind"); }
     else if (!s.parentItemId) add("parentSlotKind");
 
     // コンバイナー: 外見の選択は合成元ごと、食い違うパラメータの選択は合成元が両方あって食い違うときだけ

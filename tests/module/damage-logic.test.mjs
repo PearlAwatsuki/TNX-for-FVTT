@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import "../setup.mjs";
 
-const { aggregateDefence, defenceForType, computeDamage, splitSharedBonusRows } =
+const { aggregateDefence, defenceForType, computeDamage, manualMitigationNote, splitSharedBonusRows } =
   await import("../../scripts/rules/damage.mjs");
 
 const armor = (S, P, I, { prepared = true, mode = "value" } = {}) => ({
@@ -44,6 +44,15 @@ describe("defenceForType()（ダメージ種別に対応する防御力・X は�
   it("X・未指定は 0（対応防御力なし）", () => {
     expect(defenceForType(def, "X")).toBe(0);
     expect(defenceForType(def, "")).toBe(0);
+  });
+});
+
+describe("manualMitigationNote()（適用したカードに出す「手動の状況軽減」の文）", () => {
+  it("減らした分は「手動軽減 −n」、マイナスで入れて増やした分は「手動の増加 ＋n」、0 は出さない", () => {
+    expect(manualMitigationNote(4)).toBe("手動軽減 −4");
+    expect(manualMitigationNote(-1)).toBe("手動の増加 ＋1");
+    expect(manualMitigationNote(0)).toBe("");
+    expect(manualMitigationNote(undefined)).toBe("");
   });
 });
 

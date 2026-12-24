@@ -98,15 +98,21 @@ describe("カバーの判定が成立したとき", () => {
     it("［ダメージ軽減技能］は、10の上限のあとに引く修正の行にする。軽減量を増やす効果も足す(〈最後の砦〉)", async () => {
         const base = skill("cover"), last = bastion();
         const actor = actorOf([base, last]);
-        expect(await coveredBy(actor, payloadOf(base, last))).toEqual({ uuid: "Actor.a", name: "a", mods: [{ label: "bastion", value: -3, checkMessageId: null }] });
+        expect(await coveredBy(actor, payloadOf(base, last))).toEqual({ uuid: "Actor.a", name: "a", mods: [{ label: "bastion", value: -3, checkMessageId: null, reductionSkill: true }] });
         const resolve = { id: "e", name: "鉄の筋肉", active: true, disabled: false, statuses: new Set(), flags: {},
             changes: [{ key: "system.damage.reductionSkill.physical", value: "2", mode: 2, type: "add" }] };
         const strong = actorOf([base, last], { effects: [resolve] });
         expect((await coveredBy(strong, payloadOf(base, last))).mods).toEqual([
-            { label: "bastion", value: -3, checkMessageId: null }, { label: "鉄の筋肉", value: -2, checkMessageId: null }]);
+            { label: "bastion", value: -3, checkMessageId: null, reductionSkill: true }, { label: "鉄の筋肉", value: -2, checkMessageId: null, reductionSkill: true }]);
         // 〈女神の慈愛〉は［ダメージ軽減技能］ではないので、増えない
         const goddess = compassion();
         expect(await coveredBy(actorOf([base, goddess], { effects: [resolve] }), payloadOf(base, goddess))).toEqual({ uuid: "Actor.a", name: "a", damageReduction: 4 });
+    });
+    it("無効にされない［ダメージ軽減技能］(〈アイアンヒーロー〉の効果中)には、あとで外す印を付けない", async () => {
+        const base = skill("cover"), last = bastion();
+        const hero = { id: "h", name: "アイアンヒーロー", active: true, disabled: false, statuses: new Set(), flags: {},
+            changes: [{ key: "system.damage.keepReductionSkill", value: "1", mode: 2, type: "add" }] };
+        expect((await coveredBy(actorOf([base, last], { effects: [hero] }), payloadOf(base, last))).mods).toEqual([{ label: "bastion", value: -3, checkMessageId: null }]);
     });
 });
 
@@ -132,13 +138,14 @@ describe("ダメージのカード", () => {
         vi.spyOn(Socket, "applyMessagePatch").mockResolvedValue(true);
         const create = vi.fn(async () => {});
         vi.stubGlobal("ChatMessage", { getSpeaker: () => ({}), create });
-        const hitTargets = hit({ mods: [{ label: "bastion", value: -3, checkMessageId: null }] });
+        const hitTargets = hit({ mods: [{ label: "bastion", value: -3, checkMessageId: null, reductionSkill: true }, { label: "無効にされない軽減", value: -2, checkMessageId: null }] });
         await Damage.finalizeDamageRoll({ attackMessage: { id: "m", getFlag: () => null }, f: { category: "physical", damageBonuses: [], cardValue: 7 }, attacker,
             category: "physical", attackPower: 3, damageBonusRows: [], damageTargets: Damage.buildDamageTargets(hitTargets), hitTargets }, { manualMod: 0 }, { value: 7 });
         return create.mock.calls[0][0].flags[S].damageRoll;
     };
     it("［ダメージ軽減技能］で軽減できないダメージ・軽減できないダメージからは、カバーに使った［ダメージ軽減技能］の分も引かない", async () => {
-        expect((await roll(null)).targets[0].mods).toHaveLength(1);
-        for (const key of ["system.damage.dealtNoReductionSkill", "system.damage.dealtNoReduction"]) expect((await roll(key)).targets[0]).not.toHaveProperty("mods");
+        expect((await roll(null)).targets[0].mods).toHaveLength(2);
+        for (const key of ["system.damage.dealtNoReductionSkill", "system.damage.dealtNoReduction"])
+            expect((await roll(key)).targets[0].mods.map(m => m.label)).toEqual(["無効にされない軽減"]);
     });
 });

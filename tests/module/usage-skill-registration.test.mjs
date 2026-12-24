@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 const skill = () => ({ id: "skill", name: "Skill", type: "styleSkill", system: {
     identificationKey: "test_skill",
-    allowSuitChange: true, grantsInterrupt: true, interruptConsumesAr: false,
+    allowSuitChange: true,
     requiresVehicle: true, checkBonusSelf: "@item.self.system.levelTotal + 2",
     checkBonusSelfStackable: true, dealsDamage: true, damageType: "P", canStun: true,
     damageBonusSelf: "3", damageBonusSelfStackable: true,

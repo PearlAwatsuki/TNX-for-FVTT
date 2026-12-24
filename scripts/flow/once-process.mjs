@@ -12,7 +12,7 @@ import { outfitStatusUpdates } from "../rules/outfit-status-grant.mjs";
 import { ONCE_PROCESS_OPTIONS, outfitStatusLabel, processOutfits, recoverableSkills, resourceUpdate } from "../rules/once-process.mjs";
 import { buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
 import { evaluateFormulaSync } from "../rules/tnx-formula.mjs";
-import { resolvedFormulaData } from "../rules/formula-overrides.mjs";
+import { resolvedFormulaData, overrideBuffs } from "../rules/formula-overrides.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
 import { ListSelectionDialog } from "../ui/tnx-dialog.mjs";
 import { drawCardWithJoker } from "./condition-resolution.mjs";
@@ -28,11 +28,13 @@ async function actorOf(uuid) {
  * 攻撃・ダメージのカードの記録から、付ける条件・処理の条件を読む文脈。武器の分類の条件(weapon.cat.*。核酸毒＝生体装備)は
  * 攻撃した人の持ち物で読む。
  * @param {object} record attackCheck・damageRoll のフラグ
+ * @param {?Array<object>} [overrideRows] 攻撃の判定の、式に上書きを書いた行(〈纏気〉)。ダメージのカードは記録が持っている
  */
-export function attackContextOf(record) {
+export function attackContextOf(record, overrideRows = record.overrideRows) {
     let doc = null;
     try { doc = record.attackerUuid ? globalThis.fromUuidSync?.(record.attackerUuid, { strict: false }) ?? null : null; } catch { doc = null; }
-    return { ...attackRecordContext(record), attacker: doc?.actor ?? doc };
+    const attacker = doc?.actor ?? doc;
+    return { ...attackRecordContext(record), attacker, overrides: overrideBuffs(overrideRows, attacker) };
 }
 
 /** 書き換える権限があれば自分で、無ければ RL に頼んで書き換える。 */
@@ -101,7 +103,7 @@ export async function runOnceProcess({ name, process }, { refs, sourceActor, res
     if (process.kind === "uses") return recoverUses(name, process, targets);
 
     const amounts = targets.map(t => process.formula === "" ? 0
-        : evaluateFormulaSync(process.formula, { ...resolvedFormulaData(sourceActor, resultFor(t.uuid), host), damage: damageFor(t.uuid) }));
+        : evaluateFormulaSync(process.formula, { ...resolvedFormulaData(sourceActor, resultFor(t.uuid), host, t.actor), damage: damageFor(t.uuid) }));
     if (amounts.includes(null)) {
         ui.notifications.warn(`「${name}」の式「${process.formula}」を計算できません。`);
         return false;

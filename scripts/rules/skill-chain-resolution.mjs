@@ -253,6 +253,22 @@ export function resolveUsageSkills(rootItem, skillItems, seedComboIds = [], igno
 }
 
 /**
+ * 「技能」欄で指定された技能(必須の技能・「、」の候補・総称)のうち、組み合わせに足りないもの。
+ * リアクションとダメージのカードの一覧が、同じ決まりで組み合わせを絞るために使う。
+ * @param {object} skill 確かめる技能(正規化済み)
+ * @param {Array<object>} skills 組み合わせた技能(正規化済み。skill を含めてよい)
+ * @returns {?{kind:"mandatory"|"alternative"|"category", key:string}} 足りていれば null。key は指定された技能(候補なら先頭)
+ */
+export function missingComboSkill(skill, skills) {
+  const { defect } = resolveUsageSkills(skill, skills);
+  if (defect) return { kind: "mandatory", key: defect };
+  const choices = alternativeComboNames(skill.comboSkill);
+  if (choices.length && !choices.some((name) => skills.some((s) => matchesComboEntry({ name }, s)))) return { kind: "alternative", key: choices[0] };
+  const category = unmetCategoryCombo(skill, skills.filter((s) => s.id !== skill.id))?.find((e) => isWholeCategoryToken(e.name));
+  return category ? { kind: "category", key: category.name } : null;
+}
+
+/**
  * 組み合わせトリムダイアログ用の解析。ベース連鎖の必須 id と、各組み合わせ技能の連鎖 id を返す。
  * @returns {{rootMandatoryIds:string[], comboChains:Record<string,string[]>}}
  */

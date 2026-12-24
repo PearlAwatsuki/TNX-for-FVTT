@@ -100,8 +100,8 @@ describe("乗せる先のアイテムについて書ける条件", () => {
         expect(met({ identificationKey: "element_chronos" }, "key.element_*_2==1")).toBe(false);
     });
     it("melee・ranged と、オン/オフの特性(isFullAuto など)", () => {
-        expect(met({ isMeleeWeapon: true }, "melee==1")).toBe(true);
-        expect(met({ isRangedWeapon: false }, "ranged==1")).toBe(false);
+        expect(met({ isMeleeWeapon: true, attack: { value: 1 } }, "melee==1")).toBe(true);
+        expect(met({ isRangedWeapon: false, attack: { value: 1 } }, "ranged==1")).toBe(false);
         expect(met({ isFullAuto: true }, "isFullAuto==1")).toBe(true);
         expect(met({ isFullAuto: false, isFullAutoTotal: true }, "isFullAuto==1")).toBe(true); // 効果込みの値
     });

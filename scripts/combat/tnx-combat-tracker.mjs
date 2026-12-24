@@ -80,7 +80,7 @@ export class TnxCombatTracker extends CombatTracker {
       isMainOwner: !!main?.actor?.isOwner,
       isSpotOwner: !!spot?.actor?.isOwner,
       candidateName: candidate?.name ?? null,
-      // 挿入メイン(割り込み)中は終了2ボタン(終了 / AR を−1して終了)へ切り替える
+      // 挿入メイン(割り込み)中は「割り込みを終了」のボタンへ切り替える(【AR】を消費するかは、始めるときに選ぶ)
       isInterruptMain: !!this._tnxInterruptMainId,
       canRewind: (combat?.progressionHistory?.length ?? 0) > 0,
     });

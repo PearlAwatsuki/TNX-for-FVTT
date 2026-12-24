@@ -106,6 +106,19 @@ export function matchesHostDescriptor(host, spec) {
   return true;
 }
 
+/** スロット(1つ以上)を持つか */
+export function hasHostSlots(system) {
+  return (system?.slots ?? []).some((s) => s?.count?.mode === "value" && Number(s.count.total ?? s.count.value) > 0);
+}
+
+/**
+ * ほかのアウトフィットの装備先になれるか。それ自身もほかのアウトフィットに装備するもの(ヴィークルの搭載兵器・
+ * IANUS に入れる仮想タップ)は、スロットを持つものだけがなれる(武器オプションに武器オプションは装備できない)。
+ */
+export function canHostOptions(system) {
+  return system?.isOption !== true || hasHostSlots(system);
+}
+
 /** 消費数の数字サフィックス(1 は無し、0/2/… は数字)。部位名の直後・絞り括弧の前に付く。 */
 function slotNumSuffix(slots) {
   const n = Number(slots);
@@ -294,7 +307,7 @@ export function resolvePartRowsForDisplay(rows, slots, resolveHostName = null) {
 
 /**
  * AE 追加部位行(partAdded)を表示用 {and:[{label}], or:[{label}]} へ解決する。
- * ラベルは部位キーから逆引き(未解決はキーをそのまま表示)。追加行が無ければ null。
+ * ラベルは部位キーから逆引き(未解決はキーをそのまま表示)。部位の行(rows)を持つ候補はその行の表記。追加行が無ければ null。
  * @param {Array<PartAddedRow>} partAdded
  * @param {Array} slots 部位スロット集合
  * @returns {?{and:Array<{label:string}>, or:Array<{label:string}>}}
@@ -302,7 +315,8 @@ export function resolvePartRowsForDisplay(rows, slots, resolveHostName = null) {
 export function resolvePartAdditions(partAdded, slots) {
   const rows = Array.isArray(partAdded) ? partAdded : [];
   if (!rows.length) return null;
-  const resolve = (r) => ({ label: findPartLabelByKey(slots, r?.key) || String(r?.key ?? "").trim() });
+  const resolve = (r) => ({ label: r?.rows ? formatPartDesignation(resolvePartRowsForDisplay(r.rows, slots))
+    : findPartLabelByKey(slots, r?.key) || String(r?.key ?? "").trim() });
   return {
     and: rows.filter((r) => r?.relation === "and").map(resolve),
     or:  rows.filter((r) => r?.relation === "or").map(resolve),
@@ -321,7 +335,7 @@ export function resolvePartAdditions(partAdded, slots) {
  *
  * @typedef {Object} PartAddedRow AE による追加部位行(item.system.partAdded の1要素)
  * @property {string} key 部位キー
- * @property {"and"|"or"} relation 既存部位との関係(and=追加占有 / or=択一候補)
+ * @property {"and"|"or"} relation 既存部位との関係(and=追加占有 / or=この部位でも準備できる候補。表示だけに使う)
  * @property {number} slots 消費数
  * @property {string} [source] 供給元の効果名(表示用)
  *
@@ -332,14 +346,14 @@ export function resolvePartAdditions(partAdded, slots) {
  * @property {string} [partRelation] "and" | "or"
  * @property {number} [partOrChoice] or 時に占有する行 index
  * @property {PartAddedRow[]} [partAdded] AE による追加部位行
- * @property {string} [partAltChoice] or 追加行を選んだときの部位キー(空=base を占有)
  */
 
 /**
  * 部位占有を算出する。
  * 照合はキー優先・ラベル後方互換: スロットの同一性トークンは key(無ければラベル)。
  * アイテム part 行は partKey で引き、無ければラベルで引く(辞典・既存データはラベルのみ)。
- * AE 追加行(partAdded): and=常に追加占有 / or=partAltChoice で選ばれたとき base 行の代わりに占有。
+ * AE 追加行(partAdded): and=常に追加占有。or(この部位でも準備できる)は占有しない——選んだときは part そのものが
+ * その部位に置き換わっている(rules/part-alternatives.mjs)。
  * @param {PartSlotDef[]} partSlots キャストの部位スロット集合(実効値=partSlotsEffective を渡す)
  * @param {OutfitOccupant[]} outfits 占有計算対象のアウトフィット群(全件渡してよい。準備済みのみ数える)
  * @returns {{slots: Array<{key:string,label:string,count:number,used:number,free:number,over:boolean}>,
@@ -406,10 +420,6 @@ export function computePartOccupancy(partSlots = [], outfits = []) {
     if (outfit.partOptional && (outfit.part ?? []).every(r => typeof r?.optional !== "boolean")) continue; // 旧全体指定
     const added = Array.isArray(outfit.partAdded) ? outfit.partAdded : [];
     const addedAnd = added.filter((r) => r?.relation === "and");
-    const addedOr  = added.filter((r) => r?.relation === "or");
-    const alt = String(outfit.partAltChoice ?? "").trim();
-    // or 追加行を装備先に選んでいる(かつその行がまだ生きている)ときは base の代わりに占有
-    const chosenOr = alt ? addedOr.find((r) => String(r?.key ?? "").trim() === alt) : null;
 
     const consumeRow = (row) => {
       if (!row) return;
@@ -430,11 +440,7 @@ export function computePartOccupancy(partSlots = [], outfits = []) {
       addConsume(resolveToken(key, ""), slots);
     };
 
-    if (chosenOr) {
-      consumeAdded(chosenOr);
-    } else {
-      for (const row of selectedPartRows(outfit)) consumeRow(row);
-    }
+    for (const row of selectedPartRows(outfit)) consumeRow(row);
     // and 追加行は択一の結果に関わらず常に占有する
     for (const row of addedAnd) consumeAdded(row);
   }

@@ -5,7 +5,8 @@ import "../setup.mjs";
 const { parseEffectTargetKey } = await import("../../scripts/data/item/helpers.mjs");
 const {
     damageRollHandling, targetAsCondition, asConditionEffectData, damageTakenOptions, applyTakenOption, asConditionText,
-    reductionSkillBlockReason, rowsReadFumble, damageTakenExpiryIds, cardSwapChoices, damageOverrideTotals, dealtTagOptions, chosenTagMods,
+    reductionSkillBlockReason, keepsReductionSkill, rowsReadFumble, damageTakenExpiryIds, cardSwapChoices, damageOverrideTotals, dealtTagOptions, chosenTagMods, lateHandlingPatch,
+    gatherConditionChoices, dealtConditionOptions,
 } = await import("../../scripts/rules/damage-handling.mjs");
 const { applyDamageTagMods } = await import("../../scripts/rules/conditions.mjs");
 const { buildCheckFormulaData } = await import("../../scripts/rules/tnx-formula.mjs");
@@ -19,6 +20,7 @@ describe("キーを読む", () => {
         expect(parseEffectTargetKey("system.damage.dealtFinal[weapon.parent==1]")).toMatchObject({ scope: "damageFinal" });
         expect(parseEffectTargetKey("system.damage.dealtNoReductionSkill[weapon.self==1]")).toMatchObject({ scope: "damageNoReductionSkill" });
         expect(parseEffectTargetKey("system.damage.dealtAsCondition.interference")).toMatchObject({ scope: "damageAsCondition", kind: "interference" });
+        expect(parseEffectTargetKey("system.damage.dealtAsConditionOption.faint")).toMatchObject({ scope: "damageAsConditionOption", kind: "faint" });
         // 報酬点を得ることは、効果では書けない(1回だけ行う処理で書く。〈営業〉)
         expect(parseEffectTargetKey("system.damage.dealtBounty.social")).toBeNull();
         expect(parseEffectTargetKey("system.damage.dealtApplyAs.mind")).toBeNull();
@@ -151,6 +153,33 @@ describe("攻撃した側が「変更できる」状態を、ダメージの適�
     });
 });
 
+describe("ダメージを適用する代わりに状態を与えることを、ダメージの適用で選ぶ(〈点穴〉・鳥物)", () => {
+    const press = eff("点穴", "system.damage.dealtAsConditionOption.faint", "20");
+    it("値は、選べるようになる最終ダメージ(〈点穴〉「肉体ダメージが20点以上となった場合」)", () => {
+        const list = gatherConditionChoices([press], {});
+        expect(list).toEqual([{ kind: "faint", min: 20, by: "点穴" }]);
+        expect(dealtConditionOptions(list, 19)).toEqual([]);
+        expect(dealtConditionOptions(list, 20)).toEqual([{ value: "as:0", label: "点穴（ダメージの代わりに［気絶］を与える）", mode: "condition",
+            asCondition: { kind: "faint", magnitude: 0, by: "点穴" }, by: "点穴" }]);
+    });
+    it("値が無いか0なら1点から選べる。ダメージが0なら選べない", () => {
+        const list = gatherConditionChoices([eff("鳥物", "system.damage.dealtAsConditionOption.capture", "")], {});
+        expect(list).toEqual([{ kind: "capture", min: 1, by: "鳥物" }]);
+        expect(dealtConditionOptions(list, 0)).toEqual([]);
+        expect(dealtConditionOptions(list, 1)).toHaveLength(1);
+    });
+    it("条件の合わない攻撃では選べない。状態でないものは読まない", () => {
+        expect(gatherConditionChoices([eff("鳥物", "system.damage.dealtAsConditionOption.capture[weapon.self==1]", "1", { id: "bird", name: "鳥物" })], { weaponIds: ["other"] })).toEqual([]);
+        expect(gatherConditionChoices([eff("鳥物", "system.damage.dealtAsConditionOption.capture[weapon.self==1]", "1", { id: "bird", name: "鳥物" })], { weaponIds: ["bird"] })).toHaveLength(1);
+        expect(gatherConditionChoices([eff("x", "system.damage.dealtAsConditionOption.nothing", "1")], {})).toEqual([]);
+        expect(dealtConditionOptions(null, 25)).toEqual([]);
+    });
+    it("選んでも、ダメージの値と系統は変わらない", () => {
+        const [option] = dealtConditionOptions(gatherConditionChoices([press], {}), 25);
+        expect(applyTakenOption({ applyCategory: "physical", final: 25, stage: 21 }, option)).toEqual({ applyCategory: "physical", final: 25, stage: 21 });
+    });
+});
+
 describe("ダメージを修正する技能を使えないとき", () => {
     const reduction = { name: "障壁", system: { unique: "damageReduction" } };
     const increase = { name: "カミカゼ", system: { unique: "damageIncrease" } };
@@ -162,6 +191,16 @@ describe("ダメージを修正する技能を使えないとき", () => {
     it("軽減、減少できないダメージ(カミカゼ)にも［ダメージ軽減技能］を使えない", () => {
         expect(reductionSkillBlockReason({ noReduction: { by: "カミカゼ" } }, [reduction])).toContain("カミカゼ");
         expect(reductionSkillBlockReason({}, [reduction])).toBeNull();
+    });
+    it("無効にされない［ダメージ軽減技能］(〈障壁〉「スタイル技能やアウトフィットで無効にできない」)は使える", () => {
+        expect(reductionSkillBlockReason({ noReductionSkill: { by: "ノベンバーレイン" } }, [reduction], { keep: true })).toBeNull();
+        expect(reductionSkillBlockReason({ noReduction: { by: "カミカゼ" } }, [reduction], { keep: true })).toBeNull();
+    });
+    it("system.damage.keepReductionSkill の行が、条件に合うときだけ働く(〈フラッシュガード〉「肉体ダメージを軽減する［ダメージ軽減技能］」)", () => {
+        const guard = [eff("フラッシュガード", "system.damage.keepReductionSkill[attack.category.physical==1]", 1, {})];
+        expect(keepsReductionSkill(guard, { attackCategory: "physical" })).toBe(true);
+        expect(keepsReductionSkill(guard, { attackCategory: "mental" })).toBe(false);
+        expect(keepsReductionSkill([], { attackCategory: "physical" })).toBe(false);
     });
 });
 
@@ -209,5 +248,28 @@ describe("「次に受けるダメージまで」の効果は、合う系統の�
         const scene = effect("s", "system.damage.takenAsOption.mental", { duration: "scene" });
         const transferred = effect("x", "system.damage.takenAsOption.mental", { transfer: true });
         expect(damageTakenExpiryIds([any, scene, transferred], "mental")).toEqual(["a"]);
+    });
+});
+
+describe("ダメージのカードから使った技能が決める、カード全体の扱い(lateHandlingPatch)", () => {
+    const goddess = { handling: { noReductionSkill: { by: "戦女神Ⅱ" } } };
+    it("［ダメージ軽減技能］で軽減できないなどの扱いを、その判定の印を付けてカードに書く(〈戦女神Ⅱ〉)", () => {
+        expect(lateHandlingPatch({}, goddess, "chk")).toEqual({ noReductionSkill: { by: "戦女神Ⅱ", checkMessageId: "chk" } });
+    });
+    it("攻撃がすでに決めている扱いは変えない", () => {
+        expect(lateHandlingPatch({ noReductionSkill: { by: "ノベンバーレイン" } }, goddess, "chk")).toEqual({});
+    });
+    it("再判定で成立しなくなったら、その判定が書いた分だけを消す", () => {
+        expect(lateHandlingPatch({ noReductionSkill: { by: "戦女神Ⅱ", checkMessageId: "chk" }, controlFail: { by: "乱気" } }, {}, "chk"))
+            .toEqual({ noReductionSkill: null });
+        expect(lateHandlingPatch({ noReductionSkill: { by: "戦女神Ⅱ", checkMessageId: "other" } }, {}, "chk")).toEqual({});
+    });
+    it("ダメージ種別を変え、元の種別を控える。再判定で成立しなくなったら戻す(〈腐敗の指先〉)", () => {
+        const f = { damageType: "I" };
+        const patch = lateHandlingPatch(f, { damageType: "X", by: "腐敗の指先" }, "chk");
+        expect(patch).toEqual({ damageType: "X", damageTypeChange: { by: "腐敗の指先", from: "I", checkMessageId: "chk" } });
+        expect(lateHandlingPatch({ ...f, ...patch }, { damageType: "X", by: "腐敗の指先" }, "chk")).toEqual({});
+        expect(lateHandlingPatch({ ...f, ...patch }, {}, "chk")).toEqual({ damageType: "I", damageTypeChange: null });
+        expect(lateHandlingPatch({ ...f, ...patch }, {}, "other")).toEqual({});
     });
 });

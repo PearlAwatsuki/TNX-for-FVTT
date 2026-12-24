@@ -15,25 +15,23 @@ import { ChoiceButtonDialog, ListSelectionDialog, AmountInputDialog } from "../u
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { usageDisplayName, effectiveBaseSkillId } from "../rules/usage-types.mjs";
-import { enumerateDamageSkillOptions, damageModifyTargetChoices, filterRowsByCategory, buildDamageModifyRows, reductionSkillBonus }
-    from "../rules/damage-skill-use-logic.mjs";
+import { enumerateDamageSkillOptions, damageModifyTargetChoices, damageRowMode, changedDamageType, filterRowsByCategory,
+    buildDamageModifyRows, damageModifyBlockReason, damageModifyOf, reductionSkillBonus } from "../rules/damage-skill-use-logic.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { evaluateBonusRows } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { overrideBuffs, overrideRowsOf } from "../rules/formula-overrides.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
+import { targetStateFacts, checkEffectBuffs } from "../data/item/helpers.mjs";
 import { ONCE_PROCESS_OPTIONS, processConditionMet, processDamageRows, usageProcesses } from "../rules/once-process.mjs";
 import { attackContextOf } from "./once-process.mjs";
 import { resolveUserIdentityActor } from "./attack-flow.mjs";
 import { applyDamagePatch } from "./damage-flow.mjs";
-import { reductionSkillBlockReason, rowsReadFumble, cardSwapChoices } from "../rules/damage-handling.mjs";
+import { keepsReductionSkill, rowsReadFumble, cardSwapChoices, damageRollHandling, lateHandlingPatch, syncCoverReduction } from "../rules/damage-handling.mjs";
 
 const SKILL_TYPES = ["generalSkill", "styleSkill"];
-/** 用途の対象欄から、選び方を決める。自身=自分の行だけ・単体=1つ・それ以外=複数可 */
-const targetModeOf = (usage, participants) => {
-    if (usage?.target === "self") return participants.some(p => p.system?.unique === "damageIncrease") ? "dealt" : "self";
-    return usage?.target === "single" ? "single" : "multi";
-};
+/** 使えるダメージの系統の名前(「肉体・精神」) */
+const categoryNames = has => Object.entries(ONCE_PROCESS_OPTIONS.category).filter(([key]) => has(key)).map(([, label]) => label).join("・");
 
 /**
  * 「このダメージを修正する技能・アイテムを使う」ボタン。
@@ -103,17 +101,17 @@ async function planDamageModify(message, actor, item, effective, skillIds) {
     const f = message.getFlag(SYSTEM_ID, "damageRoll");
     // 軽減、減少できないダメージ・［ダメージ軽減技能］を使えないダメージ(〈カミカゼ〉・ノベンバーレイン)
     const participants = skillIds.map(id => actor.items.get(id)).filter(Boolean);
-    const blocked = reductionSkillBlockReason(f, participants);
+    const context = attackContextOf(f);
+    const category = f.category || "physical";
+    const blocked = damageModifyBlockReason(f, actor, participants, effective.damageBonuses, context);
     if (blocked) { await noticeBlocked(blocked); return null; }
     // そのダメージだけを増減する処理: 系統と攻撃の条件に合うものだけ
     const modify = usageProcesses(actor, item, effective).filter(e => e.process.kind === "damageModify");
-    const inCategory = modify.filter(e => e.process.categories?.[f.category || "physical"] === true);
-    const context = attackContextOf(f);
+    const inCategory = modify.filter(e => e.process.categories?.[category] === true);
     const usable = inCategory.filter(e => processConditionMet(e.process, context));
     if (modify.length && !usable.length && !(effective.damageBonuses ?? []).length) {
-        const categories = Object.entries(ONCE_PROCESS_OPTIONS.category).filter(([key]) => modify.some(e => e.process.categories?.[key]));
         await noticeBlocked(`「${item.name}」は、このダメージには使えません（${inCategory.length ? "攻撃が条件に合いません"
-            : `${categories.map(([, label]) => label).join("・")}ダメージのときに使えます`}）。`);
+            : `${categoryNames(key => modify.some(e => e.process.categories?.[key]))}ダメージのときに使えます`}）。`);
         return null;
     }
     // 対象のダメージを代わりに受ける(〈セルフサクリファイス〉)・対象が使ったカードを入れ替える(〈ショウアップ〉)
@@ -121,10 +119,20 @@ async function planDamageModify(message, actor, item, effective, skillIds) {
     const swapsCard = participants.some(p => p.system?.swapsCard === true);
     const swap = swapsCard ? await pickSwapCard(f) : null;
     if (swapsCard && !swap) return null;
-    const targetIndices = swapsCard ? [] : await pickTargets(f, actor, takesDamageFor ? "single" : targetModeOf(effective, participants), { others: takesDamageFor });
+    const { rows: bonusRows, damageType: physicalType } = damageModifyOf(effective, category);
+    const rows = [...bonusRows, ...processDamageRows(usable)];
+    // 系統の合う修正が無く、ダメージ種別も変えられない(種別があるのは肉体ダメージだけ)なら、判定や消費の前に止める
+    const damageType = changedDamageType(effective);
+    if (!swapsCard && !takesDamageFor && (rows.length || damageType) && !filterRowsByCategory(rows, category).length && !physicalType) {
+        const names = categoryNames(key => filterRowsByCategory(rows, key).length > 0 || (!!damageType && key === "physical"));
+        await noticeBlocked(`〈${item.name}〉は、このダメージには使えません（${names}ダメージのときに使えます）。`);
+        return null;
+    }
+    const mode = takesDamageFor ? "single" : damageRowMode(effective, participants, rows);
+    const targetIndices = swapsCard ? [] : await pickTargets(f, actor, mode, { others: takesDamageFor, cannotTargetSelf: effective.cannotTargetSelf === true });
     if (!targetIndices) return null;
-    return { messageId: message.id, actorId: actor.id, sourceItemId: item.id, targetIndices, skillIds,
-        rows: [...foundry.utils.deepClone(effective.damageBonuses ?? []), ...processDamageRows(usable)], ...(swap ? { swap } : {}) };
+    return { messageId: message.id, actorId: actor.id, sourceItemId: item.id, targetIndices, skillIds, rows,
+        ...(mode === "attacker" ? { atAttacker: true } : {}), ...(physicalType ? { damageType: physicalType } : {}), ...(swap ? { swap } : {}) };
 }
 
 /** 用途と組み合わせの一覧(リアクションの一覧と同じ見せ方)。 */
@@ -176,15 +184,15 @@ async function pickSwapCard(f) {
 }
 
 /** 修正する対象を選ぶ。選べるものが1つだけなら選ばせない。 */
-async function pickTargets(f, actor, targetMode, { others = false } = {}) {
-    const choices = damageModifyTargetChoices(f, { actorUuid: actor.uuid, targetMode, others });
+async function pickTargets(f, actor, targetMode, { others = false, cannotTargetSelf = false } = {}) {
+    const choices = damageModifyTargetChoices(f, { actorUuid: actor.uuid, targetMode, others, cannotTargetSelf });
     const selectable = choices.filter(c => c.selectable);
     if (!selectable.length) {
         await noticeBlocked(`${choices.find(c => c.reason)?.reason || "修正できる対象がありません"}。`);
         return null;
     }
-    // 自分が与えるダメージを増やす技能は、その攻撃のダメージ全体に乗る(対象を選ばない)
-    if (selectable.length === 1 || targetMode === "dealt") return selectable.map(c => c.index);
+    // 与えるダメージを増やす技能は、その攻撃のダメージ全体に乗る(対象を選ばない)
+    if (selectable.length === 1 || targetMode === "dealt" || targetMode === "attacker") return selectable.map(c => c.index);
     const multi = targetMode === "multi";
     const picked = await ListSelectionDialog.prompt({
         title: "ダメージを修正する対象を選ぶ",
@@ -197,10 +205,11 @@ async function pickTargets(f, actor, targetMode, { others = false } = {}) {
 
 /**
  * 判定(または宣言)の後に、組み合わせた技能のダメージ修正を合算して、選んだ対象の修正行へ積む。
+ * カード全体の扱いを変えるもの(〈戦女神Ⅱ〉の上書き・〈腐敗の指先〉のダメージ種別)は、カードに書く(lateHandlingPatch)。
  * 判定が成立したとき(ファンブル・スート不一致・失敗でない。判定の無い宣言は成立扱い)だけ積む。
  * 再判定(rerun)では、同じ判定の行を取り除いてから積み直す(不成立になったら取り除くだけ)。
  * 読み直した時点で適用済み・神業で防がれた対象には積まずに知らせる。
- * @param {{messageId:string, actorId?:string, sourceItemId?:string, targetIndices:number[], rows:Array<object>}} cc
+ * @param {{messageId:string, actorId?:string, sourceItemId?:string, targetIndices:number[], rows:Array<object>, damageType?:string, atAttacker?:boolean}} cc
  * @param {?object} result 判定の結果(宣言は null)
  * @param {{suitMismatch?: boolean, messageId?: ?string, actorId?: ?string, rerun?: boolean}} [env]
  */
@@ -218,7 +227,8 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
 
     const actor = game.actors.get(actorId ?? cc.actorId) ?? null;
     const parentItem = actor?.items?.get?.(cc.sourceItemId) ?? null;
-    const rows = established ? filterRowsByCategory(cc.rows ?? [], f.category || "physical") : [];
+    const category = f.category || "physical";
+    const rows = established ? filterRowsByCategory(cc.rows ?? [], category) : [];
     // 値を使うときに入力する技能: 値を入力させる(中止なら何も積まない)
     const manual = [];
     for (const row of rows.filter(r => r.manual === true)) {
@@ -234,9 +244,10 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
 
     // 判定に組み合わせた技能と、修正の式の上書き(〈ロックンロール〉)。判定をしない使用では、使った行から読む
     const context = { skillKeys: [...new Set([...(cc.skillIds ?? []).map(id => actor?.items?.get?.(id)?.system?.identificationKey),
-        ...formulaRows.map(r => r.source)].filter(Boolean))], attackCategory: f.category || "physical",
+        ...formulaRows.map(r => r.source)].filter(Boolean))], attackCategory: category,
         overrides: overrideBuffs(result ? result.overrideRows : overrideRowsOf(cc.rows), actor) };
 
+    const keepReductionSkill = keepsReductionSkill(checkEffectBuffs(actor, context), attackContextOf(f)); // 無効にされない［ダメージ軽減技能］
     const added = new Map();
     const refused = [];
     for (const index of cc.targetIndices ?? []) {
@@ -252,11 +263,11 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         const selected = selectFormulaContributions([...sources, ...manual], { pick: reducing ? "min" : "max" });
         // ［ダメージ軽減技能］が参加し、合計が軽減(負)のときだけ、軽減量を増やす AE を1回足す
         const { bonus, bonusLabel } = reductionSkill && selected.total < 0 && actor
-            ? reductionSkillBonus(actor, { category: f.category || "physical", skillKeys: reductionKeys, result, context,
+            ? reductionSkillBonus(actor, { category, skillKeys: reductionKeys, result, context,
                 self: !!targetActor && (targetActor === actor || targetActor.uuid === actor.uuid) })
             : { bonus: 0, bonusLabel: "" };
-        // 軽減、減少できないダメージ(〈カミカゼ〉)は減らせない
-        if (f.noReduction && selected.total + (bonus ? -bonus : 0) < 0) { refused.push(t.name); added.set(index, []); continue; }
+        // 軽減、減少できないダメージ(〈カミカゼ〉)は減らせない(無効にされない［ダメージ軽減技能］は別)
+        if (f.noReduction && !keepReductionSkill && selected.total + (bonus ? -bonus : 0) < 0) { refused.push(t.name); added.set(index, []); continue; }
         added.set(index, buildDamageModifyRows({ sources: selected.sources, bonus, bonusLabel, checkMessageId }));
     }
     if (refused.length) {
@@ -281,6 +292,9 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         t.mods = [...kept, ...next];
         changed = true;
     }
+    // カード全体の扱い。［ダメージ軽減技能］で軽減できなくなれば、カバーの判定に組み合わせた［ダメージ軽減技能］の軽減も外す(再判定で戻れば戻す)
+    const late = lateHandlingPatch(latest, established ? await lateHandling(f, cc, actor, category, context.overrides) : {}, checkMessageId);
+    if (syncCoverReduction(targets, latest, late)) changed = true;
     if (skipped.length) ui.notifications.info(`「${skipped.join("」「")}」は適用済みのため、修正を積みませんでした。`);
     // 〈ショウアップ〉で入れ替えられるよう、ダメージを修正した判定のカードと、そのときの計算の材料を控える
     const modCheck = checkMessageId && result && !cc.swap
@@ -290,10 +304,22 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
                 consumed: result.consumed ?? {}, fumble: result.fumble === true, success: result.success, suit: result.suit ?? "",
                 ...(result.overrideRows ? { overrideRows: result.overrideRows } : {}) } } }
         : null;
-    if (changed || modCheck) await applyDamagePatch(message, { ...(changed ? { targets } : {}),
+    if (changed || modCheck || Object.keys(late).length) await applyDamagePatch(message, { ...late, ...(changed ? { targets } : {}),
         ...(modCheck ? { modChecks: { ...(latest?.modChecks ?? {}), ...modCheck } } : {}) });
     if (!established || rerun || !actor) return;
     await afterDamageSkill(message, cc, result, actor, cardName);
+}
+
+/** この使用が決める、カード全体の扱い(式の上書きと、変えるダメージ種別)。上書きの対象の条件は、ダメージを受ける全員で見る。 */
+async function lateHandling(f, cc, actor, category, overrides) {
+    const damageType = category === "physical" ? cc.damageType ?? "" : "";
+    const by = damageType ? (cc.skillIds ?? []).map(id => actor?.items?.get?.(id)).find(s => changedDamageType(s?.system))?.name
+        ?? actor?.items?.get?.(cc.sourceItemId)?.name ?? "" : "";
+    if (!overrides.length) return { damageType, by };
+    const context = attackContextOf(f);
+    const docs = await Promise.all((f.targets ?? []).map(t => fromUuid(t.uuid).catch(() => null)));
+    const targets = docs.map(d => d?.actor ?? d).filter(Boolean).map(a => targetStateFacts(a, context.attacker));
+    return { damageType, by, handling: damageRollHandling(overrides, category, { ...context, targets }) };
 }
 
 /** 判定に使ったカードの表示名(カードの名前が無いとき。スートの印は表示する側が付ける) */

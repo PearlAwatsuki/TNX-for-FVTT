@@ -33,7 +33,8 @@ export class VehicleDataModel extends SystemDataModel.mixin(
       // 受け値(玄歩「このヴィークルを「受：6」の白兵武器としてパリーに使用可能」)。初期は「-」
       guardValue:  modeValueField(["none", "value"]),
       identificationKey: new foundry.data.fields.StringField({ initial: "" }),
-      // 対応する操縦(辞典 operate_ 技能の識別キー)。操縦移動判定・搭乗時のドッジ上書き判断に使う
+      // 対応する操縦(辞典 operate_ 技能の識別キー)。移動・離脱・ドッジなどを行える〈操縦〉。
+      // 空なら小分類で決まる(rules/action-qualifications.mjs の operateSkillKeysOf)
       operateSkillKey:   new foundry.data.fields.StringField({ initial: "" }),
     };
   }

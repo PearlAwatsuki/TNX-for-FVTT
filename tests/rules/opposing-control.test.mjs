@@ -32,4 +32,14 @@ describe("system.opposingControl", () => {
             { achievement: 12, suit: "heart", controlOnly: true, isAttack: true, controlMods: [{ name: "ヴォーパル", value: -10 }] });
         expect(targets[0]).toMatchObject({ state: "hit", controlValue: 3, diff: 9 });
     });
+    it("再判定で取り直すときも、攻撃した側の技能の条件(against.*)を読む(ブラックリボルバー)", async () => {
+        const { rebuildRecheckedTargets } = await import("../../scripts/flow/attack-flow.mjs");
+        const defender = { system: { life: { totalControl: 7 } }, items: [], effects: [{ id: "e", name: "ブラックリボルバー", active: true, flags: {},
+            changes: [{ key: "system.controlAgainst.all[against.combined.cybertech==1]", type: "add", value: "2" }] }] };
+        vi.stubGlobal("fromUuid", vi.fn().mockResolvedValue(defender));
+        const next = { achievement: 12, suit: "heart", controlOnly: true, isAttack: true, usageType: "physicalAttack" };
+        const control = async record => (await rebuildRecheckedTargets([{ uuid: "d", state: "miss", resolution: null, controlValue: 7 }], { ...next, record }))[0].controlValue;
+        expect(await control({ attackSkillKeys: ["cybertech"] })).toBe(9);
+        expect(await control({ attackSkillKeys: ["melee"] })).toBe(7);
+    });
 });

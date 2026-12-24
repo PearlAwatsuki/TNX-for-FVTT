@@ -2,17 +2,17 @@ import { styleSkillUsageDefaults } from "./style-skill-usage-defaults.mjs";
 import { effectiveBaseSkillId, isMiracleType, isReactionType, isAttackType } from "./usage-types.mjs";
 import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, comboRefusal, derivableUsageFields,
     planAutoConsumeTargets, consumeParticipant, planAutoEffects } from "./usage-parameters.mjs";
-import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
+import { npcAcquireProviders, acquireCountOf, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
 import { overrideProblems } from "./formula-overrides.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
-const permissions = ["allowSuitChange", "canStun", "grantsInterrupt"];
+const permissions = ["allowSuitChange", "canStun"];
 const COVER_CATEGORIES = ["physical", "mental", "social"];
 export const USAGE_SKILL_FIELDS = ["checkBonusSelf", "checkBonusSelfStackable", "checkBonuses",
     "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition", "damageBonuses",
     "guardBonusSelf", "guardBonusSelfStackable", "guardBonuses",
-    ...permissions, "requiresVehicle", "interruptConsumesAr", "damageType", "damageTypeOptions"];
+    ...permissions, "requiresVehicle", "damageType", "damageTypeOptions"];
 const copy = value => structuredClone(value);
 
 /** An exact match with today's skill is not proof of provenance. */
@@ -244,7 +244,7 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
             const mode = SKILL_ACQUIRE_MODES.includes(own.mode) ? own.mode : "troop";
             Object.assign(effective, { executionForm: "check", acquireMode: mode, acquireItemRefs: [],
                 acquireActorRef: mode === "bunshin" ? { uuid: "", name: "" } : copy(own.actorRef ?? { uuid: "", name: "" }),
-                acquireCount: mode === "bunshin" ? Math.max(1, Number(own.count) || 1) : 1, acquireSourceId: acquirer.id });
+                acquireCount: mode === "bunshin" ? acquireCountOf(acquirer) : 1, acquireSourceId: acquirer.id });
         } else {
             diagnostics.push({ code: "npc-acquire-source", error: true, message: acquirers.length
                 ? "トループ取得技能が2つ以上参加しているため、取得先が決まりません。"
@@ -253,8 +253,6 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     }
     // All supplied requirements must be met. This flag is a requirement, not a permission.
     effective.requiresVehicle = local.requiresVehicle === true || settings.some(s => s.data.requiresVehicle === true);
-    const providers = [local, ...settings.map(s => s.data)].filter(s => s.grantsInterrupt === true);
-    if (providers.length) effective.interruptConsumesAr = providers.some(s => s.interruptConsumesAr !== false);
     const types = [local.damageType, ...(local.damageTypeOptions ?? []), ...settings.map(s => s.data.damageType)].filter(t => ["S", "P", "I", "X"].includes(t));
     effective.damageTypeOptions = [...new Set(types)];
     effective.damageType = local.damageType || effective.damageTypeOptions[0] || "";

@@ -8,7 +8,7 @@ vi.mock("../../scripts/flow/item-activation.mjs", () => ({ activateItemCheck: vi
 
 const base = (patch = {}) => ({
     styleSkillCategory: "special", unique: "none", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "physical",
-    damageBonusSelfCondition: { kind: "style", mode: "exclude", key: "k" }, grantsInterrupt: true,
+    damageBonusSelfCondition: { kind: "style", mode: "exclude", key: "k" },
     isSubstitute: true, levelRef: { enabled: true }, autoAcquireItems: [{ uuid: "u", name: "n" }],
     special: { works: { value: true } }, maxLevel: "number", target: "other", range: "other", targetValue: "number",
     ...patch,
@@ -62,14 +62,12 @@ describe("非表示になる項目の表", () => {
         expect(rw({ effect: "own", rewriteCondition: false })).toEqual(expect.arrayContaining(["miracleRewrite.refUuid", "miracleRewrite.condition"]));
         expect(rw({ effect: "own", rewriteCondition: true })).toEqual(["miracleRewrite.refUuid", "npcAcquisition", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
     });
-    it("割り込み・代用・レベル参照のスイッチを切ると中身が隠れる", () => {
-        expect(paths(base({ grantsInterrupt: false, isSubstitute: false, levelRef: { enabled: false } })))
-            .toEqual(expect.arrayContaining(["interruptConsumesAr", "substituteTarget", "levelRef.key", "levelRef.fromDictionary"]));
+    it("代用・レベル参照のスイッチを切ると中身が隠れる", () => {
+        expect(paths(base({ isSubstitute: false, levelRef: { enabled: false } })))
+            .toEqual(expect.arrayContaining(["substituteTarget", "levelRef.key", "levelRef.fromDictionary"]));
     });
-    it("取得アイテムは常に出し、武器使用義務は取得アイテムが無いときだけ隠れる", () => {
-        expect(paths(base({ autoAcquireItems: [] }))).toContain("weaponUseMandatory");
+    it("取得アイテムは常に出す", () => {
         expect(paths(base({ autoAcquireItems: [] }))).not.toContain("autoAcquireItems");
-        expect(paths(base())).not.toContain("weaponUseMandatory");
     });
     it("リアクション・カバーを切ると資格だけが隠れ、判定のリアクション・購入の修正は残る", () => {
         const reactsOff = paths(base({ reacts: false }));
@@ -101,7 +99,7 @@ describe("一般技能: 行動(攻撃)と一般技能固有の項目", () => {
     const gpaths = (system, env) => hiddenGeneralSkillFields(system, env).map(e => e.path);
     it("攻撃の資格を切ると攻撃方法だけが隠れ、スタイル技能固有の項目は扱わない", () => {
         const hidden = gpaths({ generalSkillCategory: "initialSkill", dealsDamage: false, reacts: true, covers: true, purchases: true,
-            maxLevel: "none", grantsInterrupt: false, damageBonusSelfCondition: { kind: "style" } });
+            maxLevel: "none", damageBonusSelfCondition: { kind: "style" } });
         expect(hidden).toEqual([...ONOMASTIC, "attackMethod"]);
     });
     it("ヴィークル準備時の印は、その行動の資格があるものだけを残す", () => {
@@ -145,7 +143,7 @@ afterEach(() => { foundry.utils = realUtils; });
 const INITIAL = { attackMethod: "physical", damageType: "", canStun: false, damageBonusSelf: "", damageBonusSelfStackable: false,
     damageBonusCategories: { physical: true, mental: true, social: true },
     damageBonusSelfCondition: { kind: "none", mode: "exclude", key: "" }, miracleRewrite: { effect: "" },
-    maxLevelOther: "", targetValueOther: "", excludeFromCount: false, interruptConsumesAr: true };
+    maxLevelOther: "", targetValueOther: "", excludeFromCount: false };
 const sheetFor = source => Object.assign(Object.create(Sheet.prototype), { document: {
     _source: { system: source },
     system: { schema: { getField: path => (path in INITIAL ? { getInitialValue: () => structuredClone(INITIAL[path]) } : undefined) } },
@@ -163,9 +161,9 @@ describe("スタイル技能シートの更新に、非表示になる項目の�
         expect(out).toEqual({ "system.dealsDamage": false, "system.damageBonusSelf": "3",
             "system.damageBonusCategories.physical": false, "system.attackMethod": "physical" });
     });
-    it("割り込みを切ると AR 消費を初期値(オン)へ戻す。入れ子で来た更新は入れ子で返す", () => {
-        const out = sheetFor({ ...source(), interruptConsumesAr: false })._withHiddenResets({ system: { grantsInterrupt: false } });
-        expect(out).toEqual({ system: { grantsInterrupt: false, interruptConsumesAr: true } });
+    it("入れ子で来た更新は入れ子で返す", () => {
+        const out = sheetFor({ ...source(), targetValue: "other", targetValueOther: "@check.margin" })._withHiddenResets({ system: { targetValue: "none" } });
+        expect(out).toEqual({ system: { targetValue: "none", targetValueOther: "" } });
     });
     it("戻すものが無ければ受け取った更新をそのまま返す", () => {
         const update = { system: { damageBonusSelf: "4" } };

@@ -271,6 +271,7 @@ export async function buildUsageCheckContext(actor, item, usage, {
         // メジャーアクション記帳の判定に使う。ドラッグ改造の
         // マイナーアクション化は実効タイミングとしてここで解決される
         usageTiming:     effectiveUsageTiming(usage, item.system),
+        usageTarget:     usage.target ?? "",   // 用途の「対象」(条件 check.single。19MIX)
         // 用途タイプ・種別: usageCheck/timingCheck バフの照合に使う
         usageType:       usage.type ?? null,
         usageKind:       isAttackType(usage.type) ? "attack" : isReactionType(usage.type) ? "reaction" : null,

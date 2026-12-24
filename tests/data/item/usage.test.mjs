@@ -171,4 +171,9 @@ describe("UsageTemplate.defineSchema()（即死・社会戦タイプの設定）
     expect(entry.miracleEffect.options.initial).toBe("");
     expect(entry.miracleInterference).toBeUndefined();
   });
+
+  it("割り込みの許可は持たない(割り込みはトラッカーの行の「割り込み」から始め、AR を消費するかはそのとき選ぶ)", () => {
+    expect(entry.grantsInterrupt).toBeUndefined();
+    expect(entry.interruptConsumesAr).toBeUndefined();
+  });
 });

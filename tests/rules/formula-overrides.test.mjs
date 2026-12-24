@@ -73,7 +73,8 @@ describe("書き方の間違いは、理由を出す", () => {
             "@override.ignore.check.styleSkillMinus", "@override.check.cardValue(A)", "@override.check.cardValue(10)", "@override.formula.card(@card + 1)",
             "@override.formula.vehicle.speedFactor.value[self.prepared.cat.vehicle>=1](@vehicle.speedFactor.value + 1)",
             "@override.damage.dealtNoReductionSkill", "@override.damage.dealtNoReduction", "@override.damage.dealtControlFail",
-            "@override.damage.dealtReplaceTag.stupor(dominated)", "@override.damage.dealtAddTag.erased(dominated)", "3 + @skill.s.level"])
+            "@override.damage.dealtReplaceTag.stupor(dominated)", "@override.damage.dealtAddTag.erased(dominated)", "3 + @skill.s.level",
+            "@override.damage.dealtApplyAs.mental(physical)", "@override.damage.keepReductionSkill", "@override.check.meleeAsFlesh[weapon.melee==1]"])
             expect(problems(f), f).toEqual([]);
     });
     it("無いキー・この1回の上書きに使えないキー", () => {
@@ -87,6 +88,8 @@ describe("書き方の間違いは、理由を出す", () => {
         expect(problems("@override.damage.dealtAddTag.erased(xxx)")[0]).toContain("状態");
         expect(problems("@override.damage.dealtAddTag.xxx(dominated)")[0]).toContain("状態");
         expect(problems("@override.ignore.bs(1)")[0]).toContain("要りません");
+        expect(problems("@override.damage.dealtApplyAs.mental(body)")[0]).toContain("系統");
+        expect(problems("@override.damage.keepReductionSkill(1)")[0]).toContain("要りません");
     });
     it("閉じていない括弧・読めない条件", () => {
         expect(problems("@override.check.cardValue(A")[0]).toContain("括弧");
@@ -98,6 +101,10 @@ describe("書き方の間違いは、理由を出す", () => {
         expect(problems("@override.damage.dealtNoReduction", cond("target.wet==1"))).toEqual([]);
         expect(problems("@override.damage.dealtNoReduction", cond("target.wet==1;target.bs>=1"))[0]).toContain("対象条件");
         expect(problems("3", cond("target.wet==1;target.bs>=1"))).toEqual([]);
+        // キーの [ ] には「または」を書けないので、上書きのある行では読めない
+        const only = { targetCondition: { kind: "condition", mode: "only", key: "weapon.flesh==1 || weapon.cat.biotech==1" } };
+        expect(problems("@override.damage.dealtNoReduction", only)[0]).toContain("対象条件");
+        expect(problems("3", only)).toEqual([]);
     });
 });
 
@@ -116,9 +123,13 @@ describe("上書きの内容の文", () => {
         expect(label("@override.damage.dealtNoReductionSkill")).toEqual(["与えるダメージは［ダメージ軽減技能］で軽減できない"]);
         expect(label("@override.damage.dealtNoReduction")).toEqual(["与えるダメージは軽減、減少できない"]);
         expect(label("@override.damage.dealtControlFail")).toEqual(["与えるダメージによる対象の制御判定は自動的に失敗する"]);
+        expect(label("@override.damage.dealtApplyAs.mental(physical)")).toEqual(["与える精神ダメージは、肉体ダメージチャートを参照する"]);
+        expect(label("@override.damage.keepReductionSkill")).toEqual(["使用する［ダメージ軽減技能］は無効にされない"]);
+        expect(label("@override.check.meleeAsFlesh")).toEqual(["白兵武器を使用した物理攻撃とパリーを、“生身”を使用したものとしても扱う"]);
         expect(label("@override.damage.dealtReplaceTag.stupor(dominated)")).toEqual(["［昏睡］を与える場合、代わりに［支配］を与える"]);
         expect(label("@override.damage.dealtAddTag.erased(dominated)")).toEqual(["［抹殺］を与える場合、同時に［支配］を与える"]);
         expect(label("@override.damage.dealtReplaceTagOption.dead(faint)")).toEqual(["［完全死亡］を与える場合、［気絶］に変更できる"]);
+        expect(label("@override.damage.dealtAsConditionOption.faint(20)")).toEqual(["最終ダメージが20点以上なら、ダメージの代わりに［気絶］を与えることを選べる"]);
     });
     it("条件を添える。読めない上書きは出さない", () => {
         expect(overrideLabels(row("@override.ignore.bs[self.wet==1] + @override.nothing", "s"))).toEqual([{ text: "バッドステータスの影響を受けない", conditions: "self.wet==1" }]);
@@ -200,6 +211,11 @@ describe("この1回の攻撃に働く", () => {
         expect(handling([row("@override.damage.dealtNoReduction", "claws")], "mental").noReduction).toEqual({ by: "claws" });
         expect(handling([row("@override.damage.dealtControlFail", "claws")], "mental").controlFail).toEqual({ by: "claws" });
         expect(handling([row("3", "claws")], "physical").noReductionSkill).toBeNull();
+    });
+    it("ダメージ算出後に参照するチャートを変える(〈精神爆破〉「組み合わせて与える精神攻撃では…肉体ダメージチャートを参照する」)", () => {
+        const rows = [row("@override.damage.dealtApplyAs.mental(physical)", "claws")];
+        expect(handling(rows, "mental").applyAs).toEqual({ category: "physical", by: "claws" });
+        expect(handling(rows, "social").applyAs).toBeNull();
     });
     it("行の対象条件(幻想の爪「アヤカシの対象には適用されない」)は、上書きにも働く", () => {
         const rows = [row("@skill.claws.level * 3 + @override.damage.dealtNoReductionSkill", "claws", { targetCondition: { kind: "style", mode: "exclude", key: "ayakashi" } })];

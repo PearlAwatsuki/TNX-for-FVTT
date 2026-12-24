@@ -602,6 +602,7 @@ describe("特性フラグ AE", () => {
     expect(AE_FLAG_PARAMS).toContain("isFullAuto");
     expect(AE_FLAG_PARAMS).toContain("suits.spade");
     expect(AE_FLAG_PARAMS).toContain("usesBounty");
+    expect(AE_FLAG_PARAMS).toContain("ghostPreparable"); // 「ゴーストでも準備可能」(ラグウェアー・ヒューマンドローン)
     expect(AE_FLAG_PARAMS).not.toContain("isAction");
     expect(AE_FLAG_PARAMS).not.toContain("noCombo");
   });

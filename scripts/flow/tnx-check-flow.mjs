@@ -16,8 +16,9 @@
  */
 
 import { resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor, confrontationWithEffects } from "../rules/reaction-qualification.mjs";
-import { vehicleActionBlockReason } from "../rules/action-qualifications.mjs";
+import { vehicleActionBlockReason, operateSkillKeysOf } from "../rules/action-qualifications.mjs";
 import { weaponUnavailableReason, usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
+import { isFleshParry } from "../rules/parry-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
 import { syncUsageSkills, resolveUsageSettings, deriveUsageSettings, planComboRows } from "../rules/usage-skill-sync.mjs";
@@ -31,13 +32,14 @@ import { ghostCanInteract, preparedVehicle, targetsIncludeVehicleCrew } from "..
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherUsesFreeKeys, gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill, checkEffectBuffs } from '../data/item/helpers.mjs';
+import { gatherUsesFreeKeys, gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, againstContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill, checkEffectBuffs } from '../data/item/helpers.mjs';
 import { overrideBuffs, overrideRowsOf } from '../rules/formula-overrides.mjs';
-import { CHECK_KINDS, checkKindOf, controlTargetForKind, identityDetectTargetValue } from '../rules/check-kinds.mjs';
+import { CHECK_KINDS, checkKindOf, controlTargetForKind, adjustedControlValue } from '../rules/check-kinds.mjs';
 import { actorCanChangeSuit } from '../rules/suit-change.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
 import { canonicalFormulaReference, selectFormulaContributions } from '../rules/formula-duplicates.mjs';
-import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, computeJammingPenalty, preparedOutfitDescriptors, moveActionBlockedBy, conditionDisplayName, CONDITION_KINDS } from '../rules/conditions.mjs';
+import { getEffectiveConditions, gatherConditionCheckSources, getCheckBlock, gatherSkillUseWarnings, computeJammingPenalty, preparedOutfitDescriptors, moveActionBlockedBy, conditionDisplayName, CONDITION_KINDS } from '../rules/conditions.mjs';
+import { skillUseBlocks } from '../rules/skill-use-blocks.mjs';
 import { controlAutoSuccessSources, controlAutoFailSources } from '../rules/control-auto-success.mjs';
 import { usageRangeBonusesOf, shiftUsageRange, usageRangeText, weaponUsageRange } from '../rules/usage-range.mjs';
 import { TnxActionHandler } from '../cards/tnx-action-handler.mjs';
@@ -66,6 +68,8 @@ import { captureNextCheckEffects, matchNextCheckEffects, checkCriteria, resolveN
 import { suitReplayBlockReason, replayCardCheckValue, restoreExpiredEffects } from "./suit-replay.mjs";
 import { expireNextCheckEffects, expireResolvedAttackEffects } from "../core/next-check-expiry.mjs";
 import { ensureUseChoices, consumeChosenItemsOnUse } from "./item-choices-flow.mjs";
+import { attackContextOf } from "./once-process.mjs";
+import { damageModifyBlockReason, damageModifyOf } from "../rules/damage-skill-use-logic.mjs";
 
 /**
  * @typedef {object} CheckContext
@@ -213,15 +217,19 @@ export class TnxCheckFlow {
                     return "準備済みのヴィークルが無いため、この判定は行えません。";
             }
         }
+        // ダメージのカードから使う判定: ［ダメージ軽減技能］を使えないダメージ
+        const damage = TnxCheckFlow._damageRecordOf(context);
+        const reductionReason = damage && damageModifyBlockReason(damage, actor, skills, context.damageModify.rows, attackContextOf(damage));
+        if (reductionReason) return reductionReason;
         // 移動・離脱は、一般技能の「ヴィークル準備時」の印で行える技能が切り替わる
         if (["move", "escape"].includes(context.usageType)) {
             const vehicle = preparedVehicle(actor);
             const reason = vehicleActionBlockReason(context.usageType,
                 (context.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean),
-                { prepared: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "" });
+                { prepared: !!vehicle, operateSkillKeys: operateSkillKeysOf(vehicle) });
             if (reason) return reason;
         }
-        return TnxCheckFlow._conditionBlockReason(context, actor);
+        return TnxCheckFlow._conditionBlockReason(context, actor, { skillsCanChange: true });
     }
 
     /**
@@ -232,7 +240,20 @@ export class TnxCheckFlow {
         await noticeDialog({ title: "使用できません", content: `<p>${foundry.utils.escapeHTML(reason)}</p>` });
     }
 
-    static _conditionBlockReason(context, actor) {
+    /** ダメージのカードから使う判定なら、そのカードの記録。それ以外は null */
+    static _damageRecordOf(ctx) {
+        return ctx?.damageModify ? game.messages?.get?.(ctx.damageModify.messageId)?.getFlag?.(SYSTEM_ID, "damageRoll") ?? null : null;
+    }
+
+    /**
+     * 使えない状態・条件による理由(警告文)。無ければ null。
+     * @param {CheckContext} context
+     * @param {Actor} actor
+     * @param {{skillsCanChange?:boolean}} [options] skillsCanChange=判定の画面で技能をまだ足せるとき。組み合わせた技能を条件にした
+     *   武器(天魔刀)は、カードを出すときに見る
+     * @returns {?string}
+     */
+    static _conditionBlockReason(context, actor, { skillsCanChange = false } = {}) {
         if (!actor) return null;
         const conds = TnxCheckFlow._gatherConditions(actor, context);
         // ムーブアクションを止めるBS(狼狽)
@@ -243,13 +264,13 @@ export class TnxCheckFlow {
                 .map(id => actor.items.get(id)?.system?.identificationKey)
                 .filter(Boolean);
             // 効果に持たせた使用不可と、技能の効果の「この条件のとき使えない」(〈八卦〉〈信念の剣〉)
-            const warns = gatherSkillUseWarnings(conds, skillKeys, [...gatherEffectUseBlocks(actor.effects), ...gatherConditionalUseBlocks(actor)]);
+            const warns = gatherSkillUseWarnings(conds, skillKeys, skillUseBlocks(actor));
             if (warns.length) return `「${warns.join("」「")}」により、使おうとした技能は使用できません。`;
         }
-        // 武器の効果の「この条件のとき使えない」(タイガーハウル)。攻撃の武器と受けの武器
+        // 武器の効果の「この条件のとき使えない」(タイガーハウル・天魔刀)。攻撃の武器と受けの武器
         const weaponIds = context?.attack?.attackWeaponIds
             ?? (context?.reaction?.parryWeapons ?? []).filter(w => !w.unarmed).map(w => w.itemId);
-        const weaponWarns = weaponUseBlockNames(actor, weaponIds);
+        const weaponWarns = weaponIds.length ? weaponUseBlockNames(actor, weaponIds, { ...TnxCheckFlow._checkContext(actor, context), weaponIds }, { skillsCanChange }) : [];
         if (weaponWarns.length) return `「${weaponWarns.join("」「")}」により、使おうとした武器は使用できません。`;
         if (context?.type === "abilityCheck") {
             const block = getCheckBlock(conds, { upward: true, ability: SUIT_TO_ABILITY[context.validSuits?.[0]] });
@@ -279,7 +300,7 @@ export class TnxCheckFlow {
         }
 
         const candidate = { ...ctx, skillIds: candidateIds, validSuits,
-            ...(ctx.attack ? { attack: { ...ctx.attack } } : {}), ...(ctx.reaction ? { reaction: { ...ctx.reaction } } : {}) };
+            ...Object.fromEntries(["attack", "reaction", "covering", "damageModify"].filter(key => ctx[key]).map(key => [key, { ...ctx[key] }])) };
         TnxCheckFlow._refreshUsageModifiers(candidate, actor); // 足す技能の修正の式(上書きを含む)も入れてから確かめる
         const blockReason = TnxCheckFlow._activationBlockReason(candidate);
         if (blockReason) {
@@ -356,6 +377,14 @@ export class TnxCheckFlow {
         });
         // カバー: 代わりに受けるダメージの軽減(〈女神の慈愛〉〈最後の砦〉)
         if (ctx.covering) Object.assign(ctx.covering, { damageReductions: supplied.damageReductions ?? [], damageReductionSourceItemId: parent.id });
+        // ダメージのカードから使う判定: カードへ積む行と、変えるダメージ種別(〈戦女神Ⅱ〉〈腐敗の指先〉)。1回だけ行う処理の行(origin が無い)は残す
+        const damage = TnxCheckFlow._damageRecordOf(ctx);
+        if (damage) {
+            const { rows, damageType } = damageModifyOf(supplied, damage.category || "physical");
+            const others = (ctx.damageModify.skillIds ?? []).filter(id => !["generalSkill", "styleSkill"].includes(actor.items.get(id)?.type));
+            Object.assign(ctx.damageModify, { rows: [...rows, ...(ctx.damageModify.rows ?? []).filter(row => !row.origin)], damageType,
+                skillIds: [...new Set([...others, ...(ctx.skillIds ?? [])])] });
+        }
         if (ctx.reaction?.mode === "parry") Object.assign(ctx.reaction, {
             guardBonusSelf: supplied.guardBonusSelf ?? "",
             guardBonusSelfStackable: supplied.guardBonusSelfStackable === true,
@@ -379,6 +408,7 @@ export class TnxCheckFlow {
         if (!parent) return;
         ctx.usageParametersAtStart ??= {
             usageTiming: structuredClone(ctx.usageTiming ?? null),
+            usageTarget: ctx.usageTarget ?? "",
             targetValue: ctx.targetValue ?? null,
             confrontation: ctx.attack ? structuredClone(ctx.attack.confrontation ?? []) : null,
             usageEffects: structuredClone((ctx.attack ?? ctx).usageEffects ?? null),
@@ -387,6 +417,7 @@ export class TnxCheckFlow {
         const effectHolder = ctx.attack ?? ctx;
         if (!(ctx.dialogAddedSkillIds ?? []).length) {
             ctx.usageTiming = structuredClone(start.usageTiming);
+            ctx.usageTarget = start.usageTarget;
             if (ctx.targetValueFromUsage) ctx.targetValue = start.targetValue;
             if (ctx.attack && start.confrontation) ctx.attack.confrontation = structuredClone(start.confrontation);
             effectHolder.usageEffects = structuredClone(start.usageEffects);
@@ -397,6 +428,7 @@ export class TnxCheckFlow {
         const { usage } = deriveUsageSettings(combined, parent, getItem, usageResolutionOptions(actor, parent));
         Object.assign(usage, planComboRows(usage, parent, getItem).patch);
         ctx.usageTiming = effectiveUsageTiming(usage, parent.system);
+        ctx.usageTarget = usage.target ?? "";
         if (ctx.attack) ctx.attack.confrontation = structuredClone(usage.confrontation ?? []);
         // 付与効果: 起動時と同じ対象で、足した技能の効果を加えた一覧から組み直す(usage-effects は判定の流れを
         // 読み込むため、ここでは遅延して読み込む)
@@ -520,16 +552,6 @@ export class TnxCheckFlow {
         ctx.targetValue = Math.max(0, base + sources.reduce((sum, r) => sum + (Number(r.value) || 0), 0));
     }
 
-    static setTargetValue(value) {
-        const ctx = this._context;
-        if (!ctx?.editableTargetValue) return;
-        const number = value === "" ? null : Number(value);
-        if (number === null || Number.isFinite(number)) ctx.targetValue = number;
-    }
-
-
-
-
     /** 旧カードの再判定でも、能動側の判定情報を使ってAEの分類を解決する。 */
     static _checkCriteria(actor, ctx, ability) {
         if (!ctx.reaction) return checkCriteria(actor, ctx, ability);
@@ -577,7 +599,7 @@ export class TnxCheckFlow {
             const result = resolveReactionQualification({ base: actor.items.get(ctx.skillIds?.[0]), participants: skills, usage,
                 mode: ctx.reaction.selectionMode ?? (ctx.reaction.open ? "open" : ctx.reaction.mode),
                 rows: reactionRowsFor(ctx.reaction.confrontation ?? active?.confrontation ?? [], actor.effects),
-                hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "", allowsUnopposable: effectsAllowUnopposable(actor.effects) });
+                hasVehicle: !!vehicle, operateSkillKeys: operateSkillKeysOf(vehicle), allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!result.ok) return result.reason;
         }
 
@@ -867,9 +889,8 @@ export class TnxCheckFlow {
         if (ctx.attack) {
             ctx.attack.nextCheckExpiry = nextCheckExpiry;
             ctx.attack.consumed = ctx.consumedAmounts;
+            TnxCheckFlow._recordSkillKeys(actor, ctx);
             if (ctx.attack.isAttack) {
-                ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
-                TnxCheckFlow._recordSkillKeys(actor, ctx);
                 const context = TnxCheckFlow._checkContext(actor, ctx);
                 ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result, actor.items?.get?.(ctx.sourceItemId) ?? null, context);
                 ctx.attack.opposingMods.control = gatherOpposingControlSources(collectActorEffectBuffs(actor),
@@ -1157,11 +1178,13 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
     /**
      * 組み合わせた技能の識別キーを、攻撃・リアクション・カバーの記録に残す(条件 combined.*・reaction.combined.*)。
-     * 判定中に足した技能も含む。
+     * 判定中に足した技能も含む。攻撃と対決の判定には、スタイル技能のスタイル(damage.fromStyleSkill)と判定のタイミングも
+     * 残す(リアクションする側が条件 against.* で読む)。
      */
     static _recordSkillKeys(actor, ctx) {
         const keys = TnxCheckFlow._skillKeysOf(actor, ctx);
-        if (ctx.attack?.isAttack) ctx.attack.attackSkillKeys = keys;
+        if (ctx.attack) Object.assign(ctx.attack, { attackSkillKeys: keys, attackTiming: ctx.usageTiming ?? null,
+            attackSkillStyles: skillStyleKeys((ctx.skillIds ?? []).map(id => actor?.items?.get(id))) });
         if (ctx.reaction) ctx.reaction.skillKeys = keys;
         if (ctx.covering) ctx.covering.skillKeys = keys;
     }
@@ -1206,16 +1229,18 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 .filter(i => i?.type === "styleSkill" && i.system?.style)
                 .map(i => `${i.system.style}.${i.system.styleSkillCategory || "special"}`))],
             weaponIds: ctx?.attack?.isAttack ? rec.weaponIds : (ctx?.reaction?.parryWeapons ?? []).map(w => w.itemId).filter(Boolean),
+            // “生身”でパリーした(条件 parry.flesh。〈拳法〉)。リアクションの weaponFlesh は相手の攻撃
+            ...(ctx?.reaction ? { parryFlesh: isFleshParry(actor, ctx.reaction.parryWeapons) } : {}),
             timing: ctx?.usageTiming ?? null,
+            checkTarget: ctx?.usageTarget ?? "", // この判定の用途の「対象」(条件 check.single。19MIX)
             bountyUsed,
             // 攻撃の対象にヴィークルの乗員がいる(ガーンデーヴァ)。自分の攻撃の判定でだけ見る
             vehicleCrew: ctx?.attack?.isAttack ? targetsIncludeVehicleCrew(ctx.attack.targets) : false,
             // 判定の種類(条件 kind.<種類>)と、購入判定で買うアイテムの分類(条件 purchase.cat.<分類>)
             checkKind: checkKindOf(ctx),
             purchaseItem: ctx?.purchase?.item ?? null,
-            // リアクションで、相手の判定に組み合わせた技能・スタイル(条件 against.*。ヘクセンハウス・霊視鏡)
-            againstSkillKeys: ctx?.reaction ? rec.skillKeys : [],
-            againstSkillStyles: ctx?.reaction ? rec.skillStyles : [],
+            // リアクションで、相手の判定に組み合わせた技能・スタイル・タイミング(条件 against.*。ヘクセンハウス・霊視鏡)
+            ...againstContext(ctx?.reaction ? rec : null),
             // 判定の対象(条件 target.*。攻撃は攻撃の対象、それ以外は開いたときにターゲットしていたキャラクター)
             targets: TnxCheckFlow._targetFacts(actor, ctx),
             fromDeck: ctx?.fromDeck === true, // 山札から行なった判定(条件 card.fromDeck。スーパークール)
@@ -1224,6 +1249,16 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             // 修正の式に書いた、この1回だけ働く上書き(@override.…。〈ブルズアイ〉〈クローズウーンズ〉)
             overrides: overrideBuffs(TnxCheckFlow._overrideRows(ctx), actor),
         };
+    }
+
+    /**
+     * 目標値になる、対象の制御値。対象の効果の system.controlAgainst.all(〈継承式〉)と、正体を看破する判定では
+     * system.controlAgainst.identityDetect(スタイル偽装技能・ミメティック)を足す。
+     * @returns {number}
+     */
+    static _controlTargetValue(target, ability, actor, ctx) {
+        return adjustedControlValue(controlTargetValue(target, ability), gatherControlAgainstSources(collectActorEffectBuffs(target),
+            ctx.controlAgainstKind ?? null, createEffectBonusEvaluator(target), againstContext(TnxCheckFlow._checkContext(actor, ctx)), { settle: false }));
     }
 
     /** この判定・攻撃・リアクションの修正の行のうち、式に上書き(@override.…)を書いたもの */
@@ -1382,7 +1417,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             return note ? { name: r.name, value: 0, note } : r;
         });
         const gather = (list, styleSkill = false) => withoutIgnored(gatherCheckBonusSources(list, criteria, evaluate, context), { styleSkill });
-        const sources = ignored.styleSkill
+        const sources = ignored.styleSkill || ignored.styleSkillMinus
             ? [...gather(effects.filter(e => !effectFromStyleSkill(e))), ...gather(effects.filter(effectFromStyleSkill), true)]
             : gather(effects);
 
@@ -1655,14 +1690,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 目標値「制御値」の用途: 対象の、出したスートの能力値の制御値を目標値にする(攻撃に限らない)
         if (ctx.controlTargetRef && !suitMismatch && ctx.type !== "controlCheck") {
             const target = await fromUuid(ctx.controlTargetRef.uuid).catch(() => null);
-            if (target) {
-                const control = controlTargetValue(target, SUIT_TO_ABILITY[suit]);
-                // 正体を看破する判定: 相手の効果の system.controlAgainst.identityDetect(スタイル偽装技能・ミメティック)を足す
-                ctx.targetValue = ctx.controlAgainstKind
-                    ? identityDetectTargetValue(control, gatherControlAgainstSources(collectActorEffectBuffs(target), ctx.controlAgainstKind,
-                        createEffectBonusEvaluator(target), null, { settle: false }))
-                    : control;
-            }
+            if (target) ctx.targetValue = TnxCheckFlow._controlTargetValue(target, SUIT_TO_ABILITY[suit], actor, ctx);
         }
         // 判定バフ(check 時・同一効果の重複適用不可)を算出。内訳(sources)はチャットの内訳表示に使う
         const cardNumeric = cardCheckValue === "FIXED_21" ? 11 : (Number.isFinite(cardCheckValue) ? cardCheckValue : 0);
@@ -1805,7 +1833,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
         const nextCheckExpiry = { actorUuid: actor.uuid,
             entries: matchNextCheckEffects(actor, ctx.nextCheckCandidates, TnxCheckFlow._checkCriteria(actor, ctx, SUIT_TO_ABILITY[suit]),
-                TnxCheckFlow._checkContext(actor, ctx)) };
+                // 報酬点を使ったときだけ乗る効果(エンベトロープ)は、報酬点を使った判定で消える
+                TnxCheckFlow._checkContext(actor, ctx, { bountyUsed: (result.bountyUsed ?? 0) > 0 })) };
         result.nextCheckExpiry = nextCheckExpiry;
         // 出したカードの記録(直前の判定のカードのスートを変える＝フォーリングスターで出し直すときに使う)。
         // この判定で消える「次の判定まで」の効果も控える(出し直す前に戻し、出し直しの判定にも効かせる)
@@ -1823,8 +1852,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack?.isAttack) ctx.attack.nextCheckExpiry = nextCheckExpiry;
         // 消費した点数はダメージの式でも読む。攻撃の解決後の消費はダメージの確定時に行う(damage-flow)
         if (ctx.attack) ctx.attack.consumed = consumedAmounts;
-        // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)。判定中に足した技能も含む
-        if (ctx.attack?.isAttack) ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
         TnxCheckFlow._recordSkillKeys(actor, ctx);
         if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
         if (ctx.attack?.isAttack) {
@@ -2026,7 +2053,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             const { buildAttackCardContent, rebuildRecheckedTargets } = await import("./attack-flow.mjs");
             const newTargets = await rebuildRecheckedTargets(prev.targets ?? [], {
                 achievement: result.achievement, fumble: result.fumble === true, suitMismatch, suit,
-                controlMods: ctx.attack.opposingMods?.control ?? prev.opposingMods?.control ?? [], usageType: prev.usageType,
+                controlMods: ctx.attack.opposingMods?.control ?? prev.opposingMods?.control ?? [], usageType: prev.usageType, record: ctx.attack,
                 controlOnly: !isOpposedConfrontation(ctx.attack.confrontation) || !!prev.insensibleBy,
                 isAttack: ctx.attack.isAttack !== false,
             });
@@ -2151,6 +2178,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             usageKind: ctx.usageKind,
             attackWeaponKind: ctx.attackWeaponKind,
             usageTiming: ctx.usageTiming,
+            usageTarget: ctx.usageTarget ?? "",
             usageExtraCheckBonuses: ctx.usageExtraCheckBonuses,
             checkBonuses:    ctx.checkBonuses ?? [],
             checkBonusSelf:  ctx.checkBonusSelf ?? "",
@@ -2289,6 +2317,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             usageKind: rc.usageKind ?? (rc.reaction ? "reaction" : rc.attack?.isAttack ? "attack" : null),
             attackWeaponKind: rc.attackWeaponKind ?? rc.attack?.attackWeaponKind,
             usageTiming: rc.usageTiming,
+            usageTarget: rc.usageTarget ?? "",
             actorId:         rc.actorId,
             skillIds,
             skillLabel,
@@ -2510,7 +2539,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             if (attackF.targets?.length) {
                 const { rebuildRecheckedTargets } = await import("./attack-flow.mjs");
                 patch[`flags.${SYSTEM_ID}.attackCheck.targets`] = await rebuildRecheckedTargets(attackF.targets, {
-                    achievement: newAch, suit: attackF.suit, controlMods: attackF.opposingMods?.control ?? [], usageType: attackF.usageType,
+                    achievement: newAch, suit: attackF.suit, controlMods: attackF.opposingMods?.control ?? [], usageType: attackF.usageType, record: attackF,
                     fumble: attackF.state === "fumble", suitMismatch: false,
                 });
             }

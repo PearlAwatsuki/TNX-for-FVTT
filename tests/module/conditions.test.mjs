@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { CONDITION_KINDS, readCondition, readConditions, getConditionKind, getConditionKinds, gatherConditionCheckSources, getCheckBlock, gatherConditionControlPenalty, computeJammingPenalty, isWetActor, WET_IDENT_KEY, buildInflictedEffectsData, applyDamageTagMods, woundChartValue, ignoreRuleMatches, gatherIgnoreRules, getEffectiveConditions, gatherSkillUseWarnings, hasBountyBlock, gatherEffectUseBlocks, blocksMainProcess, actorCannotMainProcess, countBadStatuses, receivedSceneLabel }
   from "../../scripts/rules/conditions.mjs";
+import { parseEffectTargetKey } from "../../scripts/data/item/helpers.mjs";
 
 /** 準備アウトフィット記述子の略記 */
 function pf(majorCategory, minorCategory, hack, identKey) {
@@ -588,6 +589,24 @@ describe("コンディション効果の無視ゲート（ignore.*）", () => {
     it("ignore.damage.mental は肉体由来を無視しない", () => {
       const actor = { effects: [ignoreEff("ig", "ignore.damage.mental"), eff("w1", "phys-7", { woundCategory: "physical" })], items: [] };
       expect(flagOf(getEffectiveConditions(actor), "phys-7")).toBe(false);
+    });
+
+    it("ignore.damage.<系統>.<番号> → ダメージチャートのその項目の負傷と、その負傷が付けた状態だけを無視(〈ドレッドノート〉「そのダメージを無視できる」)", () => {
+      const actor = { effects: [
+        ignoreEff("ig", "ignore.damage.physical.10"),
+        eff("w1", "phys-10", { woundCategory: "physical" }), eff("f1", "faint", { woundSource: "w1" }),
+        eff("w2", "phys-6", { woundCategory: "physical" }), eff("b1", "weakness", { woundSource: "w2" }),
+        eff("w3", "ment-10", { woundCategory: "mental" }),
+      ], items: [] };
+      const conds = getEffectiveConditions(actor);
+      expect(Object.fromEntries(["phys-10", "faint", "phys-6", "weakness", "ment-10"].map(k => [k, flagOf(conds, k)])))
+        .toEqual({ "phys-10": true, faint: true, "phys-6": false, weakness: false, "ment-10": false });
+    });
+
+    it("ignore.damage の番号は、系統のあとの1〜21だけ読む", () => {
+      const scope = key => parseEffectTargetKey(key)?.scope ?? null;
+      expect(parseEffectTargetKey("system.ignore.damage.physical.21")).toMatchObject({ scope: "ignore", mode: "damage", category: "physical", entry: 21 });
+      expect([scope("ignore.damage.physical.22"), scope("ignore.damage.physical.0"), scope("ignore.damage.10"), scope("ignore.damage.physical.10.1")]).toEqual([null, null, null, null]);
     });
 
     it("ignore.all → 全て無視", () => {

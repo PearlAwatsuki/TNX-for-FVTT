@@ -15,7 +15,8 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import { CONDITION_KINDS, conditionDisplayName } from "./conditions.mjs";
 
-const sourceName = (r) => r?.bearer?.name || r?.name || "";
+/** 効果の出どころの名前。使って自分に付けた効果(キャラクターが持つ効果)は、効果の名前 */
+const sourceName = (r) => (r?.bearer?.documentName === "Actor" ? r.name : r?.bearer?.name) || r?.name || "";
 
 const finiteNumber = (v) => {
     const s = String(v ?? "").trim();

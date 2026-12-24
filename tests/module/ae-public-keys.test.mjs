@@ -51,6 +51,9 @@ describe("AE公開キー", () => {
         // 行動資格のオン/オフ: キャラクターの AE から技能の資格フラグへ
         expect(rows.find(r => r.key === "system.skill.melee.qualification.escapeBlockReaction"))
             .toEqual({ key: "system.skill.melee.qualification.escapeBlockReaction", label: "白兵 行動資格：離脱妨害へのリアクション melee" });
+        // ヴィークルを準備しているときに使う技能の切り替え(グライド)
+        expect(rows.find(r => r.key === "system.skill.melee.vehicleAction.dodge"))
+            .toEqual({ key: "system.skill.melee.vehicleAction.dodge", label: "白兵 ヴィークル準備時：ドッジ melee" });
         // 他の技能の使用回数の制限を変える(〈ハヤブサⅢ〉〈八重垣Ⅱ〉)
         expect(rows.find(r => r.key === "system.skill.melee.uses.max")).toEqual({ key: "system.skill.melee.uses.max", label: "白兵 使用回数の最大値 melee" });
         expect(rows.find(r => r.key === "system.skill.melee.uses.type")).toEqual({ key: "system.skill.melee.uses.type", label: "白兵 使用回数の種別 melee" });

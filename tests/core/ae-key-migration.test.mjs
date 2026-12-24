@@ -24,6 +24,17 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data).toEqual(source);
         expect(plan.changed).toBe(false);
     });
+    it("選択項目・IDで相手を指すキーは今の書き方なので、変えずに残し、未解決にもしない(ルストシューター・〈未来に約束〉)", () => {
+        const skill = { id: "s", type: "styleSkill", system: { identificationKey: "promise_to_future" } };
+        const weapon = { id: "w", type: "weapon", system: { identificationKey: "rust_shooter" } };
+        const plan = (key, bearer) => planEffectKeyMigration({ _id: "a", transfer: false, system: { changes: [{ key, type: "add", value: "1" }] } }, { items: [bearer], bearer });
+        for (const [key, bearer] of [["system.abilities.{choice.t}.value", skill], ["system.abilities.{choice.t}.control[cut.active==1]", skill],
+            ["item.#{choice.t}.system.defence.S", weapon], ["item.#Abc123.system.attack.value", weapon], ["item.#Abc123.system.attack.value", skill]]) {
+            const result = plan(key, bearer);
+            expect(result.issues, key).toEqual([]);
+            expect(result.data.system.changes[0].key).toBe(key);
+        }
+    });
     it("アウトフィットの【CSカレント】のキーはアイテム自身の欄でないので、付与AEへ変換しない", () => {
         const bearer = { type: "general", system: {} };
         const source = { _id: "e", transfer: false, changes: [{ key: "system.combatSpeed.current", type: "override", value: "-1" }] };

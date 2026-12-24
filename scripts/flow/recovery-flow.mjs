@@ -16,6 +16,7 @@ import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } f
 import { executionFormOf } from "../rules/usage-types.mjs";
 import { buildPostTreatmentRest, clearRecoveredOutfits } from "./treatment-flow.mjs";
 import { recoveryCandidateAllowed } from "../rules/miracle.mjs";
+import { recoveryHold } from "../rules/time-boundary.mjs";
 import { postMiracleCard } from "./miracle-flow.mjs";
 import { prepareUsageEffectPayload } from "./usage-effects.mjs";
 import { OUTFIT_STATUS_GRANTS } from "../rules/outfit-status-grant.mjs";
@@ -142,7 +143,8 @@ function recoverySelectionRows({ patient, effects: candidates, outfits }, index)
                     ? conditionDisplayName(getConditionKinds(linkedWound)[0], { quote: true })
                     : `「${linkedWound.name}」`}ごと治療）`
                 : (mag ? `（強度 ${mag}）` : "");
-        return row("recover", e.id, `${def?.label ?? e.name}${extra}${sceneLabel(e)}`);
+        const hold = recoveryHold(e, [...patient.effects]); // ふつうは回復しない状態。回復できるかは卓が決める(ブラックプレート「スタイル技能で解除できるまで」)
+        return row("recover", e.id, `${def?.label ?? e.name}${extra}${hold ? `（${hold}）` : ""}${sceneLabel(e)}`);
     });
     return section("recover", "状態", conditionRows)
         + section("recoverEffect", "効果", effects.map(e => row("recoverEffect", e.id, `${e.name}${sceneLabel(e)}`)))

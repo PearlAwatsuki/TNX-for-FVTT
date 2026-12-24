@@ -429,8 +429,8 @@ export class UsageSettingsMigrationDialog {
             damageBonusSelfStackable: "ダメージ修正の重複可", damageBonusSelfCondition: "自身のダメージ修正の対象条件",
             guardBonusSelf: "用途自身の受け値修正", guardBonusSelfStackable: "受け値修正の重複可", guardBonuses: "受け値修正行",
             damageBonuses: "ダメージ修正行", allowSuitChange: "スート変更の許可",
-            canStun: "スタンの許可", grantsInterrupt: "割り込みの許可", requiresVehicle: "ヴィークル準備条件",
-            interruptConsumesAr: "割り込みのAR消費", damageType: "選択したダメージ種別", damageTypeOptions: "旧ダメージ種別候補" };
+            canStun: "スタンの許可", requiresVehicle: "ヴィークル準備条件",
+            damageType: "選択したダメージ種別", damageTypeOptions: "旧ダメージ種別候補" };
         const esc = value => foundry.utils.escapeHTML(String(value ?? "未設定"));
         const display = value => {
             if (value === undefined || value === null) return "未設定";
@@ -465,7 +465,7 @@ export class UsageSettingsMigrationDialog {
                         if (choice === "keep") decisions[entry.key].value.push(entry.value);
                     } else if (choice === "skill") {
                         const defaults = { checkBonusSelf: "", damageBonusSelf: "", guardBonusSelf: "", damageType: "", damageTypeOptions: [],
-                            interruptConsumesAr: true, damageBonusSelfCondition: { kind: "none", mode: "exclude", key: "" } };
+                            damageBonusSelfCondition: { kind: "none", mode: "exclude", key: "" } };
                         decisions[entry.key] = { action: "replace", value: defaults[entry.key] ?? false };
                     }
                 }

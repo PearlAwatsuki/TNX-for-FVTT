@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildParryGuardSnapshot, effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible, resolveParryWeapons } from "../../scripts/rules/parry-weapons.mjs";
+import { buildParryGuardSnapshot, effectiveGuardValue, effectiveUnarmedGuardValue, isFleshParry, isParryWeaponEligible, resolveParryWeapons } from "../../scripts/rules/parry-weapons.mjs";
 
 const weapon = (id, value) => ({ id, type: "weapon", uuid: `Actor.a.Item.${id}`, name: id, system: { isPrepared: true, guardValue: { mode: "value", total: value } } });
 const actor = (items, baseGuard = { value: 0, mod: 0 }) => ({ items: new Map(items.map(i => [i.id, i])), system: { baseGuard } });
@@ -22,6 +22,14 @@ describe("パリー用途の使用武器", () => {
         expect(result.invalid).toEqual([]);
         expect(result.weapons).toEqual([{ itemId: "", uuid: "", name: "生身", guardValue: 3, unarmed: true }]);
         expect(result.base).toBe(3);
+    });
+
+    it("“生身”でのパリー(条件 parry.flesh): 武器が無いか、“生身”を書き換える武器を使ったとき", () => {
+        const claw = weapon("claw", 3), blade = weapon("blade", 4);
+        claw.system.isFleshChange = true;
+        const user = actor([claw, blade]);
+        const parried = (...ids) => isFleshParry(user, buildParryGuardSnapshot(user, { weaponRefs: ids.map(itemId => ({ itemId })) }).weapons);
+        expect([parried(), parried("claw"), parried("blade"), isFleshParry(user, undefined)]).toEqual([true, true, false, false]);
     });
 
     it("戦闘タブを参照せず用途の weaponRefs だけを解決する", () => {

@@ -90,14 +90,11 @@ const STYLE_SKILL_RULES = [
     { hidden: s => s.targetValue !== "number", fields: ["targetValueNumber"] },
     // 目標値の自由入力(式)は「解説参照」でも書ける(記載は「解説参照」のまま、判定の目標値だけを式で決める)
     { hidden: s => s.targetValue !== "other" && s.targetValue !== "explanation", fields: ["targetValueOther"] },
-    // 判定(許可): AR消費は割り込みがオンのときだけ
-    { hidden: s => !s.grantsInterrupt, fields: ["interruptConsumesAr"] },
     // 他の技能との関係
     { hidden: s => !s.isSubstitute, fields: ["substituteTarget"] },
     { hidden: s => !s.levelRef?.enabled, fields: ["levelRef.key", "levelRef.fromDictionary"] },
-    // 取得: 取得数は秘技・奥義のときだけ。武器使用義務は取得アイテムがあるときだけ
+    // 取得: 取得数は秘技・奥義のときだけ
     { hidden: s => s.styleSkillCategory !== "secret" && s.styleSkillCategory !== "mystery", fields: ["excludeFromCount"] },
-    { hidden: s => !(s.autoAcquireItems?.length > 0), fields: ["weaponUseMandatory"] },
 ];
 
 /** スタイル技能は「ヴィークル準備時」で切り替えないので印を出さない。行動の表の後に置いて上書きする */

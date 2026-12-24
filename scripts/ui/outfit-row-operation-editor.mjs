@@ -19,7 +19,7 @@ export function syncOutfitRowOperationEditor(input, key, { actor = null, item = 
     old?.remove();
     let op;
     try { op = input.value.trim() ? JSON.parse(input.value) : { operation: "add", rows: [] }; } catch { op = null; }
-    if (!op || typeof op !== "object" || Array.isArray(op) || !["add", "update", "remove", "replace"].includes(op.operation)) {
+    if (!op || typeof op !== "object" || Array.isArray(op) || !["add", "update", "remove", "replace", "alternative"].includes(op.operation)) {
         // 別キーからの切替や壊れた保存値を黙って消さない。明示操作で新しい編集を開始する。
         input.type = "text"; input.dataset.tnxRows = key;
         const warning = document.createElement("fieldset"); warning.className = "tnx-enchantment-rows"; warning.dataset.key = key;
@@ -107,15 +107,16 @@ export function syncOutfitRowOperationEditor(input, key, { actor = null, item = 
     const render = () => {
         box.replaceChildren();
         select(box, "操作", kind === "category" ? { add: "副分類を追加", update: "指定行を変更", remove: "指定副分類を削除", replace: "分類全体を置換" }
-            : { add: "行を追加", update: "指定行を変更", remove: "指定行を削除", replace: "部位全体を置換" }, op.operation, value => {
-            op = ["add", "replace"].includes(value) ? { operation: value, rows: [defaults()] }
+            : { add: "行を追加", update: "指定行を変更", remove: "指定行を削除", replace: "部位全体を置換", alternative: "別の部位でも準備できるようにする" }, op.operation, value => {
+            op = ["add", "replace", "alternative"].includes(value) ? { operation: value, rows: [defaults()] }
                 : { operation: value, selector: { mode: "condition", match: {}, all: false }, ...(value === "update" ? { changes: {} } : {}) };
             render();
         }, "operation");
         if (items.length) select(box, "行を選ぶための参照装備（付与先はAEの設定に従います）",
             Object.fromEntries(items.map(i => [i.id, i.name])), referenceItem?.id, id => { referenceItem = items.find(i => i.id === id); render(); }, "referenceItem");
-        if (["add", "replace"].includes(op.operation)) {
-            const hint = document.createElement("p"); hint.textContent = op.operation === "replace"
+        if (["add", "replace", "alternative"].includes(op.operation)) {
+            const hint = document.createElement("p"); hint.textContent = op.operation === "alternative"
+                ? "既存の部位は変えません。付与先のシートの「準備する部位」で、この部位を選べるようになります。" : op.operation === "replace"
                 ? (kind === "category" ? "主分類と副分類すべてを置換します。先頭行が主分類です。" : "既存の部位をすべて置換します。") : "既存行を保持して追加します。"; box.append(hint);
             (op.rows ?? []).forEach((row, i) => {
                 const card = document.createElement("fieldset"); const legend = document.createElement("legend");

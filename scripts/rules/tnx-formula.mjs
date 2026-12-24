@@ -17,9 +17,9 @@ import { formulaReferenceKeys } from "./formula-duplicates.mjs";
 import { splitFormulaOverrides } from "./formula-override-syntax.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
-import { targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countSkills, partSlotCount,
+import { targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countMatchingOutfits, countSkills, partSlotCount, actorUnderEffectFrom,
     countOthersInCut, checkEffectBuffs, gatherFormulaValueSources } from "../data/item/helpers.mjs";
-import { isWetActor } from "./conditions.mjs";
+import { CONDITION_KINDS, getEffectiveConditions, isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 import { preparedVehicle } from "../session/vehicle-state.mjs";
@@ -177,6 +177,12 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     // 条件の self.prepared.* などと同じ数え方
     data.prepared = countReference(segs => countPreparedOutfits(actor, segs));
     data.skills = countReference(segs => countSkills(actor, segs));
+    // @weapons.<絞り込み>(この判定・攻撃に使った武器)。使った武器は判定・ダメージの文脈にあるので、ここでは 0(withUsedThings)
+    data.weapons = countReference(() => 0);
+    // @combined.<絞り込み>(組み合わせた技能。〈竜の御子〉「他のハイランダーのスタイル技能と組み合わせている場合」)も、同じく文脈から
+    data.combined = countReference(() => 0);
+    // @effect.<識別キー>: その技能・アイテムの効果を受けていれば 1(〈隠された殺意〉＝@effect.trance)。条件の effect.* と同じ見方
+    data.effect = countReference(segs => (actorUnderEffectFrom(actor, segs.join(".")) ? 1 : 0));
     data.partSlot = countReference(segs => partSlotCount(actor, segs.join(".")));
     data.cut = { others: { prepared: countReference(segs => countOthersInCut(actor, segs)) } };
     if (target) data.target = buildTargetData(target);
@@ -207,6 +213,11 @@ function countReference(count, segs = []) {
     });
 }
 
+/** 判定・攻撃に使った武器(@weapons.<絞り込み>)と組み合わせた技能(@combined.<絞り込み>)の数を、文脈で読めるようにした評価データ */
+const withUsedThings = (data, actor, context) => ({ ...data,
+    ...(context?.weaponIds?.length ? { weapons: countReference(segs => countMatchingOutfits(context.weaponIds.map(id => actor?.items?.get?.(id)), segs)) } : {}),
+    ...(context?.skillKeys?.length ? { combined: countReference(segs => countSkills(actor, segs, context.skillKeys)) } : {}) });
+
 /** アウトフィット参照の正準値。自身・準備先・識別キー参照で共用する。 */
 /**
  * 技能・アイテム(bearer)の選ぶ欄ごとの、選んだアイテム(最初のひとつ)の値。攻撃力・受け値・防御力は無ければ0。
@@ -223,6 +234,8 @@ function chosenFormulaData(actor, bearer) {
         const ids = [].concat(d.value ?? []);
         // 選んだ能力値(〈離れ業〉「＋［あなたの選択した能力値］」)
         if (d.kind === "ability") { out[d.key] = { value: Number(publicAbilityData(actor?.system)?.[ids[0]]?.value) || 0 }; continue; }
+        // 決めた中から選ぶ欄の数(〈伝命〉「対象に選択したものと同じダメージを与える」)。数でなければ0
+        if (d.kind === "option") { out[d.key] = { value: Number(ids[0]) || 0 }; continue; }
         // 技能の欄が持つ値は識別キー
         const chosen = ids.map(id => [...(actor?.items ?? [])].find(i => (d.kind === "skill" ? i?.system?.identificationKey : i?.id) === id)).filter(Boolean);
         const sysOf = (it) => it.getRollData?.()?.system ?? it.system ?? {};
@@ -257,6 +270,8 @@ function outfitFormulaData(system = {}) {
  * 式で参照してもエラーにせず 0 として評価させる)。例: `@target.style.ayakashi * 5`。
  * `isWet` は対象がウェットなら 1・でなければ 0(式に修飾子として掛けて
  * 「ウェットが対象なら 0」を表現できる。例: `5 * (1 - @target.isWet)`)。
+ * `condition.<種類>.magnitude` は受けているバッドステータスの強度(〈毒術〉＝`@target.condition.poison.magnitude`。
+ * 受けていない・効果を無視しているときは0)。
  * @param {Actor} target
  * @returns {object}
  */
@@ -277,6 +292,9 @@ function buildTargetData(target) {
     // 対象の受けているダメージ(条件 target.damage.* と同じ名前。エグゼキューター)
     td.damage = Object.fromEntries(["physical", "mental", "social"]
         .map(c => [c, Number(target.system?.[`${c}Damage`]?.value) || 0]));
+    const received = getEffectiveConditions(target).filter(c => c.active && !c.effectIgnored);
+    td.condition = Object.fromEntries(Object.entries(CONDITION_KINDS).filter(([, def]) => def.group === "bs")
+        .map(([kind]) => [kind, { magnitude: Math.max(0, ...received.filter(c => c.kind === kind).map(c => Number(c.magnitude) || 0)) }]));
     return td;
 }
 
@@ -405,7 +423,7 @@ export function createEffectBonusEvaluator(actor, { result = null, target = null
 export async function evaluateBonusRows(rows, actor, result = null, dictNames = null, target = null, bearer = null, { withReferences = false, when = null, context = null, ignoreNote = null } = {}) {
     let total = 0;
     const sources = [];
-    const baseData = buildFormulaData(actor, result, bearer, target); // @item/@target は全行で共通
+    const baseData = withUsedThings(buildFormulaData(actor, result, bearer, target), actor, context); // @item/@target は全行で共通
     // スタイル技能の行は、式の値に足す効果を足した評価データで評価する(ロックンロール・アームドスカル)
     let styleData = null;
     const dataFor = (row) => {
@@ -467,7 +485,7 @@ export async function evaluateBonusRows(rows, actor, result = null, dictNames = 
  *   対象条件で無効化された場合は value=0 と note(無効化理由)を返す
  */
 export async function evaluateSelfBonus(formula, actor, result = null, target = null, bearer = null, condition = null, { withReferences = false, stackable = false, context = null } = {}) {
-    const base = buildFormulaData(actor, result, bearer, target);
+    const base = withUsedThings(buildFormulaData(actor, result, bearer, target), actor, context);
     // スタイル技能の欄の式は、式の値に足す効果を足して評価する(ロックンロール・アームドスカル)
     const data = bearer?.type === "styleSkill" ? styleSkillFormulaData(base, actor, context) : base;
     const val = await evaluateFormula(formula, data);

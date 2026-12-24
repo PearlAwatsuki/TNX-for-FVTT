@@ -60,7 +60,7 @@ function runBuffs(items, actorEffects = []) {
 }
 
 describe("_applyEffectBuffs 実行検証（アイテム AE）", () => {
-  it("新しい必須・代替部位キーは数値を消費数として追加する", () => {
+  it("必須の部位キーは数値を消費数として追加する(代替の部位は、アイテムの準備で候補として出しているのでここでは足さない)", () => {
     const effect = effectMock({ type: "enchantment", transfer: false,
       flags: { "tokyo-nova-axleration": { transferredFrom: "Item.option.ActiveEffect.e" } }, changes: [
       { key: "system.equip.required.hand", value: "2", type: "add" },
@@ -71,7 +71,6 @@ describe("_applyEffectBuffs 実行検証（アイテム AE）", () => {
     runBuffs([weapon]);
     expect(weapon.system.partAdded).toEqual([
       { key: "hand", relation: "and", slots: 2, source: effect.name },
-      { key: "head", relation: "or", slots: 1, source: effect.name },
     ]);
   });
   it("装弾数の補正は保存元maxではなくmaxTotalへ適用する", () => {

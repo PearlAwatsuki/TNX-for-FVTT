@@ -125,6 +125,17 @@ export function computeDamage({ damageCard = 0, attackPower = 0, modifier = 0, m
 }
 
 /**
+ * 適用したカードに出す「手動の状況軽減」の文。マイナスで入れたとき(ダメージを増やしたとき)は、増えた点数で書く。
+ * @param {number} value 画面で入れた点数
+ * @returns {string} 0 なら空
+ */
+export function manualMitigationNote(value) {
+    const n = Number(value) || 0;
+    if (!n) return "";
+    return n > 0 ? `手動軽減 −${n}` : `手動の増加 ＋${-n}`;
+}
+
+/**
  * ダメージのカードから足した修正行を、計算に入れる位置で分ける(Damage_Rules「算出の適用順序」)。
  * 技能・アイテムで増やした分(inCalc)は手順3＝防御側の修正と10上限の前、軽減(手順5)と手で直した数字は上限の後。
  * @param {Array<{value:number, inCalc?:boolean}>} mods

@@ -101,11 +101,20 @@ describe("選べるもの", () => {
     expect(choiceOptions({ kind: "skill", filter: "style.katana" }, actor).map(o => o.value)).toEqual(["katana_x"]);
   });
 
-  it("スタイル技能の種類で絞る(上帝「エトランゼの特技」＝category.special・サイバーアデプト「奥義以外」＝!category.secret)", () => {
+  it("スタイル技能の種類で絞る(上帝「エトランゼの特技」＝category.special・サイバーアデプト「奥義以外」＝!category.mystery。秘技は secret)", () => {
     const sk = (key, cat) => ({ id: key, name: key, type: "styleSkill", system: { identificationKey: key, style: "etranger", styleSkillCategory: cat } });
-    const me = { items: [sk("a", "special"), sk("b", "secret"), { id: "g", name: "g", type: "generalSkill", system: { identificationKey: "melee" } }] };
+    const me = { items: [sk("a", "special"), sk("b", "mystery"), sk("c", "secret"), { id: "g", name: "g", type: "generalSkill", system: { identificationKey: "melee" } }] };
     expect(choiceOptions({ kind: "skill", filter: "style.etranger;category.special" }, me).map(o => o.value)).toEqual(["a"]);
-    expect(choiceOptions({ kind: "skill", filter: "style;!category.secret" }, me).map(o => o.value)).toEqual(["a"]);
+    expect(choiceOptions({ kind: "skill", filter: "style;!category.mystery" }, me).map(o => o.value)).toEqual(["a", "c"]);
+  });
+
+  it("タイミング(timing.<値>。アクション・プロセスの名前でもよい)と、［ダメージ軽減技能］などの種類(unique.<値>)で絞る", () => {
+    const sk = (key, timing, unique = "none") => ({ id: key, name: key, type: "styleSkill", system: { identificationKey: key, style: "tatara", timing, unique } });
+    const me = { items: [sk("a", [{ value: "explanation" }]), sk("b", [{ value: "action", actionName: "major" }, { value: "process", processName: "setup" }]), sk("c", [{ value: "preDamage" }], "damageReduction"),
+      { id: "g", name: "g", type: "generalSkill", system: { identificationKey: "melee" } }] };
+    const pick = filter => choiceOptions({ kind: "skill", filter }, me).map(o => o.value);
+    expect([pick("timing.explanation"), pick("timing.major"), pick("timing.setup|preDamage"), pick("style;!timing.major"), pick("unique.damageReduction")])
+      .toEqual([["a"], ["b"], ["b", "c"], ["a", "c"], ["c"]]);
   });
 
   it("アイテムは、持っているアウトフィットを絞り込みで並べ、値は id", () => {
@@ -199,6 +208,12 @@ describe("ダメージ修正の欄で、選択項目を読む", () => {
     const actor = { system: { life: { total: 7, value: 7 } }, items: [host] };
     expect(buildFormulaData(actor, null, host).chosen.a.value).toBe(buildFormulaData(actor).abilities.life.value);
   });
+  it("決めた中から選ぶ欄の数は @chosen.<欄>.value(〈伝命〉「対象に選択したものと同じダメージを与える」)", () => {
+    const value = (picked) => { const host = skill("life_force", "option", picked); return buildFormulaData({ system: {}, items: [host] }, null, host).chosen.a.value; };
+    expect(value(["12"])).toBe(12);
+    // 選んでいない・数でないときは0
+    expect([value([]), value(["mental"])]).toEqual([0, 0]);
+  });
   it("対象条件の文の {choice.<欄>} と、攻撃の系統(ハンター・伝説の一族)", async () => {
     const row = (id, key) => ({ formula: "6", origin: { itemId: id }, targetCondition: { kind: "condition", mode: "only", key } });
     const target = { type: "cast", system: {}, effects: [], items: [{ type: "style", system: { identificationKey: "kabuki" } }] };
@@ -229,5 +244,17 @@ describe("効果を付けるときに、付ける相手の技能・アイテム�
     expect(out.system.changes.map(c => c.key)).toEqual(["system.check.physicalAttack[weapon.id.w5==1]", "system.check.all"]);
     expect(out.flags[SYS].targetChoice).toBeUndefined();
     expect(out.flags[SYS].stackable).toBe(true);
+  });
+  it("自分の選択項目と、付ける相手から選ぶ欄を、同じ行に書ける(〈グリーンランプ〉「対象が所持しているアウトフィットひとつと一般技能ひとつを指定する」)", () => {
+    const choiceTemplate = [{ key: "system.check.{choice.a}[weapon.id.{choice.t}==1]", type: "add", value: "2" }];
+    const item = { flags: { [SYS]: { choices: [{ key: "a", kind: "skill", value: ["melee"] }] } }, effects: [
+      { id: "e1", flags: { [SYS]: { choiceTemplate, targetChoice: { label: "アウトフィット", kind: "item" } } } },
+      { id: "e2", flags: { [SYS]: { choiceTemplate } } },
+    ] };
+    const [{ changes }, other] = choiceEffectUpdates(item);
+    expect(changes.map(c => c.key)).toEqual(["system.check.melee[weapon.id.{choice.t}==1]"]);
+    expect(applyTargetChoice({ changes, flags: {} }, ["w5"]).changes.map(c => c.key)).toEqual(["system.check.melee[weapon.id.w5==1]"]);
+    // 付ける相手から選ぶ欄の無い効果では、選んでいない欄を使う行は入れない
+    expect(other.changes).toEqual([]);
   });
 });

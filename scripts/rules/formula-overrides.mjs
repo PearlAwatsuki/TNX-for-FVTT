@@ -40,6 +40,10 @@ const KINDS = Object.freeze({
     damageNoReductionSkill: { label: () => "与えるダメージは［ダメージ軽減技能］で軽減できない" },
     damageNoReduction:      { label: () => "与えるダメージは軽減、減少できない" },
     damageControlFail:      { label: () => "与えるダメージによる対象の制御判定は自動的に失敗する" },
+    damageAsConditionOption: { value: "points", state: p => p.kind, label: (p, v) => `最終ダメージが${v}点以上なら、ダメージの代わりに${stateLabel(p.kind)}を与えることを選べる` },
+    damageApplyAs:          { value: "category", label: (p, v) => `与える${CATEGORY_LABELS[p.category]}ダメージは、${CATEGORY_LABELS[v]}ダメージチャートを参照する` },
+    damageKeepReductionSkill: { label: () => "使用する［ダメージ軽減技能］は無効にされない" },
+    meleeAsFlesh:           { label: () => "白兵武器を使用した物理攻撃とパリーを、“生身”を使用したものとしても扱う" },
     damageTag:              { value: "state", state: p => p.tag, label: (p, v) => `${stateLabel(p.tag)}を与える場合、${p.mode === "option" ? `${stateLabel(v)}に変更できる`
         : `${p.mode === "add" ? "同時に" : "代わりに"}${stateLabel(v)}を与える`}` },
 });
@@ -48,6 +52,8 @@ const VALUES = Object.freeze({
     card:    { name: "カードの数字（A・2〜10・J・Q・K）", ok: v => /^(?:[2-9]|10|[AJQK])$/.test(v) },
     formula: { name: "変えたあとの数の式", ok: v => !splitFormulaOverrides(v).overrides.length },
     state:   { name: "状態のキー", ok: v => !!CONDITION_KINDS[v] },
+    category: { name: "系統（physical＝肉体・mental＝精神・social＝社会）", ok: v => CATEGORIES.includes(v) },
+    points:  { name: "選べるようになる最終ダメージ（1以上の整数）", ok: v => /^[1-9]\d*$/.test(v) },
 });
 
 /**
@@ -74,12 +80,13 @@ function readOverride(override) {
 
 const NEGATED = Object.freeze({ "==": "!=", "!=": "==", ">=": "<", "<": ">=", "<=": ">", ">": "<=" });
 
-/** 行の対象条件を、キーの [ ] に書く条件にする。書き表せなければ null */
+/** 行の対象条件を、キーの [ ] に書く条件にする。書き表せなければ null([ ] には「||」(または)を書けない) */
 function targetConditionText(cond) {
     if (!hasTargetCondition(cond)) return "";
     const only = cond.mode === "only";
     if (cond.kind === "wet") return `target.wet==${only ? 1 : 0}`;
     if (cond.kind !== "condition") return `target.${cond.kind}.${cond.key}==${only ? 1 : 0}`;
+    if (String(cond.key).includes("||")) return null;
     if (only) return String(cond.key);
     const list = parseEffectConditions(String(cond.key));
     return list.length === 1 ? `${list[0].path}${NEGATED[list[0].op]}${list[0].value}` : null;
@@ -101,7 +108,7 @@ export function overrideProblems(row) {
     const { overrides } = splitFormulaOverrides(row?.formula);
     const out = overrides.map(o => readOverride(o).problem).filter(Boolean);
     if (overrides.length && targetConditionText(row?.targetCondition) === null)
-        out.push("対象条件の「条件」に2つ以上の条件を書いて除外にした行では、上書きを使えません。上書きの後ろの [ ] に条件を書いてください。");
+        out.push("対象条件の「条件」に「||」を書いた行と、2つ以上の条件を書いて除外にした行では、上書きを使えません。上書きの後ろの [ ] に条件を書いてください。");
     return out;
 }
 
@@ -184,9 +191,10 @@ export function overrideBuffs(rows, actor) {
  * @param {?Actor} actor 使った人
  * @param {?{overrideRows?:Array}} result 判定の結果
  * @param {?Item} bearer 式を持つアイテム
+ * @param {?Actor} [target] 処理を受ける人(`@target.*`)
  * @returns {object}
  */
-export function resolvedFormulaData(actor, result, bearer) {
-    const data = buildFormulaData(actor, result, bearer);
+export function resolvedFormulaData(actor, result, bearer, target = null) {
+    const data = buildFormulaData(actor, result, bearer, target);
     return bearer?.type === "styleSkill" ? styleSkillFormulaData(data, actor, { overrides: overrideBuffs(result?.overrideRows, actor) }) : data;
 }

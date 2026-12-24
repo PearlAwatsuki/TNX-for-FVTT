@@ -87,6 +87,12 @@ describe("hiddenOutfitFields()", () => {
         expect(paths({ part: [row("option")], parentItemId: "h" })).not.toContain("parentItemId");
         expect(paths({ part: [row("option")], parentItemId: "" })).toContain("parentSlotKind");
     });
+    it("部位: 効果でヴィークルに装備するものへ変わっている間(兵器化した武器)は、選んだ装備先を戻さない", () => {
+        const system = { part: [row("bodyPart")], parentItemId: "車", parentSlotKind: "normal" };
+        const env = { optionByEffect: true };
+        expect(paths(system, env).filter(p => p.startsWith("parent"))).toEqual([]);
+        expect(paths({ ...system, parentItemId: "" }, env).filter(p => p.startsWith("parent"))).toEqual(["parentSlotKind"]);
+    });
     it("コンバイナー: 外見の選択と食い違うパラメータの選択", () => {
         const params = { attack: "2", range: "2" };
         expect(paths({ combine: { source1: "a", source2: "", appearance: "2", params } }))

@@ -122,6 +122,86 @@ describe("ダメージ適用", () => {
         expect(target.update).not.toHaveBeenCalled();
     });
 
+    it("ダメージの代わりに状態を与えることを選べる(〈点穴〉。20点以上のときだけ選択に出る)", async () => {
+        const apply = async (value, taken) => {
+            const f = { ...roll(), category: "physical", cards: [{ name: "カード", value }], conditionChoices: [{ kind: "faint", min: 20, by: "点穴" }] };
+            const message = { id: "damage", getFlag: () => f };
+            table({ actors: [actorDoc("atk"), actorDoc("b")], messages: [message] });
+            const wait = vi.fn(async () => [{ manual: 0, taken }]);
+            foundry.applications.api.DialogV2 = { wait };
+            const d = dom();
+            try {
+                Damage.renderDamageCard(message, document.body);
+                Authority.requestAuthority.mockClear();
+                [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "ダメージ適用").click();
+                await vi.waitFor(() => expect(Authority.requestAuthority).toHaveBeenCalled());
+            } finally { d.window.close(); }
+            return { content: wait.mock.calls[0][0].content, input: Authority.requestAuthority.mock.calls[0][1].input };
+        };
+        const chosen = await apply(21, "as:0");
+        expect(chosen.content).toContain("点穴（ダメージの代わりに［気絶］を与える）");
+        expect(chosen.input).toMatchObject({ final: 21, asCondition: { kind: "faint", magnitude: 0, by: "点穴" } });
+        expect((await apply(21, "")).input).not.toHaveProperty("asCondition");
+        expect((await apply(19, "")).content).not.toContain("点穴");
+    });
+
+    it("手動の状況軽減で最終ダメージが変わると、選べるものも変わる(〈点穴〉。20点を下回れば選べず、20点に届けば選べる)", async () => {
+        /** 画面で、軽減と選択をこの順に入れて適用する */
+        const apply = async (value, steps) => {
+            const f = { ...roll(), category: "physical", cards: [{ name: "カード", value }], conditionChoices: [{ kind: "faint", min: 20, by: "点穴" }] };
+            const message = { id: "damage", getFlag: () => f };
+            table({ actors: [actorDoc("atk"), actorDoc("b")], messages: [message] });
+            const d = dom();
+            const seen = [];
+            foundry.applications.api.DialogV2 = { wait: vi.fn(async options => {
+                const element = document.createElement("div");
+                element.innerHTML = options.content;
+                document.body.appendChild(element);
+                options.render(null, { element });
+                const listed = () => [...element.querySelectorAll('[name="taken-0"] option')].map(o => o.value).filter(Boolean);
+                seen.push(listed());
+                for (const [name, v] of steps) {
+                    const input = element.querySelector(`[name="${name}-0"]`);
+                    input.value = v;
+                    input.dispatchEvent(new d.window.Event("input", { bubbles: true }));
+                    seen.push(listed());
+                }
+                const note = element.querySelector('[data-note="0"]').textContent;
+                const result = options.buttons[0].callback(null, null, { element });
+                seen.push(note);
+                return result;
+            }) };
+            try {
+                Damage.renderDamageCard(message, document.body);
+                Authority.requestAuthority.mockClear();
+                [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "ダメージ適用").click();
+                await vi.waitFor(() => expect(Authority.requestAuthority).toHaveBeenCalled());
+            } finally { d.window.close(); }
+            return { seen, input: Authority.requestAuthority.mock.calls[0][1].input };
+        };
+        const lowered = await apply(21, [["taken", "as:0"], ["manual", "5"]]);
+        expect(lowered.seen.slice(0, 3)).toEqual([["as:0"], ["as:0"], []]);
+        expect(lowered.input).toMatchObject({ final: 16 });
+        expect(lowered.input).not.toHaveProperty("asCondition");
+        expect(ui.notifications.info).toHaveBeenCalledWith(expect.stringContaining("点穴"));
+        const raised = await apply(18, [["manual", "-2"], ["taken", "as:0"]]);
+        expect(raised.seen.slice(0, 2)).toEqual([[], ["as:0"]]);
+        expect(raised.seen.at(-1)).toContain("気絶");
+        expect(raised.input).toMatchObject({ final: 20, asCondition: { kind: "faint" } });
+    });
+
+    it("ダメージの代わりに与えた戦闘不能の表示は、［ ］を二重にしない(〈点穴〉の［気絶］)", async () => {
+        const target = actorDoc("b", { effects: [], createEmbeddedDocuments: vi.fn(async () => []) });
+        const f = { category: "physical", cards: [{ value: 9 }], targets: [{ uuid: target.uuid, name: "b" }] };
+        const message = resourceDoc({ id: "damage", isAuthor: false, flags: { [SYSTEM_ID]: { damageRoll: f } } });
+        table({ user: gm, actors: [target], messages: [message] });
+        const { damageRevision } = await import("../../scripts/flow/damage-application.mjs");
+        await Damage.applyDelegatedDamageRow({ messageId: "damage", index: 0, revision: damageRevision(f, 0),
+            input: { name: "b", applyCategory: "physical", final: 26, stage: 26, asCondition: { kind: "faint", magnitude: 0, by: "点穴" } } }, player);
+        expect(target.createEmbeddedDocuments).toHaveBeenCalled();
+        expect(message.getFlag(SYSTEM_ID, "damageRoll").applicationRows[0].result.applyText).toBe("ダメージの代わりに［気絶］を与えた（点穴）");
+    });
+
     it("依頼を受けた RL が、その行を適用して記帳する", async () => {
         const troop = actorDoc("t", { type: "troop", system: { troopMode: "troop", heads: { value: 5 } } });
         const f = { category: "physical", cards: [{ value: 5 }], targets: [{ uuid: troop.uuid, name: "t" }] };

@@ -16,7 +16,7 @@ export function styleSkillUsageDefaults(system, usage) {
     const patch = {};
     const check = executionFormOf(usage) === "check";
     if (check || usage.type === "declaration") {
-        for (const key of ["checkBonusSelf", "checkBonusSelfStackable", "grantsInterrupt", "interruptConsumesAr"])
+        for (const key of ["checkBonusSelf", "checkBonusSelfStackable"])
             if (system[key] !== undefined) patch[key] = system[key];
     }
     if (check) {
@@ -44,9 +44,8 @@ export function styleSkillUsageDefaults(system, usage) {
         // ［ダメージ軽減技能］［ダメージ増加技能］の属性(特別なスタイル技能)
         patch.damageSkillKind = DAMAGE_SKILL_KINDS[system.unique] ?? "";
     }
-    if (usage.type === "physicalAttack") {
-        patch.damageType = system.damageType ?? "";
-        patch.canStun = system.canStun === true;
-    }
+    // ダメージ種別: 攻撃ではその攻撃の種別、判定・宣言ではダメージのカードから使ったときに変える種別(〈腐敗の指先〉)
+    if (["physicalAttack", "check", "declaration"].includes(usage.type)) patch.damageType = system.damageType ?? "";
+    if (usage.type === "physicalAttack") patch.canStun = system.canStun === true;
     return patch;
 }

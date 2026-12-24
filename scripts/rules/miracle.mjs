@@ -87,6 +87,19 @@ export function withDefaultMiracleConsumption(usage) {
     return { ...usage, consumeTargets: [{ type: "item", itemId: "", resource: "uses", amount: 1 }] };
 }
 
+/**
+ * 神業を書き換えた技能([神業変更技能])の使用回数1回を、神業の消費に足した用途の複製。神業を使ったときに一緒に減り、
+ * 用途を選ぶのをやめたときや、消費が足りずに使えなかったときは、どちらも減らない。《プリーズ！》で使わされて神業の消費が
+ * 無いとき(withoutConsumption)も、技能の使用回数は減る。
+ * @param {object} usage 用途エントリ(神業の消費を補ったあと)
+ * @param {?Item} skill 書き換えた技能(書き換えていなければ無し)
+ * @returns {object} 行を足した複製。使用回数の制限を持たない技能・書き換えていない神業では引数そのもの
+ */
+export function withRewriteConsumption(usage, skill) {
+    if (skill?.system?.uses?.isLimit !== true) return usage;
+    return { ...usage, consumeTargets: [...(usage?.consumeTargets ?? []), { type: "item", itemId: skill.id, resource: "uses", amount: 1 }] };
+}
+
 // ─── 他の神業への干渉(《ファイト！》《プリーズ！》) ────────────────────────────
 // 効果文「他のキャラクターの持つ神業の使用回数を、1回増やす。…すでに使用されているものでも…
 // アクトが終了した後に持ち越すことはできない」「《ファイト！》を《ファイト！》することはできない」／

@@ -457,17 +457,11 @@ describe("AE 追加部位行(partAdded)", () => {
     expect(occ.find((s) => s.key === "overhead").used).toBe(1);
   });
 
-  it("or 追加は partAltChoice で選ばれたとき base の代わりに占有する", () => {
+  it("この部位でも準備できる候補(or)は占有しない(選んだときは part そのものが置き換わる。rules/part-alternatives.mjs)", () => {
     const base = [{ kind: "bodyPart", value: "片手持ち", partKey: "one-hand", slots: 1 }];
-    const added = [{ key: "overhead", relation: "or", slots: 1 }];
-    // 未選択: base を占有
-    let occ = computePartOccupancy(slots, [prepared(base, { partAdded: added })]).slots;
+    const occ = computePartOccupancy(slots, [prepared(base, { partAdded: [{ key: "overhead", relation: "or", slots: 1 }] })]).slots;
     expect(occ.find((s) => s.key === "one-hand").used).toBe(1);
     expect(occ.find((s) => s.key === "overhead").used).toBe(0);
-    // 選択: or 追加行(頭上)を占有し base は占有しない
-    occ = computePartOccupancy(slots, [prepared(base, { partAdded: added, partAltChoice: "overhead" })]).slots;
-    expect(occ.find((s) => s.key === "one-hand").used).toBe(0);
-    expect(occ.find((s) => s.key === "overhead").used).toBe(1);
   });
 });
 
@@ -525,6 +519,9 @@ describe("部位ラベル逆引き / 表示解決", () => {
     const res = resolvePartAdditions(added, slots);
     expect(res.and).toEqual([{ label: "片手持ち" }]);
     expect(res.or).toEqual([{ label: "unknown" }]); // 未解決はキーをそのまま表示
+    // 準備先のアウトフィットへの候補は、部位の行の表記
+    expect(resolvePartAdditions([{ key: "host:vehicle", relation: "or", slots: 1, rows: [{ kind: "option", hostMajor: "vehicle", slots: 1 }] }], slots).or)
+      .toEqual([{ label: "ヴィークル" }]);
     expect(resolvePartAdditions([], slots)).toBeNull();
   });
 });

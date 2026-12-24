@@ -1,4 +1,5 @@
-import { QUALIFICATION_LABELS, QUALIFICATION_FLAG_ROOT } from "./action-qualifications.mjs";
+import { QUALIFICATION_LABELS, QUALIFICATION_FLAG_ROOT, VEHICLE_SWITCHED_ACTIONS, VEHICLE_ACTION_FLAG_ROOT,
+    VEHICLE_ACTION_LABELS } from "./action-qualifications.mjs";
 
 /** AEの公開キーと既存の適用パスの対応。保存データの構造には依存しない。 */
 const ABILITIES = ["reason", "passion", "life", "mundane"];
@@ -74,6 +75,10 @@ export function actorEffectKeySuggestions(actor) {
                 // 行動資格のオン/オフ: 〈獣の巣〉の〈自我〉のように、効果が続く間その技能に資格を与える
                 for (const [qualification, label] of Object.entries(QUALIFICATION_LABELS)) {
                     add(`system.skill.${key}.${QUALIFICATION_FLAG_ROOT}.${qualification}`, `${item.name} 行動資格：${label} ${key}`);
+                }
+                // ヴィークルを準備しているときに、その行動をこの技能で行うか: グライド「〈操縦〉ではなく〈回避〉でドッジを行なう」
+                if (item.type === "generalSkill") for (const action of VEHICLE_SWITCHED_ACTIONS) {
+                    add(`system.skill.${key}.${VEHICLE_ACTION_FLAG_ROOT}.${action}`, `${item.name} ヴィークル準備時：${VEHICLE_ACTION_LABELS[action]} ${key}`);
                 }
                 add(`system.check.${key}`, `${item.name} 判定補正 ${key}`);
                 // タイミング限定・特殊判定バフの動的サジェスト

@@ -104,6 +104,32 @@ describe("付与先チェックのフォーム制御", () => {
     });
 });
 
+describe("バッドステータスの回復の欄", () => {
+    function bsSheet(kind, value = {}) {
+        const root = document.createElement("form");
+        root.innerHTML = `<div class="tab" data-tab="details"><div class="form-group"><label>自動適用</label><input name="transfer" type="checkbox"></div></div>`;
+        document.body.appendChild(root);
+        const conditions = { [kind]: value };
+        const setFlag = vi.fn(async () => {});
+        const effect = { type: "base", transfer: false, statuses: new Set([kind]), flags: { [SYSTEM_ID]: { conditions } }, parent: { documentName: "Item" },
+            getFlag: (_scope, key) => (key === "conditions" ? conditions : undefined), setFlag };
+        render({ document: effect }, root);
+        const group = [...root.querySelectorAll(".tnx-condition-fieldset .form-group")].find(g => g.querySelector("label")?.textContent === "回復");
+        return { select: group?.querySelector("select"), setFlag };
+    }
+    it("回復のしかたを3つから選ぶ。保存済みの値が選ばれている", () => {
+        expect([...bsSheet("panic").select.options].map(o => o.textContent)).toEqual(["ふつうに回復する", "与えたダメージを治療するまで回復しない", "この効果が終わるまで回復しない"]);
+        expect(bsSheet("weakness", { durationNote: "治療まで" }).select.value).toBe("治療まで");
+        expect(bsSheet("panic", { durationNote: "効果の終了まで" }).select.value).toBe("効果の終了まで");
+    });
+    it("選ぶと、その状態の設定に書く", () => {
+        const { select, setFlag } = bsSheet("panic");
+        select.value = "効果の終了まで";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(setFlag).toHaveBeenCalledWith(SYSTEM_ID, "conditions.panic.durationNote", "効果の終了まで");
+    });
+});
+
 describe("置き換え（付与する時点で値の式を誰の値で数値にするか）", () => {
     it("通常AEでは なし／使用者／対象 を選べ、保存済みの値を選択状態にする", () => {
         const s = sheet("base", false, { grantReplacement: "source" });

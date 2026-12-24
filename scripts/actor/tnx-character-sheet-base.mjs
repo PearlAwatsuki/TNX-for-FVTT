@@ -18,15 +18,15 @@ import { EffectsSheetMixin } from "../ui/effects-sheet-mixin.mjs";
 import { OUTFIT_CATEGORIES, getMinorCategoryLabel } from '../data/item/outfit-categories.mjs';
 import { getPartSlotPreset, PartSlotPresetApp } from '../app/part-slot-preset-app.mjs';
 import { findDepartmentSkillName } from '../data/helpers.mjs';
-import { gatherConditionalUseBlocks } from '../data/item/helpers.mjs';
+import { skillUseBlocks } from '../rules/skill-use-blocks.mjs';
 import { applyOutfitFlagToggle } from '../core/outfit-flags.mjs';
 import { setForcedDeletion } from "../core/forced-deletion.mjs";
 import { TnxCheckFlow } from '../flow/tnx-check-flow.mjs';
 import { ALL_SUITS } from '../rules/tnx-check-engine.mjs';
 import { loadSkillChoices, SKILL_PACKS } from '../dictionary/skill-dictionary.mjs';
 import { groupStyleSkillsByStyle } from '../core/style-skill-acquisition.mjs';
-import { CONDITION_KINDS, readConditions, getConditionKinds, getEffectiveConditions, getCheckBlock, gatherSkillUseWarnings, gatherEffectUseBlocks, woundChartValue } from '../rules/conditions.mjs';
-import { actionRecoveryPrompt, MAJOR_PAYMENTS } from '../rules/time-boundary.mjs';
+import { CONDITION_KINDS, readConditions, getEffectiveConditions, getCheckBlock, gatherSkillUseWarnings, woundChartValue } from '../rules/conditions.mjs';
+import { actionRecoveryPrompt, planActionRecovery, MAJOR_PAYMENTS } from '../rules/time-boundary.mjs';
 import { applyTriggerDisable } from '../ui/ui-trigger-disable.mjs';
 import { applyItemCardTooltips, applyContentLinkCardTooltips } from '../chat/item-card-tooltips.mjs';
 import { calcSkillInsertSort } from '../core/identification.mjs';
@@ -481,7 +481,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         // ・能力値判定: 重圧の対象能力値(制御判定トリガーは対象外=重圧でも制御は可)。
         const blockConds = TnxCheckFlow._gatherConditions(this.actor);
         // 技能の効果の「この条件のとき使えない」(〈八卦〉〈信念の剣〉)も
-        const effectBlocks = [...gatherEffectUseBlocks(this.actor.effects), ...gatherConditionalUseBlocks(this.actor)];
+        const effectBlocks = skillUseBlocks(this.actor);
         applyTriggerDisable(el, '[data-action="startSkillCheck"][data-item-id]', (t) => {
             const key = this.actor.items.get(t.dataset.itemId)?.system?.identificationKey;
             if (!key) return null;
@@ -1400,7 +1400,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
      * 確認ダイアログで支払いを示し、確定で支払いと回復が同時に済む。
      *
      * 回復は**その種別を全て**——重圧・捕縛は「全回復」であり、捕縛を武器ごとに複数受けていても
-     * 1 回のメジャー放棄で戻る。メジャーの放棄は**行動の放棄というアクションを行ったもの**とみなすため、
+     * 1 回のメジャー放棄で戻る(「治療するまで回復しない」など、支払っても回復しないものは残す)。メジャーの放棄は**行動の放棄というアクションを行ったもの**とみなすため、
      * 通常のメジャー行使と同じ記帳に積む(プロセス終了時に AR−1＋CS カレント 0 が一般則で適用される)。
      * カット進行外は AR という原資自体が無い(付与型)ため支払えない。行えない場合はダイアログで止める。
      */
@@ -1415,12 +1415,14 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             return;
         }
         const esc = foundry.utils.escapeHTML;
-        if (!await confirmDialog({ title: "BS の回復", content: `<p>${esc(prompt.pay)}<br>${esc(prompt.recover)}</p>`,
+        const { removeIds, held } = planActionRecovery(this.actor.effects.contents, kind);
+        const kept = held.map(h => `「${esc(h.name)}」は、${h.reason}ため、アクションを支払っても残ります。`).join("<br>");
+        if (!removeIds.length) {
+            if (kept) await noticeDialog({ title: "回復できません", content: `<p>${kept}</p>` });
+            return;
+        }
+        if (!await confirmDialog({ title: "BS の回復", content: `<p>${esc(prompt.pay)}<br>${esc(prompt.recover)}${kept ? `<br>${kept}` : ""}</p>`,
             yes: "回復する", no: "やめる", width: 460 })) return;
-        const ids = this.actor.effects.contents
-            .filter(e => getConditionKinds(e).includes(kind))
-            .map(e => e.id);
-        if (!ids.length) return;
         if (MAJOR_PAYMENTS.has(CONDITION_KINDS[kind]?.payment)) {
             const { TnxCombat } = await import("../combat/tnx-combat.mjs");
             // メジャーアクションの放棄も AR の消費。AR を0未満にはできない
@@ -1431,7 +1433,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
             }
             await TnxCombat.markMajorAction(this.actor);
         }
-        await this.actor.deleteEmbeddedDocuments("ActiveEffect", ids);
+        await this.actor.deleteEmbeddedDocuments("ActiveEffect", removeIds);
     }
 
     // 武器の参照宣言(weaponRefs)は編集モードのドロップダウン(name バインド・submitOnChange)で

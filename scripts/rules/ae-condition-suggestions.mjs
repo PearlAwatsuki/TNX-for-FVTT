@@ -22,13 +22,14 @@ export function conditionContextOf(key) {
   const k = toRuntimeEffectKey(String(key ?? "").replace(/\[.*$/, "").trim());
   if (/^(check|controlCheck)\./.test(k)) return "check";
   if (/^damage\.(dealt|vs)/.test(k)) return "dealt";
-  if (/^damage\.(taken|from)/.test(k)) return "taken";
+  // ［ダメージ軽減技能］が無効にされない(〈フラッシュガード〉)も、受けるダメージの条件
+  if (/^damage\.(taken|from|keepReductionSkill)/.test(k)) return "taken";
   // キャラクターの防御力: 攻撃の条件を書くと、ダメージを受けるときに足す(バーチャルアーマー)
   if (/^system\.characterDefence\./.test(k)) return "taken";
   if (k === "system.guard.parry") return "parry";
   if (k === "system.opposingControl") return "opposing";
-  // 攻撃を受けるときの制御値(護部): 判定・攻撃の条件は見ない。キャラクターの状態と、攻撃してきた相手の
-  // 技能・スタイル(against.*。ブラックリボルバー)の条件だけ
+  // 判定の対象になったときの制御値(護部・〈継承式〉): 自分の判定・攻撃の条件は見ない。キャラクターの状態と、相手の判定の
+  // 技能・スタイル・タイミング(against.*。ブラックリボルバー)の条件だけ
   if (/^system\.controlAgainst\./.test(k)) return "control";
   if (/^uses\.free\./.test(k)) return "usesFree";
   // 与える・受けるBSの強度: 付けた攻撃の武器と、付けた元の効果の条件(Lポイズン)
@@ -53,13 +54,14 @@ const CONTEXT_CONDITIONS = [
   { path: "weapon.self", on: ["check", "dealt", "parry", "opposing"],
     yes: "この攻撃・パリーに使った武器が、この効果を持つアイテム", no: "この攻撃・パリーに使った武器が、この効果を持つアイテムでない" },
   { path: "weapon.parent", on: ["check", "dealt", "parry", "opposing"],
-    yes: "この攻撃・パリーに使った武器が、この効果を持つオプションの準備先", no: "この攻撃・パリーに使った武器が、この効果を持つオプションの準備先でない" },
+    yes: "この攻撃・パリーに使った武器が、この効果を持つ（用途で付けた効果では、付けた元の）オプションの準備先", no: "この攻撃・パリーに使った武器が、この効果を持つ（用途で付けた効果では、付けた元の）オプションの準備先でない" },
   { path: "weapon.origin", on: ["check", "dealt", "parry", "opposing"],
     yes: "この攻撃・パリーに使った武器が、この効果を用途で付けた元のアイテム", no: "この攻撃・パリーに使った武器が、この効果を用途で付けた元のアイテムでない" },
   { path: "weapon.laser", on: ["check", "dealt", "taken", "parry", "opposing", "grant"],
     yes: "攻撃に使った武器がレーザー武器", no: "攻撃に使った武器がレーザー武器でない" },
   { path: "weapon.flesh", on: ["check", "dealt", "taken", "parry", "opposing", "grant"],
     yes: "攻撃に使った武器が“生身”", no: "攻撃に使った武器が“生身”でない" },
+  { path: "parry.flesh", on: ["check", "parry"], yes: "“生身”でパリーした", no: "“生身”でパリーしていない" },
   { path: "formula.styleSkill", on: ["formula"],
     yes: "今評価している式がスタイル技能のもの", no: "今評価している式がスタイル技能のものでない" },
   { path: "grant.styleSkill", on: ["grant"],
@@ -70,6 +72,9 @@ const CONTEXT_CONDITIONS = [
     ["reaction", "リアクション"], ["move", "ムーブ"], ["auto", "オートアクション"]].map(([action, label]) => ({
     path: `timing.${action}`, on: ["check", "ignore"], yes: `この判定のタイミングが${label}`, no: `この判定のタイミングが${label}でない`,
   })),
+  { path: "against.timing.major", on: ["check", "control"],
+    yes: "リアクションか、判定の対象になったときの制御値で、相手の判定がメジャーアクション",
+    no: "リアクションか、判定の対象になったときの制御値で、相手の判定がメジャーアクションでない" },
   { path: "bounty.used", on: ["check"], yes: "この判定で報酬点を使った", no: "この判定で報酬点を使っていない" },
   // 判定の種類(登場・情報収集・購入は判定の始め方で決まる。ほかは判定ダイアログの「判定の種類」で選ぶ)
   ...Object.entries(CHECK_KINDS).map(([kind, label]) => ({
@@ -78,6 +83,10 @@ const CONTEXT_CONDITIONS = [
   { path: "stun.declared", on: ["check", "dealt"], yes: "この攻撃でスタン攻撃を宣言した", no: "この攻撃でスタン攻撃を宣言していない" },
   { path: "attack.single", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「単体」", no: "攻撃の対象が「単体」でない" },
   { path: "attack.area", on: ["check", "dealt", "taken"], yes: "攻撃の対象が「範囲」か「範囲（選択）」", no: "攻撃の対象が「範囲」「範囲（選択）」でない" },
+  ...[["physical", "肉体"], ["mental", "精神"], ["social", "社会"]].map(([cat, label]) => ({
+    path: `attack.category.${cat}`, on: ["check", "dealt", "taken"], yes: `この攻撃が${label}攻撃`, no: `この攻撃が${label}攻撃でない(攻撃でない判定も)`,
+  })),
+  { path: "check.single", on: ["check"], yes: "この判定の「対象」が「単体」", no: "この判定の「対象」が「単体」でない" },
   { path: "attack.fullAuto", on: ["check", "dealt", "taken"], yes: "この攻撃がフルオート射撃", no: "この攻撃がフルオート射撃でない" },
   { path: "attack.vehicleCrew", on: ["check"],
     yes: "攻撃の対象にヴィークルの乗員がいる", no: "攻撃の対象にヴィークルの乗員がいない" },
@@ -139,6 +148,7 @@ const STATE_CONDITIONS = [
     path: `self.damage.${cat}`, ops: [[">=1", `この効果を持つキャラクターが${label}ダメージを受けている(数は書き換えて使う)`],
       ["==0", `この効果を持つキャラクターが${label}ダメージを受けていない`]],
   })),
+  { path: "self.ar", ops: [["==0", "この効果を持つキャラクターの今の【AR】が0"], [">=1", "この効果を持つキャラクターの今の【AR】が1以上(数は書き換えて使う)"]] },
   { path: "cut.active", yes: "カット進行中", no: "カット進行中でない" },
   { path: "self.ghost", yes: "この効果を持つキャラクターがゴーストで登場している", no: "この効果を持つキャラクターがゴーストで登場していない" },
   ...[["opening", "オープニング"], ["research", "リサーチ"], ["climax", "クライマックス"], ["ending", "エンディング"]].map(([key, label]) => ({
@@ -148,6 +158,7 @@ const STATE_CONDITIONS = [
     path: `scene.area.${key}`, yes: `今のシーンのエリアが${label}(| で区切るとどれか)`, no: `今のシーンのエリアが${label}でない`,
   })),
   { path: "scene.stage.own", yes: "シーンの舞台が、この効果を持つキャラクターの住宅施設", no: "シーンの舞台が、この効果を持つキャラクターの住宅施設でない" },
+  { path: "scene.stage.self", yes: "シーンの舞台が、この効果を持つ住宅施設", no: "シーンの舞台が、この効果を持つ住宅施設でない" },
   { path: "scene.stage.parent", yes: "シーンの舞台が、この効果を持つオプションの準備先の住宅施設", no: "シーンの舞台が、この効果を持つオプションの準備先でない" },
   { path: "scene.backstage", yes: "舞台裏で、この効果を持つキャラクターにスポットが当たっている", no: "舞台裏でスポットが当たっていない" },
   { path: "scene.others", ops: [["==1", "今のシーンに登場している、ほかのキャラクターの人数(数は書き換えて使う)"]] },
@@ -263,10 +274,10 @@ const KEYED_CONDITIONS = [
     entry: "このダメージを受ける人が、攻撃へのリアクションに組み合わせた技能(識別キーを続けて入れる)",
     yes: (name) => `攻撃へのリアクションに${name}を組み合わせた`, no: (name) => `攻撃へのリアクションに${name}を組み合わせていない` },
   { head: "against.combined", list: "skills", on: ["check", "control"],
-    entry: "リアクションか、攻撃を受けるときの制御値で、相手の判定に組み合わせた技能(識別キーを続けて入れる)",
+    entry: "リアクションか、判定の対象になったときの制御値で、相手の判定に組み合わせた技能(識別キーを続けて入れる)",
     yes: (name) => `相手の判定に${name}を組み合わせている`, no: (name) => `相手の判定に${name}を組み合わせていない` },
   { head: "against.style", list: "styles", on: ["check", "control"],
-    entry: "リアクションか、攻撃を受けるときの制御値で、相手の判定に組み合わせたスタイル技能のスタイル(識別キーを続けて入れる)",
+    entry: "リアクションか、判定の対象になったときの制御値で、相手の判定に組み合わせたスタイル技能のスタイル(識別キーを続けて入れる)",
     yes: (name) => `相手の判定に${name}のスタイル技能を組み合わせている`, no: (name) => `相手の判定に${name}のスタイル技能を組み合わせていない` },
   { head: "effect.cat", list: "categories", on: ALL, ops: true,
     entry: "受けている効果のうち、その分類のアイテムで付いたものの数(分類キーを続けて入れる)",

@@ -438,29 +438,36 @@
 /* 案「回路トレース＋スロットゲージ＋装着ノード」(組み合わせ): 表を貫く発光縦トレース＋各オプション
    への横ブランチ、その先端に塗りつぶしの菱形「装着ノード」(端子=一工夫)。ホスト行にスロット使用
    ゲージ、オプションに占有スロット種別タグ。未準備は独立行で通常表示。 */
+/* オプションに装備したもの(タップの外部拡張キットに装備したソフトウェア)は、1段ごとに右へずらす */
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option,
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-trace {
+    --nest: calc((var(--tnx-depth, 1) - 1) * 18px);
+}
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option > .outfit-row-main {
     position: relative;
     background: var(--tnx2-bg-2);
 }
 /* 縦トレース(表を貫く): 行上端→中央。最後以外は下端まで続け次行へ繋ぐ */
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option > .outfit-row-main::before {
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option > .outfit-row-main::before,
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-trace {
     content: "";
     position: absolute;
-    left: 8px;
+    left: calc(8px + var(--nest));
     top: 0;
     bottom: 50%;
     width: 2px;
     background: var(--tnx2-accent, #6fb3d2);
     box-shadow: 0 0 4px var(--tnx2-accent-glow-sm, rgba(0, 200, 224, 0.5));
 }
-.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option:not(.outfit-row--last-option) > .outfit-row-main::before {
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option:not(.outfit-row--last-option) > .outfit-row-main::before,
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-trace {
     bottom: 0;
 }
 /* 分かれ目(縦トレース→横ブランチ)＝ひし形。行本体(overflow しない)側に置き、name セルの切れを防ぐ */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option > .outfit-row-main::after {
     content: "";
     position: absolute;
-    left: 5px;
+    left: calc(5px + var(--nest));
     top: 50%;
     width: 7px;
     height: 7px;
@@ -647,6 +654,17 @@
     --c: var(--tnx2-text-secondary, #7a90a8);
 }
 
+/* 装備先の名前(装備先が別の表にあるもの。ヴィークルに準備した搭載兵器など) */
+.tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-host-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 10px;
+    font-size: 0.82em;
+    color: var(--tnx2-text-secondary);
+    white-space: nowrap;
+}
+
 /* 行本体(flex行) */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row-main {
     display: flex;
@@ -691,13 +709,13 @@
 /* 横ブランチ先端の装着ノード(端子=一工夫)＋インデント。名前/ゲージ/タグは縦中央で揃える */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option .outfit-col--name {
     position: relative;
-    padding-left: 28px;
+    padding-left: calc(28px + var(--nest));
 }
 /* アイテム名横の端子＝丸ポチ */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option .outfit-col--name::before {
     content: "";
     position: absolute;
-    left: 13px;
+    left: calc(13px + var(--nest));
     top: 50%;
     width: 6px;
     height: 6px;
@@ -710,7 +728,7 @@
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-row--option .outfit-col--name::after {
     content: "";
     position: absolute;
-    left: 2px;
+    left: calc(2px + var(--nest));
     top: calc(50% - 1px);
     width: 11px;
     height: 2px;

@@ -15,10 +15,10 @@ describe("条件を足す", () => {
 });
 
 describe("この条件のとき、このアイテムを準備できない(準備すると警告。蟻心「トループのみ準備可能」)", () => {
-    const item = (actor) => ({ name: "蟻心", actor, effects: [{ disabled: false, flags: { [SYS]: { unpreparableWhen: "self.troop==0" } } }] });
+    const item = (actor) => ({ name: "蟻心", actor, effects: [{ name: "蟻心（トループのみ準備可能）", disabled: false, flags: { [SYS]: { unpreparableWhen: "self.troop==0" } } }] });
     it("条件に当てはまれば、警告の文を返す", () => {
         const cast = { type: "cast", system: {}, items: [] };
-        expect(preparationWarnings(item(cast))).toEqual(["「蟻心」は、この条件のとき準備できません（self.troop==0）。"]);
+        expect(preparationWarnings(item(cast))).toEqual(["「蟻心（トループのみ準備可能）」により、「蟻心」は準備できません。"]);
     });
     it("当てはまらなければ何も返さない", () => {
         const troop = { type: "troop", system: { troopMode: "troop" }, items: [] };

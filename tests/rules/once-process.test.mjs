@@ -50,13 +50,13 @@ describe("処理の名前", () => {
 describe("技能の使用回数を回復する", () => {
     const skill = (id, type, spent, extra = {}) => ({ id, name: id, type: "styleSkill",
         system: { identificationKey: id, style: "kugutsu", uses: { isLimit: true, type, spent, max: "1" }, ...extra } });
-    const items = [skill("cut", "cut", 1), skill("scene", "scene", 2, { styleSkillCategory: "secret" }), skill("act", "act", 1),
+    const items = [skill("cut", "cut", 1), skill("scene", "scene", 2, { styleSkillCategory: "mystery" }), skill("act", "act", 1),
         skill("unused", "cut", 0), skill("other", "cut", 1, { style: "kabuki" }), { id: "w", name: "刀", type: "weapon", system: { uses: { type: "cut", spent: 1 } } }];
     const ids = skills => recoverableSkills(p({ kind: "uses", skills }), items).map(i => i.id);
     it("使った分のある技能だけを、絞り込みに合うものから選ぶ(〈ヒューマンギア〉〈黄龍〉)", () => {
         expect(ids("")).toEqual(["cut", "scene", "act", "other"]);
         expect(ids("style.kugutsu;uses.cut|scene")).toEqual(["cut", "scene"]);
-        expect(ids("uses.cut|scene;!category.secret")).toEqual(["cut", "other"]);
+        expect(ids("uses.cut|scene;!category.mystery")).toEqual(["cut", "other"]);
     });
     it("期間の違う制限を2つ持つ技能は、どちらかの制限で使っていれば選べる(〈スケルトンキー〉「1カットに1回、1シーンに［レベル］回」)", () => {
         const key = skill("key", "cut", 0);

@@ -199,6 +199,33 @@ describe("効果の適用欄", () => {
         } finally { d.window.close(); }
     });
 
+    describe("対象の行に、チェックの付いた人がいないとき", () => {
+        const enemy = over => target("miss", { uuid: "Actor.e", name: "e", included: false, ...over });
+        const press = async ({ targets, rows, list = effects }) => {
+            const [e, b, me] = ["e", "b", "me"].map(id => actorDoc(id, { createEmbeddedDocuments: vi.fn() }));
+            table({ actors: [e, b, me], targets: targets.map(id => ({ actor: { e, b }[id], isVisible: true, document: { uuid: `Token.${id}` } })) });
+            const { d } = await renderTray({ usageEffects: { effects: list, targets: [], sourceActorUuid: "Actor.me" }, attackCheck: { ...attackFlags("リアクション待ち", { isAttack: false }), targets: rows } });
+            document.querySelector('[data-action="trayApply"]').click();
+            await vi.waitFor(() => expect(ui.notifications.warn).toHaveBeenCalled());
+            const said = ui.notifications.warn.mock.calls.map(c => c[0]);
+            d.window.close();
+            return said;
+        };
+        it("押した人がターゲットしている、対象の行にいないキャラクターへ適用する(〈ロックオン〉＝相棒)", async () => {
+            expect(await press({ targets: ["e", "b"], rows: [enemy()] })).toEqual(["「b」への効果付与は対象の操作者（か RL）が行います。"]);
+        });
+        it("対象の行にいる人しかターゲットしていなければ、適用せずに知らせる", async () => {
+            expect(await press({ targets: ["e"], rows: [enemy()] })).toEqual([expect.stringContaining("チェックの付いた対象がいません。")]);
+        });
+        it("チェックの付いた人がいれば、ターゲットしている人には適用しない", async () => {
+            expect(await press({ targets: ["b"], rows: [enemy({ included: true })] })).toEqual(["「e」への効果付与は対象の操作者（か RL）が行います。"]);
+        });
+        it("自分に付ける効果もあるときは、知らせて止めずに自分へ適用する", async () => {
+            expect(await press({ targets: [], rows: [enemy()], list: [...effects, { name: "代償", data: { name: "代償" }, timing: "hit", self: true }] }))
+                .toEqual(["「me」への効果付与は対象の操作者（か RL）が行います。"]);
+        });
+    });
+
     it("対象の行が無く、ターゲットもしていなければ知らせる", async () => {
         table({ actors: [actorDoc("b")] });
         const { d } = await renderTray({ usageEffects: { effects, targets: [] } });

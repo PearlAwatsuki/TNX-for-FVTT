@@ -26,6 +26,7 @@ import { migrateUsesValueToSpent } from "./helpers.mjs";
 import { migrateUsesMaxToString, computeUsesMaxTotal, usesSchemaField } from "./uses.mjs";
 import { resolveLevelRef } from "../../core/style-skill-acquisition.mjs";
 import { baseMaxLevel, styleLevelOf } from "../../rules/skill-level-cap.mjs";
+import { migrateAcquireCount } from "../../rules/npc-acquisition.mjs";
 
 export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, UsageTemplate, SkillBaseTemplate) {
   /** @override */
@@ -129,8 +130,6 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // 用途作成時に複写する技能固有の判定設定(修正・許可)。行動(攻撃・リアクション・購入・
       // ヴィークル準備時)の項目は一般技能と共通なので SkillBaseTemplate が持つ。
       allowSuitChange: new fields.BooleanField({ initial: false }),
-      grantsInterrupt: new fields.BooleanField({ initial: false }),
-      interruptConsumesAr: new fields.BooleanField({ initial: true }),
       checkBonusSelf: new fields.StringField({ initial: "" }),
       checkBonusSelfStackable: new fields.BooleanField({ initial: false }),
 
@@ -174,14 +173,15 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // NPC取得(unique="troopAcquire"): 取得時に選んだトループ・エニグマ、または分身。
       // 取得先は技能を取得するときに決まるので技能が持ち、組み合わせた用途へ導く(持つ参加技能が
       // 1つのとき)。mode=取得類型(troop/enigma/bunshin)・actorRef=取得するアクター(トループ/
-      // エニグマ)・count=召喚数(分身)。name は参照先削除時の表示フォールバックのみ
+      // エニグマ)・count=召喚数(分身。使用回数の最大値と同じく**数値も式も受ける**——〈分身〉「［レベル］体」。
+      // 実効値は acquireCountOf)。name は参照先削除時の表示フォールバックのみ
       npcAcquisition: new fields.SchemaField({
         mode:     new fields.StringField({ initial: "troop" }),
         actorRef: new fields.SchemaField({
           uuid: new fields.StringField({ initial: "" }),
           name: new fields.StringField({ initial: "" }),
         }),
-        count:    new fields.NumberField({ initial: 1, integer: true, min: 1 }),
+        count:    new fields.StringField({ initial: "1" }),
       }),
 
       // 使用回数(outfitBase.uses と同型だが styleSkill 固有の別フィールド)
@@ -203,8 +203,6 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
           name: new fields.StringField({ initial: "" }),
         })
       ),
-      // 取得武器の使用義務(true=この武器で判定しなければならない / false=取得のみ・使用は任意)
-      weaponUseMandatory: new fields.BooleanField({ initial: false }),
 
       // 経験点消費なしで取得可: 自動習得(クロガネのフォルム等)・2技能セットの相方自動習得用。
       // EXP 集計・レベル変更コストを 0 にする(取得・成長に経験点を消費しない)。
@@ -262,6 +260,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
     migrateUsesValueToSpent(source);
     // uses.max の NumberField → StringField。**spent 移行の後に**呼ぶ(前者が max を数値で読む)
     migrateUsesMaxToString(source);
+    // 召喚数の NumberField → StringField(式を受ける)
+    migrateAcquireCount(source);
     // 旧 autoAcquireActors: 取得対象は npcAcquisition で設定するため除去する
     delete source.autoAcquireActors;
     // 組織名の旧初期値 "-"(に "" へ): 組織を選んでいない技能が "-" という組織に属して見えないように

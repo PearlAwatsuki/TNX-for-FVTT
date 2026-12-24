@@ -6,6 +6,7 @@ import { isEnchantment, enchantmentAppliesToSelf } from "./ae-kind.mjs";
 import { parseEffectTargetKey, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, AE_FLAG_PARAMS } from "../data/item/helpers.mjs";
 import { PART_KINDS, PART_REFERENCE_SUB_KINDS } from "../data/item/part-helpers.mjs";
 import { toPublicEffectKey } from "./ae-public-keys.mjs";
+import { alternativePartRows, chosenPartAlternative, partAlternativeId } from "./part-alternatives.mjs";
 
 const choice = (path, label, choices) => ({ path, label, kind: "choice", choices, modes: ["override"] });
 const bool = (path, label) => ({ ...choice(path, label, { true: "オン", false: "オフ" }), kind: "boolean" });
@@ -28,7 +29,8 @@ export const ENCHANTMENT_ATTRIBUTES = Object.freeze({
     "system.isMeleeWeapon": bool("isMeleeWeapon", "白兵武器"),
     "system.isRangedWeapon": bool("isRangedWeapon", "射撃武器"),
     "system.canStun": bool("canStun", "スタン可能"),
-    "system.shikiType": choice("shikiType", "式神タイプ", { "": "なし", attack: "攻撃", defense: "防御", drive: "操縦", independent: "独立", reference: "解説参照" }),
+    // 加算＝元のタイプを残して足す(〈複数属性〉。読むのは helpers.mjs の shikiTypesOf)
+    "system.shikiType": { ...choice("shikiType", "式神タイプ", { "": "なし", attack: "攻撃", defense: "防御", drive: "操縦", independent: "独立", reference: "解説参照" }), modes: ["add", "override"] },
     "system.combatSpeedModGhostIgnore": bool("combatSpeedModGhostIgnore", "ゴースト時のCS修正無視"),
     "system.buy.mode": mode("buy.mode", "購入値の方式", ["none", "value", "reference"]),
     "system.hide.mode": mode("hide.mode", "隠匿値の方式", ["none", "value", "reference", "control"]),
@@ -127,7 +129,9 @@ export function applyEnchantmentAttributes(item) {
         const value = saved === undefined ? original : saved;
         if (value !== undefined) set(document ? item : item.system, path, structuredClone(value));
     }
+    delete item.system.additionalShikiTypes; // 効果で足すタイプは、準備のたびに集め直す
     const changes = [];
+    const alternatives = []; // 別の部位として準備できる候補(rules/part-alternatives.mjs)
     const seen = new Set();
     for (const effect of item.effects ?? []) {
         if (!structuralEffectApplies(effect, item)) continue;
@@ -137,9 +141,15 @@ export function applyEnchantmentAttributes(item) {
             seen.add(identity);
         }
         for (const [changeIndex, change] of (effect.system?.changes ?? effect.changes ?? []).entries()) {
+            const parsed = parseEffectTargetKey(change.key);
+            const partRows = alternativePartRows(parsed, change.value);
+            if (partRows) {
+                if (evalEffectConditions(item.system, parsed.conditions)) alternatives.push({ rows: partRows, source: effect.name });
+                continue;
+            }
             const key = enchantmentAttributeKey(change.key);
             if (!(isEnchantment(effect) ? ENCHANTMENT_ATTRIBUTES[key] : isStructuralEffectKey(change.key))) continue;
-            if (evalEffectConditions(item.system, parseEffectTargetKey(change.key)?.conditions)) changes.push({ ...change, key, identity: `${effect.id ?? identity}:${changeIndex}`, effectName: effect.name ?? effect.id });
+            if (evalEffectConditions(item.system, parsed?.conditions)) changes.push({ ...change, key, identity: `${effect.id ?? identity}:${changeIndex}`, effectName: effect.name ?? effect.id });
         }
     }
     changes.sort((a, b) => (a.priority ?? (changeType(a) === "add" ? 20 : 50)) - (b.priority ?? (changeType(b) === "add" ? 20 : 50)));
@@ -156,6 +166,10 @@ export function applyEnchantmentAttributes(item) {
         const def = ENCHANTMENT_ATTRIBUTES[change.key];
         try {
             let value = parseEnchantmentAttribute(change.key, change.value);
+            if (value?.operation === "alternative") {
+                alternatives.push({ rows: value.rows, source: change.effectName });
+                continue;
+            }
             if (def.kind === "rowOperation") {
                 const patch = applyOutfitRowOperation(item.system, value, ROW_OPERATION_KEYS[change.key], change.identity);
                 for (const [path, v] of Object.entries(patch)) write(path, v);
@@ -164,6 +178,10 @@ export function applyEnchantmentAttributes(item) {
             const target = def.document ? item : item.system;
             const previous = get(target, def.path);
             if (previous === undefined) continue;
+            if (def.path === "shikiType" && changeType(change) === "add") {
+                if (value) item.system.additionalShikiTypes = [...new Set([...(item.system.additionalShikiTypes ?? []), value])];
+                continue;
+            }
             if (changeType(change) === "add" && def.modes.includes("add")) {
                 if (Array.isArray(value)) value = [...(Array.isArray(previous) ? previous : []), ...value];
                 else value = String(previous ?? "") + value;
@@ -184,6 +202,39 @@ export function applyEnchantmentAttributes(item) {
             item._tnxEnchantmentWarnings.push({ effect: change.effectName, key: change.key, message: e.message });
         }
     }
+    if (item.system.additionalShikiTypes) item.system.additionalShikiTypes = item.system.additionalShikiTypes.filter(t => t !== item.system.shikiType);
+    item._tnxPartAlternatives = alternatives.map(a => ({ ...a, id: partAlternativeId(a.rows) }))
+        .filter((a, i, all) => a.id && all.findIndex(b => b.id === a.id) === i);
+    item._tnxPartBase = item.system.part;
+    const chosen = chosenPartAlternative(item);
+    if (chosen) {
+        write("part", chosen.rows.map((row, i) => ({ requirement: "and", optional: false, slots: 1, ...row, rowId: `alternative-${i}` })));
+        write("partOrChoice", 0);
+    }
+}
+
+/** 構造属性の行が書き込む欄(最上位のキー)。分類・部位の行操作は、いっしょに決まる欄にも書き込む */
+const STRUCTURE_FIELDS = [...new Set([
+    ...Object.values(ENCHANTMENT_ATTRIBUTES).filter(def => !def.document).map(def => def.path.split(".")[0]),
+    "majorCategoryOther", "minorCategoryOther", "partOrChoice",
+])];
+
+/**
+ * source(アイテム)が写した効果を除いた、このアウトフィットの値。準備先を変えるオプション(兵器化「準備した武器を
+ * 「小分類：搭載兵器」に変更」)が、変えたあとの準備先で、自分の準備の条件を見ないようにする。
+ * @returns {object} 写した効果が無ければ、今の値そのもの(このアウトフィットの値はどちらでも変えない)
+ */
+export function outfitSystemWithout(item, source) {
+    const effects = Array.from(item?.effects ?? []);
+    const rest = effects.filter(e => !source?.uuid
+        || !String(e.flags?.[SYSTEM_ID]?.transferredFrom ?? "").startsWith(`${source.uuid}.`));
+    if (rest.length === effects.length) return item?.system;
+    const system = { ...item.system };
+    for (const key of STRUCTURE_FIELDS) if (system[key] && typeof system[key] === "object") system[key] = structuredClone(system[key]);
+    Object.defineProperty(system, "parent", { value: item });
+    applyEnchantmentAttributes({ id: item.id, uuid: item.uuid, name: item.name, type: item.type, documentName: "Item", actor: item.actor,
+        _source: item._source, _tnxEnchantmentPaths: item._tnxEnchantmentPaths, system, effects: rest });
+    return system;
 }
 
 /** 編集用コピーへ素値を戻し、実効属性をフォームから焼き込まない。 */

@@ -91,9 +91,6 @@ export class TnxSocketHandler {
             case "cutAdvance":
                 TnxSocketHandler._onCutAdvance(data);
                 break;
-            case "interruptGrant":
-                TnxSocketHandler._onInterruptGrant(data);
-                break;
             case "interruptStart":
                 TnxSocketHandler._onInterruptStart(data);
                 break;
@@ -336,27 +333,7 @@ export class TnxSocketHandler {
     }
 
     // ─── 割り込み(挿入メイン)の委譲 ─────────────────────────────────
-    // combatant/combat のフラグ更新は GM 権限が要るため、非 GM は GM(activeGM)へ委譲する。
-
-    /** 割り込み許可の付与を GM が代行する。要求者が付与元アクターの所有者であることを検証する。 */
-    static async _onInterruptGrant(data) {
-        if (game.users.activeGM?.id !== game.user.id) return;
-        const requester = game.users.get(data?.userId);
-        const source = data?.sourceUuid ? await fromUuid(data.sourceUuid).catch(() => null) : null;
-        const sourceActor = source?.actor ?? source;
-        if (!requester || !sourceActor?.testUserPermission(requester, "OWNER")) return;
-        const { grantInterruptToTargets } = await import("../flow/interrupt-grant.mjs");
-        await grantInterruptToTargets(data?.targetUuids ?? [], data?.consumesAr !== false);
-    }
-
-    /** 割り込み許可の付与を GM へ委譲する（付与元アクターの操作者クライアントから呼ぶ）。 */
-    static emitInterruptGrant(payload) {
-        game.socket.emit(SOCKET_CHANNEL, {
-            type: "interruptGrant",
-            userId: game.user.id,
-            ...payload,
-        });
-    }
+    // combat のフラグ更新は GM 権限が要るため、非 GM は GM(activeGM)へ委譲する。
 
     /** 割り込み(挿入メイン)開始を GM が代行する。要求者が割り込む combatant の所有者であることを検証。 */
     static async _onInterruptStart(data) {

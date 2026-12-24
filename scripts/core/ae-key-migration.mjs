@@ -39,6 +39,8 @@ export function planEffectKeyMigration(source, { items = [], bearer = null } = {
         return `system.slot.${kind === "normal" ? "" : `${kind}.`}capacity${condition}`;
     };
     for (const change of changes) {
+        // 選択項目({choice.…})と ID(item.#…)で相手を指すキーは今の書き方なので、旧キーの変換にかけない
+        if (/\{choice\.|^item\.#/.test(change.key ?? "")) continue;
         const condition = change.key?.match(/\[[^\]]*\]/)?.[0] ?? "";
         const bareKey = condition ? change.key.replace(condition, "") : change.key;
         const remote = bareKey?.match(/^item\.([^.]+)\.system\.(.+)$/);

@@ -60,6 +60,18 @@ export const TNX_DURATIONS = Object.freeze({
     damageTreated:  "与えたダメージを治療するまで",
 });
 
+/**
+ * バッドステータスの「回復」の設定(`conditions.<種類>.durationNote`)。キーは保存値、値は表示ラベル。空＝ふつうに回復する。
+ * - 治療まで: 付けたダメージの負傷が残っている間は回復しない(〈凶刃〉・ダメージチャート)
+ * - 効果の終了まで: 効果の続く長さが終わるまで回復しない(〈侵蝕暴走〉「効果中は［BS：恐慌］は回復できない」・
+ *   〈クローズブレイン〉「〈クローズブレイン〉の効果終了と同時に回復する」・ブラックプレート)
+ */
+export const RECOVERY_NOTES = Object.freeze({
+    "":            "ふつうに回復する",
+    "治療まで":     "与えたダメージを治療するまで回復しない",
+    "効果の終了まで": "この効果が終わるまで回復しない",
+});
+
 /** 出来事で終わる持続。受け損ねてもアクトの終わりには切れる。アイテムから移した効果(定義)は消さない */
 const EVENT_DURATIONS = Object.freeze(["nextCheck", "nextDamageTaken", "damageTreated"]);
 const isEventDuration = (d) => EVENT_DURATIONS.includes(d);
@@ -270,27 +282,26 @@ const CLEAR_ALL_BS = new Set([
 ]);
 
 /**
- * 「治療するまで回復しない」BS が、まだ回復できない状態か。
+ * 状態が、回復のタイミングが来ても・アクションを支払っても回復しない理由。回復するなら空文字。
  *
- * フラグを立て落としせず**元の負傷 AE が生きているかで導出**する。負傷が残っている
+ * 「治療するまで回復しない」は、フラグを立て落としせず**元の負傷 AE が生きているかで導出**する。負傷が残っている
  * 間は通常の回復タイミングで回復せず、治療されて負傷が消えれば次の境界で通常どおり回復する。
  * 治療側に「BS を消す」責務を持ち込まないので「BS の回復 ≠ ダメージの治療」を崩さない。
  * @param {object} effect
- * @param {string[]} bsKinds その効果が持つ BS 種別
- * @param {Set<string>} aliveIds 同じアクターに乗っている効果の id
- * @returns {boolean}
+ * @param {Array<object>|null|undefined} effects 同じキャラクターに乗っている効果(元の負傷を探す)
+ * @returns {string}
  */
-function isUntreatedGated(effect, bsKinds, aliveIds, aliveDamageMessages = new Set()) {
+export function recoveryHold(effect, effects) {
     const flags = effect?.flags?.[SYSTEM_ID] ?? {};
-    const perKind = flags.conditions ?? {};
-    const gated = readEffectDuration(effect) === "damageTreated"
-        || bsKinds.some(k => (perKind[k]?.durationNote ?? flags.durationNote) === "治療まで");
-    if (!gated) return false;
-    // 技能で付けたもの(凶刃「〈凶刃〉を組み合わせて与えたダメージを治療するまで」): 付けたダメージのカードから
+    const notes = getConditionKinds(effect).filter(k => CONDITION_KINDS[k]?.group === "bs")
+        .map(k => flags.conditions?.[k]?.durationNote ?? flags.durationNote);
+    if (notes.includes("効果の終了まで")) return "この効果が終わるまで回復しない";
+    if (readEffectDuration(effect) !== "damageTreated" && !notes.includes("治療まで")) return "";
+    // 技能で付けたもの(凶刃「〈凶刃〉を組み合わせて与えたダメージを治療するまで」)は、付けたダメージのカードから
     // 生じた負傷が残っている間
-    if (flags.untreatedDamage) return aliveDamageMessages.has(flags.untreatedDamage);
-    const woundId = flags.woundSource || "";
-    return !!woundId && aliveIds.has(woundId);
+    const untreated = flags.untreatedDamage ? (effects ?? []).some(e => woundMessageOf(e) === flags.untreatedDamage)
+        : !!flags.woundSource && (effects ?? []).some(e => e?.id === flags.woundSource);
+    return untreated ? "元のダメージを治療するまで回復しない" : "";
 }
 
 /** 負傷が生じたダメージのカードの ID(damageApplication＝「カードのID:対象の行」)。負傷でなければ空 */
@@ -332,9 +343,6 @@ export function planConditionRecovery(effects, boundary, { isMainActor = false }
     if (!clearAll && !trigger) return { removeIds, downgrades };
     if (trigger && OWN_MAIN_RECOVERY.has(trigger) && !isMainActor) return { removeIds, downgrades };
 
-    const aliveIds = new Set(list.map(e => e?.id));
-    // 残っている負傷が生じたダメージのカード(damageApplication＝「カードのID:対象の行」)
-    const aliveDamageMessages = new Set(list.map(woundMessageOf).filter(Boolean));
     for (const effect of list) {
         const kinds = getConditionKinds(effect);
         const bsKinds = kinds.filter(k => CONDITION_KINDS[k]?.group === "bs");
@@ -342,7 +350,7 @@ export function planConditionRecovery(effects, boundary, { isMainActor = false }
         const matched = trigger ? kinds.filter(k => CONDITION_KINDS[k]?.resolveAt === trigger) : [];
         if (!bsKinds.length && !matched.length) continue;
         // アクト終了は「ダメージが治療されるかアクト終了まで」の後半＝ゲートを越えて落とす
-        if (boundary !== TNX_BOUNDARIES.actEnd && isUntreatedGated(effect, bsKinds, aliveIds, aliveDamageMessages)) continue;
+        if (boundary !== TNX_BOUNDARIES.actEnd && recoveryHold(effect, list)) continue;
         if (clearAll && bsKinds.length) { removeIds.push(effect.id); continue; }
         if (!matched.length) continue;
         removeIds.push(effect.id);
@@ -389,6 +397,25 @@ export function actionRecoveryPrompt(kind, name) {
     };
 }
 
+
+/**
+ * アクションを支払って回復するときに消す効果と、同じ種別でも回復しないもの({@link recoveryHold})。
+ * @param {Array<object>|null|undefined} effects そのキャラクターに乗っている効果
+ * @param {string} kind BS の種別
+ * @returns {{removeIds: string[], held: Array<{name: string, reason: string}>}}
+ */
+export function planActionRecovery(effects, kind) {
+    const list = effects ?? [];
+    const removeIds = [];
+    const held = [];
+    for (const effect of list) {
+        if (!getConditionKinds(effect).includes(kind)) continue;
+        const reason = recoveryHold(effect, list);
+        if (reason) held.push({ name: effect.name ?? "", reason });
+        else removeIds.push(effect.id);
+    }
+    return { removeIds, held };
+}
 
 /**
  * アクト終了の**残存ダメージ消去**(Scenario_Progress「ポストアクト」)。

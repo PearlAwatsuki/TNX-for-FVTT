@@ -74,6 +74,13 @@ describe("アウトフィットシートのモード選択肢は DataModel の c
 // ヘッダから「携帯していないのに準備済み」を作れてしまう(防御力の合算は isPrepared を見る)。
 // 片方だけが素の反転へ戻る退行を検知する。
 
+describe("効果で装備先のあるものに変わった武器(兵器化)の、装備先の欄", () => {
+  it("編集中(効果の無い値を出す)も、実効の部位で欄を出し、保存しても選んだ装備先を戻さない", () => {
+    expect(sheetSrc).not.toMatch(/[^.]system\.isOption/); // 編集中の system は効果の無い値に戻してある
+    expect(sheetSrc).toMatch(/hiddenOutfitFields\(system, \{[^}]*optionByEffect: isOptionByEffect\(this\.item\)/);
+  });
+});
+
 describe("携帯中/準備済みの切り替えは両方のシートが共用関数を通る", () => {
   it("アイテムシートは装備状態フラグを applyOutfitFlagToggle へ渡す", () => {
     expect(sheetSrc).toContain('from "../core/outfit-flags.mjs"');

@@ -28,7 +28,7 @@ import { openDamageDraw } from "./damage-draw.mjs";
 import { applyDamageRow, applyHeads, closeMissingTarget, damageRevision } from "./damage-application.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { applyDamageChartResult } from "./condition-resolution.mjs";
-import { defenceAgainstAttack, computeDamage, splitDamageMods, splitSharedBonusRows } from "../rules/damage.mjs";
+import { defenceAgainstAttack, computeDamage, manualMitigationNote, splitDamageMods, splitSharedBonusRows } from "../rules/damage.mjs";
 import { vehicleDefenceItems } from "../session/vehicle-state.mjs";
 import { vehicleDamageCategory } from "../rules/vehicle.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
@@ -61,8 +61,8 @@ import { handleNegateMiracleDamageClick, postMiracleCard } from "./miracle-flow.
 import { AmountInputDialog } from "../ui/tnx-dialog.mjs";
 import { expireNextCheckEffects } from "../core/next-check-expiry.mjs";
 import { findUsageById } from "../core/usage-derivation.mjs";
-import { damageRollHandling, targetAsCondition, asConditionEffectData, asConditionLabel, asConditionText, damageTakenOptions, dealtTagOptions, chosenTagMods, applyTakenOption, damageTakenExpiryIds,
-    damageOverrideTotals } from "../rules/damage-handling.mjs";
+import { damageRollHandling, targetAsCondition, asConditionEffectData, asConditionText, damageChangeOptions, gatherConditionChoices, chosenTagMods, applyTakenOption, damageTakenExpiryIds,
+    damageOverrideTotals, takenDamageTypes } from "../rules/damage-handling.mjs";
 
 const CATEGORY_LABELS = { physical: "肉体", mental: "精神", social: "社会", troop: "壊滅" };
 const SUIT_SYMBOL = { spade: "♠", club: "♣", heart: "♥", diamond: "♦" };
@@ -292,8 +292,13 @@ export async function finalizeDamageRoll(ctx, form, played) {
         ? (await Promise.all(rollTargets.map(t => resolveTargetActor(t.uuid)))).filter(Boolean).map(a => targetStateFacts(a, attacker)) : [] };
     const handling = attacker ? damageRollHandling(handlingEffects, category, rollContext) : {};
     // ［ダメージ軽減技能］で軽減できないダメージからは、カバーの判定に組み合わせた［ダメージ軽減技能］(〈最後の砦〉)の分も引かない
-    if (handling.noReductionSkill || handling.noReduction) for (const t of rollTargets) if (t.coveringFor) delete t.mods;
+    // (無効にされないものには印が無いので残る)
+    if (handling.noReductionSkill || handling.noReduction) for (const t of rollTargets.filter(r => r.coveringFor && r.mods)) {
+        t.mods = t.mods.filter(m => !m.reductionSkill);
+        if (!t.mods.length) delete t.mods;
+    }
     const tagMods = gatherDamageTagMods(handlingEffects, rollContext);
+    const conditionChoices = gatherConditionChoices(handlingEffects, rollContext);
     if (attacker) {
         for (const t of rollTargets) {
             const targetActor = await resolveTargetActor(t.uuid);
@@ -370,6 +375,8 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     ...(handling.noReduction ? { noReduction: handling.noReduction } : {}),
                     // 与える状態の置き換え・追加(〈洗脳〉〈憑依〉)
                     ...(tagMods ? { tagMods } : {}),
+                    // ダメージの代わりに状態を与えることを選べる(〈点穴〉・鳥物)
+                    ...(conditionChoices.length ? { conditionChoices } : {}),
                     ...(handling.controlFail ? { controlFail: handling.controlFail } : {}),
                     applied: false,
                     appliedResult: null,
@@ -616,7 +623,7 @@ export function renderDamageCard(message, html) {
             if (tr.stunCapped) parts.push(`${stunLabel}（10上限）`);
             if (tr.defenderMod) parts.push(`ダメージ修正 ${signedDisplay("＋", tr.defenderMod)}`);
             if (tr.bounty) parts.push(`報酬点 −${tr.bounty}`);
-            if (tr.manual) parts.push(`手動軽減 −${tr.manual}`);
+            if (tr.manual) parts.push(manualMitigationNote(tr.manual));
             if (parts.length) line(area, "tnx-damage-sub", esc(parts.join("・")));
             line(area, `tnx-card__result ${tr.final > 0 ? "tnx-card__result--damage" : "tnx-card__result--nodamage"}`,
                 `<i class="fas ${tr.final > 0 ? "fa-burst" : "fa-shield-halved"}"></i> ${esc(tr.applyText ?? "")}`);
@@ -1159,6 +1166,21 @@ function damageTakenContext(f, row, attacker) {
 }
 
 /**
+ * 肉体ダメージから引く防御力と、その種別。ダメージの種別を別の種別として防御力を使える効果(damage.takenType。〈超硬質ボディ〉)が
+ * あれば、高いほうを使う。
+ * @param {Actor} defender 受ける人
+ * @param {object} f damageRoll フラグ
+ * @param {?object} row その対象の行
+ * @returns {{type:string, value:number}}
+ */
+function defenceAgainstDamage(defender, f, row) {
+    const base = characterDefenceAgainst(defender, f, row);
+    const types = [f.damageType, ...takenDamageTypes(collectActorEffectBuffs(defender), f.damageType, damageTakenContext(f, row, resolveSync(f.attackerUuid)))];
+    return types.map(type => ({ type, value: defenceAgainstAttack(vehicleDefenceItems(defender), base, type, f.opposingDefence ?? {}, defender.system?.finalValueRules) }))
+        .reduce((best, d) => (d.value > best.value ? d : best));
+}
+
+/**
  * 受ける側のキャラクターの防御力(system.characterDefence)に、この攻撃の条件で足す分(バーチャルアーマー＝
  * 電制のある武器による攻撃にだけ)を足したもの。
  * @param {?Actor} defender
@@ -1276,8 +1298,7 @@ function targetPlannedPreview(f, t) {
     // 軽減、減少できないダメージ(〈スーサイドアタック〉「防御力や受け値は無効となる」)からは、防御力・受け値・軽減を引かない
     const irreducible = !!f.noReduction;
     if (actor && category === "physical" && !irreducible) {
-        const dv = defenceAgainstAttack(vehicleDefenceItems(actor), characterDefenceAgainst(actor, f, t), f.damageType, f.opposingDefence ?? {}, actor.system?.finalValueRules);
-        if (dv) defence = dv;
+        defence = defenceAgainstDamage(actor, f, t).value || 0;
     }
     const parry = irreducible ? 0 : Number(t.parryGuard) || 0;
     // リアクションの技能によるダメージ軽減(受け値と同じ恒久軽減の段)
@@ -1437,8 +1458,8 @@ async function openMitigationDialog(message, applyCategory = null) {
         // 軽減、減少できないダメージからは、防御力・受け値・軽減を引かない(targetPlannedPreview と同じ)
         const irreducible = !!f.noReduction;
         if (category === "physical" && !irreducible) {
-            const dv = defenceAgainstAttack(vehicleDefenceItems(r.actor), characterDefenceAgainst(r.actor, f, r), f.damageType, f.opposingDefence ?? {}, r.actor.system?.finalValueRules);
-            if (dv) { auto += dv; parts.push(`防御力(${f.damageType || "?"}) −${dv}`); }
+            const { type, value: dv } = defenceAgainstDamage(r.actor, f, r);
+            if (dv) { auto += dv; parts.push(`防御力(${type || "?"}) −${dv}`); }
         }
         if (r.parryGuard && !irreducible) { auto += r.parryGuard; parts.push(`パリー受け値 −${r.parryGuard}`); }
         if (r.damageReduction && !irreducible) { auto += r.damageReduction; parts.push(`ダメージ軽減 −${r.damageReduction}`); }
@@ -1451,16 +1472,30 @@ async function openMitigationDialog(message, applyCategory = null) {
         }
         // その対象の修正行の合計(内訳の表示用。計算に入れる位置は splitDamageMods が分ける)。負=軽減
         const modsSum = (r.mods ?? []).reduce((s, m) => s + (Number(m.value) || 0), 0);
-        // 受けるダメージを変える効果(トランプ・ハピネス)のうち、このダメージで選べるものと、攻撃した側が「変更できる」状態(〈急所外し〉)
-        const planned = damageRollTotals(f, { bonusRows: r.bonusRows, permanentMitigation: auto, targetMods: r.mods });
-        const takenOptions = [...dealtTagOptions(f.tagMods),
-            ...damageTakenOptions(collectActorEffectBuffs(r.receiver), r.applyCategory, planned.final)];
-        return { ...r, index: i, autoMitigation: auto, mitigationParts: parts, modsSum, ownBonusRows, takenOptions };
+        return { ...r, index: i, autoMitigation: auto, mitigationParts: parts, modsSum, ownBonusRows, receiverEffects: collectActorEffectBuffs(r.receiver) };
     });
+    // 画面の「手動の状況軽減」と「ダメージを変える」を入れたときの、その対象のダメージ。防御力・受け値(autoMitigation)=
+    // 恒久軽減(算出の内・10上限の前)、r.mods=その対象の修正行(増やした行は算出の内・軽減は上限の後)、手動軽減=適用時の軽減
+    // (10上限・事後修正より後)。ウェット無効の対象は算出全体が 0。
+    // options=受けるダメージを変える効果(トランプ・ハピネス)と、攻撃した側が「変更できる」状態(〈急所外し〉〈点穴〉)のうち、いま選べるもの
+    const resolveRow = (r, { manual, taken }) => {
+        const totals = r.wetNullified ? { final: 0, stage: 0, capped: false } : damageRollTotals(f, {
+            bonusRows: r.bonusRows, permanentMitigation: r.autoMitigation, targetMods: r.mods, applyMitigation: manual });
+        const options = r.wetNullified ? [] : damageChangeOptions(f, r.receiverEffects, r.applyCategory, totals.final);
+        const option = options.find(o => o.value === taken) ?? null;
+        return { ...applyTakenOption({ applyCategory: r.applyCategory, final: totals.final, stage: totals.stage }, option),
+            capped: totals.capped, options, option, asCondition: option?.asCondition ?? r.asCondition };
+    };
 
     // 複数対象の適用をまとめた1ダイアログ。防御力・受け値は算出で適用済み(固定表示)。ここで入れるのは
     // 手動の状況軽減だけ(社会の報酬点軽減は
     // リアクション成立時の対象行クリック=算出後〜適用前の事後修正で行う)。
+    const takenList = options => [{ value: "", label: "使わない" }, ...options]
+        .map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
+    const takenSelect = (r, options) => `<div class="form-group" data-taken="${r.index}"${options.length ? "" : " hidden"}>
+                <label>ダメージを変える</label>
+                <select name="taken-${r.index}">${takenList(options)}</select>
+            </div>`;
     const rowsHtml = rows.map(r => `
         <div class="tnx-damage-target-row" data-index="${r.index}">
             <div class="tnx-damage-target-name">${targetNameLabel(r, esc)}${r.vehicleRoute?.mode === "remote" ? "（ドローン経由・精神ダメージとして適用）" : ""}</div>
@@ -1475,10 +1510,7 @@ async function openMitigationDialog(message, applyCategory = null) {
                     <button type="button" class="tnx-btn" data-action="increment" aria-label="Increase">+</button>
                 </div>
             </div>`}
-            ${r.takenOptions.length ? `<div class="form-group">
-                <label>ダメージを変える</label>
-                <select name="taken-${r.index}"><option value="">使わない</option>${r.takenOptions.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</select>
-            </div>` : ""}
+            ${takenSelect(r, resolveRow(r, { manual: 0, taken: "" }).options)}
             ${r.asCondition ? `<div class="tnx-damage-fixed">ダメージの代わりに${esc(asConditionText(r.asCondition))}を与える（${esc(r.asCondition.by)}）</div>` : ""}
             <div class="tnx-damage-preview"><span class="tnx-damage-preview-label">最終ダメージ</span><span class="tnx-damage-preview-note" data-note="${r.index}"></span><span class="tnx-damage-preview-final" data-final="${r.index}">–</span></div>
         </div>`).join("");
@@ -1496,24 +1528,27 @@ async function openMitigationDialog(message, applyCategory = null) {
         manual: f.noReduction ? 0 : Number(root.querySelector(`[name="manual-${i}"]`)?.value) || 0,
         taken: root.querySelector(`[name="taken-${i}"]`)?.value ?? "",
     });
+    // 最終ダメージが変わって選べるものが変わったら、選択肢を作り直す。選んでいたものが外れたら知らせる
+    const syncTaken = (root, r, { options, option }, taken) => {
+        const select = root.querySelector(`[name="taken-${r.index}"]`);
+        if (!select) return;
+        const shown = Array.from(select.options).filter(o => o.value);
+        if (shown.map(o => o.value).join() === options.map(o => o.value).join()) return;
+        if (taken && !option) ui.notifications.info(`最終ダメージが変わったため、選べなくなりました: ${shown.find(o => o.value === taken)?.textContent ?? ""}`);
+        select.innerHTML = takenList(options);
+        select.value = option?.value ?? "";
+        select.closest("[data-taken]").hidden = !options.length;
+    };
     const updatePreview = (root) => {
         for (const r of rows) {
             const v = readRow(root, r.index);
-            // 防御力・受け値(autoMitigation)=恒久軽減(算出の内・10上限の前)。手動軽減は
-            // 適用時の軽減(10上限・事後修正より後)=applyMitigation。
-            // ウェット無効の対象は常に 0(stage=min(final,21) の規約どおり 0)
-            const totals = r.wetNullified ? { final: 0, stage: 0 } : damageRollTotals(f, {
-                bonusRows: r.bonusRows,
-                permanentMitigation: r.autoMitigation,
-                targetMods: r.mods,
-                applyMitigation: v.manual,
-            });
-            const { final, stage, applyCategory: cat } = applyTakenOption({ applyCategory: r.applyCategory, final: totals.final, stage: totals.stage },
-                r.takenOptions.find(o => o.value === v.taken) ?? null);
+            const row = resolveRow(r, v);
+            syncTaken(root, r, row, v.taken);
+            const { final, stage, applyCategory: cat, asCondition } = row;
             const fin  = root.querySelector(`[data-final="${r.index}"]`);
             const note = root.querySelector(`[data-note="${r.index}"]`);
             if (fin)  fin.textContent = String(final);
-            if (note) note.textContent = r.asCondition ? asConditionText(r.asCondition, final)
+            if (note) note.textContent = asCondition ? asConditionText(asCondition, final)
                 : describeDamagePreview(r.receiver, cat, final, stage);
         }
     };
@@ -1545,21 +1580,7 @@ async function openMitigationDialog(message, applyCategory = null) {
     // 全対象へ適用(対象ごとに恒久軽減→10上限→事後修正→適用時軽減→最終→チャート)
     for (const r of rows) {
         const v = result[r.index] ?? { manual: 0 };
-        // 防御力・受け値(autoMitigation)=恒久軽減(算出の内・10上限の前)。手動軽減は適用時の軽減
-        // (applyMitigation)。r.mods=その対象の修正行(増やした行は算出の内・軽減は上限の後。
-        // 報酬点による軽減=bounty マーカー行も上限の後=対象行クリックで宣言済みの値)。
-        // ウェット無効の対象は算出全体が 0
-        const totals = r.wetNullified
-            ? { final: 0, stage: 0, capped: false }
-            : damageRollTotals(f, {
-                bonusRows: r.bonusRows,
-                permanentMitigation: r.autoMitigation,
-                targetMods: r.mods,
-                applyMitigation: v.manual,
-            });
-        const option = r.takenOptions.find(o => o.value === v.taken) ?? null;
-        const { final, stage, applyCategory: rowCategory } = applyTakenOption({ applyCategory: r.applyCategory, final: totals.final, stage: totals.stage }, option);
-        const capped = totals.capped;
+        const { final, stage, applyCategory: rowCategory, capped, option, asCondition } = resolveRow(r, v);
         // 説得(精神攻撃のスタン宣言)は、チャートの効果タグ(戦闘不能)を付けず BS のみ付与する。
         // 別系統として適用する場合は説得の意味論が対応しないため付けない(元系統=精神の通常適用時のみ)
         // 報酬点による軽減(bounty マーカー行)は適用済み表示で「報酬点 −N」に分離する(正の数で記録)
@@ -1568,10 +1589,10 @@ async function openMitigationDialog(message, applyCategory = null) {
         const input = {
             name: r.name,
             applyCategory: rowCategory,
-            ...(option ? { takenOption: option.label } : {}),
+            ...(option && !option.asCondition ? { takenOption: option.label } : {}),
             ...(option?.mode === "tag" ? { tagReplace: option.replace } : {}),
             ...(r.redirectTo ? { redirectTo: r.redirectTo } : {}),
-            ...(r.asCondition ? { asCondition: r.asCondition } : {}),
+            ...(asCondition ? { asCondition } : {}),
             vehicleRoute: r.vehicleRoute ?? null,
             coveringFor: r.coveringFor ?? null,
             autoMitigation: r.autoMitigation,
@@ -1628,13 +1649,13 @@ async function applyNormalRowEffect(message, f, srcIndex, actor, confirmed) {
     if (confirmed.asCondition) {
         const application = `${message.id}:${srcIndex}`;
         const data = asConditionEffectData(confirmed.asCondition, confirmed.final, { granterUuid: f.attackerUuid ?? null });
-        const label = asConditionLabel(confirmed.asCondition, confirmed.final);
-        if (!data) return { ...confirmed, applyText: `ダメージ 0（［${label}］を与えない）` };
+        const text = asConditionText(confirmed.asCondition, confirmed.final);
+        if (!data) return { ...confirmed, applyText: `ダメージ 0（${text}を与えない）` };
         if (!actor.effects.some(e => e.flags?.[SYSTEM_ID]?.damageApplication === application)) {
             data.flags[SYSTEM_ID].damageApplication = application;
             await actor.createEmbeddedDocuments("ActiveEffect", [data]);
         }
-        return { ...confirmed, applyText: `ダメージの代わりに［${label}］を与えた（${confirmed.asCondition.by}）` };
+        return { ...confirmed, applyText: `ダメージの代わりに${text}を与えた（${confirmed.asCondition.by}）` };
     }
     const tagMods = chosenTagMods(f.tagMods, confirmed.tagReplace ? { replace: confirmed.tagReplace } : null);
     const applyText = await applyDamageToTarget(actor, confirmed.applyCategory, confirmed.final, confirmed.stage, {
@@ -1706,6 +1727,7 @@ export async function applyDamagePatch(message, patch) {
 function damageHandlingNotes(f) {
     const out = [];
     if (f.finalOverride) out.push(`ダメージを${f.finalOverride.value}に変更（${f.finalOverride.by}）`);
+    if (f.damageTypeChange) out.push(`ダメージ種別を${f.damageType}に変更（${f.damageTypeChange.by}）`);
     if (f.applyAs) out.push(`${CATEGORY_LABELS[f.applyAs.category] ?? f.applyAs.category}ダメージチャートで適用（${f.applyAs.by}）`);
     if (f.noReduction) out.push(`このダメージは軽減、減少できない（${f.noReduction.by}）`);
     else if (f.noReductionSkill) out.push(`このダメージには［ダメージ軽減技能］を使用できない（${f.noReductionSkill.by}）`);

@@ -10,9 +10,9 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import { forcedDeletion } from "./forced-deletion.mjs";
 import { getSessionState } from "../session/session-state.mjs";
-import { TNX_DURATIONS } from "../rules/time-boundary.mjs";
+import { TNX_DURATIONS, RECOVERY_NOTES } from "../rules/time-boundary.mjs";
 import { CONDITION_KINDS, CONDITION_GROUP_LABELS, getConditionKinds } from "../rules/conditions.mjs";
-import { parseEffectTargetKey, AE_FLAG_PARAMS, isOneTimeChange } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, AE_FLAG_PARAMS, isOneTimeChange, blockedSkillKeys } from "../data/item/helpers.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { enhanceComboboxes } from "../ui/combobox.mjs";
 import { OUTFIT_CATEGORIES, OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
@@ -231,8 +231,9 @@ export function registerEffectConfigInjection() {
                 "system.characterDefence.S", "system.characterDefence.P", "system.characterDefence.I",
                 "system.fleshGuard",
                 "system.guard.parry",
-                // 攻撃を受けるときの自分の制御値への修正(護部)
-                "system.controlAgainst.physical", "system.controlAgainst.mental", "system.controlAgainst.social",
+                // 判定の対象になったときの自分の制御値への修正(護部・〈継承式〉)
+                "system.controlAgainst.all", "system.controlAgainst.physical", "system.controlAgainst.mental", "system.controlAgainst.social",
+                "system.controlAgainst.identityDetect",
                 // プレアクトで獲得する報酬点への修正
                 "system.bounty.preact",
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.magnitudeField && d.fixedMagnitude === undefined)
@@ -269,7 +270,10 @@ export function registerEffectConfigInjection() {
                 ...["physical", "mental", "social"].flatMap(c => [`damage.dealtApplyAs.${c}`,
                     `damage.takenAsOption.${c}`, `damage.takenChartShiftOption.${c}`]),
                 "damage.dealtFinal", "damage.dealtNoReductionSkill", "damage.dealtNoReduction", "damage.dealtControlFail",
+                // 使う［ダメージ軽減技能］が無効にされない・その種別のダメージに、別の種別(値)の防御力を使える
+                "damage.keepReductionSkill", ...["S", "P", "I", "X"].map(t => `damage.takenType.${t}`),
                 ...bsKinds.map(k => `damage.dealtAsCondition.${k}`),
+                ...condKinds.map(k => `damage.dealtAsConditionOption.${k}`),
                 "damage.dealtAsItem",
                 // ほかの技能の効果に連動して付ける(一覧 B-13・rules/linked-grants.mjs)
                 ...bsKinds.flatMap(k => [`system.grant.with.${k}`, `system.grant.with.${k}.onDamage`]),
@@ -624,9 +628,10 @@ export function registerEffectConfigInjection() {
             if (onActor) {
                 const ordered = orderSkills((app.document.parent.items?.contents ?? [])
                     .filter(i => (i.type === "generalSkill" || i.type === "styleSkill") && i.system?.identificationKey));
-                const current = Array.isArray(flagsNow.blockedSkills) ? flagsNow.blockedSkills : [];
+                // 絞り込み(〈成駒〉＝style.kugutsu)で指定した分も、残せるように並べる
+                const current = blockedSkillKeys(flagsNow.blockedSkills);
                 const options = ordered.map(i => ({ value: i.system.identificationKey, label: itemDisplayName(i) }));
-                for (const key of current) if (!options.some(o => o.value === key)) options.push({ value: key, label: `未所持: ${key}` });
+                for (const key of current) if (!options.some(o => o.value === key)) options.push({ value: key, label: `${key.includes(".") ? "絞り込み" : "未所持"}: ${key}` });
                 const g = document.createElement("div");
                 g.classList.add("form-group", "tnx-use-block-field", "tnx-blocked-skills-field");
                 g.innerHTML = `<label>使用不可の技能</label><div class="form-fields"></div>`;
@@ -657,11 +662,12 @@ export function registerEffectConfigInjection() {
                 pw.querySelector("input").value = flagsNow.unpreparableWhen ?? "";
                 blockGroups.push(pw);
                 // この効果を持つ間、効果を受けないアイテム(ディスポーザル「N.I.K.鑑札の効果を受けられない」＝nik_license・
-                // 〈血脈③：妖精の一族（魔性）〉「サイバーウェアの効果を受けることができなくなる」＝cat.cyberware)
+                // 〈血脈③：妖精の一族（魔性）〉「サイバーウェアの効果を受けることができなくなる」＝cat.cyberware。
+                // 〈血脈Ⅱ③：妖精の一族〉で選んだものは受ける＝!id.<選んだアイテム>)
                 const ig = document.createElement("div");
                 ig.classList.add("form-group", "tnx-use-block-field", "tnx-ignored-item-effects-field");
                 ig.innerHTML = `<label>この効果を持つ間、効果を受けないアイテム</label><div class="form-fields">
-                    <input type="text" name="flags.${SYSTEM_ID}.ignoredItemEffects" placeholder="識別キー（末尾 * で始まりが同じもの）か、cat.分類・part.部位。「,」で区切る。[条件] も付けられる。例: nik_license, cat.cyberware"></div>`;
+                    <input type="text" name="flags.${SYSTEM_ID}.ignoredItemEffects" placeholder="識別キー（末尾 * で始まりが同じもの）か、cat.分類・part.部位。「,」で区切る。[条件] も付けられる。! を付けると受ける。例: nik_license, cat.cyberware"></div>`;
                 ig.querySelector("input").value = flagsNow.ignoredItemEffects ?? "";
                 blockGroups.push(ig);
                 // 制御判定に自動成功したとき(controlCheck.autoSuccess.*)、そのたびに自分が受ける BS(ブラックシープ＝衰弱)
@@ -671,11 +677,12 @@ export function registerEffectConfigInjection() {
                     <input type="text" name="flags.${SYSTEM_ID}.autoSuccessStatus" placeholder="BS の種別 例: weakness（衰弱）"></div>`;
                 as.querySelector("input").value = flagsNow.autoSuccessStatus ?? "";
                 blockGroups.push(as);
-                // この効果を持つ間、ほかの技能を使えなくする(カストラート＝〈電脳〉。上の条件を書けば、当てはまる間だけ)
+                // この効果を持つ間、ほかの技能を使えなくする(カストラート＝〈電脳〉・2MP＝［ダメージ軽減技能］。上の条件を書けば、
+                // 当てはまる間だけ)。照合は rules/skill-use-blocks.mjs
                 const b = document.createElement("div");
                 b.classList.add("form-group", "tnx-use-block-field", "tnx-item-blocked-skills-field");
                 b.innerHTML = `<label>この効果を持つ間、使えなくする技能（上の条件を書けば、当てはまる間だけ）</label><div class="form-fields">
-                    <input type="text" name="flags.${SYSTEM_ID}.blockedSkills" placeholder="技能の識別キー（「,」で区切る。末尾 * で始まりが同じもの）例: cybertech"></div>`;
+                    <input type="text" name="flags.${SYSTEM_ID}.blockedSkills" placeholder="識別キー（末尾 * で始まりが同じもの）か、絞り込み（; で全部に合うもの・! で除く）。「,」で区切る。例: cybertech, style.kugutsu, unique.damageReduction"></div>`;
                 const nowBlocked = flagsNow.blockedSkills;
                 b.querySelector("input").value = Array.isArray(nowBlocked) ? nowBlocked.join(",") : (nowBlocked ?? "");
                 blockGroups.push(b);
@@ -866,9 +873,11 @@ export function registerEffectConfigInjection() {
                         bind: (el) => el.addEventListener("change", (e) => setK(kind, "abilityChoiceWhen", e.currentTarget.value.trim())) });
                 }
                 if (def.group === "bs") {
-                    // 付けたダメージのカードの負傷を治療するまで回復しない(凶刃)
-                    fields.push({ label: "与えたダメージを治療するまで回復しない", html: `<input type="checkbox" ${v.durationNote === "治療まで" ? "checked" : ""}>`,
-                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "durationNote", e.currentTarget.checked ? "治療まで" : "")) });
+                    // 付けたダメージのカードの負傷を治療するまで回復しない(凶刃)・この効果が終わるまで回復しない(〈侵蝕暴走〉)
+                    const notes = Object.entries(RECOVERY_NOTES).map(([value, label]) =>
+                        `<option value="${value}" ${(v.durationNote ?? "") === value ? "selected" : ""}>${label}</option>`).join("");
+                    fields.push({ label: "回復", html: `<select>${notes}</select>`,
+                        bind: (el) => el.addEventListener("change", (e) => setK(kind, "durationNote", e.currentTarget.value)) });
                 }
                 if (def.targetField) {
                     fields.push({ label: "対象(UUID)", html: `<input type="text" value="${v.targetUuid ?? ""}" placeholder="Actor UUID">`,

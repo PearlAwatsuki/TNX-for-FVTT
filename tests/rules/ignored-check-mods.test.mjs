@@ -80,6 +80,13 @@ describe("達成値の修正の内訳", () => {
         expect(rowOf(info, "声援")).toMatchObject({ value: 0, note: "「ウルトラリラックス」により受けない" });
         expect(rowOf(info, "威嚇")).toMatchObject({ value: 0, note: "「ウルトラリラックス」により受けない" });
     });
+    it("〈岩の拳〉: スタイル技能によるマイナスの修正だけを受けない。プラスの修正と、アウトフィットのマイナスは残る", () => {
+        const info = run([effect("s", "岩の拳", [["system.ignore.check.styleSkillMinus", ""]])]);
+        expect(rowOf(info, "威嚇")).toMatchObject({ value: 0, note: "「岩の拳」により受けない" });
+        expect(rowOf(info, "声援").value).toBe(2);
+        expect(rowOf(info, "重い鎧").value).toBe(-1);
+        expect(info.total).toBe(1);
+    });
     it("〈悪辣〉: バッドステータスによる修正だけを受けない。使えなくする効果(捕縛)と、ダメージによる修正(眼部損傷)は残る", () => {
         const state = (kind, more = {}) => ({ id: kind, name: kind, active: true, disabled: false, statuses: new Set([kind]), changes: [], flags: { [SYS]: { conditionKind: kind, ...more } } });
         const states = [state("doped-minor"), state("phys-14"), state("capture", { targetWeapon: "w" }), state("interference", { magnitude: 5 })];

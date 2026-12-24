@@ -1,9 +1,10 @@
-import { QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, ACTION_QUALIFICATION_LABELS, reactionQualifications,
-    vehicleSwitchableActions } from "../rules/action-qualifications.mjs";
+import { QUALIFICATION_LABELS, ACTION_QUALIFICATION_GROUPS, reactionQualifications, vehicleSwitchableActions,
+    VEHICLE_ACTION_LABELS } from "../rules/action-qualifications.mjs";
 import { isValueEntry, syncViewModeCheckboxes } from "../ui/sheet-input-state.mjs";
 import { bindListDragDrop } from "../ui/list-drag-drop.mjs";
 import { bindOnceProcessEditor, prepareOnceProcessContext } from "../ui/once-process-editor.mjs";
 import { restoreEnchantmentEditValues } from "../rules/enchantment-attributes.mjs";
+import { copyItemSystem } from "./sheet-system.mjs";
 import { captureScrollTop, restoreScrollTop } from "../ui/scroll-preserve.mjs";
 import { EffectsSheetMixin } from "../ui/effects-sheet-mixin.mjs";
 import { TnxUsageSheet, USAGE_TYPES } from "../app/tnx-usage-sheet.mjs";
@@ -140,7 +141,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
     /** @override */
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
-        const system = foundry.utils.deepClone(this.item.system);
+        const system = copyItemSystem(this.item.system);
 
         context.item = this.item;
         context.system = system;
@@ -192,7 +193,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             const vehicleMarked = system.vehicleActions ?? [];
             context.vehicleActionChoices = this.item.type !== "generalSkill" ? []
                 : vehicleSwitchableActions(system).map(key => ({ key, checked: vehicleMarked.includes(key),
-                    label: { move: "移動", escape: "離脱" }[key] ?? ACTION_QUALIFICATION_LABELS[key] }));
+                    label: VEHICLE_ACTION_LABELS[key] }));
 
             // 行動(templates/item/parts/skill-actions.hbs)の攻撃方法と、判定(skill-check-effects.hbs)のダメージ
             context.attackMethods = SKILL_ATTACK_METHODS;

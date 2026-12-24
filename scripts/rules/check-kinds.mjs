@@ -67,15 +67,15 @@ export function controlTargetForKind(kind, targetRefs, actorUuid) {
 }
 
 /**
- * 正体を看破する判定の目標値。対象の制御値に、対象の効果の system.controlAgainst.identityDetect を足す
- * (〈人化〉ほかスタイル偽装技能＝＋［レベル×4］、ミメティック・書き割り・ホロホーム＝＋2)。
+ * 判定の目標値になる対象の制御値。対象の効果の system.controlAgainst.all(〈継承式〉)と、正体を看破する判定では
+ * system.controlAgainst.identityDetect(〈人化〉ほかスタイル偽装技能＝＋［レベル×4］、ミメティック・書き割り・ホロホーム＝＋2)を足す。
  * 上書き・ダウングレード・アップグレードの行は、足した後の値に効く(スタンフォード＝目標値はこのアウトフィットの隠匿値)。
  * 最低0。
  * @param {number} control 対象の制御値
  * @param {Array<{value:number, finalRule?:object}>} rows gatherControlAgainstSources(…, { settle: false }) の行
  * @returns {number}
  */
-export function identityDetectTargetValue(control, rows) {
+export function adjustedControlValue(control, rows) {
     const list = rows ?? [];
     const sum = list.reduce((s, r) => s + (r.finalRule ? 0 : (Number(r.value) || 0)), 0);
     const rules = list.filter(r => r.finalRule).map(r => r.finalRule);

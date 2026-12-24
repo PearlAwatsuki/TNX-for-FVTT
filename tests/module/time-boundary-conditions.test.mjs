@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { TNX_BOUNDARIES, planConditionRecovery, actionRecoveryPrompt, planActEndDamageCleanup,
          buildIncapableEffectData, planSceneDeadlineExpiry, appearanceBlockOf,
-         collectLostCharacters, planPoisonTicks, planSceneDeferredFiring, planTreatedDamageExpiry, durationExpiresAt } from "../../scripts/rules/time-boundary.mjs";
+         collectLostCharacters, planPoisonTicks, planSceneDeferredFiring, planTreatedDamageExpiry, durationExpiresAt,
+         planEffectExpiry, planActionRecovery, recoveryHold } from "../../scripts/rules/time-boundary.mjs";
 
 const SCOPE = "tokyo-nova-axleration";
 
@@ -370,6 +371,38 @@ describe("〈凶刃〉の衰弱: 付けたダメージのカードの負傷を�
     it("負傷が治療されて消えていれば回復する", () => {
         const e = [fromDamage("a", "MSG1"), damageWound("w", "MSG2:0")];
         expect(plan(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).toContain("a");
+    });
+});
+
+describe("この効果が終わるまで回復しない状態(〈侵蝕暴走〉「効果中は［BS：恐慌］は回復できない」・〈クローズブレイン〉・ブラックプレート)", () => {
+    const untilEnd = (id, kind, duration = "scene") => ({ id, name: `${kind}の効果`, statuses: [kind],
+        flags: { [SCOPE]: { conditionKind: kind, tnxDuration: duration, conditions: { [kind]: { durationNote: "効果の終了まで" } } } } });
+    it("自分のメインプロセスの直前にも、クリンナップにも、カット進行の終わりにも回復しない", () => {
+        const e = [untilEnd("a", "panic"), untilEnd("b", "interference"), bs("c", "panic")];
+        expect(plan(e, TNX_BOUNDARIES.mainProcessStart, { isMainActor: true }).removeIds).toEqual(["c"]);
+        expect(plan(e, TNX_BOUNDARIES.cleanup).removeIds).toEqual([]);
+        expect(plan(e, TNX_BOUNDARIES.cutProgressionEnd).removeIds).toEqual(["c"]);
+    });
+    it("効果の続く長さが終わると消える(シーン終了まで＝退場)", () => {
+        expect(planEffectExpiry([untilEnd("a", "panic")], TNX_BOUNDARIES.exit)).toEqual(["a"]);
+    });
+    it("続く長さを決めていなければ、シーンが変わっても残り、アクトの終わりに消える(ブラックプレート「スタイル技能で解除できるまで回復できない」)", () => {
+        const e = [untilEnd("a", "pressure", "")];
+        expect(plan(e, TNX_BOUNDARIES.exit).removeIds).toEqual([]);
+        expect(plan(e, TNX_BOUNDARIES.actEnd).removeIds).toEqual(["a"]);
+    });
+    it("アクションを支払っても回復しない。ほかの同じ状態だけが回復する", () => {
+        const e = [untilEnd("a", "pressure"), bs("b", "pressure"), bs("c", "capture")];
+        expect(planActionRecovery(e, "pressure")).toEqual({ removeIds: ["b"], held: [{ name: "pressureの効果", reason: "この効果が終わるまで回復しない" }] });
+    });
+    it("「治療するまで回復しない」状態も、元の負傷が残っている間は、アクションを支払っても回復しない", () => {
+        const gated = { ...untilTreated("a", "pressure", "w1"), name: "襲撃" };
+        expect(planActionRecovery([wound("w1", "soc-16"), gated], "pressure")).toEqual({ removeIds: [], held: [{ name: "襲撃", reason: "元のダメージを治療するまで回復しない" }] });
+        expect(planActionRecovery([gated], "pressure")).toEqual({ removeIds: ["a"], held: [] });
+    });
+    it("ふつうの状態は、止める理由が無い", () => {
+        const e = bs("a", "panic");
+        expect(recoveryHold(e, [e])).toBe("");
     });
 });
 

@@ -557,8 +557,9 @@ export async function prepareUsageEffectPayload(actor, parentItem, usage, { targ
  * 旧カード互換: データ持ちエントリが無いペイロード(旧・自分のみカード)は何も出さない。
  * 旧 applied/hitApplied 等の適用済みフラグは読まない(カードは状態を主張しない)。
  * @param {ChatMessage} message
- * 対象の行が無いカード(hasTargetRows=false)は、押した時点で押した人がターゲットしているキャラクターへ適用する。
- * @returns {{entries:Array, refs:Array<{uuid:string,name:string}>, mode:"fixed"|"local"|"persist", hasTargetRows:boolean, sourceActorUuid:?string}|null}
+ * 対象の行が無いカードと、行にチェックの付いた人がいないカードは、押した時点で押した人がターゲットしているキャラクターへ適用する。
+ * @returns {{entries:Array, refs:Array<{uuid:string,name:string}>, mode:"fixed"|"local"|"persist", rowUuids:string[], sourceActorUuid:?string}|null}
+ *   rowUuids=対象の行にいる人(チェックを外した人も入る)
  *   null=このカードには効果セクションを出さない
  */
 function usageEffectTrayContext(message) {
@@ -571,8 +572,8 @@ function usageEffectTrayContext(message) {
     // 対象行: 判定・宣言の対象(ペイロード)。チェックは対象の included に保存する
     let refs = (payload.targets ?? []).map((t, index) => ({ ...t, index, checked: targetIncludedOf(t, { opposed: false }) }));
     let mode = "persist";
-    // 対象の行があるか。無いカードは、押した時点で押した人がターゲットしているキャラクターへ適用する
-    let hasTargetRows = refs.length > 0;
+    // 対象の行にいる人(チェックの有無によらない)。行にチェックの付いた人がいなければ、押した時点で押した人がターゲットしているキャラクターへ適用する
+    let rowUuids = refs.map(t => t.uuid);
     const attackF = message.getFlag(SYSTEM_ID, "attackCheck");
     const damageF = message.getFlag(SYSTEM_ID, "damageRoll");
     if (attackF) {
@@ -583,20 +584,20 @@ function usageEffectTrayContext(message) {
         if (attackF.targets?.length) {
             refs = includedEffectTargetRefs(attackF.targets, { opposed: true });
             mode = "fixed";
-            hasTargetRows = true;
+            rowUuids = attackF.targets.flatMap(t => [t.uuid, t.coveredBy?.uuid]).filter(Boolean);
         } else if (cardMode === "attack") {
             refs = [];
-            hasTargetRows = false;
+            rowUuids = [];
         }
     } else if (damageF?.targets?.length) {
         refs = damageF.targets.map(t => ({ ...t, checked: true }));
         mode = "local";
-        hasTargetRows = true;
+        rowUuids = refs.map(t => t.uuid);
     }
     // 付ける条件(flags.grantConditions)を攻撃の記録で見て、合わない効果は出さない・付けない(〈雷電〉＝“生身”の攻撃だけ)
     const record = damageF ?? attackF;
     if (record) {
-        const context = attackContextOf(record);
+        const context = attackContextOf(record, damageF?.overrideRows ?? message.getFlag(SYSTEM_ID, "checkResult")?.result?.overrideRows);
         entries = entries.filter(e => e?.process ? processConditionMet(e.process, context) : grantConditionsMet(e?.data, context));
     }
     entries = entries.filter(isTrayEntry);
@@ -621,7 +622,7 @@ function usageEffectTrayContext(message) {
         }),
         allGated,
         anyGated,
-        hasTargetRows,
+        rowUuids,
         sourceActorUuid: payload.sourceActorUuid ?? null,
         record: record ?? null,
     };
@@ -741,7 +742,7 @@ async function applyUsageEffectsFromTray(message, block) {
     if (!ctx) return;
     const targetEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self !== true);
     const selfEntries = ctx.entries.filter(e => e?.data && !isEnchantment(e.data) && e.self === true);
-    const picked = checkedTrayRefs(ctx, block, { needed: targetEntries.length > 0 });
+    const picked = checkedTrayRefs(ctx, block, { needed: targetEntries.length > 0, optional: selfEntries.length > 0 });
     if (!picked) return;
     // 技能の「ウェットの対象には効果がない」: ウェットの対象へはその技能の効果を付与しない
     const dryChecked = picked.filter(r => !r.wet);
@@ -768,27 +769,32 @@ async function applyUsageEffectsFromTray(message, block) {
 
 /**
  * 押した時点の適用先(チェックの付いた対象の行)。攻撃・対決判定のカードは対象の行のチェック(カードに保存済み)、
- * それ以外はこの欄のチェックを読む。対象の行が無いカードは、押した人がターゲットしているキャラクター。
+ * それ以外はこの欄のチェックを読む。チェックの付いた人がいないとき(対象の行が無いカードを含む)は、押した人がターゲットしている
+ * キャラクター。対象の行にいる人は、チェックを外した人なので入れない(〈ロックオン〉＝判定の対象は敵で、効果を付けるのは相棒)。
  * ウェット無効(noEffectVsWet)の行はチェック不能だが、押下時点の状態でも外す(二重ガード)。
  * @param {object} ctx {@link usageEffectTrayContext}
  * @param {HTMLElement} block
- * @param {{needed:boolean}} options needed=対象に働く行がある(ターゲットもいなければ知らせてやめる)
+ * @param {{needed:boolean, optional?:boolean}} options needed=対象に働く行がある(適用先がいなければ知らせてやめる)・
+ *   optional=適用先がいなくても続ける(自分に付ける効果もあるとき)
  * @returns {?Array<{uuid:string, name:string, wet:boolean}>} やめるなら null
  */
-function checkedTrayRefs(ctx, block, { needed }) {
-    let refs = ctx.refs;
-    let uuids = null;
-    if (!ctx.hasTargetRows && needed) {
-        refs = currentTargetActors().map(a => {
+function checkedTrayRefs(ctx, block, { needed, optional = false }) {
+    const checked = ctx.mode === "fixed" ? null
+        : new Set([...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => cb.dataset.uuid));
+    let refs = ctx.refs.filter(r => r.wetBlocked || !checked || checked.has(r.uuid));
+    if (needed && !refs.length) {
+        refs = currentTargetActors().filter(a => !ctx.rowUuids.includes(a.uuid)).map(a => {
             const wet = ctx.anyGated && isWetTargetRef(a.uuid);
             return { uuid: a.uuid, name: a.name, ...(wet ? { wet: true } : {}), ...(wet && ctx.allGated ? { wetBlocked: true } : {}) };
         });
-        if (!refs.length) { ui.notifications.warn("ターゲットしているキャラクターがいません。"); return null; }
-    } else if (ctx.mode !== "fixed") {
-        uuids = [...block.querySelectorAll(".tnx-effect-target-row input:checked")].map(cb => cb.dataset.uuid);
+        if (!refs.length && !optional) {
+            ui.notifications.warn(ctx.rowUuids.length
+                ? "チェックの付いた対象がいません。対象の行にいないキャラクターに適用するときは、そのキャラクターをターゲットして押してください。"
+                : "ターゲットしているキャラクターがいません。");
+            return null;
+        }
     }
-    return refs.filter(r => !r.wetBlocked && (!uuids || uuids.includes(r.uuid)))
-        .map(r => ({ uuid: r.uuid, name: r.name, wet: r.wet === true }));
+    return refs.filter(r => !r.wetBlocked).map(r => ({ uuid: r.uuid, name: r.name, wet: r.wet === true }));
 }
 
 /** 1回だけ行う処理を行い、行ったことをカードに記す。すでに行っていれば、もう一度行うかを尋ねる。 */

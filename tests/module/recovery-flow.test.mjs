@@ -149,6 +149,16 @@ describe("宣言の治療", () => {
         expect(outcome.text).toContain("乙の");
     });
 
+    it("ふつうは回復しない状態には、いつまで回復しないかを添える。選ぶことはできる(ブラックプレート「スタイル技能で解除できるまで」)", async () => {
+        const kept = condition("e1", "pressure"); kept.flags[ID].conditions.pressure = { durationNote: "効果の終了まで" };
+        const me = character("使う人", { effects: [kept, condition("e2", "panic")] });
+        const wait = dialog({ picks: [{ patient: 0, effects: ["e1"], outfits: [] }] });
+        await recovery.useRecovery(item(me), usage());
+        expect(wait.content.match(/この効果が終わるまで回復しない/g)).toHaveLength(1);
+        expect(wait.content).toMatch(/重圧[^<]*（この効果が終わるまで回復しない）/);
+        expect(me.deleteEmbeddedDocuments).toHaveBeenCalledWith("ActiveEffect", ["e1"]);
+    });
+
     it("［故障］しているアウトフィットも選択に並び、選ぶと［故障］が消える", async () => {
         const tap = outfit("t", "タップ", { isMalfunction: true });
         const me = character("使う人", { items: [tap] });

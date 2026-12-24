@@ -101,8 +101,6 @@ export function planPartUnits({ slots = [], addedSources = [], outfits = [] } = 
         if (o.minorCategory === "housingAccessory") return [];
         if (o.partOptional && (o.part ?? []).every(r => typeof r?.optional !== "boolean")) return [];
         const added = Array.isArray(o.partAdded) ? o.partAdded : [];
-        const alt = String(o.partAltChoice ?? "").trim();
-        const chosenOr = alt ? added.find(r => r?.relation === "or" && String(r?.key ?? "").trim() === alt) : null;
         const refs = [];
         const push = (key, label, slots, replaces = []) => {
             const token = resolve(key, label);
@@ -115,15 +113,12 @@ export function planPartUnits({ slots = [], addedSources = [], outfits = [] } = 
                 refs.push({ token, amount: slots, choiceKey: token, alias: false, replaces, taken: [] });
             }
         };
-        if (chosenOr) push(String(chosenOr.key ?? "").trim(), "", Math.max(0, Number(chosenOr.slots) || 0));
-        else {
-            for (const row of selectedPartRows(o)) {
-                if (!row || partIsOptional(row, o.partOptional)) continue;
-                const kind = row.kind === "reference" ? row.refSubKind : row.kind;
-                if (kind !== "bodyPart") continue;
-                push(String(row.partKey ?? "").trim(), String(row.value ?? "").trim(), Math.max(0, Number(row.slots) || 0),
-                    (Array.isArray(row.replaces) ? row.replaces : []).map(k => String(k ?? "").trim()).filter(Boolean));
-            }
+        for (const row of selectedPartRows(o)) {
+            if (!row || partIsOptional(row, o.partOptional)) continue;
+            const kind = row.kind === "reference" ? row.refSubKind : row.kind;
+            if (kind !== "bodyPart") continue;
+            push(String(row.partKey ?? "").trim(), String(row.value ?? "").trim(), Math.max(0, Number(row.slots) || 0),
+                (Array.isArray(row.replaces) ? row.replaces : []).map(k => String(k ?? "").trim()).filter(Boolean));
         }
         for (const r of added.filter(r => r?.relation === "and")) push(String(r.key ?? "").trim(), "", Math.max(0, Number(r.slots) || 0));
         return refs;
@@ -235,7 +230,7 @@ export function planActorPartUnits(actor) {
             id: i.id, name: i.name, groupKey: String(sys.identificationKey ?? "").trim() || i.name,
             isPrepared: sys.isPrepared === true, minorCategory: sys.minorCategory,
             part: sys.part, partRelation: sys.partRelation, partOrChoice: sys.partOrChoice, partOptional: sys.partOptional,
-            partAdded: sys.partAdded, partAltChoice: sys.partAltChoice,
+            partAdded: sys.partAdded,
             equipChoices: sys.equipChoices ?? [],
         };
     });

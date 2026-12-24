@@ -16,7 +16,7 @@
             <div class="suit-selection">
                 {{#each TNX.SUITS as |suitData key|}}
                     <label for="suit-{{../item.id}}-{{key}}" class="suit-icon" title="{{suitData.label}}">
-                        <input type="checkbox" id="suit-{{../item.id}}-{{key}}" name="system.suits.{{key}}" {{checked (lookup ../system.suits key)}} {{#if suitData.disabled}}disabled{{/if}} {{#if (eq item.system.generalSkill.initialSkill.initialSuit key)}}disabled{{/if}}/>
+                        <input type="checkbox" id="suit-{{../item.id}}-{{key}}" name="system.suits.{{key}}" {{checked (lookup ../system.suits key)}} {{#if suitData.disabled}}disabled{{/if}}/>
                         <i class="fa-solid fa-{{key}}"></i>
                     </label>
                 {{/each}}
@@ -155,7 +155,7 @@
                         {{#if npcAcquireIsBunshin}}
                         <div class="form-group">
                             <label>召喚数</label>
-                            <input type="number" name="system.npcAcquisition.count" value="{{system.npcAcquisition.count}}" min="1" step="1">
+                            <input type="text" name="system.npcAcquisition.count" value="{{system.npcAcquisition.count}}">
                         </div>
                         {{else}}
                         <div class="form-group">
@@ -475,14 +475,6 @@
                             <div class="skill-traits-flags">
                                 <label class="outfit-flag"><input type="checkbox" name="system.allowSuitChange" {{checked system.allowSuitChange}}><span>スート変更</span></label>
                             </div>
-                            <div class="skill-switch">
-                                <label class="usage-toggle-inline skill-switch__head"><input type="checkbox" name="system.grantsInterrupt" {{checked system.grantsInterrupt}}>割り込み</label>
-                                {{#if system.grantsInterrupt}}
-                                <div class="skill-switch__body">
-                                    <label class="usage-toggle-inline"><input type="checkbox" name="system.interruptConsumesAr" {{checked system.interruptConsumesAr}}>AR消費</label>
-                                </div>
-                                {{/if}}
-                            </div>
                         </div>
                     </div>
 
@@ -690,12 +682,6 @@
                                 </div>
                             </div>
                         </div>
-                        {{#if autoAcquireItems.length}}
-                        <div class="form-group">
-                            <label>武器使用義務</label>
-                            <input type="checkbox" name="system.weaponUseMandatory" {{checked system.weaponUseMandatory}}>
-                        </div>
-                        {{/if}}
                     </div>
                 </fieldset>
 

@@ -3,9 +3,12 @@
  *
  * 効果のキー(解析は data/item/helpers.mjs の parseEffectTargetKey):
  * - 攻撃する側(ダメージのカードを出すときに読む): damage.dealtApplyAs.<系統>(黒死の書)・damage.dealtFinal(着色弾)・
- *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtNoReduction(〈覚醒者〉)・damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)
+ *   damage.dealtNoReductionSkill(ノベンバーレイン)・damage.dealtNoReduction(〈覚醒者〉)・damage.dealtAsCondition.<BS>(パルサー・煙々羅。対象ごと)・
+ *   damage.dealtAsConditionOption.<状態>(〈点穴〉・鳥物。使うかはダメージの適用で選ぶ)
  * - 受ける側(ダメージの適用で選ぶ): damage.takenAsOption.<系統>(トランプ)・damage.takenChartShiftOption.<系統>(ハピネス)。
  *   アウトフィットの宣言の用途で、持続「次に受けるダメージまで」(nextDamageTaken)の効果として自分に付ける
+ *   damage.takenType.<種別>(〈超硬質ボディ〉)は、防御力を引くときに読む
+ * - ［ダメージ軽減技能］を使う人: damage.keepReductionSkill(〈障壁〉・〈アイアンヒーロー〉)
  * 技能の欄で書くもの(ショウアップ＝カードの入れ替え)の部品もここに置く。
  */
 
@@ -97,11 +100,12 @@ export function asConditionEffectData(spec, final, { granterUuid = null } = {}) 
 export function asConditionText(spec, final = null) {
     if (!spec) return "";
     if (spec.item) return `「${spec.item.name ?? "?"}」の効果`;
-    return `［${asConditionLabel(spec, final)}］`;
+    const label = asConditionLabel(spec, final);
+    return label.startsWith("［") ? label : `［${label}］`; // 戦闘不能の表示名は、はじめから ［］ つき
 }
 
 /** BS の表示名(強度つき) */
-export function asConditionLabel(spec, final = null) {
+function asConditionLabel(spec, final = null) {
     if (!spec) return "";
     const n = spec.magnitude === DAMAGE_MAGNITUDE ? (final ?? "n") : spec.magnitude;
     const name = conditionDisplayName(spec.kind);
@@ -150,6 +154,42 @@ export function dealtTagOptions(tagMods) {
 }
 
 /**
+ * ダメージの代わりに状態を与えることを選べる効果(〈点穴〉・鳥物)を、攻撃する人の効果からこの攻撃の文脈で集める。
+ * 値は、選べるようになる最終ダメージ(書いていなければ1点)。ダメージのカードのフラグに入れる。
+ * @param {Array<object>} effects 攻撃する人の効果
+ * @param {?object} context 攻撃の文脈(attackRecordContext)
+ * @returns {Array<{kind:string, min:number, by:string}>}
+ */
+export function gatherConditionChoices(effects, context = null) {
+    return gatherDamageHandlingRows(effects, "damageAsConditionOption", context).filter(r => CONDITION_KINDS[r.kind])
+        .map(r => ({ kind: r.kind, min: Math.max(1, finiteNumber(r.value) ?? 1), by: sourceName(r) }));
+}
+
+/**
+ * 集めたもの({@link gatherConditionChoices})のうち、この最終ダメージで選べるもの。受けるダメージを変える効果と同じところで選ぶ。
+ * @param {?Array<{kind:string, min:number, by:string}>} choices
+ * @param {number} final 最終ダメージ
+ * @returns {Array<{value:string, label:string, mode:"condition", asCondition:object, by:string}>}
+ */
+export function dealtConditionOptions(choices, final) {
+    return (choices ?? []).flatMap(({ kind, min, by }, i) => (Number(final) >= min
+        ? [{ value: `as:${i}`, label: `${by}（ダメージの代わりに${conditionDisplayName(kind, { quote: true })}を与える）`, mode: "condition",
+            asCondition: { kind, magnitude: 0, by }, by }] : []));
+}
+
+/**
+ * ダメージを適用する画面の「ダメージを変える」に並べるもの。選べるかどうかは最終ダメージで決まるので、
+ * 手動の状況軽減で最終ダメージが変わるたびに作り直す。
+ * @param {object} f ダメージのカードのフラグ
+ * @param {Array<object>} effects 受ける人の効果
+ * @param {string} category このダメージの系統
+ * @param {number} final 今の最終ダメージ
+ */
+export function damageChangeOptions(f, effects, category, final) {
+    return [...dealtTagOptions(f?.tagMods), ...dealtConditionOptions(f?.conditionChoices, final), ...damageTakenOptions(effects, category, final)];
+}
+
+/**
  * 負傷の印に渡す、状態の置き換え・追加。必ず変わる分に、選んだ分(dealtTagOptions の1つ)を合わせる。
  * @param {?{replace?:Object<string,string>, add?:Object<string,string[]>}} tagMods ダメージのカードの tagMods
  * @param {?{replace:Object<string,string>}} option 選んだもの(選ばなければ null)
@@ -162,31 +202,105 @@ export function chosenTagMods(tagMods, option) {
 
 /**
  * 選んだ「受けるダメージを変える効果」を当てる。チャートをずらすときは、参照する項目(21 で頭打ち)からずらす。
- * 状態を変えるもの(dealtTagOptions)は、ダメージの値も系統も変えない。
+ * 状態を変えるもの(dealtTagOptions)と、代わりに状態を与えるもの(dealtConditionOptions)は、ダメージの値も系統も変えない。
  * @param {{applyCategory:string, final:number, stage:number}} current
  * @param {?{mode:string, to?:string, delta?:number}} option
  */
 export function applyTakenOption(current, option) {
-    if (!option || option.mode === "tag") return { ...current };
+    if (!option || option.mode === "tag" || option.mode === "condition") return { ...current };
     if (option.mode === "category") return { ...current, applyCategory: option.to };
     const final = Math.min(21, Math.max(0, Math.min(21, current.stage) + (option.delta ?? 0)));
     return { ...current, final, stage: final };
 }
 
 /**
+ * 使う［ダメージ軽減技能］が、スタイル技能やアウトフィットの効果で無効にされないか(〈障壁〉の式の上書き・〈アイアンヒーロー〉の効果)。
+ * @param {Array<object>} effects 使う人の効果と、この使用の上書き(checkEffectBuffs)
+ * @param {?object} context このダメージの文脈(attackRecordContext)
+ * @returns {boolean}
+ */
+export const keepsReductionSkill = (effects, context = null) => gatherDamageHandlingRows(effects, "damageKeepReductionSkill", context).length > 0;
+
+/**
+ * その種別のダメージを受けるときに、代わりに使える防御力の種別(〈超硬質ボディ〉「Xではなく Pとして防御力を使用できる」)。
+ * @param {Array<object>} effects 受ける人の効果
+ * @param {string} damageType ダメージの種別
+ * @param {?object} context 受ける側の文脈(攻撃した人・攻撃の武器)
+ * @returns {string[]}
+ */
+export function takenDamageTypes(effects, damageType, context = null) {
+    return gatherDamageHandlingRows(effects, "damageTakenType", context).filter(r => r.damageType === damageType)
+        .map(r => String(r.value ?? "").trim()).filter(type => ["S", "P", "I"].includes(type));
+}
+
+/**
  * ダメージのカードから、［ダメージ軽減技能］を使えない理由。使えるなら null。
  * @param {{noReductionSkill?:{by:string}, noReduction?:{by:string}}} f ダメージのカードのフラグ
  * @param {Array<{name?:string, system?:object}>} skills 使おうとした技能
+ * @param {{keep?:boolean}} [options] keep=無効にされない({@link keepsReductionSkill})
  * @returns {?string}
  */
-export function reductionSkillBlockReason(f, skills) {
+export function reductionSkillBlockReason(f, skills, { keep = false } = {}) {
     const by = f?.noReduction?.by ?? f?.noReductionSkill?.by;
-    if (!by) return null;
+    if (!by || keep) return null;
     const reduction = (skills ?? []).filter(s => s?.system?.unique === "damageReduction");
     if (!reduction.length) return null;
     return f.noReduction
         ? `「${by}」のダメージは軽減、減少できません。〈${reduction.map(s => s.name).join("〉〈")}〉は使用できません。`
         : `「${by}」による攻撃のダメージには［ダメージ軽減技能］を使用できません。〈${reduction.map(s => s.name).join("〉〈")}〉は使用できません。`;
+}
+
+/** ダメージのカードから使った技能も決められる、カード全体の扱い(damageRollHandling の結果の名前) */
+const LATE_HANDLING = Object.freeze(["applyAs", "finalOverride", "noReductionSkill", "noReduction", "controlFail"]);
+/**
+ * ダメージのカードから使った技能が決める、カード全体の扱いの書き込み(〈戦女神Ⅱ〉［ダメージ軽減技能］で軽減できない・
+ * 〈腐敗の指先〉ダメージ種別を変える)。checkMessageId は、再判定で成立しなくなったときに、その判定が書いた分だけを戻すための印。
+ * 攻撃や、先に使った技能がすでに決めている扱いは変えない。
+ * @param {object} f ダメージのカードのフラグ
+ * @param {{handling?:object, damageType?:string, by?:string}} use handling=damageRollHandling の結果・damageType=変えた後の種別
+ *   (変えなければ空)・by=種別を変えた技能の名前
+ * @param {?string} [checkMessageId]
+ * @returns {object} damageRoll へ書く分。変えるものが無ければ空
+ */
+export function lateHandlingPatch(f, { handling = {}, damageType = "", by = "" } = {}, checkMessageId = null) {
+    const patch = {};
+    const mine = mark => !!checkMessageId && mark?.checkMessageId === checkMessageId;
+    for (const key of LATE_HANDLING) {
+        if (handling[key]) { if (!f?.[key]) patch[key] = { ...handling[key], checkMessageId }; }
+        else if (mine(f?.[key])) patch[key] = null;
+    }
+    const change = f?.damageTypeChange;
+    if (damageType) {
+        if (damageType !== f?.damageType) Object.assign(patch, { damageType, damageTypeChange: { by, from: change?.from ?? f?.damageType ?? "", checkMessageId } });
+    } else if (mine(change)) Object.assign(patch, { damageType: change.from, damageTypeChange: null });
+    return patch;
+}
+
+/**
+ * カバーの判定に組み合わせた［ダメージ軽減技能］の軽減(reductionSkill の印の行)を、カード全体の扱いに合わせて外す・戻す。
+ * 外した行は対象の行に控え、その扱いを決めた判定が再判定で成立しなくなったら戻す。
+ * @param {Array<object>} targets ダメージのカードの対象の行(書き換える)
+ * @param {object} f ダメージのカードのフラグ(書き込む前)
+ * @param {object} late これから書き込む扱い({@link lateHandlingPatch})
+ * @returns {boolean} 変えたか
+ */
+export function syncCoverReduction(targets, f, late) {
+    const now = { ...f, ...late };
+    const blocked = !!(now.noReductionSkill || now.noReduction);
+    let changed = false;
+    for (const t of targets) {
+        const move = blocked ? (t.mods ?? []).filter(m => m.reductionSkill) : t.withheldMods ?? [];
+        if (!t.coveringFor || !move.length) continue;
+        if (blocked) {
+            t.mods = t.mods.filter(m => !m.reductionSkill);
+            t.withheldMods = [...(t.withheldMods ?? []), ...move];
+        } else {
+            t.mods = [...move, ...(t.mods ?? [])];
+            delete t.withheldMods;
+        }
+        changed = true;
+    }
+    return changed;
 }
 
 /** ダメージの修正の行が、判定のファンブル(@check.fumble)を読むか(〈ラッキーストライク〉＝ファンブルでも修正を積む) */

@@ -89,6 +89,11 @@ describe("付ける効果の行を作る", () => {
         expect(entry.name).toBe("［BS：衰弱］（メイクバディ）");
         expect(entry.data.flags[SYS].conditions).toBeUndefined();
     });
+    it("使って自分に付けた効果が元のときは、持っている人でなく効果の名前を出す(呪言爆導符)", () => {
+        const entry = linkedConditionEntry({ scope: "grantWith", kind: "fear", value: "0", onDamage: true, name: "呪言爆導符", bearer: { name: "使った人", documentName: "Actor" } });
+        expect(entry.name).toBe("［BS：萎縮］（呪言爆導符）");
+        expect(entry.data.flags[SYS].linkedFrom).toBe("呪言爆導符");
+    });
     it("知らない BS は作らない", () => {
         expect(linkedConditionEntry({ scope: "grantWith", kind: "nope", value: "1", name: "x", bearer: null })).toBeNull();
     });

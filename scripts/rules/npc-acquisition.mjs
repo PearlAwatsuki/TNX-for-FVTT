@@ -5,6 +5,8 @@
  */
 
 import { checkContextConditionsMet, parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { resolveUsesMax } from "../data/item/uses.mjs";
+import { evaluateFormulaSync, buildFormulaData } from "./tnx-formula.mjs";
 
 /** 技能が持つ NPC取得の取得類型(エキストラはアウトフィットが持つため技能には無い) */
 export const SKILL_ACQUIRE_MODES = Object.freeze(["troop", "enigma", "bunshin"]);
@@ -26,6 +28,27 @@ export function npcAcquireProviders(skills) {
  */
 export function isExtraOutfit(item) {
     return item?.type === "general" && item.system?.minorCategory === "extra";
+}
+
+/**
+ * 分身を作るトループ取得技能の召喚数(`npcAcquisition.count`)の実効値。使用回数の最大値と同じく**数値も式も受ける**
+ * (〈分身〉「［レベル］体の“分身”を取得し」＝ `@skill.clone.level`)。式は技能の持ち主の値で計算する。
+ * 計算できないもの・1より小さいものは1体。
+ * @param {{actor?: object, system?: object}} skill トループ取得技能
+ * @returns {number}
+ */
+export function acquireCountOf(skill) {
+    const evaluate = formula => evaluateFormulaSync(formula, buildFormulaData(skill.actor ?? null, null, skill));
+    return Math.max(1, resolveUsesMax(skill.system?.npcAcquisition?.count, evaluate));
+}
+
+/**
+ * 召喚数の NumberField → StringField 移行(式を受けるようにしたため)。source を破壊的に書き換える。
+ * @param {object} source DataModel の生ソース
+ */
+export function migrateAcquireCount(source) {
+    const own = source?.npcAcquisition;
+    if (typeof own?.count === "number") own.count = String(own.count);
 }
 
 // 所有者逆引きによる対象解決はしない——

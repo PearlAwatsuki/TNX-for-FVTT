@@ -45,17 +45,15 @@ describe("usage definitions, local settings and effective settings", () => {
         expect(removed.checkBonuses[0]).toMatchObject(input.checkBonuses[0]);
         expect(removed.allowSuitChange).toBe(false);
     });
-    it("handles shared permissions, requirements, local choices and interrupt AR separately", () => {
-        const a = skill("a", { damageType: "P", grantsInterrupt: true, interruptConsumesAr: false });
-        const b = skill("b", { damageType: "S", grantsInterrupt: true, interruptConsumesAr: true });
+    it("handles shared permissions, requirements and local choices separately", () => {
+        const a = skill("a", { damageType: "P" });
+        const b = skill("b", { damageType: "S" });
         const input = usage({ damageType: "X" });
         const first = resolveUsageSettings(input, a, () => b).effective;
         expect(first.damageType).toBe("X");
         expect(first.damageTypeOptions).toEqual(["X", "P", "S"]);
-        expect(first.interruptConsumesAr).toBe(true);
         input.skillRefs = [];
         const removed = resolveUsageSettings(input, a).effective;
-        expect(removed.interruptConsumesAr).toBe(false);
         expect(removed.allowSuitChange).toBe(true);
         a.system.allowSuitChange = false;
         input.allowSuitChange = true;

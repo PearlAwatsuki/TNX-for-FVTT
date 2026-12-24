@@ -169,7 +169,9 @@ export function choiceEffectUpdates(item, values = choiceValues(item)) {
     for (const e of (item?.effects ?? [])) {
         const tpl = e?.flags?.[SYSTEM_ID]?.choiceTemplate;
         if (!Array.isArray(tpl)) continue;
-        const update = { _id: e.id ?? e._id, changes: substituteChoiceChanges(tpl, values) };
+        // 付ける相手から選ぶ欄({choice.t})は、付けるときに置き換えるので残す(〈グリーンランプ〉)
+        const own = e.flags[SYSTEM_ID].targetChoice ? { ...values, t: ["{choice.t}"] } : values;
+        const update = { _id: e.id ?? e._id, changes: substituteChoiceChanges(tpl, own) };
         // 効果のフラグのひな形(禁固術式＝blockedSkills "{choice.a}")。いくつも選べば「,」でつなぐ。選んでいなければ空
         const flagTpl = e?.flags?.[SYSTEM_ID]?.choiceFlags;
         if (flagTpl && typeof flagTpl === "object") {
@@ -229,11 +231,15 @@ function skillMatches(item, token) {
     else if (head === "style") hit = item.type === "styleSkill" && arg.includes(s.style);
     else if (head === "key") hit = arg.some(p => new RegExp(`^${p.split("*").map(x => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(String(s.identificationKey ?? "")));
     else if (head === "society") hit = item.type === "generalSkill" && onomastic === "society" && (!arg.length || arg.includes(s.societyClass));
-    // スタイル技能の種類(special＝特技・secret＝奥義ほか)
+    // スタイル技能の種類(special＝特技・secret＝秘技・mystery＝奥義・performance＝演出特技)
     else if (head === "category") hit = item.type === "styleSkill" && arg.includes(String(s.styleSkillCategory ?? "special"));
     // 使用回数の制限の単位(cut・scene・act。〈黄龍〉「1カットにn回使用可能」「1シーンにn回使用可能」)。
     // 期間の違う制限を2つ持つ技能は、どちらかが合えばよい(〈スケルトンキー〉)
     else if (head === "uses") hit = [s.uses, ...(s.uses?.extraLimits ?? [])].some(limit => arg.includes(String(limit?.type ?? "")));
+    // タイミング(値か、アクション・プロセスの名前。〈オートバリア〉「「タイミング：解説参照」のスタイル技能」＝timing.explanation)
+    else if (head === "timing") hit = (s.timing ?? []).some(row => [row?.value, row?.actionName, row?.processName].some(v => arg.includes(String(v ?? ""))));
+    // 技能の種類(［ダメージ軽減技能］＝unique.damageReduction)
+    else if (head === "unique") hit = arg.includes(String(s.unique ?? "none"));
     else if (head === "contact") hit = item.type === "generalSkill" && onomastic === "contact";
     // 固有名詞技能(社会・製作・操縦・芸術・コネ)
     else if (t === "onomastic") hit = item.type === "generalSkill" && ONOMASTIC_TYPES.has(onomastic);

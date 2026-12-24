@@ -61,6 +61,19 @@ describe("separate pre-check dialogs", () => {
         });
         expect(await prepareCheckContext({ editableTargetValue: true, targetValue: 10 })).toMatchObject({ targetValue: 14 });
     });
+    it("人が入れた目標値は、あとで技能を組み合わせても用途の設定から導き直さない(〈エンコ〉に〈コネ〉を足す)。変えなければ導き直す", async () => {
+        const type = (value) => setup(options => {
+            const element = document.createElement("div");
+            element.innerHTML = options.content;
+            if (value !== undefined) element.querySelector("input").value = value;
+            return options.buttons[0].callback(null, null, { element });
+        });
+        type("14");
+        expect(await prepareCheckContext({ editableTargetValue: true, targetValue: null, targetValueFromUsage: true })).toMatchObject({ targetValue: 14, targetValueFromUsage: false });
+        type(undefined);
+        expect(await prepareCheckContext({ editableTargetValue: true, targetValue: 10, targetValueFromUsage: true })).toMatchObject({ targetValue: 10, targetValueFromUsage: true });
+        expect(await prepareCheckContext({ editableTargetValue: true, targetValueFromUsage: true })).toMatchObject({ targetValue: null, targetValueFromUsage: true });
+    });
     it("対象の無い対決(オープン)では何も聞かない", async () => {
         const wait = setup(false);
         const input = context();

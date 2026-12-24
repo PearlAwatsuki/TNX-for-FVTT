@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import "../setup.mjs";
+import { ArithmeticRoll } from "../helpers/arithmetic-roll.mjs";
 
 // NPC取得の取得先は技能から導く。
 // 行動は NPC取得タイプで使う側が選び、技能・組み合わせの取得先だけ技能から導く
-const { npcAcquireProviders, isExtraOutfit } = await import("../../scripts/rules/npc-acquisition.mjs");
+const { npcAcquireProviders, isExtraOutfit, migrateAcquireCount } = await import("../../scripts/rules/npc-acquisition.mjs");
 const { resolveUsageSettings } = await import("../../scripts/rules/usage-skill-sync.mjs");
 const { deriveUsageParameters } = await import("../../scripts/rules/usage-parameters.mjs");
 const { hiddenStyleSkillFields } = await import("../../scripts/rules/skill-hidden-fields.mjs");
@@ -57,6 +58,25 @@ describe("NPC取得タイプの用途に、参加したトループ取得技能�
         const a = acquirer("a", { mode: "bunshin", actorRef: { uuid: "", name: "" }, count: 3 });
         const eff = resolveUsageSettings({ ...combo([]), baseSkillRef: { itemId: "a" } }, a, getter([a])).effective;
         expect(eff).toMatchObject({ acquireMode: "bunshin", acquireCount: 3, acquireSourceId: "a" });
+    });
+    it("召喚数は式でも書ける(〈分身〉「［レベル］体」)。持ち主の値で計算し、1体より少なくはならない", () => {
+        vi.stubGlobal("Roll", ArithmeticRoll);
+        const count = (value, level = 3) => {
+            const a = acquirer("a", { mode: "bunshin", actorRef: { uuid: "", name: "" }, count: value }, { level, levelTotal: level });
+            a.actor = { system: {}, items: [a] };
+            return resolveUsageSettings({ ...combo([]), baseSkillRef: { itemId: "a" } }, a, getter([a])).effective.acquireCount;
+        };
+        expect(count("@skill.acq_a.level")).toBe(3);
+        expect(count("2")).toBe(2);
+        expect(count("@skill.acq_a.level", 0)).toBe(1);
+        expect(count("")).toBe(1);
+        vi.unstubAllGlobals();
+    });
+    it("数で保存されている召喚数は、文字に直して読む", () => {
+        const source = { npcAcquisition: { mode: "bunshin", count: 2 } };
+        migrateAcquireCount(source);
+        expect(source.npcAcquisition.count).toBe("2");
+        expect(migrateAcquireCount({})).toBeUndefined();
     });
     it("アクターの組み合わせ(親がアクター)でも導く", () => {
         const a = acquirer("a", { mode: "enigma", actorRef: troopRef, count: 1 });

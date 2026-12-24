@@ -5,7 +5,7 @@ import "../setup.mjs";
 // 購入判定で買うものの分類を、修正の行の条件で読む(一覧 B-5)
 const { checkContextConditionsMet, parseEffectTargetKey, gatherControlAgainstSources, gatherCheckTargetValueSources } =
     await import("../../scripts/data/item/helpers.mjs");
-const { CHECK_KINDS, SELECTABLE_CHECK_KINDS, checkKindOf, controlTargetForKind, identityDetectTargetValue } =
+const { CHECK_KINDS, SELECTABLE_CHECK_KINDS, checkKindOf, controlTargetForKind, adjustedControlValue } =
     await import("../../scripts/rules/check-kinds.mjs");
 
 const eff = (name, key, value, extra = {}) => ({ identity: name, name, active: true, stackable: false, bearer: null,
@@ -70,13 +70,13 @@ describe("正体を看破する判定の目標値", () => {
             eff("護部", "system.controlAgainst.physical", 3)];
         const rows = gatherControlAgainstSources(effects, "identityDetect", Number, null, { settle: false });
         expect(rows.map(r => r.value)).toEqual([8, 2]);
-        expect(identityDetectTargetValue(7, rows)).toBe(17);
+        expect(adjustedControlValue(7, rows)).toBe(17);
     });
     it("上書きは、制御値に修正を足した後の目標値に効く(スタンフォード＝目標値はこのアウトフィットの隠匿値)", () => {
         const effects = [eff("人化", "system.controlAgainst.identityDetect", 8),
             eff("スタンフォード", "system.controlAgainst.identityDetect", 14, { type: "override" })];
         const rows = gatherControlAgainstSources(effects, "identityDetect", Number, null, { settle: false });
-        expect(identityDetectTargetValue(7, rows)).toBe(14);
+        expect(adjustedControlValue(7, rows)).toBe(14);
     });
     it("キーを読む", () => {
         expect(parseEffectTargetKey("system.controlAgainst.identityDetect")).toMatchObject({ scope: "controlAgainst", selector: "identityDetect" });

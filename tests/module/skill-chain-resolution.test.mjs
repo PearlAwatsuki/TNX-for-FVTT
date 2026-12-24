@@ -7,7 +7,35 @@ import {
   comboLockAnalysis,
   isComboRequired,
   comboIgnoreKeys,
+  missingComboSkill,
 } from "../../scripts/rules/skill-chain-resolution.mjs";
+
+describe("missingComboSkill()(「技能」欄で指定された技能のうち、組み合わせに足りないもの)", () => {
+  const skill = (key, comboSkill = [], extra = {}) => ({ id: key, identificationKey: key, comboSkill, ...extra });
+  const named = (...names) => names.map((name, i) => ({ value: "skillName", name, isMandatory: i > 0 }));
+  it("必須の技能(〈緊急特番Ⅱ〉は〈緊急特番〉)がそろっていれば null。無ければその技能を返す", () => {
+    const two = skill("special_2", named("special"));
+    expect(missingComboSkill(two, [two, skill("special")])).toBeNull();
+    expect(missingComboSkill(two, [two, skill("other")])).toEqual({ kind: "mandatory", key: "special" });
+  });
+  it("「、」でつないだ候補は、どれか1つあればよい", () => {
+    const either = skill("s", [{ value: "skillName", name: "x" }, { value: "skillName", name: "y", isMandatory: false }]);
+    expect(missingComboSkill(either, [either, skill("y")])).toBeNull();
+    expect(missingComboSkill(either, [either, skill("z")])).toEqual({ kind: "alternative", key: "x" });
+  });
+  it("総称(〈元力〉)は、その分類の技能があればよい。代用の技能でもよい", () => {
+    const wide = skill("w", named("@element"));
+    expect(missingComboSkill(wide, [wide, skill("element_fire")])).toBeNull();
+    expect(missingComboSkill(wide, [wide, skill("k", [], { isSubstitute: true, substituteTarget: ["element_fire"] })])).toBeNull();
+    expect(missingComboSkill(wide, [wide, skill("melee")])).toEqual({ kind: "category", key: "@element" });
+  });
+  it("技能名の指定が無い欄(なし・単独・解説参照)は、いつも null", () => {
+    for (const value of ["none", "single", "explanation", "any"]) {
+      const s = skill("s", [{ value }]);
+      expect(missingComboSkill(s, [s, skill("z")])).toBeNull();
+    }
+  });
+});
 
 describe("mandatoryComboNames()", () => {
   it("単一の具体技能名 → [X]", () => {

@@ -79,9 +79,9 @@ describe("準備しているアイテムを数える", () => {
     });
     it("値の下限でしぼる。受・隠匿値・常備化経験点。「ー」の値は当たらない(五針・フォースピストル・天の衣)", () => {
         const actor = makeActor({ items: [
-            outfit({ type: "weapon", parts: ["one-hand"], extra: { isMeleeWeapon: true, guardValue: { mode: "value", value: 2 }, hide: { mode: "value", value: 12 } } }),
-            outfit({ type: "weapon", parts: ["one-hand"], extra: { isMeleeWeapon: true, guardValue: { mode: "value", value: 1, total: 3 }, hide: { mode: "none", value: 20 } } }),
-            outfit({ type: "weapon", parts: ["one-hand"], extra: { isRangedWeapon: true, guardValue: { mode: "value", value: 4 } } }),
+            outfit({ type: "weapon", parts: ["one-hand"], extra: { isMeleeWeapon: true, attack: { value: 1 }, guardValue: { mode: "value", value: 2 }, hide: { mode: "value", value: 12 } } }),
+            outfit({ type: "weapon", parts: ["one-hand"], extra: { isMeleeWeapon: true, attack: { value: 1 }, guardValue: { mode: "value", value: 1, total: 3 }, hide: { mode: "none", value: 20 } } }),
+            outfit({ type: "weapon", parts: ["one-hand"], extra: { isRangedWeapon: true, attack: { value: 1 }, guardValue: { mode: "value", value: 4 } } }),
             outfit({ parts: ["suit"], extra: { preserveExp: { mode: "value", value: 10 } } }),
             outfit({ parts: ["coat"], extra: { preserveExp: { mode: "value", value: 9 } } }),
         ] });
@@ -221,6 +221,26 @@ describe("「部位：片腕」のサイバーウェアを準備していない�
         expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["one-arm"] })] }), [th.id])).toEqual([]);
         expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["two-arms"] })] }), [th.id])).toHaveLength(1);
         expect(weaponUseBlockNames(makeActor({ items: [th, outfit({ major: "cyberware", parts: ["one-arm"], prepared: false })] }), [th.id])).toHaveLength(1);
+    });
+    it("weapon.self==1 を書くと、攻撃・パリーに使うときだけ止める(アーチェリーHC「マイナーで矢をつがえることでそのメインプロセスの間使用可能になる」。矢をつがえる操作は止めない)", () => {
+        const bow = { ...outfit({ key: "archery_hc", type: "weapon", major: "weapon", minor: "ranged" }),
+            effects: [{ name: "矢をつがえていない", disabled: false, active: true, flags: { [SYSTEM_ID]: { unusableWhen: "weapon.self==1;effect.archery_hc==0" } } }] };
+        const actor = makeActor({ items: [bow] });
+        expect(weaponUseBlockNames(actor, [bow.id], { weaponIds: [bow.id] })).toEqual(["矢をつがえていない"]);
+        expect(weaponUseBlockNames(actor, [bow.id])).toEqual([]);
+    });
+    it("武器に準備しているオプションの条件に weapon.parent==1 を書くと、装備先の武器を攻撃・パリーに使うときに見る(封印指定「準備した武器はクライマックスフェイズのみ使用可能」)", () => {
+        const sword = outfit({ key: "sword", type: "weapon", major: "weapon", minor: "melee" });
+        const other = outfit({ key: "other", type: "weapon", major: "weapon", minor: "melee" });
+        const sealed = (cond, extra = {}) => ({ ...outfit({ key: "sealed_designation", type: "weapon", major: "weapon", minor: "weaponOption", extra: { parentItemId: sword.id, isOption: true }, ...extra }),
+            effects: [{ name: "封印指定", disabled: false, active: true, flags: { [SYSTEM_ID]: { unusableWhen: cond } } }] });
+        const names = (option, ids = [sword.id], context = { weaponIds: ids }) => weaponUseBlockNames(makeActor({ items: [sword, other, option] }), ids, context);
+        expect(names(sealed("weapon.parent==1;cut.active==0"))).toEqual(["封印指定"]);
+        expect(names(sealed("weapon.parent==1;cut.active==1"))).toEqual([]);
+        expect(names(sealed("weapon.parent==1;cut.active==0"), [other.id])).toEqual([]); // ほかの武器
+        expect(names(sealed("weapon.parent==1;cut.active==0", { prepared: false }))).toEqual([]); // オプションを準備していない
+        expect(names(sealed("cut.active==0"))).toEqual([]); // オプション自身の「使えない条件」は、装備先の武器を止めない
+        expect(names(sealed("weapon.parent==1;cut.active==0"), [sword.id], null)).toEqual([]); // 武器の宣言の用途は止めない
     });
     it("ほかのアイテムの効果で、選んだアイテムを使えなくする(ロングチューニング「クライマックスフェイズまで、選択した武器は使用できなくなる」＝blockedItems)", () => {
         const sword = outfit({ key: "sword", type: "weapon", major: "weapon", minor: "melee" });

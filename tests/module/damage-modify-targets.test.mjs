@@ -41,6 +41,18 @@ describe("ダメージのカードから使う判定の対象", () => {
         expect(ctxMock).toHaveBeenCalledWith(actor, item, expect.objectContaining({ _id: "u" }),
             expect.objectContaining({ presetTargetRefs: [{ uuid: "Actor.b", name: "乙" }] }));
     });
+    it("ほかの人が与えるダメージを増やす技能(〈戦女神〉)では、ダメージの算出を行なう人を判定の対象として渡す", async () => {
+        const { actor, item } = fixture();
+        const attacker = { uuid: "Actor.z", name: "攻撃した人" };
+        const card = { id: "card", getFlag: (scope, key) => key === "damageRoll"
+            ? { attackerUuid: "Actor.z", targets: [{ uuid: "Actor.a", name: "甲" }] } : undefined };
+        game.messages.set("card", card);
+        vi.stubGlobal("fromUuidSync", uuid => (uuid === "Actor.z" ? attacker : null));
+        const damageModify = { messageId: "card", actorId: "actor", targetIndices: [0], rows: [], atAttacker: true };
+        await activate(actor, item, { usageId: "u", damageModify });
+        expect(ctxMock).toHaveBeenCalledWith(actor, item, expect.objectContaining({ _id: "u" }),
+            expect.objectContaining({ presetTargetRefs: [{ uuid: "Actor.z", name: "攻撃した人" }] }));
+    });
     it("攻撃のカードの「カバーリング」から使う判定では、カバーする対象を判定の対象として渡す", async () => {
         const { actor, item } = fixture();
         const attack = { id: "atk", getFlag: (scope, key) => key === "attackCheck"

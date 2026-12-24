@@ -1020,9 +1020,35 @@
                             </select>
                         </label>
                         {{/if}}
+                        {{#if partAlternativeChoices}}
+                        <label>準備する部位
+                            <select name="system.partAltChoice">
+                                {{selectOptions partAlternativeChoices selected=selectedPartAlternative}}
+                            </select>
+                        </label>
+                        {{/if}}
                     </div>
 
 
+                    {{!-- 装備先の欄。部位の行がオプションならその中に、効果で装備先のあるものに変わっているなら行の下に出す --}}
+                    {{#*inline "optionHost"}}
+                    <div class="tnx-part-equip">
+                        <div class="tnx-part-field">
+                            <label>装備先</label>
+                            <select name="system.parentItemId">
+                                {{selectOptions options.parentItem selected=system.parentItemId}}
+                            </select>
+                        </div>
+                        {{#if parentHasSlots}}
+                        <div class="tnx-part-field">
+                            <label>スロット種別</label>
+                            <select name="system.parentSlotKind">
+                                {{selectOptions options.parentSlot selected=system.parentSlotKind}}
+                            </select>
+                        </div>
+                        {{/if}}
+                    </div>
+                    {{/inline}}
                     <div class="tnx-part-cards">
                         {{#each partRows as |row|}}
                         <div class="tnx-part-card" data-part-row data-index="{{row.idx}}">
@@ -1155,24 +1181,7 @@
                                 </div>
 
                                 {{!-- 装備先(キャスト所属時・カード最下段。占有はこのアイテムのスロットを消費。2層の「装備先」側) --}}
-                                {{#if ../showOptionHost}}
-                                <div class="tnx-part-equip">
-                                    <div class="tnx-part-field">
-                                        <label>装備先</label>
-                                        <select name="system.parentItemId">
-                                            {{selectOptions ../options.parentItem selected=../system.parentItemId}}
-                                        </select>
-                                    </div>
-                                    {{#if ../parentHasSlots}}
-                                    <div class="tnx-part-field">
-                                        <label>スロット種別</label>
-                                        <select name="system.parentSlotKind">
-                                            {{selectOptions ../options.parentSlot selected=../system.parentSlotKind}}
-                                        </select>
-                                    </div>
-                                    {{/if}}
-                                </div>
-                                {{/if}}
+                                {{#if ../showOptionHost}}{{> optionHost ..}}{{/if}}
                             </div>
                             {{/if}}
 
@@ -1184,6 +1193,15 @@
                             {{/if}}
                         </div>
                         {{/each}}
+                        {{#if changedPart}}
+                        <div class="tnx-part-card">
+                            <div class="tnx-part-field">
+                                <label>いまの部位</label>
+                                <span>{{changedPart}}（効果で変わっています）</span>
+                            </div>
+                            {{> optionHost this}}
+                        </div>
+                        {{/if}}
                     </div>
                 </fieldset>
 

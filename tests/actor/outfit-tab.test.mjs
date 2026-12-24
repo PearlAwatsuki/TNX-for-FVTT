@@ -311,3 +311,53 @@ describe("住宅アクセサリ(housingAccessory)のスロット消費免除", (
   });
 });
 
+
+describe("オプションを並べる表", () => {
+  const slot = (value, kind = "normal") => [{ kind, count: { mode: "value", value } }];
+  const item = (id, type, system) => ({ id, name: id, type, system: { isPrepared: true, isPreparedEffective: true, isCarrying: true, slots: [], part: [], ...system } });
+  const option = (id, type, parentItemId, system) => item(id, type, { isOption: true, parentItemId, parentSlotKind: "normal", part: [{ kind: "option", slots: 1 }], ...system });
+  const actorOf = (...items) => { items.get = (id) => items.find((i) => i.id === id); return { system: { partSlotsEffective: [] }, items }; };
+  const car = () => item("車", "vehicle", { majorCategory: "vehicle", minorCategory: "drone", slots: slot(5) });
+  const gun = (over = {}) => option("砲", "weapon", "車", { majorCategory: "weapon", minorCategory: "mounted", slots: slot(1), ...over });
+  const ammo = (over = {}) => option("弾", "weapon", "砲", { majorCategory: "weapon", minorCategory: "specialAmmo", ...over });
+  const stirrup = () => option("鐙", "general", "車", { majorCategory: "vehicle", minorCategory: "vehicleOption" });
+  const rowsOf = async (...items) => (await prepareOutfitGroups(actorOf(...items))).flatMap((g) => g.items.map((row) => ({ group: g.key, columns: g.columns.map((c) => c.key), ...row })));
+  const places = (rows) => rows.map((r) => [r.group, r._id, r.depth ?? 0]);
+
+  it("装備先と同じ表のものは、装備先の下に並べる。表が違うもの（ヴィークルに準備した搭載兵器）は、自分の表に残す", async () => {
+    expect(places(await rowsOf(car(), gun(), stirrup(), ammo()))).toEqual([
+      ["weapon", "砲", 0], ["weapon", "弾", 1], ["vehicle", "車", 0], ["vehicle", "鐙", 1]]);
+  });
+  it("列は、どの行も並べた表の列", async () => {
+    const rows = await rowsOf(car(), gun(), stirrup(), ammo());
+    expect(rows).toHaveLength(4);
+    for (const row of rows) expect(row.colValues.map((c) => c.key)).toEqual(row.columns);
+  });
+  it("自分の表に残したものには、装備先の名前を添える。準備していなければ添えない", async () => {
+    const hostNames = (rows) => rows.map((r) => r.hostName);
+    expect(hostNames(await rowsOf(car(), gun(), stirrup(), ammo()))).toEqual(["車", "", "", ""]);
+    expect(hostNames(await rowsOf(car(), gun({ isPrepared: false, isPreparedEffective: false })))).toEqual(["", ""]);
+  });
+  it("スロットの使用数には、表が違うものも数える", async () => {
+    const rows = await rowsOf(car(), gun(), stirrup(), ammo());
+    expect(rows.find((r) => r._id === "車").slotGauges).toMatchObject([{ kind: "normal", used: 2, capacity: 5 }]);
+    expect(rows.find((r) => r._id === "砲").slotGauges).toMatchObject([{ kind: "normal", used: 1, capacity: 1 }]);
+    expect(preparePartOccupancy(actorOf(car(), gun(), stirrup(), ammo())).hostChips).toMatchObject([{ used: 2, capacity: 5 }, { used: 1, capacity: 1 }]);
+  });
+  it("オプションに装備したものは、さらにその下に並べる（タップ → 外部拡張キット → ソフトウェア）", async () => {
+    const tron = { majorCategory: "tron", minorCategory: "tap" };
+    const rows = await rowsOf(item("タップ", "tap", { ...tron, slots: slot(3, "software") }),
+      option("拡張キット", "tap", "タップ", { ...tron, slots: slot(1, "software") }), option("ソフト2", "general", "タップ", tron), option("ソフト1", "general", "拡張キット", tron));
+    expect(places(rows)).toEqual([["tron", "タップ", 0], ["tron", "拡張キット", 1], ["tron", "ソフト1", 2], ["tron", "ソフト2", 1]]);
+    expect(rows.map((r) => !!r.isLastOption)).toEqual([false, false, true, true]);
+    // まだ下に続く線(タップ → ソフト2)は、間にはさまるソフト1の行にも通す
+    expect(rows.map((r) => r.traces ?? [])).toEqual([[], [], [1], []]);
+  });
+  it("装備先の準備が外れていても、準備したままのオプションの準備は外せる（兵器化）", async () => {
+    const off = { isPrepared: false, isPreparedEffective: false };
+    const rows = await rowsOf(car(), gun(off), ammo());
+    expect(rows.find((r) => r._id === "弾").prepareToggleDisabled).toBe(false);
+    const waiting = await rowsOf(car(), gun(off), ammo(off));
+    expect(waiting.find((r) => r._id === "弾").prepareToggleDisabled).toBe(true);
+  });
+});

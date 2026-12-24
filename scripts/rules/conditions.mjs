@@ -349,21 +349,22 @@ export function gatherPartSlotMods(conditions) {
 
 /**
  * 無視ルール(parseEffectTargetKey の scope:"ignore")が、あるコンディションに一致するか(純関数)。
- * @param {{mode:string, group?:string, kind?:string, category?:?string}} rule
- * @param {{group?:?string, kind?:string, damageCategory?:?string, recovering?:boolean}} ctx コンディションの分類/由来系統・
- *   この判定で回復しようとしている状態か
+ * @param {{mode:string, group?:string, kind?:string, category?:?string, entry?:number}} rule
+ * @param {{group?:?string, kind?:string, damageCategory?:?string, damageEntry?:?number, recovering?:boolean}} ctx
+ *   コンディションの分類/由来のダメージの系統とチャートの番号・この判定で回復しようとしている状態か
  * @returns {boolean}
  */
-export function ignoreRuleMatches(rule, { group, kind, damageCategory, recovering = false } = {}) {
+export function ignoreRuleMatches(rule, { group, kind, damageCategory, damageEntry = null, recovering = false } = {}) {
   if (!rule) return false;
   switch (rule.mode) {
     case "all":    return true;
     case "group":  return rule.group === group;
     case "kind":   return rule.kind === kind;
     case "recovering": return recovering;
-    // ダメージ由来系統(無視は damageCategory があるときだけ・系統 null=全ダメージ由来)
+    // ダメージ由来系統(無視は damageCategory があるときだけ・系統 null=全ダメージ由来・番号があればその項目だけ)
     case "damage": return damageCategory !== null && damageCategory !== undefined
-      && (rule.category === null || rule.category === damageCategory);
+      && (rule.category === null || rule.category === damageCategory)
+      && (rule.entry === undefined || rule.entry === damageEntry);
     default:       return false;
   }
 }
@@ -397,7 +398,7 @@ export function gatherIgnoreRules(effectBuffs, { reaction = false, context = nul
  * `effectIgnored`(その効果が ignore ゲートで無視されているか)を付与する。コンディションを**実効果として
  * 読む箇所は必ず本関数を経由**し、`effectIgnored` の行を飛ばす。存在自体(タグ・回復・治療・カスケード・
  * バッヂ表示)は別途 readConditions/actor.effects を使う(無視されても残るため)。
- * ダメージ由来系統は各効果の woundCategory(負傷自身)または woundSource→元負傷の woundCategory で辿る。
+ * ダメージ由来の系統とチャートの番号は、各効果の woundCategory(負傷自身)または woundSource→元負傷の woundCategory で辿る。
  * @param {Actor} actor
  * @param {{reaction?:boolean, context?:?object}} [options] context=この判定の文脈。recoveringIds に、この判定で
  *   回復しようとしている状態の効果の id を持つ(キー ignore.recovering)
@@ -407,25 +408,26 @@ export function getEffectiveConditions(actor, { reaction = false, context = null
   const buffs = checkEffectBuffs(actor, context);
   const rules = gatherIgnoreRules(buffs, { reaction, context });
   const modifierRules = gatherConditionModifierRules(buffs);
-  // 負傷(woundCategory を持つ効果) id → 系統
-  const woundCat = new Map();
+  // 負傷(woundCategory を持つ効果) → 系統とチャートの番号(状態の種類 phys-10 の数)
+  const woundOf = (f) => (f?.woundCategory
+    ? { damageCategory: f.woundCategory, damageEntry: Number(/-(\d+)$/.exec(f.conditionKind ?? "")?.[1]) || null } : null);
+  const wounds = new Map();
   for (const e of (actor?.effects ?? [])) {
-    const wc = e.flags?.[SYSTEM_ID]?.woundCategory;
-    if (wc) woundCat.set(e.id, wc);
+    const wound = woundOf(e.flags?.[SYSTEM_ID]);
+    if (wound) wounds.set(e.id, wound);
   }
   const out = [];
   const consume = (effect) => {
     if (effect?.disabled) return;
     const f = effect?.flags?.[SYSTEM_ID] ?? {};
-    let damageCategory = f.woundCategory ?? null;
-    if (!damageCategory && f.woundSource) damageCategory = woundCat.get(f.woundSource) ?? null;
+    const { damageCategory = null, damageEntry = null } = woundOf(f) ?? wounds.get(f.woundSource) ?? {};
     // 手動オーバーライド(卓ツール・バッヂのコンテキストメニュー): このインスタンスの効果を止める。
     // ignore.* AE ルールと同じ effectIgnored に合流する(第2ソース)。
     const manuallyIgnored = f.manuallyIgnored === true;
     const recovering = (context?.recoveringIds ?? []).includes(effect?.id);
     for (const c of readConditions(effect)) {
       const group = c.def?.group ?? null;
-      const matched = rules.filter(r => ignoreRuleMatches(r, { group, kind: c.kind, damageCategory, recovering }));
+      const matched = rules.filter(r => ignoreRuleMatches(r, { group, kind: c.kind, damageCategory, damageEntry, recovering }));
       // 供給元名(重複排除・tooltip 用)。ルール由来のみ(手動は別途 manuallyIgnored で示す)
       const ignoredBy = [...new Set(matched.map(r => r.source).filter(Boolean))].join("・");
       out.push({ ...applyConditionModifierRules(c, modifierRules),

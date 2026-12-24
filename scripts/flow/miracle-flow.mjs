@@ -35,7 +35,6 @@ import { getDamageChartKind } from "../data/damage-chart.mjs";
 import { buildGrantedEffectDataFrom } from "./usage-effects.mjs";
 import { getSessionState } from "../session/session-state.mjs";
 import { listAppearingActors } from "../session/appearance-state.mjs";
-import { applyInterruptGrantForUsage } from "./interrupt-grant.mjs";
 import { grantPurchasedItem } from "./purchase-flow.mjs";
 import { applyAttackPatch, applyAttackTargetPatch, resolveUserIdentityActor } from "./attack-flow.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
@@ -314,11 +313,10 @@ export async function useMiracleAcquire(actor, item, usage, { uuid, asOther = nu
 }
 
 /**
- * 《不可知》: 消費→自分に「次の行動」の印(flags.insensible=神業由来の印)と、**完全な割り込み**の許可。
+ * 《不可知》: 消費→自分に「次の行動」の印(flags.insensible=神業由来の印)。
  * 印は次の判定の実行で消費され、攻撃カードのリアクション不可・ダメージの状態への神業由来の印に効く。
- * 割り込みは既存の挿入メイン(サスペンド／レジューム)を consumesAr=偽で自分に許可する=誰かのメイン
- * プロセスの途中(命中判定の直後・リアクション解決の直前など)にも差し込め、AR を消費しない
- * (ゆえに CSカレント 0 の記帳も無い=一般則 AR−1⟺CS0。追加行動の割り込みと同じ扱い)。
+ * 誰かのメインプロセスの途中に差し込むときは、トラッカーの「割り込み」を押し、AR を消費せずに始める
+ * (挿入メイン。CSカレント 0 の記帳も無い=一般則 AR−1⟺CS0)。
  * @returns {Promise<boolean>} 発動したか
  */
 export async function useMiracleInsensible(actor, item, usage, { asOther = null } = {}) {
@@ -327,8 +325,6 @@ export async function useMiracleInsensible(actor, item, usage, { asOther = null 
     if (plan === null) return false;
     await applyConsumptionPlan(plan);
     await actor.setFlag(SYSTEM_ID, "insensible", { ...miracleOriginOf(item, asOther), actorId: actor.id });
-    await applyInterruptGrantForUsage(actor, { grantsInterrupt: true, interruptConsumesAr: false },
-        { targetOverride: [{ uuid: actor.uuid }] });
     await postMiracleCard(item, { insensible: true, asOther });
     return true;
 }
@@ -504,12 +500,12 @@ async function promptMiracleRewrite(miracle, candidates) {
 
 /**
  * 神業をロールしたときの書き換えの申し出。候補が無ければ何も尋ねない。
- * 書き換えを選んだら技能を使用(使用回数の消費)し、効果の出どころを返す。
+ * 書き換えを選んだら、効果の出どころを返す。技能の使用回数は、神業を実際に使ったときに一緒に減る(withRewriteConsumption)。
  * @param {Actor} actor 神業を使うアクター
  * @param {Item} miracle ロールした神業
  * @param {{free?: boolean}} [opts] free=《プリーズ！》で使わされる(残回数ゲートを見ない)
  * @returns {Promise<?{uuid: string, name: string, source: Item, kind: "miracle"|"skill", via: object}|"cancel">}
- *   null=書き換えなし(そのまま使用) ／ "cancel"=神業の使用を中止
+ *   null=書き換えなし(そのまま使用) ／ "cancel"=神業の使用を中止(選んだ技能が使えないときも)
  */
 export async function resolveMiracleRewrite(actor, miracle, { free = false } = {}) {
     // 使い切った神業は使えない=書き換えも尋ねない(ゲートは各分岐が持つが、尋ねるだけ無駄なため)
@@ -521,6 +517,9 @@ export async function resolveMiracleRewrite(actor, miracle, { free = false } = {
     if (!picked) return null;
     const skill = candidates.find(s => s.id === picked);
     if (!skill) return null;
+    // 使えない技能(負傷・効果による使用不可、〈遂行者〉「ペルソナがイブキの間のみ使用できる」)は、理由を知らせて神業の使用も止める
+    const blocked = TnxCheckFlow._conditionBlockReason({ skillIds: [skill.id] }, actor);
+    if (blocked) { await TnxCheckFlow.noticeBlocked(blocked); return "cancel"; }
     const cfg = skill.system.miracleRewrite ?? {};
     let source = skill;
     let kind = "skill";
@@ -533,9 +532,6 @@ export async function resolveMiracleRewrite(actor, miracle, { free = false } = {
         source = doc;
         kind = "miracle";
     }
-    // 技能の使用(使用回数の消費)。回数制限を持たない技能は消費しない
-    // (制限が複数あれば全ての制限で1つ消費する——)
-    if (skill.system?.uses?.isLimit === true) await skill.update(usesSpendUpdate(skill.system, 1));
     return { uuid: source.uuid, name: source.name, source, kind, via: miracleRewriteVia(skill) };
 }
 
@@ -1038,6 +1034,9 @@ export async function useMiracleWithoutUsage(item, { free = false, asOther = nul
         }
         await item.update(miracleConsumeUpdate(item.system));
     }
+    // 神業を書き換えた技能の使用回数(用途のある神業では withRewriteConsumption で消費の行に足す)
+    const skill = item.actor?.items?.get(asOther?.via?.itemId);
+    if (skill?.system?.uses?.isLimit === true) await skill.update(usesSpendUpdate(skill.system, 1));
     // 用途を持たない神業＝宣言そのものが効果
     await postMiracleCard(item, { asOther });
     return true;

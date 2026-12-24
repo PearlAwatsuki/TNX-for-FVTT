@@ -33,8 +33,9 @@ export function isWeaponForDronePreparation(item) {
         || readFlag(item?.system, "isFleshChange");
 }
 
-/** ドローン登場中に準備解除するアウトフィットか。 */
+/** ドローン登場中に準備解除するアウトフィットか。「ゴーストでも準備可能」(ラグウェアー・ヒューマンドローン)のものは外さない。 */
 export function mustUnprepareForDroneAppearance(item) {
+    if (readFlag(item?.system, "ghostPreparable")) return false;
     if (item?.type === "armor") return true;
     if (!isWeaponForDronePreparation(item)) return false;
     return !hasClassification(item.system, "mounted");
@@ -45,11 +46,12 @@ export async function normalizeGhostOutfitPreparation(actor, droneItem = prepare
     const prepared = [...(actor?.items ?? [])].filter(item => OUTFIT_TYPES.has(item.type) && item.system.isPrepared);
     const invalid = droneItem
         ? prepared.filter(mustUnprepareForDroneAppearance)
-        : prepared.filter(item => item.type === "armor");
+        : prepared.filter(item => item.type === "armor" && !readFlag(item.system, "ghostPreparable"));
     if (!invalid.length) return [];
     await actor.updateEmbeddedDocuments("Item", invalid.map(item => ({
         _id: item.id, "system.isPrepared": false,
     })), { tnxVehicleTransition: true });
+    globalThis.ui?.notifications?.warn(`${droneItem ? "ドローン" : "ゴースト"}で登場しているため、${invalid.map(i => `「${i.name}」`).join("")}の準備を外しました。`);
     return invalid;
 }
 
@@ -552,13 +554,15 @@ export function registerVehicleHooks() {
         for (const app of foundry.applications.instances.values()) if (app.actor || app.id === "tnx-hud") app.render(false);
         for (const token of canvas.tokens?.placeables ?? []) token.renderFlags.set({ refreshState: true });
     };
-    Hooks.on("updateItem", (item, changes, options) => {
+    Hooks.on("updateItem", (item, changes, options, userId) => {
         refresh();
-        if (game.users.activeGM?.id !== game.user.id || options?.tnxVehicleTransition) return;
+        if (options?.tnxVehicleTransition) return;
         const preparedChange = changes.system?.isPrepared ?? changes["system.isPrepared"];
-        // ドローン登場中は、搭載できない武器（生身を含む）と防具を準備できない。
-        if (preparedChange === true && isGhostAppearing(item.actor) && preparedDrone(item.actor)
-            && mustUnprepareForDroneAppearance(item)) {
+        // ドローン登場中は、搭載できない武器（生身を含む）と防具を準備できない。準備した人に知らせ、外すのは RL 側で行う。
+        const refused = preparedChange === true && isGhostAppearing(item.actor) && !!preparedDrone(item.actor) && mustUnprepareForDroneAppearance(item);
+        if (refused && userId === game.user.id) ui.notifications.warn(`ドローンで登場しているため、「${item.name}」は準備できません。`);
+        if (game.users.activeGM?.id !== game.user.id) return;
+        if (refused) {
             item.update({ "system.isPrepared": false }, { tnxVehicleTransition: true });
             return;
         }

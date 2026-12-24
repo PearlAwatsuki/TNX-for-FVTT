@@ -134,16 +134,6 @@ export async function submitUsageForm(sheet, event, form, formData) {
         recoveryUiChanged ||= update.executionForm !== prevForm;
     }
 
-    // 割り込み許可: 宣言/判定用途のトグル。オンにすると、この用途を使ったとき対象の
-    // combatant に「割り込み許可」を立て、トラッカーの割り込み入口が開く(行使で消費)。
-    // 値は技能の欄から来る(用途のシートには出さない)——送信に無いときは既存値を維持
-    if (usage.type === "check" || usage.type === "declaration") {
-        update.grantsInterrupt = raw["grantsInterrupt"] ?? (usage.grantsInterrupt === true);
-        // 割り込みで AR を消費(consumesAr): トグルは grantsInterrupt が真のときだけ
-        // 描画される。未描画(オフ／同一送信でオンにした直後)は既定/既存値を維持(既定=真)。
-        update.interruptConsumesAr = raw["interruptConsumesAr"] ?? (usage.interruptConsumesAr !== false);
-    }
-
     // 固定達成値(エキストラの技能判定)。固定値用途のマーカーを兼ねるため、
     // 入力が空にされても null に戻さず 0 に留める(通常判定 UI へ化けるのを防ぐ)。負値は 0 clamp
     if (Number.isFinite(usage.fixedResult) && !isAttackType(usage.type)) {

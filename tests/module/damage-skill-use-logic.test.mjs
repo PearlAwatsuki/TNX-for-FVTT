@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { enumerateDamageSkillOptions, damageModifyTargetChoices, filterRowsByCategory,
+import { enumerateDamageSkillOptions, damageModifyTargetChoices, filterRowsByCategory, damageRowMode, modifyDirection,
     buildDamageModifyRows, DAMAGE_CARD_TIMINGS } from "../../scripts/rules/damage-skill-use-logic.mjs";
 import { gatherReductionSkillSources } from "../../scripts/data/item/helpers.mjs";
 
@@ -46,6 +46,21 @@ describe("enumerateDamageSkillOptions(組み合わせの列挙)", () => {
         const fire = skill("f", { damageBonusSelf: "-(@abilities.passion.value)", timing: timing("explanation"), comboSkill: [{ value: "explanation" }] });
         const options = enumerateDamageSkillOptions({ skills: [a, fire], timingKeys: DAMAGE_CARD_TIMINGS });
         expect(options.map(o => o.skillIds.join("+")).sort()).toEqual(["a", "a+f"]);
+    });
+    it("技能欄が技能名の技能は、その技能にだけ足す(〈緊急特番Ⅱ〉は〈緊急特番〉、〈元力Ⅱ⑥〉は〈元力〉)", () => {
+        const named = (id, name) => skill(id, { damageBonusSelf: "-1", comboSkill: [{ value: "skillName", name }] });
+        const fire = skill("element_fire", { damageBonusSelf: "-3", actions: [checkUsage({ _id: "u9" })] });
+        const options = enumerateDamageSkillOptions({ skills: [a, fire, named("a2", "a"), named("e2", "@element")], timingKeys: DAMAGE_CARD_TIMINGS });
+        const withExtra = options.map(o => o.skillIds.join("+")).filter(text => /a2|e2/.test(text)).sort();
+        expect(withExtra).toEqual(["a+a2", "element_fire+e2"]);
+    });
+    it("増やす技能と減らす技能は組み合わせない(〈戦女神〉に〈烈火の如く〉を足さない)", () => {
+        const goddess = skill("g", { unique: "damageIncrease", damageBonusSelf: "@abilities.passion.value", actions: [checkUsage({ _id: "u10" })] });
+        const fire = skill("f", { damageBonusSelf: "-(@abilities.passion.value)", timing: timing("explanation"), comboSkill: [{ value: "explanation" }] });
+        const second = skill("g2", { damageBonusSelf: "@override.damage.dealtNoReductionSkill", timing: timing("explanation"),
+            comboSkill: [{ value: "skillName", name: "g" }] });
+        const options = enumerateDamageSkillOptions({ skills: [goddess, fire, second], timingKeys: DAMAGE_CARD_TIMINGS });
+        expect(options.map(o => o.skillIds.join("+")).sort()).toEqual(["g", "g+g2"]);
     });
     it("タイミングが「説明」「その他」でダメージ修正を持つ技能(〈免罪符〉〈ナイトホース〉)は、用途があればベースにする", () => {
         const indulgence = skill("i", { damageBonusSelf: "-(@card + 5)", timing: timing("explanation"),
@@ -122,6 +137,53 @@ describe("damageModifyTargetChoices(修正する対象)", () => {
         const others = damageModifyTargetChoices({ ...f, attackerUuid: "Y" }, { actorUuid: "A", targetMode: "dealt" });
         expect(others.every(c => !c.selectable)).toBe(true);
         expect(others[0].reason).toBe("あなたが与えるダメージではありません");
+    });
+    it("ほかの人が与えるダメージを増やす技能では、適用していない行をすべて選べる。自身に適用できない技能は、自分の攻撃には使えない", () => {
+        const mode = { targetMode: "attacker", actorUuid: "X" };
+        expect(damageModifyTargetChoices({ ...f, attackerUuid: "Y" }, { ...mode, cannotTargetSelf: true }).map(c => c.selectable)).toEqual([true, false, false]);
+        expect(damageModifyTargetChoices({ ...f, attackerUuid: "X" }, mode).map(c => c.selectable)).toEqual([true, false, false]);
+        const own = damageModifyTargetChoices({ ...f, attackerUuid: "X" }, { ...mode, cannotTargetSelf: true });
+        expect(own.every(c => !c.selectable)).toBe(true);
+        expect(own[0].reason).toBe("あなた自身が与えるダメージには使えません");
+    });
+});
+
+describe("modifyDirection(増やす技能か減らす技能か)", () => {
+    it("［ダメージ増加技能］［ダメージ軽減技能］は種類で決め、ほかは式の頭の符号で決める", () => {
+        expect(modifyDirection({ unique: "damageIncrease", formula: "@card * (1 - 2 * @check.fumble)" })).toBe("increase");
+        expect(modifyDirection({ unique: "damageReduction", formula: "@card" })).toBe("reduce");
+        expect(modifyDirection({ formula: "@skill.night_horse.level * 2" })).toBe("increase");
+        expect(modifyDirection({ formula: " -(@card + 5)" })).toBe("reduce");
+    });
+    it("値を使うときに入力するもの・上書きだけの式・空の式は、向きを決めない", () => {
+        expect(modifyDirection({ formula: "", manual: true })).toBeNull();
+        expect(modifyDirection({ formula: "@override.damage.dealtNoReductionSkill" })).toBeNull();
+        expect(modifyDirection({ formula: "@override.damage.dealtNoReductionSkill + 2" })).toBe("increase");
+        expect(modifyDirection({})).toBeNull();
+    });
+});
+
+describe("damageRowMode(カードのどの行を直すか)", () => {
+    const row = (formula, extra = {}) => ({ formula, ...extra });
+    const goddess = skill("g", { unique: "damageIncrease" });
+    it("ほかの人が与えるダメージを増やす技能の対象は、ダメージの算出を行なう人。すべての行を直す(〈戦女神〉〈ナイトホース〉)", () => {
+        expect(damageRowMode({ target: "single" }, [goddess], [row("@abilities.passion.value")])).toBe("attacker");
+        expect(damageRowMode({ target: "single" }, [skill("h")], [row("@skill.h.level * 2")])).toBe("attacker");
+        expect(damageRowMode({ target: "single" }, [goddess, skill("g2")], [row("3"), row("@override.damage.dealtNoReductionSkill")])).toBe("attacker");
+    });
+    it("ダメージ種別を変える技能も同じ(〈腐敗の指先〉「対象が肉体ダメージの算出を行なう直前に使用する」)", () => {
+        expect(damageRowMode({ target: "single", damageType: "X" }, [skill("r")], [])).toBe("attacker");
+        expect(damageRowMode({ target: "single", damageType: "reference" }, [skill("r")], [])).toBe("single");
+    });
+    it("対象：自身で増やすものは、自分が与えるダメージのすべての行(〈カミカゼ〉・リミットブレイカー)", () => {
+        expect(damageRowMode({ target: "self" }, [goddess], [row("@card")])).toBe("dealt");
+        expect(damageRowMode({ target: "self" }, [{ id: "o", type: "general", system: {} }], [row("@system.combatSpeed.baseTotal")])).toBe("dealt");
+    });
+    it("減らすものは、対象：自身なら自分の行、単体なら1つ、ほかは選ぶ", () => {
+        expect(damageRowMode({ target: "self" }, [skill("a")], [row("-3")])).toBe("self");
+        expect(damageRowMode({ target: "single" }, [skill("a")], [row("-3")])).toBe("single");
+        expect(damageRowMode({ target: "areaSelect" }, [skill("a")], [row("", { manual: true })])).toBe("multi");
+        expect(damageRowMode({ target: "" }, [skill("a")], [])).toBe("multi");
     });
 });
 

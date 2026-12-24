@@ -183,11 +183,11 @@ describe("includedEffectTargetRefs()（効果の適用先＝チェックの付�
 
 describe("効果の適用欄の対象行", () => {
   const SYSTEM_ID = "tokyo-nova-axleration";
-  const render = async flags => {
+  const render = async (flags, fromUuidSync = () => null) => {
     const d = new JSDOM('<div class="tnx-card"></div>');
     vi.stubGlobal("document", d.window.document);
     vi.stubGlobal("game", { user: { isGM: false }, users: { activeGM: null } });
-    vi.stubGlobal("fromUuidSync", () => null);
+    vi.stubGlobal("fromUuidSync", fromUuidSync);
     foundry.utils.deepClone = structuredClone;
     foundry.applications.handlebars = { renderTemplate: async (_p, data) => data.targets.map(t =>
       t.fixed ? `<div class="tnx-effect-target-row">${t.name}</div>`
@@ -224,6 +224,22 @@ describe("効果の適用欄の対象行", () => {
       expect(document.querySelectorAll("input")).toHaveLength(0);
       expect([...document.querySelectorAll(".tnx-effect-target-row")].map(r => r.textContent)).toEqual(["A", "B"]);
     } finally { d.window.close(); }
+  });
+
+  it("“生身”の攻撃だけに付ける効果(〈雷電〉)は、〈纏気〉を組み合わせた白兵武器の攻撃でも出る(攻撃のカードもダメージのカードも)", async () => {
+    const items = [{ id: "sword", type: "weapon", effects: [], system: { isMeleeWeapon: true, attack: { value: 5 }, part: [] } }, { id: "aura", type: "styleSkill", name: "纏気", effects: [], system: { identificationKey: "qi_envelopment" } }];
+    const me = { documentName: "Actor", uuid: "Actor.me", effects: [], system: {}, items: Object.assign([...items], { get: id => items.find(i => i.id === id) ?? null }) };
+    const shown = async (flags, overrideRows) => {
+      const record = { attackerUuid: "Actor.me", attackWeaponIds: ["sword"], attackWeaponFlesh: false, targets: [{ uuid: "a", name: "A", state: "hit", included: true }] };
+      const { d } = await render({ usageEffects: { effects: [{ name: "電子妨害", timing: "hit", data: { name: "電子妨害", flags: { [SYSTEM_ID]: { grantConditions: "weapon.flesh==1" } } } }], targets: [] },
+        ...flags(record, overrideRows) }, uuid => (uuid === "Actor.me" ? me : null));
+      try { return document.querySelectorAll(".tnx-effect-target-row").length; } finally { d.window.close(); }
+    };
+    const rows = [{ formula: "@override.check.meleeAsFlesh", origin: { itemId: "aura" } }];
+    const attackCard = (record, overrideRows) => ({ attackCheck: { ...record, state: "active" }, checkResult: { result: { overrideRows } } });
+    const damageCard = (record, overrideRows) => ({ damageRoll: { ...record, overrideRows } });
+    expect([await shown(attackCard, rows), await shown(attackCard, undefined)]).toEqual([1, 0]);
+    expect([await shown(damageCard, rows), await shown(damageCard, undefined)]).toEqual([1, 0]);
   });
 });
 

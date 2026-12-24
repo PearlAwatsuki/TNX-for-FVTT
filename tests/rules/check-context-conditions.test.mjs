@@ -149,6 +149,18 @@ describe("効果を付けた武器での攻撃(デモンサイズ・ドラゴン
         const [fromActor] = collectActorEffectBuffs(actorWith(grantedCopy("Actor.a1.ActiveEffect.e1")));
         expect(checkContextConditionsMet("damage.dealt[weapon.origin==1]", fromActor, { weaponIds: ["w1"] })).toBe(false);
     });
+    it("武器オプションの用途で付けた効果では、weapon.parent がオプションの準備先(ヒートブレイド「準備した武器によるダメージ」)", () => {
+        const option = { id: "o1", system: { parentItemId: "w1" } };
+        const key = "system.damage.dealt[weapon.parent==1]";
+        const actor = { documentName: "Actor", effects: [grantedCopy("Actor.a1.Item.o1.ActiveEffect.e1", key)],
+            items: Object.assign([option], { get: id => (id === "o1" ? option : undefined) }) };
+        const [e] = collectActorEffectBuffs(actor);
+        expect(checkContextConditionsMet(key, e, { weaponIds: ["w1"] })).toBe(true);
+        expect(checkContextConditionsMet(key, e, { weaponIds: ["w2"] })).toBe(false);
+        // オプションを外した後は、どの武器にも当てはまらない
+        option.system.parentItemId = "";
+        expect(checkContextConditionsMet(key, e, { weaponIds: ["w1"] })).toBe(false);
+    });
     it("与えるダメージの集計で、ほかの武器の攻撃には乗らない", () => {
         const effects = collectActorEffectBuffs(actorWith(grantedCopy("Actor.a1.Item.w1.ActiveEffect.e1")));
         expect(gatherDamageDealtSources(effects, "physical", Number, null, { weaponIds: ["w1"] }).map(s => s.value)).toEqual([3]);
@@ -275,5 +287,11 @@ describe("効果を付ける条件(〈雷電〉: “生身”を使用した攻�
         const cond = "weapon.flesh==1 || weapon.cat.biotech==1";
         expect(grantConditionsMet(data(cond), { weaponFlesh: true })).toBe(true);
         expect(grantConditionsMet(data(cond), { weaponFlesh: false, weaponIds: [] })).toBe(false);
+    });
+    it("self.* は攻撃した人の状態を見る(〈亜空間殺法〉「〈フロム：アウタースペース〉を取得していない場合」)", () => {
+        const attacker = (...keys) => ({ documentName: "Actor", system: {}, effects: [], items: keys.map((k, i) => ({ id: `s${i}`, type: "styleSkill", system: { identificationKey: k, level: 1, levelTotal: 1 } })) });
+        const cond = data("self.skill.from_outer_space==0");
+        expect(grantConditionsMet(cond, { attacker: attacker("hyperspace_killing_art") })).toBe(true);
+        expect(grantConditionsMet(cond, { attacker: attacker("hyperspace_killing_art", "from_outer_space") })).toBe(false);
     });
 });

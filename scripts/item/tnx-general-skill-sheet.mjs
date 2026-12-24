@@ -32,8 +32,7 @@ export class TokyoNovaGeneralSkillSheet extends TokyoNovaItemSheet {
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
         foundry.utils.mergeObject(context.options, TnxSkillUtils.getSkillOptions());
-        const system = foundry.utils.deepClone(this.item.system);
-        context.system = system;
+        const system = context.system;
         // 固有名詞技能の区分・社会下位区分。区分はフィールド優先・プレフィックス導出
         context.options.onomasticType = { "": "-", ...ONOMASTIC_TYPES };
         context.options.societyClass  = { "": "-", ...SOCIETY_CLASSES };

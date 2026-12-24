@@ -2,7 +2,7 @@ import { checkChangeMatches } from "../../scripts/data/item/helpers.mjs";
 import { checkCriteria } from "../../scripts/rules/next-check-expiry.mjs";
 import { describe, it, expect } from "vitest";
 import { migrateReactionUsages, hasReactionQualification, hasLegacyGenericQualification, reactionQualifications,
-    effectiveReactionQualifications, qualifiesForReaction, qualificationFlags } from "../../scripts/rules/action-qualifications.mjs";
+    effectiveReactionQualifications, qualifiesForReaction, qualificationFlags, vehicleActionFlags } from "../../scripts/rules/action-qualifications.mjs";
 import { computeFlagEffectiveValues, resolveItemTotalPath } from "../../scripts/data/item/helpers.mjs";
 import { resolveReactionQualification, findReactionCombination, effectsAllowUnopposable, enumerateReactionOptions,
     reactionMethodsFor, reactionModesFor, reactionRowsFor } from "../../scripts/rules/reaction-qualification.mjs";
@@ -54,6 +54,29 @@ describe("選択済みの手段と技能構成の資格", () => {
         expect(resolve(skill("c", ["checkReaction"]), [], options).ok).toBe(false);
     });
     it("一般アクション技能のドッジ", () => expect(resolve(skill("a", ["dodge"])).ok).toBe(true));
+    it("技能欄が「ドッジ」の技能と、それを技能欄に持つ技能の資格だけでは、ドッジにならない(〈緊急回避〉＋〈集団退避〉・〈ダイナミックドッジ〉)", () => {
+        const style = (id, qualifications, comboSkill) => skill(id, qualifications, { isAction: false, comboSkill, timing: [{ value: "action", actionName: "reaction" }] }, "styleSkill");
+        const perception = skill("perception"), evasion = skill("evasion", ["dodge"]), will = skill("will", [], { isAction: false });
+        const emergency = style("emergency", [], [row("dodge")]), mass = style("mass", ["dodge"], [row("skillName", "emergency")]);
+        const dynamic = style("dynamic", ["dodge"], [row("dodge")]), guardian = style("guardian", ["dodge"], [row("skillName", "will")]);
+        expect(resolve(evasion, [emergency, mass]).ok).toBe(true);
+        expect(resolve(evasion, [dynamic]).ok).toBe(true);
+        expect(resolve(will, [guardian, emergency, mass]).ok).toBe(true); // 〈影の守り手〉がドッジの資格を与える
+        expect(resolve(perception, [emergency, mass]).ok).toBe(false);
+        expect(resolve(emergency, [mass]).ok).toBe(false);
+        expect(resolve(perception, [dynamic]).ok).toBe(false);
+        const listed = enumerateReactionOptions({ skills: [perception, evasion, emergency, mass], scope: "attack", rows: [row("dodge")] }).map(o => `${o.mode}:${[...o.skillIds].sort().join("+")}`);
+        expect(listed.sort()).toEqual(["dodge:emergency+evasion", "dodge:emergency+evasion+mass", "dodge:evasion"]);
+    });
+    it("技能欄が「ドッジ」の技能は、必須の技能として引き込まれても、パリーには組み合わせられない(〈白兵〉＋〈緊急回避〉＋〈集団退避〉)", () => {
+        const style = (id, qualifications, comboSkill) => skill(id, qualifications, { isAction: false, comboSkill, timing: [{ value: "action", actionName: "reaction" }] }, "styleSkill");
+        const melee = skill("melee", ["parry"]), evasion = skill("evasion", ["dodge"]);
+        const emergency = style("emergency", [], [row("dodge")]), mass = style("mass", ["dodge"], [row("skillName", "emergency")]);
+        const parry = resolve(melee, [emergency, mass], { mode: "parry", rows: [row("parry")] });
+        expect(parry).toEqual({ ok: false, reason: "〈emergency〉は、ドッジの判定とだけ組み合わせられます。" });
+        const listed = enumerateReactionOptions({ skills: [melee, evasion, emergency, mass], scope: "attack", rows: [row("dodge"), row("parry")] }).map(o => `${o.mode}:${[...o.skillIds].sort().join("+")}`);
+        expect(listed.sort()).toEqual(["dodge:emergency+evasion", "dodge:emergency+evasion+mass", "dodge:evasion", "parry:melee"]);
+    });
     it("一般アクション技能のパリー", () => expect(resolve(base, [], { mode: "parry", rows: [row("parry")] }).ok).toBe(true));
     it("ケースA: スタイルがベース、一般技能は必須コンボ", () => {
         const general = skill("general", [], { isAction: false });
@@ -212,8 +235,8 @@ describe("選択済みの手段と技能構成の資格", () => {
     });
     it("ヴィークルを準備しているときは、その操縦技能の識別キーで印のある一般技能をさらに絞る", () => {
         const pilot = skill("pilot", ["dodge"], { vehicleActions: ["dodge"] });
-        expect(resolve(pilot, [], { hasVehicle: true, operateSkillKey: "pilot" }).ok).toBe(true);
-        expect(resolve(pilot, [], { hasVehicle: true, operateSkillKey: "other" }).ok).toBe(false);
+        expect(resolve(pilot, [], { hasVehicle: true, operateSkillKeys: ["pilot"] }).ok).toBe(true);
+        expect(resolve(pilot, [], { hasVehicle: true, operateSkillKeys: ["other"] }).ok).toBe(false);
         expect(resolve(pilot, [], { hasVehicle: true }).ok).toBe(true);
     });
     it("スタイル技能と、切り替わらない手段(パリーなど)はヴィークルの状態によらない", () => {
@@ -426,6 +449,30 @@ describe("リアクションの一覧(組み合わせ)", () => {
     it("対決不可: 許す技能を足した組み合わせだけが並ぶ", () => {
         const shingan = style("shingan", [], { ignoresUnopposable: true, timing: [] });
         expect(list({ skills: [kaihi, shingan], rows: [row("cannot"), row("dodge")] })).toEqual(["dodge:kaihi+shingan"]);
+    });
+});
+
+describe("効果で切り替える、ヴィークルを準備しているときの行動(グライド)", () => {
+    const prepared = (key, vehicleActions) => {
+        const system = { identificationKey: key, isAction: true, level: 1, suits: { spade: true }, actionQualifications: ["dodge"], vehicleActions, actions: [usage] };
+        system.vehicleAction = vehicleActionFlags(system);
+        computeFlagEffectiveValues(system);
+        return { id: key, name: key, type: "generalSkill", system };
+    };
+    it("印の真偽フラグは素の値を印の一覧から作り、効果は実効値へ着地する", () => {
+        expect(vehicleActionFlags({ vehicleActions: ["dodge"] }))
+            .toEqual({ move: false, escape: false, dodge: true, moveBlockReaction: false, escapeBlockReaction: false });
+        expect(resolveItemTotalPath("vehicleAction.dodge")).toBe("vehicleAction.dodgeTotal");
+    });
+    it("〈回避〉をオン、〈操縦〉をオフにすると、ドッジに使う技能が入れ替わる", () => {
+        const evasion = prepared("evasion", []), board = prepared("operate_ground", ["dodge"]);
+        const options = { hasVehicle: true, operateSkillKeys: ["operate_ground"] };
+        expect(resolve(evasion, [], options).ok).toBe(false);
+        expect(resolve(board, [], options).ok).toBe(true);
+        evasion.system.vehicleAction.dodgeTotal = true;
+        board.system.vehicleAction.dodgeTotal = false;
+        expect(resolve(evasion, [], options).ok).toBe(true);
+        expect(resolve(board, [], options).ok).toBe(false);
     });
 });
 

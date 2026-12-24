@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-    miracleUseGate, miracleConsumeUpdate, withDefaultMiracleConsumption,
+    miracleUseGate, miracleConsumeUpdate, withDefaultMiracleConsumption, withRewriteConsumption,
     miracleOriginOf, isMiracleOrigin, buildMiracleCardData,
     defencePreventPlan, unprotectedTargetIndices, negateCheckGate, negatedCheckMods, evadePlan, recoveryCandidateAllowed,
     terminalKindFor, buildMiracleDamageFlag, miracleResultLabel, miracleTargetOutcome, miracleTerminalEffects,
@@ -31,6 +31,27 @@ describe("withDefaultMiracleConsumption()（消費先が空の神業用途は自
     it("消費先が設定済みならそのまま返す（上書きしない）", () => {
         const usage = { _id: "u1", consumeTargets: [{ type: "item", itemId: "x", resource: "uses", amount: 2 }] };
         expect(withDefaultMiracleConsumption(usage)).toBe(usage);
+    });
+});
+
+describe("withRewriteConsumption()（書き換えた技能の使用回数も、神業と一緒に消費する）", () => {
+    const usage = { _id: "u1", consumeTargets: [{ type: "item", itemId: "", resource: "uses", amount: 1 }, { type: "bounty", itemId: "", resource: "uses", amount: "10" }] };
+    const skill = (isLimit) => ({ id: "agent", type: "styleSkill", name: "代理人", system: { uses: { isLimit, max: "1", maxTotal: 1, spent: 0, type: "act" } } });
+
+    it("技能の使用回数×1の行を足した複製を返す（元の用途は変えない）", () => {
+        const out = withRewriteConsumption(usage, skill(true));
+        expect(out.consumeTargets).toEqual([...usage.consumeTargets, { type: "item", itemId: "agent", resource: "uses", amount: 1 }]);
+        expect(usage.consumeTargets).toHaveLength(2);
+    });
+
+    it("《プリーズ！》で使わされて神業の消費が無いときも、技能の使用回数は消費する", () => {
+        expect(withRewriteConsumption(withoutConsumption(usage), skill(true)).consumeTargets)
+            .toEqual([{ type: "item", itemId: "agent", resource: "uses", amount: 1 }]);
+    });
+
+    it("使用回数の制限を持たない技能・書き換えていない神業では、そのまま返す", () => {
+        expect(withRewriteConsumption(usage, skill(false))).toBe(usage);
+        expect(withRewriteConsumption(usage, undefined)).toBe(usage);
     });
 });
 

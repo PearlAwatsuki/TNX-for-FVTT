@@ -103,7 +103,7 @@ export function registerOutfitPreparationHooks() {
         });
     }
     Hooks.on("updateItem", (item, changed, options, userId) => {
-        const keys = ["isPrepared", "parentItemId", "parentSlotKind", "part", "partOptional", "partRelation", "partOrChoice", "majorCategory", "minorCategory", "additionalCategories", "slots"];
+        const keys = ["isPrepared", "parentItemId", "parentSlotKind", "part", "partOptional", "partRelation", "partOrChoice", "partAltChoice", "majorCategory", "minorCategory", "additionalCategories", "slots"];
         if (keys.some(key => Object.hasOwn(changed.system ?? {}, key) || Object.hasOwn(changed, `system.${key}`))) {
             const preparing = (changed.system?.isPrepared ?? changed["system.isPrepared"]) === true;
             schedule(item, options, userId, preparing ? item.id : null);

@@ -76,4 +76,40 @@ describe("組み合わせた技能の記録", () => {
         expect(attack.attack.attackSkillKeys).toEqual(["melee"]);
         expect(attack.reaction).toBeUndefined();
     });
+    it("攻撃でない対決の判定にも、組み合わせた技能・スタイル・タイミングを残し、リアクションが読む(マグネスキン「〈電脳〉判定へのリアクションに+2」)", () => {
+        const actor = actorWith([], [["s1", "cybertech"]]);
+        actor.items.get("s1").system.style = "neuro";
+        const timing = { value: "action", actionName: "major" };
+        const ctx = { type: "skillCheck", skillIds: ["s1"], usageTiming: timing, attack: { isAttack: false } };
+        Flow._recordSkillKeys(actor, ctx);
+        expect(ctx.attack).toMatchObject({ attackSkillKeys: ["cybertech"], attackSkillStyles: ["neuro"], attackTiming: timing });
+        vi.stubGlobal("game", { ...globalThis.game, messages: new Map([["m", { getFlag: () => ctx.attack }]]) });
+        expect(Flow._checkContext(actor, { type: "skillCheck", skillIds: [], usageTiming: { value: "action", actionName: "reaction" }, reaction: { attackMessageId: "m" } }))
+            .toMatchObject({ againstSkillKeys: ["cybertech"], againstSkillStyles: ["neuro"], againstTiming: timing, timing: { actionName: "reaction" } });
+        // “生身”でパリーしたか(条件 parry.flesh)は、リアクションのときだけ入る
+        const parried = parryWeapons => Flow._checkContext(actor, { type: "skillCheck", skillIds: [], reaction: { attackMessageId: "m", mode: "parry", parryWeapons } }).parryFlesh;
+        expect([parried([{ itemId: "", unarmed: true }]), parried([{ itemId: "s1", unarmed: false }]), parried(undefined)]).toEqual([true, false, false]);
+        expect(Flow._checkContext(actor, ctx)).not.toHaveProperty("parryFlesh");
+        // 自分から行なう判定には、相手の判定が無い
+        expect(Flow._checkContext(actor, ctx)).toMatchObject({ againstSkillKeys: [], againstSkillStyles: [], againstTiming: null });
+    });
+});
+
+describe("目標値が対象の制御値の判定で、対象の効果の制御値への修正(system.controlAgainst.all)を足す", () => {
+    const target = actorWith([["system.controlAgainst.all[against.timing.major==0]", "4"], ["system.controlAgainst.physical", "9"]]);
+    target.system = { reason: { totalControl: 8 } };
+    const value = (timing, more = {}) => Flow._controlTargetValue(target, "reason", actorWith([], [["s1", "negotiation"]]),
+        { type: "skillCheck", skillIds: ["s1"], usageTiming: timing, ...more });
+    it("〈継承式〉「メジャーアクション以外の判定に対する制御値」", () => {
+        expect(value({ value: "process", processName: "setup" })).toBe(12);
+        expect(value({ value: "action", actionName: "major" })).toBe(8);
+    });
+    it("正体を看破する判定では、その判定だけの修正も足す", () => {
+        const masked = actorWith([["system.controlAgainst.all", "4"]]);
+        masked.effects.push({ id: "e2", name: "ミメティック", active: true, flags: {}, changes: [{ key: "system.controlAgainst.identityDetect", value: "2", type: "add" }] });
+        masked.system = { reason: { totalControl: 8 } };
+        const ctx = { type: "skillCheck", skillIds: [] };
+        expect(Flow._controlTargetValue(masked, "reason", actorWith([]), { ...ctx, controlAgainstKind: "identityDetect" })).toBe(14);
+        expect(Flow._controlTargetValue(masked, "reason", actorWith([]), ctx)).toBe(12);
+    });
 });

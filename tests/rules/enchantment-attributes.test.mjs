@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { applyEnchantmentAttributes, parseEnchantmentAttribute, restoreEnchantmentEditValues } from "../../scripts/rules/enchantment-attributes.mjs";
 import { SYSTEM_ID } from "../../scripts/constants.mjs";
+import { evalEffectConditions, outfitMatchesFilterText, parseEffectTargetKey, shikiTypesOf } from "../../scripts/data/item/helpers.mjs";
+import { buildOutfitSummaryRows } from "../../scripts/ui/outfit-view.mjs";
 
 function outfit(changes, flags = {}) {
     const source = { img: "base.webp", system: { majorCategory: "weapon", minorCategory: "melee", additionalCategories: [], part: [], partRelation: "and", partOptional: false, description: "元", hack: { mode: "value", value: 3 }, uses: { isLimit: false, type: "" } } };
@@ -8,6 +10,33 @@ function outfit(changes, flags = {}) {
         effects: [{ id: "e1", type: "enchantment", transfer: false, flags: { [SYSTEM_ID]: { applyToSelf: !flags.applyToParent, ...flags } }, system: { changes } }] };
 }
 const change = (key, value, type = "override") => ({ key, value, type });
+
+describe("式神装備の「タイプ」を足す(〈複数属性〉「その式神装備の「タイプ」とは異なる「タイプ」をひとつ追加する」)", () => {
+    const shiki = changes => {
+        const item = outfit(changes);
+        for (const s of [item.system, item._source.system]) Object.assign(s, { shikiType: "attack", isShiki: true });
+        applyEnchantmentAttributes(item);
+        return item;
+    };
+    const isType = (item, type) => [outfitMatchesFilterText(item, `shikiType.${type}`), evalEffectConditions(item.system, parseEffectTargetKey(`system.attack.value[shikiType.${type}==1]`).conditions)];
+    it("元のタイプを残したまま、足したタイプでもある", () => {
+        const item = shiki([change("system.shikiType", "drive", "add")]);
+        expect(shikiTypesOf(item.system)).toEqual(["attack", "drive"]);
+        expect([isType(item, "attack"), isType(item, "drive"), isType(item, "defense")]).toEqual([[true, true], [true, true], [false, false]]);
+        const none = { mode: "none" };
+        expect(buildOutfitSummaryRows({ ...item.system, buy: none, hide: none, hack: none }, "general").find(r => r.label === "タイプ").value).toBe("攻撃・操縦");
+        // 効果が無くなれば元に戻る。同じ準備をくり返しても増えない
+        applyEnchantmentAttributes(item);
+        expect(shikiTypesOf(item.system)).toEqual(["attack", "drive"]);
+        item.effects = [];
+        applyEnchantmentAttributes(item);
+        expect(shikiTypesOf(item.system)).toEqual(["attack"]);
+    });
+    it("元と同じタイプは重ねない。上書き(〈知性獲得〉「タイプ：独立」に変更)と一緒なら、上書きしたタイプに足す", () => {
+        expect(shikiTypesOf(shiki([change("system.shikiType", "attack", "add")]).system)).toEqual(["attack"]);
+        expect(shikiTypesOf(shiki([change("system.shikiType", "defense", "add"), change("system.shikiType", "independent")]).system)).toEqual(["independent", "defense"]);
+    });
+});
 
 describe("付与AEの構造属性", () => {
     it.each(["system.guard.mode", "system.guardValue.mode"])("受け値の方式は新旧キーを同じ属性として扱う: %s", key => {

@@ -235,9 +235,8 @@ describe("StyleSkillDataModel.defineSchema()", () => {
       });
     }
 
-    it("weaponUseMandatory は BooleanField で initial が false (武器使用義務)", () => {
-      expect(schema.weaponUseMandatory).toBeInstanceOf(MockBooleanField);
-      expect(schema.weaponUseMandatory.options.initial).toBe(false);
+    it("どこにも効かない設定(割り込みの許可・武器使用義務)は持たない", () => {
+      for (const key of ["grantsInterrupt", "interruptConsumesAr", "weaponUseMandatory"]) expect(schema[key]).toBeUndefined();
     });
 
     it("取得アイテムを出すスイッチ(旧 acquiresOutfit)は持たない", () => {

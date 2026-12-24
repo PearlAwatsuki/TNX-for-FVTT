@@ -1,6 +1,7 @@
 /** 「1回だけ行う処理」を、カードのボタンから行う(flow/usage-effects.mjs の効果の欄・flow/once-process.mjs)。 */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { JSDOM } from "jsdom";
+import { ArithmeticRoll } from "../helpers/arithmetic-roll.mjs";
 
 const SYSTEM_ID = "tokyo-nova-axleration";
 foundry.applications.api.HandlebarsApplicationMixin ??= Base => Base;
@@ -166,6 +167,17 @@ describe("カードから「1回だけ行う処理」を行う", () => {
         expect(r.created).toHaveLength(1);
         expect(r.created[0].flags[SYSTEM_ID].damageRoll).toMatchObject({ category: "physical", damageType: "X", rlGrant: { value: 7 },
             noReduction: { by: "カミカゼ" }, targets: [{ uuid: "Actor.me", name: "me" }] });
+    });
+
+    it("式で、処理を受ける人の値を読む(〈毒術〉「対象に［BS：邪毒］によるダメージを与える」＝対象の邪毒の強度)", async () => {
+        const poisoned = magnitude => Object.assign(makeActor("foe"), { effects: magnitude === null ? [] : [{ id: "e", name: "邪毒", active: true, disabled: false, changes: [],
+            statuses: new Set(["poison"]), flags: { [SYSTEM_ID]: { conditionKind: "poison", conditions: { poison: { magnitude } } } } }] });
+        vi.stubGlobal("Roll", ArithmeticRoll);
+        const damage = async (foe) => (await press({ source: makeActor("me"), others: [foe], targets: at(foe),
+            rows: [row("毒術", { kind: "damage", formula: "@target.condition.poison.magnitude + 1" })] })).created[0].flags[SYSTEM_ID].damageRoll.rlGrant.value;
+        expect(await damage(poisoned(6))).toBe(7);
+        // 受けていなければ0として読む
+        expect(await damage(poisoned(null))).toBe(1);
     });
 
     it("このカードですでに行った処理は、もう一度行うかを尋ねる(押せなくはしない)", async () => {

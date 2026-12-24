@@ -11,7 +11,11 @@ import { timingConflict, comboRefusal } from "./usage-parameters.mjs";
 import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
 import { usageProcesses } from "./once-process.mjs";
 import { createEffectBonusEvaluator } from "./tnx-formula.mjs";
-import { collectActorEffectBuffs, gatherReductionSkillSources } from "../data/item/helpers.mjs";
+import { missingComboSkill } from "./skill-chain-resolution.mjs";
+import { splitFormulaOverrides } from "./formula-override-syntax.mjs";
+import { overrideBuffs, overrideRowsOf } from "./formula-overrides.mjs";
+import { reductionSkillBlockReason, keepsReductionSkill } from "./damage-handling.mjs";
+import { checkEffectBuffs, collectActorEffectBuffs, gatherReductionSkillSources } from "../data/item/helpers.mjs";
 
 /** ダメージのカードが出ている間に使えるタイミング(適用の直後はカードが閉じているので含めない)。 */
 export const DAMAGE_CARD_TIMINGS = Object.freeze(["preCalcDamge", "onCalcDmage", "postClacDamge", "preDamage"]);
@@ -32,6 +36,68 @@ const openTiming = item => (item.system?.timing ?? []).some(t => OPEN_TIMINGS.ha
 // 入れ替える技能(〈ショウアップ〉・タイミングは「説明」)は、ダメージのカードから使うための技能なので、タイミングを問わない
 const damageCardSkill = item => item.system?.takesDamageFor === true || item.system?.swapsCard === true;
 const eligible = (item, timingKeys) => inTiming(item, timingKeys) || (openTiming(item) && hasDamageModify(item)) || damageCardSkill(item);
+/** 上書き(@override.…)だけの式。splitFormulaOverrides が上書きを 0 に置き換えた残り */
+const NO_VALUE = /^[\s0+]*$/;
+/**
+ * ダメージを増やすものか減らすものか。［ダメージ増加技能］［ダメージ軽減技能］は種類で、ほかは式の頭の符号で決める。
+ * @param {{unique?:string, formula?:string, manual?:boolean}} modify
+ * @returns {"increase"|"reduce"|null} 値を使うときに入力するもの・上書きだけの式・空の式は null
+ */
+export function modifyDirection({ unique = "", formula = "", manual = false } = {}) {
+    if (unique === "damageIncrease") return "increase";
+    if (unique === "damageReduction") return "reduce";
+    const { formula: rest } = splitFormulaOverrides(formula);
+    if (manual || NO_VALUE.test(rest)) return null;
+    return rest.trim().startsWith("-") ? "reduce" : "increase";
+}
+const skillDirection = item => modifyDirection({ unique: item.system?.unique, formula: item.system?.damageBonusSelf, manual: item.system?.damageBonusManual === true });
+/** ダメージ種別を変える用途か(〈腐敗の指先〉「ダメージ種別をXに変更する」) */
+export const changedDamageType = usage => (["S", "P", "I", "X"].includes(usage?.damageType) ? usage.damageType : "");
+
+/**
+ * 実効の用途(組み合わせた技能を入れて解決したもの)が決める、ダメージのカードへ積む行と、変えるダメージ種別
+ * (種別があるのは肉体ダメージだけ)。判定の画面で技能を足し外ししたときも、これで作り直す。
+ * @param {object} effective
+ * @param {string} category ダメージの系統
+ * @returns {{rows:Array<object>, damageType:string}}
+ */
+export const damageModifyOf = (effective, category) => ({ rows: structuredClone(effective?.damageBonuses ?? []),
+    damageType: category === "physical" ? changedDamageType(effective) : "" });
+
+/**
+ * ダメージのカードから、この組み合わせで［ダメージ軽減技能］を使えない理由(〈カミカゼ〉・ノベンバーレイン)。使えるなら null。
+ * @param {object} f ダメージのカードのフラグ
+ * @param {Actor} actor 使う人
+ * @param {Array<Item>} skills 組み合わせた技能
+ * @param {Array<object>} rows 積む行(無効にされない上書きを読む)
+ * @param {object} context 攻撃の文脈
+ * @returns {?string}
+ */
+export function damageModifyBlockReason(f, actor, skills, rows, context) {
+    const overrides = overrideBuffs(overrideRowsOf(filterRowsByCategory(rows, f?.category || "physical")), actor);
+    return reductionSkillBlockReason(f, skills, { keep: keepsReductionSkill(checkEffectBuffs(actor, { overrides }), context) });
+}
+
+/**
+ * カードのどの行を直すか。
+ * - self: 使う人自身の行(対象：自身で減らすもの)
+ * - dealt: 自分が与えるダメージのすべての行(対象：自身で増やすもの。〈カミカゼ〉)
+ * - attacker: ダメージの算出を行なう人を対象にするもののすべての行(ほかの人が与えるダメージを増やす〈戦女神〉・ダメージ種別を変える〈腐敗の指先〉)
+ * - single・multi: 直す行を選ぶ(1つ・いくつでも)
+ * @param {object} usage 実効の用途
+ * @param {object[]} participants 使う技能・アウトフィット
+ * @param {Array<{formula?:string, manual?:boolean}>} rows ダメージ修正の行
+ * @returns {"self"|"dealt"|"attacker"|"single"|"multi"}
+ */
+export function damageRowMode(usage, participants, rows) {
+    const directions = (rows ?? []).map(r => modifyDirection(r)).filter(Boolean);
+    const increases = (participants ?? []).some(p => p.system?.unique === "damageIncrease")
+        || (directions.length > 0 && directions.every(d => d === "increase"));
+    if (usage?.target === "self") return increases ? "dealt" : "self";
+    if (increases || changedDamageType(usage)) return "attacker";
+    return usage?.target === "single" ? "single" : "multi";
+}
+
 /** カードから使える用途: 判定・宣言(攻撃・リアクションなど行動の用途は含めない)。一覧から隠した用途は除く */
 const usable = usage => ["check", "declaration"].includes(usage?.type) && !usage.hideFromUsageSelection;
 
@@ -47,7 +113,8 @@ function validCombination(participants, usage) {
  * カードから使える用途と組み合わせの一覧。
  * - ベース: タイミングが timingKeys に入るレベル1以上の技能の、判定・宣言の用途(用途の無い技能は並べない)。
  * - 足す技能: 同じタイミングの非アクションのスタイル技能で、ダメージ修正(式または手入力)を持ち、技能欄が
- *   「単独」でないもの。検証は組み合わせ不可・タイミング・共通スート。同じ構成は1件にまとめる。
+ *   「単独」でないもの。技能欄に技能名があれば、その技能にだけ足す(〈緊急特番Ⅱ〉)。増やす技能と減らす技能は混ぜない。
+ *   検証は組み合わせ不可・タイミング・共通スート。同じ構成は1件にまとめる。
  * - 保存した技能の組み合わせ(アクター内用途)は、その構成で別に並べる。
  * - アウトフィットは、そのダメージだけを増減する処理を行う宣言の用途(鎧皮)だけを並べる(outfit が真)。技能とは組み合わせない。
  * @param {{skills: object[], combos?: object[], outfits?: object[], timingKeys?: string[]}} args
@@ -59,6 +126,11 @@ export function enumerateDamageSkillOptions({ skills, combos = [], outfits = [],
     const byId = id => owned.find(s => s.id === id);
     const extras = owned.filter(s => s.type === "styleSkill" && s.system?.isAction !== true && !usedAlone(s)
         && eligible(s, timingKeys) && hasDamageModify(s));
+    const joins = (extra, participants) => {
+        const direction = skillDirection(extra);
+        if (direction && participants.some(p => ![null, direction].includes(skillDirection(p)))) return false;
+        return !missingComboSkill(normalize(extra), [...participants, extra].map(normalize));
+    };
     const options = [];
     const seen = new Set();
     const push = (option, participants, usage) => {
@@ -80,7 +152,7 @@ export function enumerateDamageSkillOptions({ skills, combos = [], outfits = [],
             const option = { itemId: owner.id, baseId: base.id, usageId: usage._id ?? null, comboId: null, usageName };
             push({ ...option, skillIds: initial }, participants, usage);
             for (const extra of extras) {
-                if (initial.includes(extra.id)) continue;
+                if (initial.includes(extra.id) || !joins(extra, participants)) continue;
                 push({ ...option, skillIds: [...initial, extra.id] }, [...participants, extra], usage);
             }
         }
@@ -106,21 +178,24 @@ export function enumerateDamageSkillOptions({ skills, combos = [], outfits = [],
 /**
  * 修正する対象の選択肢。適用済み・神業で防がれた対象は選べない。対象：自分の技能では、使う人自身の行だけを選べる。
  * dealt=自分が与えるダメージを増やす技能(対象：自身の［ダメージ増加技能］)では、自分の攻撃のダメージだけを選べる。
+ * attacker=ほかの人が与えるダメージを増やす技能(〈戦女神〉)で、「自身に適用できない」もの(cannotTargetSelf)は、自分の攻撃のダメージを選べない。
  * others=対象のダメージを代わりに受ける技能(〈セルフサクリファイス〉)では、使う人自身の行は選べない。
- * @param {{targets?: object[], applicationRows?: object}} f ダメージのカードのフラグ
- * @param {{actorUuid?: string, targetMode?: string}} options
+ * @param {{targets?: object[], applicationRows?: object, attackerUuid?: string}} f ダメージのカードのフラグ
+ * @param {{actorUuid?: string, targetMode?: string, others?: boolean, cannotTargetSelf?: boolean}} options
  * @returns {Array<{index:number, label:string, selectable:boolean, reason:string}>}
  */
-export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "", others = false } = {}) {
+export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "", others = false, cannotTargetSelf = false } = {}) {
     const targets = f?.targets ?? [];
     const self = targetMode === "self";
     const present = self && targets.some(t => t?.uuid === actorUuid);
     const notDealt = targetMode === "dealt" && f?.attackerUuid !== actorUuid;
+    const ownDealt = targetMode === "attacker" && cannotTargetSelf && !!actorUuid && f?.attackerUuid === actorUuid;
     return targets.map((t, index) => {
         let reason = "";
         if (f?.applicationRows?.[index]?.status === "done") reason = "適用済みです";
         else if (t?.protectedBy) reason = `《${t.protectedBy.name ?? "神業"}》で防がれています`;
         else if (notDealt) reason = "あなたが与えるダメージではありません";
+        else if (ownDealt) reason = "あなた自身が与えるダメージには使えません";
         else if (self && !present) reason = "あなたはこのダメージの対象ではありません";
         else if (self && t?.uuid !== actorUuid) reason = "対象：自分の技能です";
         else if (others && t?.uuid === actorUuid) reason = "あなた自身の行です";

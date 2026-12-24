@@ -13,7 +13,7 @@
 
 import { WEAPON_RANGES } from "../data/item/weapon.mjs";
 import { SHIKI_TYPES } from "../data/item/common/outfit-base.mjs";
-import { readFlag } from "../data/item/helpers.mjs";
+import { readFlag, shikiTypesOf } from "../data/item/helpers.mjs";
 import { formatPartDesignation, resolvePartRowsForDisplay, resolvePartAdditions } from "../data/item/part-helpers.mjs";
 
 /**
@@ -234,7 +234,7 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
     // 式神装備: タイプを「部位」の1つ前に挿入する。実効フラグで判定。
     // タイプ・部位とも単独行(ルルブ p241=STYLE SECTION の式神カードの配置)
     if (readFlag(system, "isShiki")) {
-        const typeRow = { label: "タイプ", value: SHIKI_TYPES[system.shikiType] ?? "-", full: true };
+        const typeRow = { label: "タイプ", value: shikiTypesOf(system).map(t => SHIKI_TYPES[t]).filter(Boolean).join("・") || "-", full: true };
         const partIdx = rows.findIndex((r) => r.label === "部位");
         if (partIdx >= 0) {
             rows.splice(partIdx, 0, typeRow);

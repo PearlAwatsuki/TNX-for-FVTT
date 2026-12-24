@@ -20,7 +20,7 @@
  * 合成アクターによるリアクションは未対応)。
  */
 
-import { REACTION_METHOD_LABELS } from "../rules/action-qualifications.mjs";
+import { REACTION_METHOD_LABELS, operateSkillKeysOf } from "../rules/action-qualifications.mjs";
 import { enumerateReactionOptions, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
@@ -36,8 +36,10 @@ import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
-import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
+import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, checkEffectBuffs, attackRecordContext, againstContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
 import { overrideBuffs } from "../rules/formula-overrides.mjs";
+import { keepsReductionSkill } from "../rules/damage-handling.mjs";
+import { isFleshParry } from "../rules/parry-weapons.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
@@ -485,7 +487,7 @@ export async function buildAttackCardContent({ payload, result, suit, card, from
  * @param {Array<object>} prevTargets 元の attackCheck.targets
  * @param {{achievement:number, fumble:boolean, suitMismatch:boolean, suit:string, controlMods?:Array}} next 再判定結果
  *   (controlMods=攻撃の記録の opposingMods.control。取り直した制御値に足す。usageType=攻撃の用途のタイプ。
- *   攻撃される側の制御値への修正 system.controlAgainst の系統を決める)
+ *   攻撃される側の制御値への修正 system.controlAgainst の系統を決める。record=攻撃の記録。その修正の条件 against.* が読む)
  * @returns {Promise<Array<object>>} 置き換え後の targets
  */
 export async function rebuildRecheckedTargets(prevTargets, next) {
@@ -520,7 +522,7 @@ export async function rebuildRecheckedTargets(prevTargets, next) {
         if (st.targetValue !== undefined) {
             // 仕切り直し(リアクション未実施へ戻る): 対決系の保存値を初期化し、新スートの制御値を取り直す
             const actor = await fromUuid(t.uuid).catch(() => null);
-            nt.controlValue = actor ? targetControlValue(actor, ability, next.controlMods, next.usageType, next) : (t.controlValue ?? 0);
+            nt.controlValue = actor ? targetControlValue(actor, ability, next.controlMods, next.usageType, next.record) : (t.controlValue ?? 0);
             nt.reactionAchievement = null;
             nt.parryGuard = 0;
             nt.damageReduction = 0;
@@ -570,20 +572,18 @@ async function initialTargetEntry(t, { state, suit, isAttack, opposed, achieveme
 
 /**
  * リアクションしなければ攻撃の目標値になる、対象の制御値。攻撃する側の修正(攻撃の記録の opposingMods.control)と、
- * 攻撃される側の効果の system.controlAgainst.<攻撃の系統>(護部)を足す。最低0。
+ * 攻撃される側の効果の system.controlAgainst.<攻撃の系統>・system.controlAgainst.all(護部・〈継承式〉)を足す。最低0。
  * @param {?Actor} targetActor
  * @param {string} ability 攻撃のスートの能力値
  * @param {?Array<{value:number}>} controlMods
  * @param {string} usageType 攻撃の用途のタイプ
- * @param {?object} [record] 攻撃の記録。修正の条件 against.*(攻撃した側が組み合わせた技能・スタイル)を読む(ブラックリボルバー)
+ * @param {?object} [record] 攻撃の記録。修正の条件 against.*(攻撃した側が組み合わせた技能・スタイル・タイミング)を読む(ブラックリボルバー)
  * @returns {number}
  */
 function targetControlValue(targetActor, ability, controlMods, usageType, record = null) {
-    const category = attackCategoryOf(usageType);
-    const rec = attackRecordContext(record);
-    const context = { againstSkillKeys: rec.skillKeys, againstSkillStyles: rec.skillStyles };
-    const own = targetActor && category
-        ? gatherControlAgainstSources(collectActorEffectBuffs(targetActor), category, createEffectBonusEvaluator(targetActor), context)
+    const own = targetActor
+        ? gatherControlAgainstSources(collectActorEffectBuffs(targetActor), attackCategoryOf(usageType), createEffectBonusEvaluator(targetActor),
+            againstContext(attackRecordContext(record)))
         : [];
     return opposingControlValue(targetActor?.system?.[ability]?.totalControl, [...(controlMods ?? []), ...own]);
 }
@@ -1209,7 +1209,7 @@ export async function selectReactionSkill(reactor, confrontationRows, scope) {
     // 受けている効果が対決不可へのリアクションを許していれば、対決不可でも候補に出す(〈運命の輪Ⅱ〉など)
     const allowsUnopposable = effectsAllowUnopposable(reactor.effects);
     const options = enumerateReactionOptions({ skills, combos: reactor.system.actions ?? [], scope, rows,
-        hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "", allowsUnopposable });
+        hasVehicle: !!vehicle, operateSkillKeys: operateSkillKeysOf(vehicle), allowsUnopposable });
     if (!options.length) {
         ui.notifications.warn(confrontationHasCannot(rows) && !allowsUnopposable
             ? "この判定は対決不可のため、リアクションできません。"
@@ -1403,8 +1403,9 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     const reactorDoc = ok && (payload.mode === "parry" || reductionRows.length) && payload.reactorUuid
         ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
     const reactor = reactorDoc?.actor ?? reactorDoc;
-    // リアクションに組み合わせた技能(式の値に足す効果の条件 combined.*)
-    const reactionContext = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, reactor) };
+    // リアクションに組み合わせた技能(式の値に足す効果の条件 combined.*)と、パリーに使った武器
+    const reactionContext = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, reactor),
+        weaponIds: (payload.parryWeapons ?? []).map(w => w.itemId).filter(Boolean), parryFlesh: isFleshParry(reactor, payload.parryWeapons) };
     if (payload.mode === "parry" && ok) {
         const bearer = reactor?.items?.get?.(payload.guardBonusSourceItemId) ?? null;
         const rows = [];
@@ -1414,10 +1415,9 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         const extra = await evaluateBonusRows(payload.guardBonuses, reactor, result, null, null, bearer, { withReferences: true, context: reactionContext });
         rows.push(...extra.sources);
         // 受け手の効果の受け値への加算(system.guard.parry)。パリーが成立したときだけ
-        // 条件: weapon.self=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
+        // 条件: weapon.self・parry.flesh=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
         if (reactor) rows.push(...gatherParryGuardSources(collectActorEffectBuffs(reactor),
-            createEffectBonusEvaluator(reactor, { result, withReferences: true, context: reactionContext }),
-            { ...reactionContext, weaponIds: (payload.parryWeapons ?? []).map(w => w.itemId).filter(Boolean) }));
+            createEffectBonusEvaluator(reactor, { result, withReferences: true, context: reactionContext }), reactionContext));
         const selected = selectFormulaContributions(rows);
         // 攻撃する側からの受け値の修正(攻撃の記録で数値になったもの)。結果は最低0
         const opposing = f.opposingMods?.parryGuard ?? [];
@@ -1636,14 +1636,18 @@ async function coverReduction(payload, result, coverer, f) {
     const category = f.category || "physical";
     const rows = filterRowsByCategory(payload.damageReductions, category);
     if (!rows.length) return {};
-    const context = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, coverer) };
+    const context = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, coverer), parryFlesh: false };
     const evaluate = list => evaluateReductionRows(list, coverer, result, payload.damageReductionSourceItemId, context);
     const reductionSkills = rows.filter(row => row.skillKind === "reduction");
     const other = await evaluate(rows.filter(row => row.skillKind !== "reduction"));
     const skill = await evaluate(reductionSkills);
     const mods = skill.total > 0 ? buildDamageModifyRows({ sources: skill.sources.map(s => ({ ...s, value: -s.value })),
         ...reductionSkillBonus(coverer, { category, skillKeys: reductionSkills.map(row => row.source), self: true, result, context }) }) : [];
-    return { ...(other.total > 0 ? { damageReduction: other.total } : {}), ...(mods.length ? { mods } : {}) };
+    // reductionSkill=［ダメージ軽減技能］による軽減の印(軽減できないダメージと、ダメージのカードで〈戦女神Ⅱ〉を使われたときに外す)。
+    // 無効にされないもの(〈アイアンヒーロー〉の効果中)には付けない
+    const keep = keepsReductionSkill(checkEffectBuffs(coverer, context), context);
+    return { ...(other.total > 0 ? { damageReduction: other.total } : {}),
+        ...(mods.length ? { mods: keep ? mods : mods.map(m => ({ ...m, reductionSkill: true })) } : {}) };
 }
 
 /**

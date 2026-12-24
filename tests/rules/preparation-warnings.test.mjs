@@ -18,19 +18,20 @@ const actorOf = (...items) => {
 };
 
 describe("同時に準備できないアウトフィット(戦鬼「ATスレイヤーと同時に準備できない」)", () => {
-    const demon = (prepared = true) => outfit("d", "戦鬼", { type: "tap", key: "war_demon", prepared, flags: { unpreparableWhen: "self.prepared.key.at_slayer>=1" } });
+    const demon = (prepared = true) => outfit("d", "戦鬼", { type: "tap", key: "war_demon", prepared, effectName: "戦鬼（ATスレイヤーと同時に準備できない）", flags: { unpreparableWhen: "self.prepared.key.at_slayer>=1" } });
+    const said = "「戦鬼（ATスレイヤーと同時に準備できない）」により、「戦鬼」は準備できません。";
     const slayer = (prepared = true) => outfit("s", "ATスレイヤー", { type: "tap", key: "at_slayer", prepared });
 
-    it("戦鬼を後から準備したとき、知らせる", () => {
+    it("戦鬼を後から準備したとき、効果の名前で理由を知らせる(条件の書き方は出さない)", () => {
         const d = demon();
         actorOf(d, slayer());
-        expect(preparationWarnings(d)).toEqual(["「戦鬼」は、この条件のとき準備できません（self.prepared.key.at_slayer>=1）。"]);
+        expect(preparationWarnings(d)).toEqual([said]);
     });
 
     it("相手のほうを後から準備したときも、知らせる", () => {
         const s = slayer();
         actorOf(demon(), s);
-        expect(preparationWarnings(s)).toEqual(["「戦鬼」は、この条件のとき準備できません（self.prepared.key.at_slayer>=1）。"]);
+        expect(preparationWarnings(s)).toEqual([said]);
     });
 
     it("戦鬼を準備していなければ、知らせない", () => {

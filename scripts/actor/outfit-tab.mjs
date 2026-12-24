@@ -10,7 +10,7 @@
 import { getMinorCategoryLabel, getMajorCategoryLabel, isMajorLevelSlotMajor } from "../data/item/outfit-categories.mjs";
 import { pickCombineSource } from "../rules/combine-values.mjs";
 import { formatWeaponRangeLabel, attackLabel } from "../ui/outfit-view.mjs";
-import { selectedPartRows, partIsOptional } from "../data/item/part-helpers.mjs";
+import { selectedPartRows, partIsOptional, canHostOptions } from "../data/item/part-helpers.mjs";
 import { formatPartDesignation, joinPartDesignations, computePartOccupancy, computeHostOccupancy, resolvePartRowsForDisplay, resolvePartAdditions, OUTFIT_NAME_SLOT_KIND } from "../data/item/part-helpers.mjs";
 import { SLOT_KINDS } from "../data/item/common/extensible.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
@@ -289,6 +289,15 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
     }
 }
 
+/** 実効準備済み(装備先も準備済み)のオプションの装備先。携帯しているだけのもの・装備先を準備していないものは null */
+const preparedHost = (actor, sys) => (sys?.isOption && sys.parentItemId && sys.isPreparedEffective && actor.items.get(sys.parentItemId)) || null;
+
+/**
+ * 装備先と同じ表に並ぶか。同じもの(武器オプション → 武器)は装備先の下に入れ子で並べ、違うもの(搭載兵器 → ヴィークル)は
+ * 自分の表に残して装備先の名前を添える(ヴィークルの表の列では、武器の受け値・射程が見えない)
+ */
+const sharesTable = (sys, host) => displayGroupKey(sys.majorCategory) === displayGroupKey(host.system?.majorCategory);
+
 /** 1 アイテム分の行データを構築する。 */
 export async function prepareOutfitRow(actor, item, optionsByParent) {
     const sys = item.system;
@@ -330,12 +339,7 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
     }
 
     // 列値を事前計算（コンバイン見た目元は merged 値、それ以外は通常値）
-    // 入れ子オプション(実効準備済み)は移動先=ホストのグループの列で計算する。
-    // 元の大分類の列(搭載兵器なら攻/受/射…)ではなく、装備先の表(ヴィークル)の列に合わせる。
-    const hostGroupKey = (sys.isOption && sys.parentItemId && sys.isPreparedEffective)
-        ? displayGroupKey(actor.items.get(sys.parentItemId)?.system?.majorCategory)
-        : null;
-    const gk = hostGroupKey ?? displayGroupKey(sys.majorCategory);
+    const gk = displayGroupKey(sys.majorCategory);
     const cfg = OUTFIT_GROUP_CONFIG.find(c => c.key === gk)
         ?? OUTFIT_GROUP_CONFIG.at(-1);
     // 部位列の表示文脈: 部位キーの逆引き用スロット集合(AE 追加込みの実効)＋
@@ -358,9 +362,10 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
     const brokenClass = isDestroyed ? "outfit-name--destroyed"
         : (isMalfunctioning ? "outfit-name--malfunction" : "");
 
-    // 準備トグルの無効化: 携帯していない、またはオプションで装備先(親)が未準備のとき無効。
+    // 準備トグルの無効化: 携帯していない、または装備先(親)が未準備のオプションを準備しようとするとき無効(外すのはいつでもできる)。
     const optionHostPrepared = isOption ? !!actor.items.get(sys.parentItemId)?.system?.isPrepared : true;
-    const prepareToggleDisabled = !sys.isCarrying || (isOption && !optionHostPrepared);
+    const host = preparedHost(actor, sys);
+    const prepareToggleDisabled = !sys.isCarrying || (isOption && !sys.isPrepared && !optionHostPrepared);
 
     return {
         _id: item.id,
@@ -369,6 +374,7 @@ export async function prepareOutfitRow(actor, item, optionsByParent) {
         img: item.img,
         system: sys,
         isOption,
+        hostName: host && !sharesTable(sys, host) ? host.name : "",
         isResidence: item.system.majorCategory === "housing",
         housingAreaRank,
         hasOptions: optionsByParent.has(item.id),
@@ -405,11 +411,6 @@ export async function prepareOutfitGroups(actor) {
         if (hiddenItem) combineHiddenIds.add(hiddenItem.id);
     }
 
-    // 入れ子(ホスト配下)にするのは「実効準備済み(装備対象=親も準備済み)のオプション」だけ。
-    // 装備先が未準備/自身が未準備(携帯のみ)は装着されていないので、配下から外して独立行で表示する
-    // (isPreparedEffective=保存 isPrepared かつ親準備済み)。
-    const isNestedOption = (sys) => sys.isOption && sys.parentItemId && sys.isPreparedEffective;
-
     // スロットゲージ(種別ごと)用: ホストの種別→容量マップ(cap>0 のみ)
     const hostCapByKind = (sys) => {
         const m = new Map();
@@ -422,12 +423,14 @@ export async function prepareOutfitGroups(actor) {
         return m;
     };
 
-    const optionsByParent = new Map();
+    const optionsByParent = new Map(); // 装備先ごとの、準備したオプション(スロットの使用数に数える)
+    const nested = new Set();          // そのうち、装備先の下に入れ子で並べるもの
     for (const item of outfitItems) {
-        if (!isNestedOption(item.system)) continue;
-        const pid = item.system.parentItemId;
-        if (!optionsByParent.has(pid)) optionsByParent.set(pid, []);
-        optionsByParent.get(pid).push(item);
+        const host = preparedHost(actor, item.system);
+        if (!host) continue;
+        if (!optionsByParent.has(host.id)) optionsByParent.set(host.id, []);
+        optionsByParent.get(host.id).push(item);
+        if (sharesTable(item.system, host)) nested.add(item);
     }
 
     const rowsById = new Map();
@@ -437,59 +440,60 @@ export async function prepareOutfitGroups(actor) {
 
     const byGroupKey = new Map();
     for (const item of outfitItems) {
-        if (isNestedOption(item.system)) continue; // 準備済みオプションのみ入れ子へ回す
+        if (nested.has(item)) continue; // 装備先の下に並べる
         if (combineHiddenIds.has(item.id)) continue;
         const gk = displayGroupKey(item.system.majorCategory);
         if (!byGroupKey.has(gk)) byGroupKey.set(gk, []);
         byGroupKey.get(gk).push(item);
     }
 
-    return OUTFIT_GROUP_CONFIG.map(cfg => {
-        const groupItems = byGroupKey.get(cfg.key) ?? [];
-        const rows = [];
-        for (const item of groupItems) {
-            const row = rowsById.get(item.id);
-            const opts = optionsByParent.get(item.id) ?? [];
-            if (row) {
-                // 容量>0 のスロットを1つ以上持つアウトフィットは常にゲージ表示(種別ごと)。
-                // スロット:-(無スロット)も スロット:0(容量0)も非表示＝占有計算と同基準。
-                // 何も準備していなくても 0/容量 を出す。種別名はツールチップ、色は種別ごと(--c)。
-                const capByKind = hostCapByKind(item.system);
-                const usedByKind = new Map();
-                for (const o of opts) {
-                    if (o.system.minorCategory === "housingAccessory") continue; // 非消費: 住宅アクセサリ
-                    const k = o.system.parentSlotKind || "normal";
-                    usedByKind.set(k, (usedByKind.get(k) ?? 0) + optionConsumption(o.system));
-                }
-                // 便宜スロット「アイテム名」: 名前指定オプションが載ったホスト(スロットなしを含む)は
-                // 容量1のゲージを出す(占有時のみ=非占有品には出さない。占有計算 computeHostOccupancy と同基準)。
-                const effCapByKind = new Map(capByKind);
-                if (usedByKind.has(OUTFIT_NAME_SLOT_KIND)) effCapByKind.set(OUTFIT_NAME_SLOT_KIND, 1);
-                if (effCapByKind.size) { // 実スロット(cap>0)or アイテム名占有があるホストだけゲージ表示
-                    const kinds = [...new Set([...effCapByKind.keys(), ...usedByKind.keys()])];
-                    row.slotGauges = kinds.map((kind) => {
-                        const capacity = effCapByKind.get(kind) ?? 0;
-                        const used = usedByKind.get(kind) ?? 0;
-                        const total = Math.min(Math.max(capacity, used), 8); // 最大8ピップ
-                        return {
-                            kind, // 色分けクラス用(normal/software/hardware/surface/deep/unconscious/outfitName)
-                            used, capacity, over: used > capacity,
-                            pips: Array.from({ length: total }, (_, i) => ({ on: i < used, over: i >= capacity })),
-                        };
-                    });
-                }
-                rows.push(row);
+    // アウトフィットの行と、その下に入れ子で並べる準備済みオプションの行を rows に足す。オプションに装備したものは、
+    // さらにその下に並べる(タップ → 外部拡張キット → ソフトウェア)。どのスロットに載るかは入れ子で自明のため、スロット名タグは出さない。
+    // nest: 入れ子の行のときだけ。depth=何段目か / last=装備先のいちばん下の行か(接続線の枝端) / traces=まだ下に続く線を通す段
+    const pushRows = (rows, item, nest = null) => {
+        const row = rowsById.get(item.id);
+        const opts = optionsByParent.get(item.id) ?? [];
+        if (row) {
+            // 容量>0 のスロットを1つ以上持つアウトフィットは常にゲージ表示(種別ごと)。
+            // スロット:-(無スロット)も スロット:0(容量0)も非表示＝占有計算と同基準。
+            // 何も準備していなくても 0/容量 を出す。種別名はツールチップ、色は種別ごと(--c)。
+            const capByKind = hostCapByKind(item.system);
+            const usedByKind = new Map();
+            for (const o of opts) {
+                if (o.system.minorCategory === "housingAccessory") continue; // 非消費: 住宅アクセサリ
+                const k = o.system.parentSlotKind || "normal";
+                usedByKind.set(k, (usedByKind.get(k) ?? 0) + optionConsumption(o.system));
             }
-            // ホスト配下の準備済みオプションを視覚的入れ子で続ける(最終行フラグで接続線の枝端を制御)。
-            // どのスロットに載るかは入れ子(ホスト直下)で自明のため、スロット名タグは出さない。
-            opts.forEach((opt, i) => {
-                const optRow = rowsById.get(opt.id);
-                if (!optRow) return;
-                optRow.isNested = true;
-                optRow.isLastOption = (i === opts.length - 1);
-                rows.push(optRow);
-            });
+            // 便宜スロット「アイテム名」: 名前指定オプションが載ったホスト(スロットなしを含む)は
+            // 容量1のゲージを出す(占有時のみ=非占有品には出さない。占有計算 computeHostOccupancy と同基準)。
+            const effCapByKind = new Map(capByKind);
+            if (usedByKind.has(OUTFIT_NAME_SLOT_KIND)) effCapByKind.set(OUTFIT_NAME_SLOT_KIND, 1);
+            if (effCapByKind.size) { // 実スロット(cap>0)or アイテム名占有があるホストだけゲージ表示
+                const kinds = [...new Set([...effCapByKind.keys(), ...usedByKind.keys()])];
+                row.slotGauges = kinds.map((kind) => {
+                    const capacity = effCapByKind.get(kind) ?? 0;
+                    const used = usedByKind.get(kind) ?? 0;
+                    const total = Math.min(Math.max(capacity, used), 8); // 最大8ピップ
+                    return {
+                        kind, // 色分けクラス用(normal/software/hardware/surface/deep/unconscious/outfitName)
+                        used, capacity, over: used > capacity,
+                        pips: Array.from({ length: total }, (_, i) => ({ on: i < used, over: i >= capacity })),
+                    };
+                });
+            }
+            if (nest) Object.assign(row, { isNested: true, depth: nest.depth, isLastOption: nest.last, traces: nest.traces });
+            rows.push(row);
         }
+        opts.filter(opt => nested.has(opt)).forEach((opt, i, below) => pushRows(rows, opt, {
+            depth: (nest?.depth ?? 0) + 1,
+            last: i === below.length - 1,
+            traces: nest && !nest.last ? [...nest.traces, nest.depth] : (nest?.traces ?? []),
+        }));
+    };
+
+    return OUTFIT_GROUP_CONFIG.map(cfg => {
+        const rows = [];
+        for (const item of byGroupKey.get(cfg.key) ?? []) pushRows(rows, item);
         return { key: cfg.key, label: cfg.label, columns: cfg.columns, hasItems: rows.length > 0, items: rows };
     });
 }
@@ -518,13 +522,12 @@ export function preparePartOccupancy(actor) {
         partOrChoice: i.system.partOrChoice,
         partOptional: i.system.partOptional,
         partAdded:    i.system.partAdded,       // AE による追加部位行
-        partAltChoice: i.system.partAltChoice,  // or 追加行を選んだ装備先(部位キー)
     }));
     const { slots, unlisted } = computePartOccupancy(partSlots, outfits);
 
-    // ②③ ホストスロット(準備済みのみ。ホスト=非オプション、消費=オプション)
+    // ②③ ホストスロット(準備済みのみ。消費=オプション。ホストには、スロットを持つオプション=搭載兵器なども入る)
     const prepared = outfitItems.filter(i => i.system.isPrepared);
-    const hostCandidates = prepared.filter(i => !i.system.isOption).map(i => ({
+    const hostCandidates = prepared.filter(i => canHostOptions(i.system)).map(i => ({
         id:   i.id,
         name: i.name,
         slots: (Array.isArray(i.system.slots) ? i.system.slots : []).map(s => ({

@@ -21,6 +21,7 @@ import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDispl
 import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue, isOneTimeChange } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
 import { planActorPartUnits } from "../../../rules/part-units.mjs";
+import { resolvePreparedOutfits } from "../../../rules/option-hosts.mjs";
 import { computeUsesMaxTotalForActor, clampUsesMaxTotalForActor } from "../../item/uses.mjs";
 import { getEffectiveConditions, gatherConditionControlPenalty, gatherPartSlotMods, countBadStatuses, countEffectBadStatuses } from "../../../rules/conditions.mjs";
 import { parsePlainNumber, evaluateFormulaSync, buildFormulaData } from "../../../rules/tnx-formula.mjs";
@@ -266,7 +267,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
     const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "unopposable", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue", "ignore", "ignoreCheckMods",
       "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageNoReduction", "damageControlFail", "damageAsCondition", "damageTakenOption",
-      "damageAsItem", "grantWith", "grantWithItem"]);
+      "damageAsItem", "grantWith", "grantWithItem", "damageKeepReductionSkill", "damageTakenType", "meleeAsFlesh"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。
     // 文字列に加算モードは意味を成さないため、設定モードに関わらず**常に上書き(OVERRIDE)**で適用する
     const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal", "target", "targetTotal", "range", "rangeTotal"]);
@@ -430,6 +431,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       const m = String(app.change.value ?? "").trim().match(/^(and|or)(?::(\d+))?$/i);
       if (!m && !app.relation) continue;
       const relation = app.relation ?? m[1].toLowerCase();
+      if (relation === "or") continue; // 別の部位として準備できる候補は、アイテムの準備で決まっている(rules/part-alternatives.mjs)
       const slots = app.relation
         ? evaluateFormulaSync(app.change.value, buildFormulaData(actor, null, app.doc))
         : m[2] !== undefined ? Math.max(0, Number(m[2])) : 1;
@@ -574,22 +576,17 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
    * オプションの**実効準備フラグ** isPreparedEffective を派生算出する。
    * ルール: オプションは装備先(親アイテム parentItemId)が準備済みでなければ準備できない
    * (Outfits.md「オプションの準備ゲート」)。
-   * = 保存 isPrepared かつ 装備先が存在し準備済み。非オプションは isPrepared と同値。
+   * = 保存 isPrepared かつ 装備先が存在し(実効で)準備済み。非オプションは isPrepared と同値。
    * トグルのゲート/連動解除(シート側)に加え、AE・削除など非トグル経路でも状態が古くならないための
    * 派生の安全網。占有計算・入れ子表示・戦闘の使用可否はこの実効値を読む。
    */
   _prepareOptionPreparedGate() {
-    const actor = this.parent;
-    if (!actor?.items) return;
-    for (const item of actor.items) {
-      const sys = item.system;
-      if (!sys || !("isPrepared" in sys)) continue; // アウトフィットのみ(isPrepared を持つ型)
-      if (sys.isOption && sys.parentItemId) {
-        const host = actor.items.get(sys.parentItemId);
-        sys.isPreparedEffective = !!sys.isPrepared && !!host?.system?.isPrepared;
-      } else {
-        sys.isPreparedEffective = !!sys.isPrepared;
-      }
+    const items = this.parent?.items;
+    if (!items) return;
+    const prepared = resolvePreparedOutfits(items);
+    for (const item of items) {
+      if (!item.system || !("isPrepared" in item.system)) continue; // アウトフィットのみ(isPrepared を持つ型)
+      item.system.isPreparedEffective = prepared.get(item.id) === true;
     }
   }
 

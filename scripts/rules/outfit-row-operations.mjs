@@ -70,10 +70,11 @@ export function changeCategory(row, patch) {
 
 export function parseRowOperation(raw, kind) {
     const op = typeof raw === "string" ? JSON.parse(raw) : structuredClone(raw);
-    if (!object(op) || !["add", "update", "remove", "replace"].includes(op.operation)) throw new Error("行の操作を指定してください。");
+    // alternative: 部位の行を変えず、この行の部位でも準備できるようにする(どちらで準備するかはシートで選ぶ。rules/part-alternatives.mjs)
+    if (!object(op) || !["add", "update", "remove", "replace", ...(kind === "part" ? ["alternative"] : [])].includes(op.operation)) throw new Error("行の操作を指定してください。");
     if (Object.keys(op).some(k => !["operation", "selector", "changes", "rows"].includes(k))) throw new Error("未対応の操作項目です。");
-    if (["add", "replace"].includes(op.operation)) {
-        if (!Array.isArray(op.rows) || (op.operation === "add" && !op.rows.length) || (kind === "category" && op.operation === "replace" && !op.rows.length)) throw new Error("生成する行を指定してください。");
+    if (["add", "replace", "alternative"].includes(op.operation)) {
+        if (!Array.isArray(op.rows) || (op.operation !== "replace" && !op.rows.length) || (kind === "category" && op.operation === "replace" && !op.rows.length)) throw new Error("生成する行を指定してください。");
         const rowIds = new Set();
         for (const row of op.rows) {
             validateFields(row, kind);
@@ -102,6 +103,7 @@ export function parseRowOperation(raw, kind) {
 /** 操作全体を検証してから差分を返す。失敗した場合は一行も変更しない。 */
 export function applyOutfitRowOperation(system, raw, kind, identity) {
     const op = parseRowOperation(raw, kind);
+    if (op.operation === "alternative") return {};
     let rows = kind === "category" ? categoryRows(system) : ensureOutfitRowIds(system.part, "part");
     const chosenId = kind === "part" ? rows[system.partOrChoice ?? 0]?.rowId : null;
     const fresh = r => ({ ...(kind === "part" ? { requirement: "and", optional: false, slots: 1 } : {}),

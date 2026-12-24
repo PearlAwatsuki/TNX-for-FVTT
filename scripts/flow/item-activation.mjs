@@ -11,6 +11,7 @@
 
 import { usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { findReactionCombination, resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
+import { operateSkillKeysOf } from "../rules/action-qualifications.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
@@ -27,9 +28,9 @@ import { useAttack, useOpposedCheck, completeReactionFromCheck } from "./attack-
 import { prepareUsageEffectPayload } from "./usage-effects.mjs";
 import { usageProcesses } from "../rules/once-process.mjs";
 import { useMiracleWithoutUsage, postMiracleCard, resolveMiracleRewrite, useMiracleDamage, useMiracleDestroy, resolveMiracleCopyFromLog } from "./miracle-flow.mjs";
-import { withDefaultMiracleConsumption, withoutConsumption } from "../rules/miracle.mjs";
+import { withDefaultMiracleConsumption, withRewriteConsumption, withoutConsumption } from "../rules/miracle.mjs";
 import { isAttackUsage } from "../data/item/common/usage.mjs";
-import { executionFormOf, usageDisplayName, isReactionType, isMiracleType } from "../rules/usage-types.mjs";
+import { executionFormOf, usageDisplayName, isReactionType, isMiracleType, effectiveBaseSkillId } from "../rules/usage-types.mjs";
 import { itemDisplayName } from "../core/identification.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { startPurchasePicker } from "./purchase-flow.mjs";
@@ -46,10 +47,18 @@ function coveringTargetRefs(cover) {
     return t ? [{ uuid: t.uuid, name: t.name }] : [];
 }
 
-/** ダメージのカードで選んだ対象の行を、判定の対象の形({uuid,name})にする。 */
+/**
+ * ダメージのカードで選んだ対象の行を、判定の対象の形({uuid,name})にする。ほかの人が与えるダメージを増やす技能など、
+ * ダメージの算出を行なう人を対象にするもの(atAttacker)では、その人。
+ */
 function damageModifyTargetRefs(cc) {
-    const targets = game.messages.get(cc?.messageId)?.getFlag(game.system.id, "damageRoll")?.targets ?? [];
-    return (cc?.targetIndices ?? []).map(i => targets[i]).filter(Boolean).map(t => ({ uuid: t.uuid, name: t.name }));
+    const f = game.messages.get(cc?.messageId)?.getFlag(game.system.id, "damageRoll");
+    if (cc?.atAttacker) {
+        const doc = f?.attackerUuid ? fromUuidSync(f.attackerUuid, { strict: false }) : null;
+        const attacker = doc?.actor ?? doc;
+        return attacker ? [{ uuid: attacker.uuid, name: attacker.name }] : [];
+    }
+    return (cc?.targetIndices ?? []).map(i => f?.targets?.[i]).filter(Boolean).map(t => ({ uuid: t.uuid, name: t.name }));
 }
 
 /**
@@ -131,7 +140,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
 
     // 神業書き換え技能(スタイル技能・神業と同じタイミングで使い、その1回の効果を書き換える):
     // 対応する技能を使用回数を残して持っていれば、ここで「書き換えるか」を尋ねる。書き換えを
-    // 選ぶと技能が使用され、以降は効果の出どころが差し替わったまま既存の分岐を通る
+    // 選ぶと、以降は効果の出どころが差し替わったまま既存の分岐を通る(技能の使用回数は神業と一緒に減る)
     // (名前・使用回数・神業由来の印は元の神業のまま)。再入(出どころが決まっている)では尋ねない。
     // 《プリーズ！》で使わされる神業でも尋ねる——使うのは本人であり、書き換えるのも本人のため
     if (item.type === "miracle" && !asOther) {
@@ -149,7 +158,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         base: item, skills: actor.items.filter(i => ["generalSkill", "styleSkill"].includes(i.type)), usage,
         mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
         rows: reactionRowsFor(reaction.confrontation ?? [], actor.effects), hasVehicle: !!preparedVehicle(actor),
-        operateSkillKey: preparedVehicle(actor)?.system.operateSkillKey ?? "",
+        operateSkillKeys: operateSkillKeysOf(preparedVehicle(actor)),
         allowsUnopposable: effectsAllowUnopposable(actor.effects),
     });
     const reactionUsages = reaction ? allUsages.filter(reactionEligible) : allUsages;
@@ -217,6 +226,8 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 消費先を空にする。以降の全分岐は消費行ゼロで動き(消費ダイアログも出ない)、神業の挙動だけが起こる
     if (item.type === "miracle") {
         selectedUsage = openExtra.miracleFree ? withoutConsumption(selectedUsage) : withDefaultMiracleConsumption(selectedUsage);
+        // 神業を書き換えた技能の使用回数も、神業と一緒に消費する(使うのをやめたり、消費が足りなかったりすれば減らない)
+        selectedUsage = withRewriteConsumption(selectedUsage, actor.items.get(asOther?.via?.itemId));
     }
 
     const resolution = resolveUsageSettings(selectedUsage, item, id => actor.items.get(id),
@@ -228,6 +239,14 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 組み合わせた技能の使用不可。判定は TnxCheckFlow.open でも止まるが、宣言はここでしか照合しない
     if (await noticeSkillUseBlock(actor, [item.id, ...(selectedUsage.skillRefs ?? []).map(r => r?.itemId)],
         { reaction: openExtra.reaction, usageType: selectedUsage.type })) return false;
+
+    // 用途に組み合わせてある技能の「使うときに選ぶ」欄(〈歪曲〉「使用した武器」)。用途を持つアイテムの分は用途を選ぶ前に、
+    // 判定の画面で足した技能の分は足したときに尋ねている。やめたら使わない
+    const combinedIds = new Set([effectiveBaseSkillId(selectedUsage, item), ...(selectedUsage.skillRefs ?? []).map(r => r?.itemId)]);
+    for (const id of combinedIds) {
+        const skill = id && id !== item.id ? actor.items.get(id) : null;
+        if (skill && !(await ensureUseChoices(skill))) return false;
+    }
 
     // カバー: 攻撃のカードの「カバーリング」から、
     // covering 文脈つきで本関数へ入る(下の通常判定へ合流)。アイテムから使ったときはボタンから使うよう知らせる
@@ -362,7 +381,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             const vehicle = preparedVehicle(actor);
             const legality = resolveReactionQualification({ base: participants[0], participants, usage: selectedUsage,
                 mode: reaction.selectionMode ?? (reaction.open ? "open" : reaction.mode),
-                rows: reactionRowsFor(reaction.confrontation ?? [], actor.effects), hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "",
+                rows: reactionRowsFor(reaction.confrontation ?? [], actor.effects), hasVehicle: !!vehicle, operateSkillKeys: operateSkillKeysOf(vehicle),
                 allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!legality.ok) { ui.notifications.warn(legality.reason); return; }
             skillKeys = participants.map(s => s.system?.identificationKey).filter(Boolean);

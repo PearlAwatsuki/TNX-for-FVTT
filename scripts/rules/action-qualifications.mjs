@@ -1,3 +1,5 @@
+import { outfitClassifications } from "../data/item/outfit-categories.mjs";
+
 /**
  * 技能の行動資格と対決手段。用途の種類から独立した正本。
  * 物理攻撃へのリアクション: ドッジ・パリーでない物理攻撃へのリアクション(〈元力⑨：生物〉〈撃ち返し〉など)。
@@ -34,6 +36,9 @@ export const ACTION_QUALIFICATION_GROUPS = Object.freeze([
  * (〈操縦〉)、準備していないときに使うか(〈運動〉〈回避〉)が決まる。スタイル技能は切り替えない。
  */
 export const VEHICLE_SWITCHED_ACTIONS = Object.freeze(["move", "escape", "dodge", "moveBlockReaction", "escapeBlockReaction"]);
+/** 切り替わる行動の表示名 */
+export const VEHICLE_ACTION_LABELS = Object.freeze({ move: "移動", escape: "離脱",
+    ...Object.fromEntries(["dodge", "moveBlockReaction", "escapeBlockReaction"].map(key => [key, ACTION_QUALIFICATION_LABELS[key]])) });
 
 /**
  * 「ヴィークル準備時」の印を付けられる行動(その行動の資格を持つもの)。
@@ -46,21 +51,57 @@ export function vehicleSwitchableActions(system) {
         : key === "escape" ? system?.escapes === true : system?.reacts === true && qualifications.includes(key));
 }
 
+/** 「ヴィークル準備時」の印の真偽フラグの置き場(system.vehicleAction.<行動>)。AE のオン/オフは実効値(…Total)へ着地する。 */
+export const VEHICLE_ACTION_FLAG_ROOT = "vehicleAction";
+
+/**
+ * 「ヴィークル準備時」の印を、行動ごとの真偽フラグにする(素の値)。効果でオン/オフするための着地の元。
+ * @param {object} system 技能の system
+ * @returns {Record<string, boolean>}
+ */
+export function vehicleActionFlags(system) {
+    const marked = system?.vehicleActions ?? [];
+    return Object.fromEntries(VEHICLE_SWITCHED_ACTIONS.map(key => [key, marked.includes(key)]));
+}
+
+/** ヴィークルの小分類 → そのヴィークルを操る〈操縦〉の識別キー */
+const OPERATE_SKILL_BY_MINOR = Object.freeze({
+    groundVehicle: "operate_ground-vehicles", aircraft: "operate_aircraft", ship: "operate_ships",
+    walker: "operate_walker", drone: "operate_drone",
+});
+
+/**
+ * ヴィークルを操れる〈操縦〉の識別キー。「対応する操縦」を選んでいなければ小分類で決まる。
+ * ほかの小分類としても扱うヴィークル(鐙「「小分類：ドローン」としても扱う」)は、その小分類の〈操縦〉でも操れる。
+ * 空なら決まっていない(どの〈操縦〉でもよい)。
+ * @param {?{system?: object}} vehicle 準備しているヴィークル
+ * @returns {string[]}
+ */
+export function operateSkillKeysOf(vehicle) {
+    if (!vehicle?.system) return [];
+    const { operateSkillKey, minorCategory } = vehicle.system;
+    const others = outfitClassifications(vehicle.system).map(c => c.minor).filter(minor => minor !== minorCategory);
+    return [...new Set([operateSkillKey || OPERATE_SKILL_BY_MINOR[minorCategory],
+        ...others.map(minor => OPERATE_SKILL_BY_MINOR[minor])].filter(Boolean))];
+}
+
 /**
  * 技能を、今のヴィークルの状態でその行動に使えるか。切り替わる行動の一般技能だけを絞る。
  * 印のある行動はヴィークルを準備しているときだけ、印の無い行動は準備していないときだけ使える。
- * 準備しているときは、ヴィークルの操縦技能の識別キーがあれば、その技能だけ。
+ * 準備しているときは、そのヴィークルを操れる〈操縦〉だけ。準備しているときに使う技能は効果で切り替えられ、
+ * 効果が印を付けた技能は〈操縦〉でなくてよい(グライド「〈操縦〉ではなく〈回避〉でドッジを行なう」)。
  * @param {{type?: string, system?: object}} skill
  * @param {string} action 行動(移動・離脱)かリアクションの手段
- * @param {{prepared?: boolean, operateSkillKey?: string}} [vehicle]
+ * @param {{prepared?: boolean, operateSkillKeys?: string[]}} [vehicle]
  * @returns {boolean}
  */
 export function usableInVehicleState(skill, action, vehicle = {}) {
     if (skill?.type !== "generalSkill" || !VEHICLE_SWITCHED_ACTIONS.includes(action)) return true;
     const marked = (skill.system?.vehicleActions ?? []).includes(action);
     if (!vehicle.prepared) return !marked;
-    if (!marked) return false;
-    return !vehicle.operateSkillKey || skill.system?.identificationKey === vehicle.operateSkillKey;
+    if (!(skill.system?.[VEHICLE_ACTION_FLAG_ROOT]?.[`${action}Total`] ?? marked)) return false;
+    return !marked || !vehicle.operateSkillKeys?.length
+        || vehicle.operateSkillKeys.includes(skill.system?.identificationKey);
 }
 
 /**
@@ -69,7 +110,7 @@ export function usableInVehicleState(skill, action, vehicle = {}) {
  * 止めない(行動の資格はリアクションのほかは用途のタイプが決めている)。
  * @param {string} action move | escape
  * @param {Array<{type?: string, system?: object}>} skills 参加した技能
- * @param {{prepared?: boolean, operateSkillKey?: string}} vehicle
+ * @param {{prepared?: boolean, operateSkillKeys?: string[]}} vehicle
  * @returns {?string}
  */
 export function vehicleActionBlockReason(action, skills, vehicle = {}) {

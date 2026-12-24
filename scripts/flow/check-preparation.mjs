@@ -56,6 +56,8 @@ export async function prepareCheckContext(context) {
         });
         if (!result || typeof result !== "object") return null;
         if (result.targetValue !== null && !Number.isFinite(result.targetValue)) return null;
+        // 人が入れた目標値は、判定の画面で技能を足しても用途の設定から導き直さない(〈エンコ〉に〈コネ〉を足す)
+        if (result.targetValue !== (prepared.targetValue ?? null)) prepared.targetValueFromUsage = false;
         prepared.targetValue = result.targetValue;
     }
     return prepared;

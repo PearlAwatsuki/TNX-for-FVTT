@@ -275,6 +275,10 @@ describe("OutfitBaseTemplate.prepareDerivedData()（故障/破壊・準備固定
     expect(sys.isDestroyedTotal).toBe(false);
   });
 
+  it("「ゴーストでも準備可能」は、計算のたびにオフから始める(シートの欄は無く、効果だけが切り替える)", () => {
+    expect(derive({ majorCategory: "armor", ghostPreparableTotal: true }).ghostPreparableTotal).toBe(false);
+  });
+
   it("サービス/バックグラウンドは準備・携帯を強制 true(部位なしでも準備される)", () => {
     // 部位なし=通常は isPartless で isPrepared=false だが、バックグラウンドはそれを上書きする
     const sys = derive({ majorCategory: "service", minorCategory: "background", isPrepared: false, isCarrying: false, part: [] });
