@@ -1,6 +1,7 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
 import { qualifiesForReaction, effectiveReactionQualifications, usableInVehicleState } from "./action-qualifications.mjs";
-import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys } from "./skill-chain-resolution.mjs";
+import { resolveUsageSkills, alternativeComboNames, comboIgnoreKeys, matchesComboEntry, unmetCategoryCombo } from "./skill-chain-resolution.mjs";
+import { isWholeCategoryToken, resolveComboSkillName } from "../dictionary/skill-dictionary.mjs";
 import { timingConflict, timingConflictMessage } from "./usage-parameters.mjs";
 import { asteriskSkillKeys, confrontationSkillRows, confrontationReactionTypes, confrontationHasCannot, isOpposedConfrontation,
     forbiddenReactionSkills } from "./confrontation.mjs";
@@ -119,6 +120,8 @@ export function resolveReactionQualification({ base, participants = [], usage, m
         const choices = alternativeComboNames(root.comboSkill);
         if (choices.length && !choices.some(key => skills.some(s => matchesKey(s, key))))
             return fail("指定された選択組み合わせ技能が必要です。");
+        const category = unmetCategoryCombo(root, pool.filter(s => s.id !== skill.id))?.find(e => isWholeCategoryToken(e.name));
+        if (category) return fail(`〈${skill.name}〉の技能欄で指定された技能（〈${resolveComboSkillName(category.name)}〉など）が必要です。`);
     }
     if (skills.length > 1 && skills.some(s => s.system.noCombo)) return fail("組み合わせ不可の技能が含まれています。");
     if (!Number.isFinite(usage?.fixedResult) && !getComboSuits(skills.map(s => s.system)).length)
@@ -185,6 +188,8 @@ function searchCombinations({ base, owned, usage, mode, rows, hasVehicle, operat
             if (chain.alternativeItemIds.length && !chain.alternativeItemIds.some(i => ids.has(i))) {
                 missingChoices = chain.alternativeItemIds; break;
             }
+            const unmet = unmetCategoryCombo(root, pool.filter(s => s.id !== id && ids.has(s.id)));
+            if (unmet) { missingChoices = pool.filter(s => s.id !== id && unmet.some(e => matchesComboEntry(e, s))).map(s => s.id); break; }
         }
         const key = [...ids].sort().join("|");
         if (invalid || seen.has(key)) continue;
@@ -243,6 +248,17 @@ export function reactionModesFor(scope, rows = []) {
     return [...["dodge", "parry"].filter(m => types.includes(m)), "reaction"];
 }
 
+/** リアクションの判定に使わない欄。移動妨害・離脱妨害・ドッジで用途が分かれていた頃の用途は、ここだけが違う */
+const UNUSED_IN_REACTION = new Set(["_id", "confrontation", "autoConfrontationRows", "settingsBackup"]);
+/** 名前も設定も同じ用途を1つにまとめる(一覧で見分けが付かず、選んでも同じ判定になる)。 */
+function distinctUsages(usages) {
+    const seen = new Set();
+    return usages.filter(usage => {
+        const settings = JSON.stringify(usage, (key, value) => (UNUSED_IN_REACTION.has(key) ? undefined : value));
+        return !seen.has(settings) && !!seen.add(settings);
+    });
+}
+
 /** 用途を持たない技能でリアクションするときの、保存しない用途の形(探索と検証に使う最小限)。 */
 export const SYNTHETIC_REACTION_USAGE = Object.freeze({ _id: null, type: "reaction", skillRefs: [], confrontation: [] });
 
@@ -276,7 +292,7 @@ export function enumerateReactionOptions({ skills, combos = [], scope, rows = []
         const extras = extrasFor(mode);
         for (const owner of owned) {
             const actions = owner.system.actions ?? [];
-            const stored = actions.filter(listed);
+            const stored = distinctUsages(actions.filter(listed));
             const usages = stored.length ? stored : actions.some(reactionUsage) ? [] : [SYNTHETIC_REACTION_USAGE];
             for (const usage of usages) {
                 const base = owned.find(s => s.id === (usage._id ? effectiveBaseSkillId(usage, owner) : owner.id));

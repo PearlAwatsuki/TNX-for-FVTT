@@ -399,6 +399,30 @@ describe("リアクションの一覧(組み合わせ)", () => {
         const hidden = skill("hidden", ["dodge"], { actions: [{ ...usage, hideFromUsageSelection: true }] });
         expect(list({ skills: [zero, hidden] })).toEqual([]);
     });
+    it("技能欄が総称(〈操縦〉)の技能は、その分類の技能と組み合わせたときだけ並ぶ(〈スピンターン〉)", () => {
+        const drive = skill("drive", ["dodge"], { identificationKey: "operate_ground-vehicle" });
+        const spin = style("spin", [], { comboSkill: [row("skillName", "@operate")] });
+        expect(list({ skills: [kaihi, hakuhei, drive, spin] })).toEqual(["dodge:kaihi", "dodge:drive", "dodge:drive+spin", "parry:hakuhei"]);
+        expect(resolve(hakuhei, [spin], { mode: "parry", rows: physical }))
+            .toEqual({ ok: false, reason: "〈spin〉の技能欄で指定された技能（〈操縦〉など）が必要です。" });
+        expect(resolve(drive, [spin], { mode: "dodge", rows: physical }).ok).toBe(true);
+    });
+    it("資格を持つ技能の技能欄が総称なら、その分類の技能を補った組み合わせで並ぶ。代用の技能でもよい", () => {
+        const jump = style("jump", ["dodge"], { comboSkill: [row("skillName", "@society")] });
+        const company = skill("company", [], { identificationKey: "society_company" });
+        const substitute = style("substitute", [], { isSubstitute: true, substituteTarget: ["society_street"], timing: [] });
+        expect(list({ skills: [jump] })).toEqual([]);
+        expect(list({ skills: [jump, company, substitute] })).toEqual(["dodge:jump+substitute", "dodge:company+jump"]);
+    });
+    it("設定が同じで名前の無い用途は1つにまとめる。名前か設定が違えば別に並ぶ", () => {
+        const same = value => ({ ...usage, _id: value, name: "", confrontation: [row(value)], autoConfrontationRows: [`${value}|`],
+            settingsBackup: { _id: value, requiresVehicle: value === "none" } });
+        const drive = skill("drive", ["dodge"], { actions: [same("moveBlockReaction"), same("escapeBlockReaction"), same("none")] });
+        const options = skills => enumerateReactionOptions({ skills, scope: "attack", rows: physical }).map(o => [o.usageId, o.usageName]);
+        expect(options([drive])).toEqual([["moveBlockReaction", ""]]);
+        drive.system.actions = [same("none"), { ...same("a"), name: "急旋回" }, { ...same("b"), fixedResult: 12 }];
+        expect(options([drive])).toEqual([["none", ""], ["a", "急旋回"], ["b", ""]]);
+    });
     it("対決不可: 許す技能を足した組み合わせだけが並ぶ", () => {
         const shingan = style("shingan", [], { ignoresUnopposable: true, timing: [] });
         expect(list({ skills: [kaihi, shingan], rows: [row("cannot"), row("dodge")] })).toEqual(["dodge:kaihi+shingan"]);

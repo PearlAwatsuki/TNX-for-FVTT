@@ -19,7 +19,7 @@
  *   用途エディタは「ベース以外の mandatoryKeys を必ずコンボに入れる(はじき出し時の自動追加)」enforcement に使う。
  */
 
-import { isWholeCategoryToken } from "../dictionary/skill-dictionary.mjs";
+import { idKeyPrefix, isWholeCategoryToken } from "../dictionary/skill-dictionary.mjs";
 
 /** comboSkill から、意味のあるエントリ(blank/none を除く)を返す内部ヘルパー。 */
 function meaningfulEntries(comboSkill) {
@@ -58,6 +58,27 @@ export function alternativeComboNames(comboSkill) {
   if (meaningful.length < 2 || !allConcreteSkillNames(meaningful)) return [];
   if (meaningful.slice(1).every((e) => e.isMandatory === true)) return []; // 全て& → 必須グループ(候補制限でない)
   return meaningful.map((e) => e.name);
+}
+
+/** 「技能」欄の技能名の行(総称を含む)に、その技能が当たるか。代用の技能は、代用先が当たればよい。 */
+export function matchesComboEntry(entry, skill) {
+  const keys = [skill.identificationKey, ...(skill.isSubstitute ? (skill.substituteTarget ?? []) : [])];
+  return isWholeCategoryToken(entry.name) ? keys.some((k) => idKeyPrefix(k) === entry.name.slice(1)) : keys.includes(entry.name);
+}
+
+/**
+ * 「技能」欄に総称(〈操縦〉〈社会〉など。その分類のどれを組み合わせてもよい)を含む技能の、まだ満たしていない指定。
+ * 総称を含まない欄は resolveUsageSkills(必須の技能・「、」の候補)で確かめるので null。
+ * @param {{comboSkill:Array}} skill
+ * @param {Array<object>} others 組み合わせた、ほかの技能(正規化済み)
+ * @returns {Array<object>|null} 満たしていれば null。満たしていなければ、どれか1つを組み合わせればよい行
+ */
+export function unmetCategoryCombo(skill, others) {
+  const entries = meaningfulEntries(skill.comboSkill);
+  if (!entries.every((e) => e.value === "skillName" && e.name) || !entries.some((e) => isWholeCategoryToken(e.name))) return null;
+  const unmet = entries.filter((e) => !others.some((o) => matchesComboEntry(e, o)));
+  if (entries.length > 1 && entries.slice(1).every((e) => e.isMandatory === true)) return unmet.length ? unmet.slice(0, 1) : null;
+  return unmet.length === entries.length ? unmet : null;
 }
 
 /**
