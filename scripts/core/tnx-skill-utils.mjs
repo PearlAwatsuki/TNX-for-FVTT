@@ -1,5 +1,6 @@
 import { resolveComboSkillName } from "../dictionary/skill-dictionary.mjs";
 import { skillCapState } from "../rules/skill-level-cap.mjs";
+import { FORBID_SKILL_LABEL } from "../rules/confrontation.mjs";
 import { formatSkillName, GENERAL_SKILL_SORT_PREFIXES, skillSortPosition } from "./identification.mjs";
 
 export class TnxSkillUtils {
@@ -144,6 +145,7 @@ export class TnxSkillUtils {
                 "blank":              "-",
                 "skillName":          "技能名",
                 "skillNameAsterisk":  "技能名※",
+                "forbidSkill":        FORBID_SKILL_LABEL,
                 "none":               "なし",
                 "cannot":             "不可",
                 "explanation":        "解説参照",
@@ -239,8 +241,9 @@ export class TnxSkillUtils {
             return label;
         }).join("");
 
-        // 2. 対決 (Confrontation)
-        const confrontList = ensureArray(systemData.confrontation);
+        // 2. 対決 (Confrontation)。「組み合わせ不可の技能」はルールブックの対決欄の記載ではない(解説の効果)ので出さない
+        const confrontRows = ensureArray(systemData.confrontation).filter(s => s?.value !== "forbidSkill");
+        const confrontList = confrontRows.length ? confrontRows : ["blank"];
         view.confrontation = confrontList.map((s, idx) => {
             let label = "";
             const val = s.value || s;

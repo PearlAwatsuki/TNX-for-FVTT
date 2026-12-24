@@ -141,10 +141,9 @@ describe("カバーの判定の完了", () => {
         const f = attackCard({ targets: [target("Actor.b", "hit")] });
         const message = resourceDoc({ id: "atk", isAuthor: true, flags: { [SYSTEM_ID]: { attackCheck: f } } });
         const { patch } = table({ messages: [message] });
-        await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetIndex: 0, skillIds: ["s1"] }, { success: true }, { coverer });
+        await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetIndex: 0 }, { success: true }, { coverer });
         expect(patch).toHaveBeenCalled();
-        // カバーの判定に組み合わせた技能も残す(条件 covering.self)
-        expect(patch.mock.calls[0][1].targets[0].coveredBy).toEqual({ uuid: "Actor.me", name: "me", skillIds: ["s1"] });
+        expect(patch.mock.calls[0][1].targets[0].coveredBy).toEqual({ uuid: "Actor.me", name: "me" });
     });
     it("判定の間に対象が命中でなくなっていれば、カバーしない", async () => {
         const coverer = actorDoc("me");

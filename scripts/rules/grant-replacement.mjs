@@ -6,6 +6,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { buildFormulaData, evaluateFormulaSync } from "./tnx-formula.mjs";
+import { resolvedFormulaData } from "./formula-overrides.mjs";
 
 /**
  * 置き換えの選択肢(AE 設定シートの表示名)。
@@ -74,7 +75,7 @@ export function replaceConditionMagnitudeFormulas(data, evaluate) {
  */
 export function grantSourceFormulaData(data, { sourceActor = null, result = null } = {}) {
     const sourceBearer = grantSourceItem(data);
-    return buildFormulaData(sourceActor ?? sourceBearer?.actor ?? null, result, sourceBearer);
+    return resolvedFormulaData(sourceActor ?? sourceBearer?.actor ?? null, result, sourceBearer);
 }
 
 /**

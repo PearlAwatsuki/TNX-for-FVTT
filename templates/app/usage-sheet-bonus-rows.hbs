@@ -24,6 +24,7 @@
         <a class="usage-icon-btn" data-action="{{../deleteAction}}" data-idx="{{this.idx}}" title="この行を削除"><i class="fas fa-times"></i></a>
         {{/if}}
     </div>
+    {{> "systems/tokyo-nova-axleration/templates/parts/formula-overrides.hbs" notes=this.notes}}
     {{#if ../withCondition}}
     {{!-- 対象条件: この行の値を対象のありようで無効化する。
          kind=none 以外で極性、style/works でキー(辞典の識別キー・表示は現在名)を選ぶ --}}

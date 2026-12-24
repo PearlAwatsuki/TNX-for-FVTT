@@ -31,7 +31,8 @@ import { ghostCanInteract, preparedVehicle, targetsIncludeVehicleCrew } from "..
 import { getCardCheckValue, calcSkillCheck, calcControlCheck, normalizeSuit, ALL_SUITS, SUIT_TO_ABILITY, getComboSuits } from '../rules/tnx-check-engine.mjs';
 import { recheckBlockReason, damageRolledForCheck } from "./recheck-eligibility.mjs";
 import { availableBounty, checkAllowsBounty, spendBounty } from "./bounty-spending.mjs";
-import { gatherUsesFreeKeys, gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill } from '../data/item/helpers.mjs';
+import { gatherUsesFreeKeys, gatherCheckBonusSources, gatherBountyCheckBonusSources, gatherOpposingControlSources, attackRecordContext, collectActorEffectBuffs, gatherExtraValidSuits, actorCardValueOverride, skillStyleKeys, gatherConditionalUseBlocks, weaponUseBlockNames, conditionTextMet, gatherCheckTargetValueSources, gatherControlAgainstSources, targetStateFacts, gatherReactionAgainstSources, gatherIgnoredCheckMods, ignoredCheckModNote, effectFromStyleSkill, checkEffectBuffs } from '../data/item/helpers.mjs';
+import { overrideBuffs, overrideRowsOf } from '../rules/formula-overrides.mjs';
 import { CHECK_KINDS, checkKindOf, controlTargetForKind, identityDetectTargetValue } from '../rules/check-kinds.mjs';
 import { actorCanChangeSuit } from '../rules/suit-change.mjs';
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from '../rules/tnx-formula.mjs';
@@ -275,7 +276,9 @@ export class TnxCheckFlow {
             return false;
         }
 
-        const candidate = { ...ctx, skillIds: candidateIds, validSuits };
+        const candidate = { ...ctx, skillIds: candidateIds, validSuits,
+            ...(ctx.attack ? { attack: { ...ctx.attack } } : {}), ...(ctx.reaction ? { reaction: { ...ctx.reaction } } : {}) };
+        TnxCheckFlow._refreshUsageModifiers(candidate, actor); // 足す技能の修正の式(上書きを含む)も入れてから確かめる
         const blockReason = TnxCheckFlow._activationBlockReason(candidate);
         if (blockReason) {
             await TnxCheckFlow.noticeBlocked(blockReason);
@@ -349,6 +352,8 @@ export class TnxCheckFlow {
             damageReductions: supplied.damageReductions ?? [],
             damageReductionSourceItemId: parent.id,
         });
+        // カバー: 代わりに受けるダメージの軽減(〈女神の慈愛〉〈最後の砦〉)
+        if (ctx.covering) Object.assign(ctx.covering, { damageReductions: supplied.damageReductions ?? [], damageReductionSourceItemId: parent.id });
         if (ctx.reaction?.mode === "parry") Object.assign(ctx.reaction, {
             guardBonusSelf: supplied.guardBonusSelf ?? "",
             guardBonusSelfStackable: supplied.guardBonusSelfStackable === true,
@@ -507,8 +512,8 @@ export class TnxCheckFlow {
             if (ctx.controlAgainstKind) ctx.targetValue = null;
             return;
         }
-        const sources = gatherCheckTargetValueSources(collectActorEffectBuffs(actor), createEffectBonusEvaluator(actor),
-            TnxCheckFlow._checkContext(actor, ctx));
+        const context = TnxCheckFlow._checkContext(actor, ctx);
+        const sources = gatherCheckTargetValueSources(collectActorEffectBuffs(actor), createEffectBonusEvaluator(actor, { context }), context);
         ctx.targetValueSources = sources;
         ctx.targetValue = Math.max(0, base + sources.reduce((sum, r) => sum + (Number(r.value) || 0), 0));
     }
@@ -551,7 +556,7 @@ export class TnxCheckFlow {
                 if (reason) return `使用武器「${item?.name ?? id}」: ${reason}。`;
             }
             if (attackIds && ctx.attack.category === "physical") {
-                const captured = TnxCheckFlow._gatherConditions(actor).find(c => c.active && !c.pendingScene && c.kind === "capture"
+                const captured = TnxCheckFlow._gatherConditions(actor, ctx).find(c => c.active && !c.pendingScene && c.kind === "capture"
                     && (c.targetWeapon ? attackIds.includes(c.targetWeapon) : !attackIds.length));
                 if (captured) return "捕縛されている武器で攻撃することはできません。";
             }
@@ -850,6 +855,7 @@ export class TnxCheckFlow {
         const result = { achievement: Math.max(0, Math.trunc(ctx.fixedAchievement)), cardValue: 0, abilityVal: 0, bountyUsed: 0,
             checkBonus: 0, manualMod: 0, targetValue: null, diff: null, success: null, fixed: true, fumble: false,
             suit: "", suitMismatch: false, consumed: ctx.consumedAmounts };
+        TnxCheckFlow._recordOverrides(ctx, result);
         const nextCheckExpiry = { actorUuid: actor.uuid,
             entries: matchNextCheckEffects(actor, ctx.nextCheckCandidates, TnxCheckFlow._checkCriteria(actor, ctx, null),
                 TnxCheckFlow._checkContext(actor, ctx)) };
@@ -861,10 +867,11 @@ export class TnxCheckFlow {
             ctx.attack.consumed = ctx.consumedAmounts;
             if (ctx.attack.isAttack) {
                 ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
-                ctx.attack.attackSkillKeys = TnxCheckFlow._skillKeysOf(actor, ctx);
-                ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result, actor.items?.get?.(ctx.sourceItemId) ?? null);
+                TnxCheckFlow._recordSkillKeys(actor, ctx);
+                const context = TnxCheckFlow._checkContext(actor, ctx);
+                ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result, actor.items?.get?.(ctx.sourceItemId) ?? null, context);
                 ctx.attack.opposingMods.control = gatherOpposingControlSources(collectActorEffectBuffs(actor),
-                    createEffectBonusEvaluator(actor, { result }), TnxCheckFlow._checkContext(actor, ctx)).map(({ name, value }) => ({ name, value }));
+                    createEffectBonusEvaluator(actor, { result, context }), context).map(({ name, value }) => ({ name, value }));
             }
             const { postAttackCard } = await import("./attack-flow.mjs");
             resultMessage = await postAttackCard({ payload: ctx.attack, result, suit: "", cardCheckValue: null, card: null,
@@ -1147,6 +1154,17 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
+     * 組み合わせた技能の識別キーを、攻撃・リアクション・カバーの記録に残す(条件 combined.*・reaction.combined.*)。
+     * 判定中に足した技能も含む。
+     */
+    static _recordSkillKeys(actor, ctx) {
+        const keys = TnxCheckFlow._skillKeysOf(actor, ctx);
+        if (ctx.attack?.isAttack) ctx.attack.attackSkillKeys = keys;
+        if (ctx.reaction) ctx.reaction.skillKeys = keys;
+        if (ctx.covering) ctx.covering.skillKeys = keys;
+    }
+
+    /**
      * この判定で成立するスート: 組み合わせた技能のスートに、効果で足したスート(check.extraSuit。エクシードジーン)を加えたもの。
      * @param {object} ctx
      * @returns {string[]}
@@ -1201,11 +1219,33 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             fromDeck: ctx?.fromDeck === true, // 山札から行なった判定(条件 card.fromDeck。スーパークール)
             // この判定で回復しようとしている、自分の状態(キー ignore.recovering。〈獅子心〉)
             recoveringIds: (ctx?.recovery?.patients ?? []).filter(p => p?.patientUuid === actor?.uuid).flatMap(p => p.removeIds ?? []),
+            // 修正の式に書いた、この1回だけ働く上書き(@override.…。〈ブルズアイ〉〈クローズウーンズ〉)
+            overrides: overrideBuffs(TnxCheckFlow._overrideRows(ctx), actor),
         };
     }
 
+    /** この判定・攻撃・リアクションの修正の行のうち、式に上書き(@override.…)を書いたもの */
+    static _overrideRows(ctx) {
+        const { attack, reaction, covering } = ctx ?? {};
+        const own = (formula, more = {}) => ({ formula, origin: { itemId: ctx?.sourceItemId ?? "" }, ...more });
+        return overrideRowsOf([
+            own(ctx?.checkBonusSelf), ...(ctx?.checkBonuses ?? []),
+            ...(attack ? [own(attack.damageBonusSelf, { targetCondition: attack.damageBonusSelfCondition }), ...(attack.damageBonuses ?? []),
+                ...(attack.opposingParryGuardBonuses ?? []), ...(attack.opposingDodgeBonuses ?? []), ...(attack.targetDefenceBonuses ?? [])] : []),
+            ...(reaction ? [own(reaction.guardBonusSelf), ...(reaction.guardBonuses ?? []), ...(reaction.damageReductions ?? [])] : []),
+            ...(covering?.damageReductions ?? []),
+            ...(ctx?.damageModify?.rows ?? []),
+        ]);
+    }
+
+    /** 上書きを書いた行を判定の結果に残す。判定のあとのダメージ・軽減・付ける効果の強度は、結果から読む */
+    static _recordOverrides(ctx, result) {
+        const rows = TnxCheckFlow._overrideRows(ctx);
+        if (rows.length) result.overrideRows = rows;
+    }
+
     /**
-     * この判定で払う消費の計画。使用回数や【AR】を消費しない技能(〈霞斬りⅡ〉〈挑発Ⅲ〉)を組み合わせていれば、その行を
+     * この判定で払う消費の計画。使用回数を消費しない効果(uses.free.<識別キー>)が働いていれば、その技能の行を
      * 外す(判定の画面で足した技能で決まることもあるので、判定を行うときに決める)。
      * @returns {Array<object>}
      */
@@ -1213,8 +1253,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const plan = ctx?.consumeUses ?? [];
         if (!plan.length) return plan;
         const free = gatherUsesFreeKeys(collectActorEffectBuffs(actor), TnxCheckFlow._checkContext(actor, ctx));
-        return free.size ? plan.filter(r => Number(r?.amount) < 0 || !((r?.kind === "ar" && free.has("@ar"))
-            || (r?.kind === "uses" && free.has(actor.items?.get?.(r.itemId)?.system?.identificationKey)))) : plan;
+        return free.size ? plan.filter(r => Number(r?.amount) < 0
+            || !(r?.kind === "uses" && free.has(actor.items?.get?.(r.itemId)?.system?.identificationKey))) : plan;
     }
 
     /** 判定した人の効果で、攻撃・対決の対決欄を変える(対決不可・リアクションの組み合わせの禁止)。カードを出す前に決める */
@@ -1329,18 +1369,17 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
      */
     static _computeCheckBonus(actor, ctx, abilityKey, formulaOptions = {}) {
         if (!actor) return { total: 0, sources: [] };
-        const effects = collectActorEffectBuffs(actor);
-
         const criteria = TnxCheckFlow._checkCriteria(actor, ctx, abilityKey);
         const context = TnxCheckFlow._checkContext(actor, ctx);
-        const evaluate = createEffectBonusEvaluator(actor, formulaOptions);
+        const effects = checkEffectBuffs(actor, context);
+        const evaluate = createEffectBonusEvaluator(actor, { ...formulaOptions, context });
         // この判定で受けない修正(〈不屈の盾〉〈ウルトラリラックス〉)は 0 にして、理由を内訳に残す
         const ignored = gatherIgnoredCheckMods(effects, context);
-        const withoutIgnored = (rows, styleSkill = false) => rows.map(r => {
-            const note = ignoredCheckModNote(ignored, { value: r.value, styleSkill });
+        const withoutIgnored = (rows, from = {}) => rows.map(r => {
+            const note = ignoredCheckModNote(ignored, { value: r.value, ...from });
             return note ? { name: r.name, value: 0, note } : r;
         });
-        const gather = (list, styleSkill) => withoutIgnored(gatherCheckBonusSources(list, criteria, evaluate, context), styleSkill);
+        const gather = (list, styleSkill = false) => withoutIgnored(gatherCheckBonusSources(list, criteria, evaluate, context), { styleSkill });
         const sources = ignored.styleSkill
             ? [...gather(effects.filter(e => !effectFromStyleSkill(e))), ...gather(effects.filter(effectFromStyleSkill), true)]
             : gather(effects);
@@ -1353,7 +1392,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         const skillKeys = (ctx.skillIds ?? [])
             .map(id => actor.items.get(id)?.system?.identificationKey)
             .filter(Boolean);
-        const condSources = gatherConditionCheckSources(conditions, {
+        const isBs = c => c.def?.group === "bs"; // バッドステータスによる修正だけを受けない判定がある(〈悪辣〉)
+        const conditionRows = list => gatherConditionCheckSources(list, {
             upward,
             majorAction:   isMajorActionTiming(ctx.usageTiming), // 狼狽(メジャーアクションの判定の達成値)
             isAttack:      ctx.attack?.isAttack === true || ctx.isAttack === true,
@@ -1362,10 +1402,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             skillKeys,
         });
         const jamSource = TnxCheckFlow._computeJammingSource(actor, conditions, upward);
+        const condSources = [...withoutIgnored([...conditionRows(conditions.filter(isBs)), ...(jamSource ? [jamSource] : [])], { bs: true }),
+            ...conditionRows(conditions.filter(c => !isBs(c)))];
         // 攻撃する側からのドッジの達成値の修正: 攻撃の記録で数値になったものを修正行として加える
         const attackFlags = ctx.reaction?.attackMessageId
             ? globalThis.game?.messages?.get?.(ctx.reaction.attackMessageId)?.getFlag?.(SYSTEM_ID, "attackCheck") : null;
-        const all = [...sources, ...condSources, ...(jamSource ? [jamSource] : []),
+        const all = [...sources, ...condSources,
             ...withoutIgnored([...opposingDodgeSources(attackFlags, ctx.reaction), ...TnxCheckFlow._reactionAgainstSources(actor, ctx)])];
         return { total: all.reduce((s, e) => s + e.value, 0), sources: all, ignored };
     }
@@ -1687,10 +1729,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
         // 報酬点を使ったときにだけ乗る判定の修正(条件 bounty.used・マネージメントブレイン)
         if (bountyUsed > 0) {
+            const bountyContext = TnxCheckFlow._checkContext(actor, ctx, { bountyUsed: true });
             const bountyRows = gatherBountyCheckBonusSources(collectActorEffectBuffs(actor),
                 TnxCheckFlow._checkCriteria(actor, ctx, SUIT_TO_ABILITY[suit]),
-                createEffectBonusEvaluator(actor, { result: partial, withReferences: true }),
-                TnxCheckFlow._checkContext(actor, ctx, { bountyUsed: true }));
+                createEffectBonusEvaluator(actor, { result: partial, withReferences: true, context: bountyContext }), bountyContext);
             for (const row of bountyRows) {
                 checkBonus += row.value;
                 checkInfo.sources.push(row);
@@ -1726,6 +1768,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         result.suit = suitMismatch ? "" : (suit ?? "");
         result.formulaContributions = { baseline: checkInfo.baseline ?? [], sources: checkInfo.sources };
         result.consumed = consumedAmounts;
+        TnxCheckFlow._recordOverrides(ctx, result);
 
         // 代用判定: 指定と別の技能で判定した事実を結果に載せ、
         // 結果カードと要求カードの両方に明示する(可否・修正の裁定は卓)
@@ -1780,17 +1823,16 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (ctx.attack) ctx.attack.consumed = consumedAmounts;
         // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)。判定中に足した技能も含む
         if (ctx.attack?.isAttack) ctx.attack.attackSkillStyles = skillStyleKeys((ctx.skillIds ?? []).map(id => actor.items.get(id)));
-        // 攻撃に組み合わせた技能の識別キー(修正の行の条件 combined.*)。判定中に足した技能も含む
-        if (ctx.attack?.isAttack) ctx.attack.attackSkillKeys = TnxCheckFlow._skillKeysOf(actor, ctx);
-        // カバーの判定に組み合わせた技能(条件 covering.self)。カバーの印に残る
-        if (ctx.covering) ctx.covering.skillIds = [...(ctx.skillIds ?? [])];
+        TnxCheckFlow._recordSkillKeys(actor, ctx);
         if (ctx.attack?.isAttack && afterConsume) ctx.attack.afterConsume = afterConsume;
-        // 攻撃の相手への修正: 攻撃する側の式をここで数値にし、攻撃の記録に載せる
-        if (ctx.attack?.isAttack) ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result,
-            actor.items?.get?.(ctx.sourceItemId) ?? null);
-        // 攻撃の目標値になる対象の制御値への修正(system.opposingControl・ヴォーパル)
-        if (ctx.attack?.isAttack) ctx.attack.opposingMods.control = gatherOpposingControlSources(collectActorEffectBuffs(actor),
-            createEffectBonusEvaluator(actor, { result }), TnxCheckFlow._checkContext(actor, ctx)).map(({ name, value }) => ({ name, value }));
+        if (ctx.attack?.isAttack) {
+            // 攻撃の相手への修正: 攻撃する側の式をここで数値にし、攻撃の記録に載せる
+            const context = TnxCheckFlow._checkContext(actor, ctx);
+            ctx.attack.opposingMods = await evaluateOpposingMods(ctx.attack, actor, result, actor.items?.get?.(ctx.sourceItemId) ?? null, context);
+            // 攻撃の目標値になる対象の制御値への修正(system.opposingControl・ヴォーパル)
+            ctx.attack.opposingMods.control = gatherOpposingControlSources(collectActorEffectBuffs(actor),
+                createEffectBonusEvaluator(actor, { result, context }), context).map(({ name, value }) => ({ name, value }));
+        }
 
         // チャットに結果を投稿。攻撃(ctx.attack)は通常の結果カードの代わりに攻撃カードを出す
         // (成否保留・リアクション導線つき。attack-flow は本フローを import するため動的 import)。

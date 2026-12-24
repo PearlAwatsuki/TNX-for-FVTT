@@ -27,8 +27,8 @@ describe("キーの条件の候補", () => {
 
   it("与えるダメージには対象の条件、受けるダメージにはカバーの条件を出す", () => {
     expect(values("system.damage.dealt[")).toContain("system.damage.dealt[target.troop==1]");
-    expect(values("system.damage.dealt[")).not.toContain("system.damage.dealt[covering.self==1]");
-    expect(values("system.damage.taken.physical[")).toContain("system.damage.taken.physical[covering.self==1]");
+    expect(values("system.damage.dealt[")).not.toContain("system.damage.dealt[covering.any==1]");
+    expect(values("system.damage.taken.physical[")).toContain("system.damage.taken.physical[covering.any==1]");
     expect(values("system.damage.taken.physical[")).toContain("system.damage.taken.physical[attack.single==0]");
     expect(values("system.damage.vsStyle.ayakashi[")).toContain("system.damage.vsStyle.ayakashi[weapon.flesh==1]");
   });

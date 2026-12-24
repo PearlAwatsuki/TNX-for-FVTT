@@ -14,10 +14,11 @@
 import { resolveItemNameByKey } from "../core/identification.mjs";
 import { publicAbilityData } from "./ae-public-keys.mjs";
 import { formulaReferenceKeys } from "./formula-duplicates.mjs";
+import { splitFormulaOverrides } from "./formula-override-syntax.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countSkills, partSlotCount,
-    countOthersInCut, collectActorEffectBuffs, gatherFormulaValueSources } from "../data/item/helpers.mjs";
+    countOthersInCut, checkEffectBuffs, gatherFormulaValueSources } from "../data/item/helpers.mjs";
 import { isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -233,9 +234,6 @@ function chosenFormulaData(actor, bearer) {
         out[d.key] = { ...f, attack: { ...f.attack, value: n(f.attack?.value) }, guard: { ...f.guard, value: n(f.guard?.value) },
             defence: { S: n(f.defence?.S), P: n(f.defence?.P), I: n(f.defence?.I) },
             appearancePenaltySum: chosen.reduce((sum, c) => sum + penalty(sysOf(c).appearancePenalty), 0),
-            // 選んだもの全部の攻撃力・受け値の合計(〈多重攻撃〉・〈八重垣〉)
-            attackSum: chosen.reduce((sum, c) => sum + n(outfitFormulaData(sysOf(c)).attack?.value), 0),
-            guardSum: chosen.reduce((sum, c) => sum + n(outfitFormulaData(sysOf(c)).guard?.value), 0),
             // 選んだ技能のレベル(〈パトロン〉「［組み合わせた〈コネ〉のレベル＋3］」)
             ...(d.kind === "skill" ? { level: n(it ? sysOf(it).levelTotal ?? sysOf(it).level : 0) } : {}) };
     }
@@ -326,14 +324,14 @@ async function conditionKeyLabel(cond, target, actor, dictNames) {
 }
 
 /**
- * Foundry Roll の参照は JavaScript の式ではなくドット区切りのパス。
- * 数字始まり・ハイフンを含むキーもそのまま渡す(bracket 記法は @item で途切れる)。
+ * Foundry Roll に渡す式。参照は JavaScript の式ではなくドット区切りのパスなので、数字始まり・ハイフンを含む
+ * キーもそのまま渡す(bracket 記法は @item で途切れる)。上書き(@override.…)は数ではないので 0 にする。
  * @param {string} formula
  * @returns {string}
  */
 export function normalizeFormulaItemRefs(formula) {
     if (typeof formula !== "string") return formula;
-    return formula.trim();
+    return splitFormulaOverrides(formula).formula.trim();
 }
 
 /**
@@ -364,19 +362,16 @@ export function evaluateFormulaSync(formula, data = {}) {
  * 各効果の保持元を使うため、所持アイテム参照に加え @item.self / @item.parent も解決できる。
  * ヘルパー層へ注入し、集計の純ロジックから Foundry Roll への依存を分離する。
  * @param {Actor|null} actor
+ * @param {{result?:?object, target?:?Actor, withReferences?:boolean, context?:?object}} [options]
+ *   context=この判定・攻撃の文脈(スタイル技能の効果の値を評価するときに、式の値を変える効果の条件と上書きを読む)
  * @returns {(value: string, effect: object) => number|null}
  */
-export function createEffectBonusEvaluator(actor, { result = null, target = null, withReferences = false } = {}) {
-    let effects = null; // 式の値に足す効果(スタイル技能の効果の値を評価するときに読む)
+export function createEffectBonusEvaluator(actor, { result = null, target = null, withReferences = false, context = null } = {}) {
     const evaluate = (value, effect) => {
         const plain = parsePlainNumber(value);
         if (plain !== null) return plain;
-        let data = buildFormulaData(actor, result, effect?.bearer, target);
-        if (effect?.bearer?.type === "styleSkill") {
-            effects ??= collectActorEffectBuffs(actor);
-            data = applyFormulaValueMods(data, effects, { formulaStyleSkill: true }, (v) => evaluateFormulaSync(v, data));
-        }
-        return evaluateFormulaSync(value, data);
+        const data = buildFormulaData(actor, result, effect?.bearer, target);
+        return evaluateFormulaSync(value, effect?.bearer?.type === "styleSkill" ? styleSkillFormulaData(data, actor, context) : data);
     };
     if (withReferences) evaluate.describe = (formula, effect) => ({
         referenceKeys: formulaReferenceKeys(formula, { actor, bearer: effect?.bearer, target }),
@@ -492,7 +487,7 @@ export async function evaluateSelfBonus(formula, actor, result = null, target = 
  * 式の値は評価データのパス(card・abilities.life.value など)。card は check.card にも足す。
  * 足す値の式は、足す前の評価データで評価する(足した値どうしを読み合わない)。
  * @param {object} data 評価データ
- * @param {Array<object>} effects 式を評価する人の効果(collectActorEffectBuffs)
+ * @param {Array<object>} effects 式を評価する人の効果(checkEffectBuffs)
  * @param {?object} context 評価の文脈(formulaStyleSkill・判定の条件 skillKeys など)
  * @param {Function} evaluate 足す値の評価
  * @returns {object}
@@ -500,13 +495,14 @@ export async function evaluateSelfBonus(formula, actor, result = null, target = 
 export function applyFormulaValueMods(data, effects, context, evaluate) {
     const sources = gatherFormulaValueSources(effects, (value) => evaluate(value), context);
     if (!sources.size) return data;
-    const copy = (globalThis.foundry?.utils?.deepClone ?? structuredClone)(data);
+    // 変える値までの道だけを写す(全体を複製すると、数えて返す式キー @prepared.…・@target.style.… が読めなくなる)
+    const copy = { ...data };
     const addAt = (path, value) => {
         const segs = path.split(".");
         let node = copy;
         for (const seg of segs.slice(0, -1)) {
             if (!node[seg] || typeof node[seg] !== "object") return;
-            node = node[seg];
+            node = node[seg] = { ...node[seg] };
         }
         const last = segs.at(-1);
         node[last] = (Number(node[last]) || 0) + value;
@@ -520,9 +516,15 @@ export function applyFormulaValueMods(data, effects, context, evaluate) {
     return copy;
 }
 
-/** スタイル技能の式の評価データ(式の値に足す効果を足す)。 */
-function styleSkillFormulaData(data, actor, context) {
-    return applyFormulaValueMods(data, collectActorEffectBuffs(actor), { ...(context ?? {}), formulaStyleSkill: true },
+/**
+ * スタイル技能の式の評価データ。式の値を変える効果(アームドスカル)と、この1回の上書き(〈ロックンロール〉)を足す。
+ * @param {object} data 評価データ(buildFormulaData)
+ * @param {?Actor} actor 式を評価する人
+ * @param {?object} context この判定・攻撃の文脈(overrides・判定の条件)
+ * @returns {object}
+ */
+export function styleSkillFormulaData(data, actor, context) {
+    return applyFormulaValueMods(data, checkEffectBuffs(actor, context), { ...(context ?? {}), formulaStyleSkill: true },
         (v) => evaluateFormulaSync(v, data));
 }
 

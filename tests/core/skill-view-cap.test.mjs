@@ -5,6 +5,13 @@ import "../setup.mjs";
 const { TnxSkillUtils } = await import("../../scripts/core/tnx-skill-utils.mjs");
 
 const options = TnxSkillUtils.getSkillOptions();
+describe("説明タブの「対決」", () => {
+    it("「組み合わせ不可の技能」の行は、ルールブックの対決欄の記載ではないので出さない", () => {
+        const rows = [{ value: "blank", name: "" }, { value: "forbidSkill", name: "perception" }];
+        expect(view({ confrontation: rows }).confrontation).toBe("-");
+        expect(view({ confrontation: rows.slice(1) }).confrontation).toBe("-");
+    });
+});
 const view = (system) => TnxSkillUtils.prepareStyleSkillView({ comboSkill: [], confrontation: [], timing: [], ...system }, options);
 
 describe("上限の欄", () => {

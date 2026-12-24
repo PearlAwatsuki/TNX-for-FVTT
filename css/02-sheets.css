@@ -2669,9 +2669,7 @@ ol.item-list { padding: 0; }
     font-size: 0.85em;
 }
 .tnx-process-add,
-.tnx-process-del,
-.tnx-combined-rule-add,
-.tnx-combined-rule-del {
+.tnx-process-del {
     cursor: pointer;
     color: var(--tnx2-text-muted);
 }
@@ -3039,6 +3037,13 @@ ol.item-list { padding: 0; }
 }
 .tokyo-nova.sheet.actor .tnx-section-title--center::before {
     content: "> ";
+}
+
+/* 修正の式に書いた上書きの内容(欄の値を読み下したもの。注釈ではないのでラベルと同じ明るさ) */
+.tokyo-nova .formula-override-note {
+  margin: 0 0 4px;
+  color: var(--tnx2-text-secondary);
+  font-size: 0.85em;
 }
 
 /* 技能のレベルが上限を越えている(上限の欄。rules/skill-level-cap.mjs) */

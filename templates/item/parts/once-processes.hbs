@@ -40,6 +40,12 @@
                     <select class="tnx-process-field" data-id="{{row.p._id}}" data-field="resource">{{selectOptions ../onceProcessOptions.resource selected=row.p.resource}}</select>
                 </div>
                 {{/if}}
+                {{#if row.show.skills}}
+                <div class="form-group">
+                    <label>回復できる技能</label>
+                    <input type="text" class="tnx-process-field" data-id="{{row.p._id}}" data-field="skills" value="{{row.p.skills}}" placeholder="例: style.kugutsu;uses.cut|scene" title="選べる技能の絞り込み（選択項目の絞り込みと同じ書き方）。空なら、使ったことのある技能すべて">
+                </div>
+                {{/if}}
                 {{#if row.show.category}}
                 <div class="form-group">
                     <label>ダメージの系統</label>

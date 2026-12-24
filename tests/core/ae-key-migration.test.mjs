@@ -88,6 +88,13 @@ describe("AEキー移行の事前計画", () => {
         expect(plan.data).toEqual(source);
         expect(plan.changed).toBe(false);
     });
+    it("技能が持つ付与の効果は、付ける相手の武器の欄なので、技能自身の欄へ変えない(〈リフォージ〉)", () => {
+        const bearer = { type: "styleSkill", system: { identificationKey: "reforge" } };
+        const source = { _id: "e", type: "enchantment", transfer: false, flags: { [SYSTEM_ID]: { grantTarget: "target" } }, system: { changes: [{ key: "system.attack.value", type: "add", value: "@skill.reforge.level + 2" }, { key: "system.defence.S", type: "add", value: "1" }] } };
+        const plan = planEffectKeyMigration(source, { bearer });
+        expect(plan.issues).toEqual([]);
+        expect(plan.data.system.changes.map(c => c.key)).toEqual(["system.attack.value", "system.defence.S"]);
+    });
     it("ステータスを持つ付与AE候補は削除せず報告", () => {
         const source = { _id: "e", statuses: ["poison"], flags: { [SYSTEM_ID]: { applyToParent: true } } };
         expect(planEffectKeyMigration(source)).toMatchObject({ changed: false, data: source });

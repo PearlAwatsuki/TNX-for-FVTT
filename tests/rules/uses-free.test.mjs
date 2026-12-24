@@ -37,4 +37,11 @@ describe("消費の行から外す", () => {
         expect(rows(["undying_passion"])).toHaveLength(1);
         expect(rows(["undying_passion", "undying_passion_2"])).toEqual([]);
     });
+    it("使用回数を消費しない技能の用途でも、【AR】の行は残す", () => {
+        const k = skill("k", "kasumigiri", 0);
+        const free = { id: "e", name: "霞斬りⅡ", active: true, changes: [{ key: "uses.free.kasumigiri", value: "" }], flags: {} };
+        const actor = { ...actorWith([k], [free]), system: { actionRank: { value: 1 } } };
+        const rows = resolveConsumeRowsForActor(actor, k, [{ type: "actionRank", itemId: "", resource: "uses", amount: 1 }, { itemId: "", resource: "uses", amount: 1 }]);
+        expect(rows.map(r => r.kind)).toEqual(["ar"]);
+    });
 });

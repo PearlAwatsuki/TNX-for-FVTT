@@ -1,16 +1,18 @@
 /**
  * @fileoverview 「1回だけ行う処理」(rules/once-process.mjs)を、カードのボタンから行う。
  *
- * 書き換えるのは行った結果だけ(アウトフィットの［故障］［破壊］・【AR】・報酬点)で、付け先に効果は残さない。
+ * 書き換えるのは行った結果だけ(アウトフィットの［故障］［破壊］・【AR】・報酬点・技能の使用回数)で、付け先に効果は残さない。
  * ダメージは、だれが与えるダメージとも同じカードを出して、受ける人が適用する。
  * 相手を書き換える権限が無ければ、神業の破壊と同じく RL に代行させる。
  */
 import { SYSTEM_ID } from "../constants.mjs";
 import { attackRecordContext, isOutfitItem, isOutfitServiceImmune } from "../data/item/helpers.mjs";
+import { usesSpendUpdate } from "../data/item/uses.mjs";
 import { outfitStatusUpdates } from "../rules/outfit-status-grant.mjs";
-import { ONCE_PROCESS_OPTIONS, outfitStatusLabel, processOutfits, resourceUpdate } from "../rules/once-process.mjs";
+import { ONCE_PROCESS_OPTIONS, outfitStatusLabel, processOutfits, recoverableSkills, resourceUpdate } from "../rules/once-process.mjs";
 import { buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
-import { buildFormulaData, evaluateFormulaSync } from "../rules/tnx-formula.mjs";
+import { evaluateFormulaSync } from "../rules/tnx-formula.mjs";
+import { resolvedFormulaData } from "../rules/formula-overrides.mjs";
 import { requestAuthority } from "../core/authority-request.mjs";
 import { ListSelectionDialog } from "../ui/tnx-dialog.mjs";
 import { drawCardWithJoker } from "./condition-resolution.mjs";
@@ -65,6 +67,17 @@ export async function applyDelegatedResource(data, _user) {
 }
 
 /**
+ * 技能の使用回数を1回分回復する書き込み(RL の代行の受け口を兼ねる)。使った回数は書き込む時点の値から計算する。
+ * @param {{targetUuid:string, itemId:string}} data
+ */
+export async function applyDelegatedUses(data, _user) {
+    const actor = await actorOf(data?.targetUuid);
+    if (!actor) throw new Error("相手が見つかりません。");
+    const skill = recoverableSkills({}, actor.items).find(i => i.id === data.itemId);
+    if (skill) await actor.updateEmbeddedDocuments("Item", [{ _id: skill.id, ...usesSpendUpdate(skill.system, -1) }]);
+}
+
+/**
  * 処理を行う。選ぶこと・値はすべて決めてから書き換える(途中でやめたら何も書き換えない)。
  * @param {{name:string, process:object}} entry カードの行(name＝技能・アウトフィットの名前)
  * @param {object} context
@@ -85,8 +98,10 @@ export async function runOnceProcess({ name, process }, { refs, sourceActor, res
     if (!targets.length) return false;
     if (process.kind === "outfitStatus") return markOutfits(name, process, { targets, host, weaponIds });
 
+    if (process.kind === "uses") return recoverUses(name, process, targets);
+
     const amounts = targets.map(t => process.formula === "" ? 0
-        : evaluateFormulaSync(process.formula, { ...buildFormulaData(sourceActor, resultFor(t.uuid), host), damage: damageFor(t.uuid) }));
+        : evaluateFormulaSync(process.formula, { ...resolvedFormulaData(sourceActor, resultFor(t.uuid), host), damage: damageFor(t.uuid) }));
     if (amounts.includes(null)) {
         ui.notifications.warn(`「${name}」の式「${process.formula}」を計算できません。`);
         return false;
@@ -113,6 +128,26 @@ async function markOutfits(name, process, { targets, host, weaponIds }) {
         decided.push({ actor, data: { targetUuid: uuid, kind: process.status, itemIds } });
     }
     for (const { actor, data } of decided) await writeOrRequest(actor, "outfitStatus", data, applyDelegatedOutfitStatus);
+    return decided.length > 0;
+}
+
+async function recoverUses(name, process, targets) {
+    const decided = [];
+    for (const { uuid, name: who, actor } of targets) {
+        const skills = recoverableSkills(process, actor.items);
+        if (!skills.length) {
+            ui.notifications.warn(`「${name}」で使用回数を回復できる技能が「${who}」にありません。`);
+            continue;
+        }
+        const picked = await ListSelectionDialog.prompt({
+            title: `「${name}」で使用回数を回復する技能（${who}）`,
+            options: skills.map(i => ({ value: i.id, label: `〈${i.name}〉` })),
+            multi: true, min: 1, max: 1, minMessage: "技能をひとつ選んでください。", maxMessage: "選べる技能はひとつです。",
+        });
+        if (picked === null) return false;
+        decided.push({ actor, data: { targetUuid: uuid, itemId: picked[0] } });
+    }
+    for (const { actor, data } of decided) await writeOrRequest(actor, "processUses", data, applyDelegatedUses);
     return decided.length > 0;
 }
 

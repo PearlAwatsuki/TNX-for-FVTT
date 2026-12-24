@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { SYSTEM_ID } from "../../scripts/constants.mjs";
 import { processLabel, processFields, reduceProcess, findProcess, usageProcesses, processOutfits, resourceUpdate, processDamageRows,
-    ONCE_PROCESS_KINDS } from "../../scripts/rules/once-process.mjs";
+    recoverableSkills, ONCE_PROCESS_KINDS } from "../../scripts/rules/once-process.mjs";
 
 const p = extra => ({ _id: "x", name: "", kind: "outfitStatus", target: "target", status: "malfunction", outfits: "", resource: "ar",
     formula: "", category: "physical", categories: { physical: true, mental: true, social: true }, draws: 0, irreducible: false,
@@ -23,6 +23,8 @@ describe("処理の名前", () => {
         [{ kind: "damage", formula: "3" }, "対象に3点の肉体ダメージを与える"],
         [{ kind: "damageModify", formula: "-5", categories: { physical: true } }, "このダメージを−5する（肉体）"],
         [{ kind: "suit" }, "直前の判定のカードのスートを変える"],
+        [{ kind: "uses" }, "対象の技能ひとつの使用回数を1回分回復する"],
+        [{ kind: "uses", target: "self" }, "自分の技能ひとつの使用回数を1回分回復する"],
         [{ name: "メインプロセス終了時に［故障］" }, "メインプロセス終了時に［故障］"],
     ])("%o → %s", (extra, label) => expect(processLabel(p(extra))).toBe(label));
 
@@ -42,6 +44,31 @@ describe("処理の名前", () => {
             .toEqual({ _id: "a", name: "名", kind: "damageModify", formula: "-5", condition: "",
                 categories: { physical: true, mental: true, social: true } });
         expect(reduceProcess(p({ _id: "a", kind: "suit", formula: "1" }))).toEqual({ _id: "a", name: "", kind: "suit" });
+    });
+});
+
+describe("技能の使用回数を回復する", () => {
+    const skill = (id, type, spent, extra = {}) => ({ id, name: id, type: "styleSkill",
+        system: { identificationKey: id, style: "kugutsu", uses: { isLimit: true, type, spent, max: "1" }, ...extra } });
+    const items = [skill("cut", "cut", 1), skill("scene", "scene", 2, { styleSkillCategory: "secret" }), skill("act", "act", 1),
+        skill("unused", "cut", 0), skill("other", "cut", 1, { style: "kabuki" }), { id: "w", name: "刀", type: "weapon", system: { uses: { type: "cut", spent: 1 } } }];
+    const ids = skills => recoverableSkills(p({ kind: "uses", skills }), items).map(i => i.id);
+    it("使った分のある技能だけを、絞り込みに合うものから選ぶ(〈ヒューマンギア〉〈黄龍〉)", () => {
+        expect(ids("")).toEqual(["cut", "scene", "act", "other"]);
+        expect(ids("style.kugutsu;uses.cut|scene")).toEqual(["cut", "scene"]);
+        expect(ids("uses.cut|scene;!category.secret")).toEqual(["cut", "other"]);
+    });
+    it("期間の違う制限を2つ持つ技能は、どちらかの制限で使っていれば選べる(〈スケルトンキー〉「1カットに1回、1シーンに［レベル］回」)", () => {
+        const key = skill("key", "cut", 0);
+        key.system.uses.extraLimits = [{ type: "scene", max: "3", spent: 2 }];
+        const recover = skills => recoverableSkills(p({ kind: "uses", skills }), [key]).map(i => i.id);
+        expect(recover("")).toEqual(["key"]);
+        expect(recover("uses.scene")).toEqual(["key"]);
+        expect(recover("uses.cut")).toEqual(["key"]);
+        expect(recover("uses.act")).toEqual([]);
+    });
+    it("相手・技能の絞り込み・条件を決める", () => {
+        expect(processFields(p({ kind: "uses" }))).toEqual(["target", "skills", "condition"]);
     });
 });
 

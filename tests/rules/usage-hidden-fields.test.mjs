@@ -110,6 +110,11 @@ describe("withUsageHiddenResets()", () => {
         expect(next.confrontation).toBe(usage.confrontation);
         expect(next.damageBonuses[0].targetCondition).toEqual({ kind: "none", mode: "exclude", key: "" });
     });
+    it("「技能名※」「組み合わせ不可の技能」の行も、選んだ技能を残す(〈プレッシャー〉)", () => {
+        const named = value => ({ value, name: "perception", skillDict: "general", skillGroup: "initialSkill", skillSub: "" });
+        const usage = { type: "check", confrontation: [named("skillNameAsterisk"), named("forbidSkill")] };
+        expect(withUsageHiddenResets(usage).confrontation).toBe(usage.confrontation);
+    });
 });
 
 describe("消費先「使用武器」の行", () => {

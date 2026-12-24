@@ -18,7 +18,7 @@ import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible 
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 import { isAttackType, isReactionType, isMiracleType, executionFormOf, usageDisplayName } from "../rules/usage-types.mjs";
-import { USAGE_CONFRONTATION_OPTIONS } from "../rules/confrontation.mjs";
+import { USAGE_CONFRONTATION_OPTIONS, isSkillConfrontation } from "../rules/confrontation.mjs";
 import { formatSkillName, itemDisplayName } from "../core/identification.mjs";
 import { CONSUME_SKILL_KEY_PREFIX, consumeTargetItem, consumeKeyTargetName, USAGE_USES_TARGET } from "../flow/usage-consumption.mjs";
 import { orderSkills } from "../ui/skill-select.mjs";
@@ -29,6 +29,7 @@ import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-
 import { isExtraOutfit } from "../rules/npc-acquisition.mjs";
 import { consumeTimingSelectable } from "../rules/usage-hidden-fields.mjs";
 import { findProcess, processLabel } from "../rules/once-process.mjs";
+import { overrideFieldNotes, overrideNotes } from "../rules/formula-overrides.mjs";
 
 // ─── ダメージ修正の対象条件(照合は target-condition.mjs) ─────────
 // 種類・極性の**正本は target-condition.mjs**。ここは表示名だけを持ち、並びと網羅は
@@ -166,12 +167,16 @@ export async function prepareUsageContext(sheet, context) {
     context.settingsNeedsReview = diagnoseUsageSettings(usage).needsReview;
     context.settingsCanRestore = !!usage.settingsBackup;
     context.settingsDiagnostics = resolution.diagnostics;
-    context.skillGuardContributions = resolution.contributions.guardBonuses;
-    context.skillCheckContributions = resolution.contributions.checkBonuses;
-    context.skillDamageContributions = resolution.contributions.damageBonuses.map(row => ({ ...row,
+    const withNotes = row => ({ ...row, notes: overrideNotes(row) });
+    context.overrideNotes = overrideFieldNotes(usage);
+    context.skillGuardContributions = resolution.contributions.guardBonuses.map(withNotes);
+    context.skillCheckContributions = resolution.contributions.checkBonuses.map(withNotes);
+    context.skillDamageContributions = resolution.contributions.damageBonuses.map(row => ({ ...withNotes(row),
         conditionLabel: row.targetCondition?.kind && row.targetCondition.kind !== "none"
             ? `${TARGET_COND_KIND_LABELS[row.targetCondition.kind] ?? row.targetCondition.kind}${row.targetCondition.key ? `: ${row.targetCondition.key}` : ""} ${TARGET_COND_MODE_LABELS[row.targetCondition.mode] ?? ""}` : "条件なし",
     }));
+    // リアクション・カバー: 受けるダメージへの修正。式は技能の欄に書いたとおり(軽減は負)に戻して出す
+    context.skillReductionContributions = resolution.contributions.damageReductions.map(row => ({ ...withNotes(row), formula: row.formula.slice(2, -1) }));
     context.effectiveSettings = resolution.effective;
     // カバー: 参加技能の記載から決まるカバーできる系統
     context.isCoveringUsage = usage.type === "covering";
@@ -525,7 +530,7 @@ export async function prepareUsageContext(sheet, context) {
             ? split.manual
             : [{ value: "blank", name: "", skillDict: "", skillGroup: "", skillSub: "" }];
         const buildRow = (c, idx) => {
-            const isSkill = c.value === "skillName" || c.value === "skillNameAsterisk";
+            const isSkill = isSkillConfrontation(c.value);
             const cascadeSteps = isSkill
                 ? buildSkillCascadeSteps(cascadeData,
                     { dict: c.skillDict, group: c.skillGroup, sub: c.skillSub, skill: c.name })
@@ -639,9 +644,11 @@ export async function prepareUsageContext(sheet, context) {
             label: g.label,
             options: g.options.map(o => ({ value: o.value, label: o.label, selected: o.value === source })),
         }));
-        context.checkBonusRows  = (usage.checkBonuses  ?? []).map((r, idx) => ({ idx, formula: r.formula, source: r.source, stackable: r.stackable === true, sourceGroups: rowGroups(r.source) }));
-        context.damageBonusRows = (usage.damageBonuses ?? []).map((r, idx) => ({ idx, formula: r.formula, source: r.source, stackable: r.stackable === true, sourceGroups: rowGroups(r.source) }));
-        context.guardBonusRows  = (usage.guardBonuses  ?? []).map((r, idx) => ({ idx, formula: r.formula, source: r.source, stackable: r.stackable === true, sourceGroups: rowGroups(r.source) }));
+        const bonusRows = rows => (rows ?? []).map((r, idx) => ({ idx, formula: r.formula, source: r.source, stackable: r.stackable === true,
+            notes: overrideNotes(r), sourceGroups: rowGroups(r.source) }));
+        context.checkBonusRows  = bonusRows(usage.checkBonuses);
+        context.damageBonusRows = bonusRows(usage.damageBonuses);
+        context.guardBonusRows  = bonusRows(usage.guardBonuses);
         // 用途自身の修正値(専用欄・供給元つきの追加行とは別枠。式で @item.self=親アイテムを参照可)
         context.checkBonusSelf  = usage.checkBonusSelf ?? "";
         context.damageBonusSelf = usage.damageBonusSelf ?? "";

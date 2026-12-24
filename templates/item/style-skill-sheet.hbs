@@ -412,7 +412,7 @@
                         </div>
                     </div>
 
-                    {{!-- 対決: 技能と同形。「技能名」「技能名※」で辞典カスケード(技能名※は表示で ※ を付す) --}}
+                    {{!-- 対決: 技能と同形。技能を選ぶ行で辞典カスケード(技能名※は表示で ※ を付す) --}}
                     <div class="skill-entry-block">
                         <div class="skill-entry-block__head">
                             <span>対決</span>
@@ -425,7 +425,7 @@
                                         <select name="system.confrontation.{{idx}}.value"{{#if c.typeFull}} class="tnx-combo-full"{{/if}}>
                                             {{selectOptions ../options.confrontation selected=c.value}}
                                         </select>
-                                        {{#if (or (eq c.value "skillName") (eq c.value "skillNameAsterisk"))}}
+                                        {{#if c.cascadeSteps}}
                                             {{#each c.cascadeSteps}}
                                             <select name="system.confrontation.{{idx}}.{{this.field}}" data-cascade-key="{{this.key}}"{{#if this.full}} class="tnx-combo-full"{{/if}}>
                                                 {{selectOptions this.options selected=this.value}}
@@ -467,6 +467,7 @@
                         </div>
                         <label class="usage-toggle-inline"><input type="checkbox" name="system.checkBonusSelfStackable" {{checked system.checkBonusSelfStackable}}>重複可</label>
                     </div>
+                    {{> "systems/tokyo-nova-axleration/templates/parts/formula-overrides.hbs" notes=overrideNotes.check}}
 
                     <div class="skill-switch">
                         <div class="skill-switch__title">許可</div>
@@ -521,8 +522,6 @@
                             {{> "systems/tokyo-nova-axleration/templates/item/parts/uses-extra-limits.hbs"}}
                     </div>
                 </fieldset>
-
-                {{> "systems/tokyo-nova-axleration/templates/item/parts/combined-rules.hbs"}}
 
                 {{!-- 効果: この技能の効果すべてに効く設定。どの効果をいつ付けるかは用途の「適用される効果」で決める --}}
                 <fieldset class="tnx-fieldset">

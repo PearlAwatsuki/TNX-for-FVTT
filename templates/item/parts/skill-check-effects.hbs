@@ -11,6 +11,7 @@
             </div>
             <label class="usage-toggle-inline"><input type="checkbox" name="system.damageBonusSelfStackable" {{checked system.damageBonusSelfStackable}}>重複可</label>
         </div>
+        {{> "systems/tokyo-nova-axleration/templates/parts/formula-overrides.hbs" notes=overrideNotes.damage}}
         <div class="form-group">
             <label>対象条件</label>
             <div class="form-fields">
@@ -87,6 +88,7 @@
             </div>
             <label class="usage-toggle-inline"><input type="checkbox" name="system.guardBonusSelfStackable" {{checked system.guardBonusSelfStackable}}>重複可</label>
         </div>
+        {{> "systems/tokyo-nova-axleration/templates/parts/formula-overrides.hbs" notes=overrideNotes.guard}}
     </div>
 </div>
 

@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import "../setup.mjs";
 
-// 判定で受けない修正: system.ignore.check.minus(〈不屈の盾〉)・system.ignore.check.styleSkill(〈ウルトラリラックス〉)
+// 判定で受けない修正: system.ignore.check.minus(〈不屈の盾〉)・system.ignore.check.styleSkill(〈ウルトラリラックス〉)・
+// system.ignore.check.bs(〈悪辣〉「バッドステータスによる判定への修正を受けない」)
 const SYS = "tokyo-nova-axleration";
 let Flow, parseEffectTargetKey, gatherIgnoredCheckMods, ignoredCheckModNote, evaluateBonusRows;
 beforeAll(async () => {
@@ -27,12 +28,13 @@ describe("キー system.ignore.check.*", () => {
         expect(parseEffectTargetKey("system.ignore.check.minus")).toMatchObject({ scope: "ignoreCheckMods", selector: "minus" });
         expect(parseEffectTargetKey("ignore.check.styleSkill[combined.ultra_relax==1]"))
             .toMatchObject({ scope: "ignoreCheckMods", selector: "styleSkill", conditions: [{ path: "combined.ultra_relax" }] });
+        expect(parseEffectTargetKey("system.ignore.check.bs")).toMatchObject({ scope: "ignoreCheckMods", selector: "bs" });
         expect(parseEffectTargetKey("system.ignore.check.outfit")).toBeNull();
     });
     it("条件はこの判定で読む", () => {
         const buffs = [{ active: true, name: "ウルトラリラックス", changes: [{ key: "system.ignore.check.styleSkill[combined.ultra_relax==1]", value: "" }] }];
-        expect(gatherIgnoredCheckMods(buffs, { skillKeys: ["ultra_relax"] })).toEqual({ minus: "", styleSkill: "ウルトラリラックス", styleSkillMinus: "" });
-        expect(gatherIgnoredCheckMods(buffs, { skillKeys: [] })).toEqual({ minus: "", styleSkill: "", styleSkillMinus: "" });
+        expect(gatherIgnoredCheckMods(buffs, { skillKeys: ["ultra_relax"] })).toEqual({ minus: "", styleSkill: "ウルトラリラックス", styleSkillMinus: "", bs: "" });
+        expect(gatherIgnoredCheckMods(buffs, { skillKeys: [] })).toEqual({ minus: "", styleSkill: "", styleSkillMinus: "", bs: "" });
     });
     it("受けない理由の文は、どの効果によるものかを書く", () => {
         const ignored = { minus: "不屈の盾", styleSkill: "" };
@@ -64,11 +66,39 @@ describe("達成値の修正の内訳", () => {
         expect(rowOf(info, "重い鎧")).toMatchObject({ value: 0, note: "「不屈の盾」により受けない" });
         expect(rowOf(info, "声援").value).toBe(2);
     });
+    it("〈不屈の盾〉: バッドステータスによるマイナスの修正も受けない。ダメージによる修正(眼部損傷)は残る", () => {
+        const state = kind => ({ id: kind, name: kind, active: true, disabled: false, statuses: new Set([kind]), changes: [], flags: { [SYS]: { conditionKind: kind } } });
+        const perception = { id: "p", type: "generalSkill", name: "知覚", system: { identificationKey: "perception", level: 1 }, effects: [] };
+        const shield = effect("s", "不屈の盾", [["system.ignore.check.minus", ""]]);
+        const info = Flow._computeCheckBonus(actorOf([state("doped-minor"), state("phys-14"), shield], [perception]), { type: "skillCheck", skillIds: ["p"] }, "reason");
+        expect(rowOf(info, "doped-minor")).toEqual({ name: "doped-minor", value: 0, note: "「不屈の盾」により受けない" });
+        expect(info.total).toBe(rowOf(info, "phys-14").value);
+    });
     it("〈ウルトラリラックス〉: スタイル技能による修正はプラスも受けず、アウトフィットの修正は受ける", () => {
         const info = run([effect("s", "ウルトラリラックス", [["system.ignore.check.styleSkill", ""]])]);
         expect(info.total).toBe(-1);
         expect(rowOf(info, "声援")).toMatchObject({ value: 0, note: "「ウルトラリラックス」により受けない" });
         expect(rowOf(info, "威嚇")).toMatchObject({ value: 0, note: "「ウルトラリラックス」により受けない" });
+    });
+    it("〈悪辣〉: バッドステータスによる修正だけを受けない。使えなくする効果(捕縛)と、ダメージによる修正(眼部損傷)は残る", () => {
+        const state = (kind, more = {}) => ({ id: kind, name: kind, active: true, disabled: false, statuses: new Set([kind]), changes: [], flags: { [SYS]: { conditionKind: kind, ...more } } });
+        const states = [state("doped-minor"), state("phys-14"), state("capture", { targetWeapon: "w" }), state("interference", { magnitude: 5 })];
+        const gun = { id: "gun", type: "weapon", name: "銃", system: { identificationKey: "gun", majorCategory: "weapon", isPrepared: true, isPreparedEffective: true, hack: { mode: "value", value: 1, total: 1 } }, effects: [] };
+        const perception = { id: "p", type: "generalSkill", name: "知覚", system: { identificationKey: "perception", level: 1 }, effects: [] };
+        const check = extra => {
+            const actor = actorOf([...states, ...extra], [gun, perception]);
+            const ctx = { type: "skillCheck", skillIds: ["p"] };
+            return { info: Flow._computeCheckBonus(actor, ctx, "reason"), left: Flow._gatherConditions(actor, ctx).map(c => c.kind) };
+        };
+        const before = check([]);
+        expect(rowOf(before.info, "doped-minor").value).toBe(-2);
+        expect(rowOf(before.info, "interference").value).toBeLessThan(0);
+        const { info, left } = check([effect("s", "悪辣", [["system.ignore.check.bs", ""]])]);
+        expect(rowOf(info, "doped-minor")).toEqual({ name: "doped-minor", value: 0, note: "「悪辣」により受けない" });
+        expect(rowOf(info, "interference")).toEqual({ name: "interference", value: 0, note: "「悪辣」により受けない" });
+        expect(info.total).toBe(rowOf(info, "phys-14").value);
+        expect(info.total).toBe(-5);
+        expect(left).toContain("capture");
     });
     it("用途の修正の行も、受けないものは 0 にして理由を残す", async () => {
         foundry.utils.mergeObject ??= Object.assign;

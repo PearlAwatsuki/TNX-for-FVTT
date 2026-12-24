@@ -47,13 +47,6 @@ describe("判定を行うときの、消費と対決欄", () => {
         expect(Flow._consumeUsesOf({ type: "skillCheck", skillIds: ["s1"], consumeUses: plan }, actor)).toEqual(plan);
         expect(Flow._consumeUsesOf({ type: "skillCheck", skillIds: ["s1", "s2"], consumeUses: plan }, actor)).toEqual([plan[1]]);
     });
-    it("判定の画面で【AR】を消費しない技能を足せば、【AR】を消費する行だけを外す(挑発Ⅲ)", () => {
-        const actor = actorWith([], [["s1", "taunt"], ["s2", "taunt_3"]]);
-        actor.items.get("s2").system.combinedRules = [{ _id: "r", kind: "freeAr" }];
-        const plan = [{ kind: "uses", itemId: "s1", amount: 1 }, { kind: "ar", itemId: "@ar", amount: 1 }, { kind: "ar", itemId: "@ar", amount: -1 }];
-        expect(Flow._consumeUsesOf({ type: "skillCheck", skillIds: ["s1"], consumeUses: plan }, actor)).toEqual(plan);
-        expect(Flow._consumeUsesOf({ type: "skillCheck", skillIds: ["s1", "s2"], consumeUses: plan }, actor)).toEqual([plan[0], plan[2]]);
-    });
     it("対決不可の効果で、攻撃の対決欄に「不可」を足す", () => {
         const actor = actorWith([["system.check.unopposable"]], [["s1", "melee"]]);
         const ctx = { type: "skillCheck", skillIds: ["s1"], attack: { isAttack: true, confrontation: [row], targets: [] } };
@@ -69,5 +62,18 @@ describe("軽減も減少もできないダメージ", () => {
         vi.stubGlobal("fromUuidSync", () => null);
         expect(dealtDamageOf(f)).toBe(12);
         expect(dealtDamageOf({ ...f, noReduction: { by: "スーサイドアタック" } })).toBe(20);
+    });
+});
+
+describe("組み合わせた技能の記録", () => {
+    it("攻撃にもリアクションにも、判定に組み合わせた技能を残す(条件 combined.*・reaction.combined.*。スタントスタッフ)", () => {
+        const actor = actorWith([], [["s1", "melee"], ["s2", "yaegaki"]]);
+        const reaction = { type: "skillCheck", skillIds: ["s1", "s2"], reaction: { mode: "parry" } };
+        Flow._recordSkillKeys(actor, reaction);
+        expect(reaction.reaction.skillKeys).toEqual(["melee", "yaegaki"]);
+        const attack = { type: "skillCheck", skillIds: ["s1"], attack: { isAttack: true } };
+        Flow._recordSkillKeys(actor, attack);
+        expect(attack.attack.attackSkillKeys).toEqual(["melee"]);
+        expect(attack.reaction).toBeUndefined();
     });
 });

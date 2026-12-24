@@ -42,20 +42,6 @@ export function consumeCheckContext(actor, skills, { timing = null, targetRefs =
 }
 
 /**
- * 組み合わせれば【AR】を消費しなくなるのに、まだ組み合わせていない技能の名前(〈挑発〉に対する〈挑発Ⅲ〉)。
- * 【AR】が足りずに断るとき、用途の組み合わせ技能に加える方法を案内するために使う。
- * @param {Actor} actor
- * @param {Array<string>} skillIds 組み合わせている技能の id
- * @returns {Array<string>}
- */
-export function freeArSkillNames(actor, skillIds) {
-    const keys = new Set(skillIds.map(id => actor?.items?.get(id)?.system?.identificationKey).filter(Boolean));
-    return [...(actor?.items?.values?.() ?? [])].filter(i => !skillIds.includes(i.id)
-        && (i.system?.combinedRules ?? []).some(r => r.kind === "freeAr")
-        && (i.system?.comboSkill ?? []).some(c => keys.has(c.name))).map(i => i.name);
-}
-
-/**
  * 技能ベース用途(check)の参加技能を解決する。ベース技能(用途の baseSkillRef 優先・未設定は親アイテム)＋
  * コンボ技能(skillRefs)＋非ベースの親技能の自動追加、および全技能の共通スート(getComboSuits)を返す。
  * 用途不備検知と判定実行で共用する。
@@ -246,8 +232,7 @@ export async function buildUsageCheckContext(actor, item, usage, {
         checkContext: consumeCheckContext(actor, allSkillIds.map(id => actor.items.get(id)).filter(Boolean),
             { timing: effectiveUsageTiming(usage, item.system), targetRefs: resolvedTargetRefs }) });
     const usesPlan = await promptConsumption(actor, consumeRows, { name: item.name,
-        majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)),
-        freeArSkills: freeArSkillNames(actor, allSkillIds) });
+        majorAction: isMajorActionTiming(effectiveUsageTiming(usage, item.system)) });
     if (usesPlan === null) return null;
 
     // 用途の適用効果: 付与ペイロードを用意して結果カードに載せる。適用は

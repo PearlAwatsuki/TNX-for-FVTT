@@ -15,12 +15,12 @@ import { ChoiceButtonDialog, ListSelectionDialog, AmountInputDialog } from "../u
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { usageDisplayName, effectiveBaseSkillId } from "../rules/usage-types.mjs";
-import { enumerateDamageSkillOptions, damageModifyTargetChoices, filterRowsByCategory, buildDamageModifyRows }
+import { enumerateDamageSkillOptions, damageModifyTargetChoices, filterRowsByCategory, buildDamageModifyRows, reductionSkillBonus }
     from "../rules/damage-skill-use-logic.mjs";
 import { resolveUsageSettings } from "../rules/usage-skill-sync.mjs";
-import { evaluateBonusRows, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
+import { evaluateBonusRows } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
-import { collectActorEffectBuffs, gatherReductionSkillSources } from "../data/item/helpers.mjs";
+import { overrideBuffs, overrideRowsOf } from "../rules/formula-overrides.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { ONCE_PROCESS_OPTIONS, processConditionMet, processDamageRows, usageProcesses } from "../rules/once-process.mjs";
 import { attackContextOf } from "./once-process.mjs";
@@ -232,6 +232,11 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
     const reductionKeys = rows.filter(r => r.skillKind === "reduction").map(r => r.source).filter(Boolean);
     const reductionSkill = rows.some(r => r.skillKind === "reduction");
 
+    // 判定に組み合わせた技能と、修正の式の上書き(〈ロックンロール〉)。判定をしない使用では、使った行から読む
+    const context = { skillKeys: [...new Set([...(cc.skillIds ?? []).map(id => actor?.items?.get?.(id)?.system?.identificationKey),
+        ...formulaRows.map(r => r.source)].filter(Boolean))], attackCategory: f.category || "physical",
+        overrides: overrideBuffs(result ? result.overrideRows : overrideRowsOf(cc.rows), actor) };
+
     const added = new Map();
     const refused = [];
     for (const index of cc.targetIndices ?? []) {
@@ -241,20 +246,15 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         const resolved = await fromUuid(t.uuid).catch(() => null);
         const targetActor = resolved?.actor ?? resolved ?? null;
         const { sources } = await evaluateBonusRows(formulaRows, actor, result, null, targetActor, parentItem,
-            { withReferences: true, context: { skillKeys: formulaRows.map(r => r.source).filter(Boolean) } });
+            { withReferences: true, context });
         // 軽減(負の値)どうしの重複では、軽減の大きいほうが有利
         const reducing = sources.some(s => s.value < 0) && !sources.some(s => s.value > 0);
         const selected = selectFormulaContributions([...sources, ...manual], { pick: reducing ? "min" : "max" });
-        let bonus = 0;
-        let bonusLabel = "";
         // ［ダメージ軽減技能］が参加し、合計が軽減(負)のときだけ、軽減量を増やす AE を1回足す
-        if (reductionSkill && selected.total < 0 && actor) {
-            const bonusSources = gatherReductionSkillSources(collectActorEffectBuffs(actor),
-                { category: f.category || "physical", skillKeys: reductionKeys }, createEffectBonusEvaluator(actor, { result }),
-                { reductionSelf: !!targetActor && (targetActor === actor || targetActor.uuid === actor.uuid) });
-            bonus = bonusSources.reduce((sum, s) => sum + (Number(s.value) || 0), 0);
-            bonusLabel = bonusSources.map(s => s.name).join("・");
-        }
+        const { bonus, bonusLabel } = reductionSkill && selected.total < 0 && actor
+            ? reductionSkillBonus(actor, { category: f.category || "physical", skillKeys: reductionKeys, result, context,
+                self: !!targetActor && (targetActor === actor || targetActor.uuid === actor.uuid) })
+            : { bonus: 0, bonusLabel: "" };
         // 軽減、減少できないダメージ(〈カミカゼ〉)は減らせない
         if (f.noReduction && selected.total + (bonus ? -bonus : 0) < 0) { refused.push(t.name); added.set(index, []); continue; }
         added.set(index, buildDamageModifyRows({ sources: selected.sources, bonus, bonusLabel, checkMessageId }));
@@ -287,7 +287,8 @@ export async function completeDamageModify(cc, result, { suitMismatch = false, m
         ? { [checkMessageId]: { skillName: actor?.items?.get?.(cc.sourceItemId)?.name ?? "", actorId: actor?.id ?? null,
             cc: foundry.utils.deepClone(cc), card: { name: cardName || cardLabel(result), suit: result.suit ?? "", value: Number(result.cardValue) || 0 },
             result: { achievement: result.achievement ?? null, diff: result.diff ?? null, cardValue: result.cardValue ?? null,
-                consumed: result.consumed ?? {}, fumble: result.fumble === true, success: result.success, suit: result.suit ?? "" } } }
+                consumed: result.consumed ?? {}, fumble: result.fumble === true, success: result.success, suit: result.suit ?? "",
+                ...(result.overrideRows ? { overrideRows: result.overrideRows } : {}) } } }
         : null;
     if (changed || modCheck) await applyDamagePatch(message, { ...(changed ? { targets } : {}),
         ...(modCheck ? { modChecks: { ...(latest?.modChecks ?? {}), ...modCheck } } : {}) });

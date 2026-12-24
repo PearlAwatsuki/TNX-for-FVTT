@@ -56,18 +56,18 @@ import { entryAppliesTo } from "../rules/linked-grants.mjs";
  * 違うため、付与先の行(カバーした側はカバーされた行)の差分値を使う。判定の無いカードは null。
  * @param {ChatMessage} message
  * @param {string} uuid 付与先の uuid
- * @returns {{diff:number|null, achievement:number|null, cardValue:number|null, consumed:object, suit:string}|null}
+ * @returns {{diff:number|null, achievement:number|null, cardValue:number|null, consumed:object, suit:string, overrideRows?:Array}|null}
  */
 export function grantCheckResult(message, uuid) {
     const check = message?.getFlag?.(SYSTEM_ID, "checkResult")?.result;
     if (check) return { diff: check.diff ?? null, achievement: check.achievement ?? null, cardValue: check.cardValue ?? null, consumed: check.consumed ?? {},
-        suit: check.suit ?? "" };
+        suit: check.suit ?? "", ...(check.overrideRows ? { overrideRows: check.overrideRows } : {}) };
     const f = message?.getFlag?.(SYSTEM_ID, "attackCheck") ?? message?.getFlag?.(SYSTEM_ID, "damageRoll");
     if (!f) return null;
     const row = (f.targets ?? []).find(t => t?.uuid === uuid && Number.isFinite(t.diff))
         ?? (f.targets ?? []).find(t => t?.coveredBy?.uuid === uuid && Number.isFinite(t.diff));
     return { diff: row?.diff ?? f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {},
-        suit: f.suit ?? "" };
+        suit: f.suit ?? "", ...(f.overrideRows ? { overrideRows: f.overrideRows } : {}) };
 }
 
 

@@ -48,8 +48,7 @@ export function reactionRowsFor(rows, effects) {
 }
 
 /**
- * 判定した人の効果で、対決欄を変える: 「不可」にする(check.unopposable・〈ジェノサイドモード〉)、リアクションに
- * 組み合わせられない技能を足す(check.reactionForbids.<識別キー>・〈プレッシャー〉)。対決の無い判定は変えない。
+ * 判定した人の効果で、対決欄を「不可」にする(check.unopposable・〈ジェノサイドモード〉)。対決の無い判定は変えない。
  * 再判定で2度通っても同じになる。
  * @param {Array<object>} rows 判定の対決欄
  * @param {Array<object>} effects 判定した人の効果(collectActorEffectBuffs)
@@ -57,16 +56,8 @@ export function reactionRowsFor(rows, effects) {
  * @returns {Array<object>} 変えるものが無ければ rows そのもの
  */
 export function confrontationWithEffects(rows, effects, context = null) {
-    if (!isOpposedConfrontation(rows)) return rows;
-    const add = [];
-    if (!confrontationHasCannot(rows) && gatherDamageHandlingRows(effects, "unopposable", context).length) add.push({ value: "cannot" });
-    const known = new Set(forbiddenReactionSkills(rows));
-    for (const { selector } of gatherDamageHandlingRows(effects, "reactionForbids", context)) {
-        if (known.has(selector)) continue;
-        known.add(selector);
-        add.push({ value: "forbidSkill", name: selector });
-    }
-    return add.length ? [...rows, ...add] : rows;
+    if (!isOpposedConfrontation(rows) || confrontationHasCannot(rows)) return rows;
+    return gatherDamageHandlingRows(effects, "unopposable", context).length ? [...rows, { value: "cannot" }] : rows;
 }
 
 /**

@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
     USAGE_CONFRONTATION_OPTIONS,
+    forbiddenReactionSkills,
+    isSkillConfrontation,
     CONFRONTATION_REACTION_VALUES,
     isOpposedConfrontation,
     confrontationHasCannot,
@@ -88,6 +90,10 @@ describe("対決欄の選択肢(用途)", () => {
         expect(keys).not.toContain("explanation");
         expect(keys).not.toContain("other");
     });
+    it("「組み合わせ不可の技能」を選べる(〈プレッシャー〉＝〈知覚〉)。技能を選ぶ欄を持つ行は3種類", () => {
+        expect(USAGE_CONFRONTATION_OPTIONS.forbidSkill).toBe("組み合わせ不可の技能");
+        expect(Object.keys(USAGE_CONFRONTATION_OPTIONS).filter(isSkillConfrontation)).toEqual(["skillName", "skillNameAsterisk", "forbidSkill"]);
+    });
 });
 
 describe("isOpposedConfrontation()（対決判定の判別=「-」「なし」以外の有効行）", () => {
@@ -121,6 +127,15 @@ describe("対決欄の読み取りヘルパ", () => {
 });
 
 describe("mergeConfrontationRows()（合算=追記・吸収）", () => {
+    it("「組み合わせ不可の技能」は、組み合わせた技能の行を足すだけで、対決判定にはしない", () => {
+        const forbid = name => ({ ...row("forbidSkill", name), skillDict: "general", skillGroup: "initialSkill" });
+        const merged = mergeConfrontationRows([row("dodge")], [forbid("perception"), forbid("perception"), forbid("negotiation"), row("forbidSkill")],
+            { skillHasReactionQualification: () => true });
+        expect(merged).toEqual([row("dodge"), forbid("perception"), forbid("negotiation")]);
+        expect(forbiddenReactionSkills(merged)).toEqual(["perception", "negotiation"]);
+        expect(isOpposedConfrontation([forbid("perception")])).toBe(false);
+        expect(mergeConfrontationRows([], [forbid("perception"), row("none")]).map(r => r.value)).toEqual(["forbidSkill", "none"]);
+    });
     it("有効な対決行がなければ「なし」を保持し、再入力でも重複しない", () => {
         const incoming = [row("blank"), row("none")];
         const merged = mergeConfrontationRows([row("blank")], incoming);

@@ -80,9 +80,11 @@ describe.skipIf(!process.env.FOUNDRY_APP_PATH)("Foundry実装のフォーム抽�
         H.registerHelper("checked", value => value ? "checked" : "");
         H.registerHelper("selectOptions", () => "");
         // 設定タブの「行動」〜「使用回数」。行動(一般技能と共通)・行動資格・判定の効果などはパーシャルで読む
-        const partsDir = new URL("../../templates/item/parts/", import.meta.url);
-        for (const file of readdirSync(partsDir).filter(f => f.endsWith(".hbs")))
-            H.registerPartial(`systems/tokyo-nova-axleration/templates/item/parts/${file}`, readFileSync(new URL(file, partsDir), "utf8"));
+        for (const dir of ["templates/item/parts/", "templates/parts/"]) {
+            const partsDir = new URL(`../../${dir}`, import.meta.url);
+            for (const file of readdirSync(partsDir).filter(f => f.endsWith(".hbs")))
+                H.registerPartial(`systems/tokyo-nova-axleration/${dir}${file}`, readFileSync(new URL(file, partsDir), "utf8"));
+        }
         const template = readFileSync(new URL("../../templates/item/style-skill-sheet.hbs", import.meta.url), "utf8");
         const sectionStart = template.indexOf("{{> \"systems/tokyo-nova-axleration/templates/item/parts/skill-actions.hbs\"}}");
         const sectionEnd = template.indexOf("{{!-- 他の技能との関係");

@@ -231,12 +231,24 @@ function skillMatches(item, token) {
     else if (head === "society") hit = item.type === "generalSkill" && onomastic === "society" && (!arg.length || arg.includes(s.societyClass));
     // スタイル技能の種類(special＝特技・secret＝奥義ほか)
     else if (head === "category") hit = item.type === "styleSkill" && arg.includes(String(s.styleSkillCategory ?? "special"));
+    // 使用回数の制限の単位(cut・scene・act。〈黄龍〉「1カットにn回使用可能」「1シーンにn回使用可能」)。
+    // 期間の違う制限を2つ持つ技能は、どちらかが合えばよい(〈スケルトンキー〉)
+    else if (head === "uses") hit = [s.uses, ...(s.uses?.extraLimits ?? [])].some(limit => arg.includes(String(limit?.type ?? "")));
     else if (head === "contact") hit = item.type === "generalSkill" && onomastic === "contact";
     // 固有名詞技能(社会・製作・操縦・芸術・コネ)
     else if (t === "onomastic") hit = item.type === "generalSkill" && ONOMASTIC_TYPES.has(onomastic);
     else hit = false;
     return neg ? !hit : hit;
 }
+
+/**
+ * 技能が絞り込みに合うか。
+ * @param {object} item
+ * @param {string} filter 「;」で区切る。空ならすべての技能
+ * @returns {boolean}
+ */
+export const skillMatchesFilter = (item, filter) => SKILL_TYPES.has(item?.type)
+    && String(filter ?? "").split(";").map(t => t.trim()).filter(Boolean).every(t => skillMatches(item, t));
 
 /** buyMax の上限: 数か「level*N」(その技能のレベル×N) */
 function buyLimit(text, item) {

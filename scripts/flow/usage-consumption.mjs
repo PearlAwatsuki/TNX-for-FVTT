@@ -38,6 +38,7 @@
 
 import { usesRemainingOf, usesSpendUpdate, resolveUsesMax } from "../data/item/uses.mjs";
 import { buildFormulaData, evaluateFormulaSync, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
+import { resolvedFormulaData } from "../rules/formula-overrides.mjs";
 import { formatSkillName } from "../core/identification.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { withOwnedActor, receiptPath } from "../core/authority-request.mjs";
@@ -219,16 +220,14 @@ export function resolveConsumeRowsForActor(actor, parentItem, targets, { attackW
     // 使用回数を消費しない技能(uses.free.<識別キー>・〈霞斬りⅡ〉): その技能の使用回数の行を外す(0でも使える)
     const freeKeys = actor ? gatherUsesFreeKeys(collectActorEffectBuffs(actor), checkContext) : new Set();
     if (freeKeys.size) targets = (targets ?? []).filter(t => {
-        // 【AR】を消費しない: 消費する行だけを外し、得る行(負の量)は残す
-        if (t.type === "actionRank") return !(freeKeys.has("@ar") && !(Number(t.amount) < 0));
-        if (t.type === "bounty" || resourceKeyOf(t.resource) !== "uses") return true;
+        if (t.type === "actionRank" || t.type === "bounty" || resourceKeyOf(t.resource) !== "uses") return true;
         const item = t.itemId ? consumeTargetItem(actor, t.itemId) : parentItem;
         return !freeKeys.has(item?.system?.identificationKey);
     });
     // 消費数の式: 実行アクターと用途の親アイテムで評価する。解決後は判定の結果(formulaResult)も入る
     const amountCtx = { anyValues, allowAfter,
         // @targets＝この用途の対象の数(〈非合法セクション〉「［対象の数×5］点の報酬点を消費する」)
-        evaluateAmount: (f) => evaluateFormulaSync(f, { ...buildFormulaData(actor, formulaResult, parentItem),
+        evaluateAmount: (f) => evaluateFormulaSync(f, { ...resolvedFormulaData(actor, formulaResult, parentItem),
             ...(targetCount !== null ? { targets: targetCount } : {}) }) };
     // その技能の使用で消費する報酬点への修正(uses.bountyCost.<識別キー>・〈調停者〉＝－1・最低1)
     if (actor && (targets ?? []).some(t => t?.type === "bounty")) {
@@ -599,11 +598,10 @@ export function consumptionTitle(rows) {
  * 題は行う行から組み立て(consumptionTitle)、name を添える。
  * @param {Actor} actor 実行アクター
  * @param {Array<object>} rows resolveConsumeRows の結果
- * @param {{name?: string, majorAction?: boolean, freeArSkills?: Array<string>}} options freeArSkills=組み合わせれば【AR】を
- *   消費しなくなる技能の名前(断るダイアログで案内する)
+ * @param {{name?: string, majorAction?: boolean}} options
  * @returns {Promise<Array<object>|null>} 消費プラン(空=消費なし)。null=キャンセル/ブロック
  */
-export async function promptConsumption(actor, rows, { name = "", majorAction = false, freeArSkills = [] } = {}) {
+export async function promptConsumption(actor, rows, { name = "", majorAction = false } = {}) {
     // 任意の点数(@any): 先に行ごとの点数を決める(使用武器ごとに開いた行は同じ点数)
     const anyByIndex = new Map();
     for (const r of (rows ?? []).filter(r => r.needsAny && !r.inert && !r.problem && r.kind)) {
@@ -633,11 +631,10 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     // AR の消費は0未満にできない(基本原則)。行えない場合はダイアログを出して止める
     // (消費チェックを外して実行する経路にはしない)。メインプロセスの行動者は、その手番中は AR をコストにする
     // 用途を使えない。メジャーアクション(majorAction)は、その分の AR も合わせて0未満にならないこと。
-    const freeArHint = freeArSkills.length ? `<p>用途の「組み合わせ技能」に${foundry.utils.escapeHTML(freeArSkills.map(n => `〈${n}〉`).join("か"))}を加えておくと、【AR】を消費せずに使用できます。</p>` : "";
     const arRow = consumable.find(r => r.kind === "ar" && !r.after && r.amount > 0 && !r.outOfCombat);
     if (arRow?.asMain) {
         await noticeDialog({ title: "AR を消費できません",
-            content: "<p>メインプロセス中は、AR を消費する能力を使用できません。</p>" + freeArHint });
+            content: "<p>メインプロセス中は、AR を消費する能力を使用できません。</p>" });
         return null;
     }
     if (majorAction && game.combat?.constructor?.canPerformMajorAction?.(actor, { arCost: arRow?.amount ?? 0 }) === false) {
@@ -647,7 +644,7 @@ export async function promptConsumption(actor, rows, { name = "", majorAction = 
     }
     if (arRow && arRow.remaining < arRow.amount) {
         await noticeDialog({ title: "AR を消費できません",
-            content: `<p>AR が足りないため、この能力は使用できません（現在の AR ${arRow.current}・必要 ${arRow.amount + arRow.pending}）。</p>${freeArHint}` });
+            content: `<p>AR が足りないため、この能力は使用できません（現在の AR ${arRow.current}・必要 ${arRow.amount + arRow.pending}）。</p>` });
         return null;
     }
     if (!consumable.length && !problems.length) return [];

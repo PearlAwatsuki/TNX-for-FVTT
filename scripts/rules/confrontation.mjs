@@ -5,6 +5,8 @@
  * 対決欄は拘束リスト(一般則): ※がなくても列挙された手段・技能によってしかリアクションできない。
  * - 「技能名」(無印): リアクションのコンボに列挙のどれか1つが含まれていればよい。
  * - 「技能名※」: その技能を必ずコンボに含める。
+ * - 「組み合わせ不可の技能」: その技能はリアクションに組み合わせられない(〈プレッシャー〉＝〈知覚〉)。手段を挙げる行では
+ *   ないので、この行だけでは対決判定にならない。
  * - 手段行: 独立したリアクション手段(ドッジ/パリー/精神攻撃等)。
  *   資格=技能本体と実参加した組み合わせから導出する。
  * - 「不可」: 対決判定だがリアクション不能(マスク)。下地の行は保存し続ける(無視・無効化に備える)。
@@ -22,15 +24,21 @@ export const CONFRONTATION_REACTION_VALUES = Object.freeze(
     Object.keys(REACTION_METHOD_LABELS).filter(k => !QUALIFICATION_ONLY_METHODS.has(k))
 );
 
+export const FORBID_SKILL_LABEL = "組み合わせ不可の技能";
+const SKILL_ROW_VALUES = new Set(["skillName", "skillNameAsterisk", "forbidSkill"]);
+/** 技能を選ぶ欄を持つ行か */
+export const isSkillConfrontation = value => SKILL_ROW_VALUES.has(value);
+
 /**
  * 用途の対決欄の選択肢(並び:
- * 「-」「技能名」「技能名※」＋手段行＋「なし」「不可」)。
+ * 「-」「技能名」「技能名※」「組み合わせ不可の技能」＋手段行＋「なし」「不可」)。
  * スタイル技能の対決欄(解説参照/その他あり・手段行なし)とは別のセット。
  */
 export const USAGE_CONFRONTATION_OPTIONS = Object.freeze({
     blank:             "-",
     skillName:         "技能名",
     skillNameAsterisk: "技能名※",
+    forbidSkill:       FORBID_SKILL_LABEL,
     ...Object.fromEntries(CONFRONTATION_REACTION_VALUES.map(k => [k, REACTION_METHOD_LABELS[k]])),
     none:              "なし",
     cannot:            "不可",
@@ -57,7 +65,7 @@ export function confrontationHasCannot(rows) {
     return (rows ?? []).some(r => r?.value === "cannot");
 }
 
-/** リアクションに組み合わせられない技能の識別キー(判定した人の効果で足した行。〈プレッシャー〉＝〈知覚〉)。 */
+/** リアクションに組み合わせられない技能の識別キー(「組み合わせ不可の技能」の行)。 */
 export function forbiddenReactionSkills(rows) {
     return (rows ?? []).filter(r => r?.value === "forbidSkill" && r.name).map(r => r.name);
 }
@@ -107,7 +115,7 @@ export function mergeConfrontationRows(existing, incoming, { skillHasReactionQua
             if (!confrontationHasCannot(out)) out.push(makeRow("cannot"));
             continue;
         }
-        if (v === "skillName" || v === "skillNameAsterisk") {
+        if (isSkillConfrontation(v)) {
             const key = row.name || "";
             if (!key || hasSkillRow(v, key)) continue;
             if (v === "skillName") {

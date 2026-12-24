@@ -12,7 +12,7 @@
 
 import { SYSTEM_ID } from "../constants.mjs";
 import { buildDamageStates, getDamageChartValue } from "../data/damage-chart.mjs";
-import { parseEffectTargetKey, collectActorEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, effectRowConditionsMet,
+import { parseEffectTargetKey, checkEffectBuffs, effectAutoApplies, gatherConditionMagnitudeSources, effectRowConditionsMet,
   WET_IDENT_KEY, isWetIdentKey, isWetActor } from "../data/item/helpers.mjs";
 import { conditionNeedsDraw } from "./condition-resolution.mjs";
 import { SUIT_TO_ABILITY } from "./tnx-check-engine.mjs";
@@ -404,7 +404,7 @@ export function gatherIgnoreRules(effectBuffs, { reaction = false, context = nul
  * @returns {Array<object>} readConditions の各行 + { effectIgnored:boolean }
  */
 export function getEffectiveConditions(actor, { reaction = false, context = null } = {}) {
-  const buffs = collectActorEffectBuffs(actor);
+  const buffs = checkEffectBuffs(actor, context);
   const rules = gatherIgnoreRules(buffs, { reaction, context });
   const modifierRules = gatherConditionModifierRules(buffs);
   // 負傷(woundCategory を持つ効果) id → 系統

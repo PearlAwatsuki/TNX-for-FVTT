@@ -25,9 +25,8 @@ describe("対決不可・リアクションの組み合わせの禁止", () => {
         const none = [{ value: "none" }];
         expect(confrontationWithEffects(none, e, { skillKeys: ["backdoor"] })).toBe(none);
     });
-    it("check.reactionForbids.<技能> は、その技能を組み合わせたリアクションを止める(プレッシャー＝〈知覚〉)", () => {
-        const rows = confrontationWithEffects([SKILL_ROW], [effect([["system.check.reactionForbids.perception[combined.pressure==1]"]])], { skillKeys: ["pressure"] });
-        expect(rows).toEqual([SKILL_ROW, { value: "forbidSkill", name: "perception" }]);
+    it("対決欄の「組み合わせ不可の技能」は、その技能を組み合わせたリアクションを止める(〈プレッシャー〉＝〈知覚〉)", () => {
+        const rows = [SKILL_ROW, { value: "forbidSkill", name: "perception" }];
         const suits = { spade: true, heart: true, diamond: true, club: true };
         const skill = (id, key, name, extra = {}) => ({ id, name, type: "generalSkill", system: { identificationKey: key, level: 1, suits, ...extra } });
         const evasion = skill("a", "evasion", "回避", { isAction: true });
@@ -90,13 +89,6 @@ describe("ほかの技能の対象・射程を変える", () => {
 
 describe("選択項目で選んだものの値", () => {
     const F = "tokyo-nova-axleration";
-    it("@chosen.<欄>.attackSum・guardSum は選んだもの全部の合計(八重垣・多重攻撃)", () => {
-        const w = (id, a, g) => ({ id, type: "weapon", system: { identificationKey: "", attack: { value: a, total: a }, guardValue: { value: g, total: g } } });
-        const host = { id: "s", type: "styleSkill", system: { identificationKey: "yaegaki" }, flags: { [F]: { choices: [{ key: "a", kind: "item", value: ["w1", "w2"] }] } } };
-        const d = buildFormulaData({ system: {}, items: [w("w1", 3, 2), w("w2", 5, 4), w("w3", 9, 9)] }, null, host);
-        expect(d.chosen.a.attackSum).toBe(8);
-        expect(d.chosen.a.guardSum).toBe(6);
-    });
     it("技能の選択項目は @chosen.<欄>.level でレベルを読む(パトロン＝組み合わせた〈コネ〉)", () => {
         const contact = { id: "c1", type: "generalSkill", system: { identificationKey: "contact_x", level: 2, levelTotal: 3 } };
         const host = { id: "s", type: "styleSkill", system: { identificationKey: "patron" }, flags: { [F]: { choices: [{ key: "a", kind: "skill", value: ["contact_x"] }] } } };

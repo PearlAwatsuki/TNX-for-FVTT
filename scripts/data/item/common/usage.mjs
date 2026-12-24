@@ -126,7 +126,7 @@ export class UsageTemplate extends SystemDataModel {
                     // ─── 対決欄(Check_Rules「対決の解釈」) ───
                     // 拘束リスト: ※がなくても列挙された手段・技能によってしかリアクションできない。
                     // 行の形はスタイル技能の confrontation と同形(技能名系は辞典カスケード・name=識別キー)。
-                    // value の値域は用途独自(USAGE_CONFRONTATION_OPTIONS): blank/skillName/skillNameAsterisk/
+                    // value の値域は用途独自(USAGE_CONFRONTATION_OPTIONS): blank/skillName/skillNameAsterisk/forbidSkill/
                     // 手段行(リアクション用途タイプと1:1)/none/cannot。「不可」はマスクであり、下地の行は
                     // 無視・無効化に備えて並存保存する。旧 isUnopposable トグルは行「不可」へ移行する(migrateData)。
                     confrontation: new fields.ArrayField(

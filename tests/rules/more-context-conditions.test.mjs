@@ -75,11 +75,14 @@ describe("攻撃・パリーに使った武器の絞り込み(weapon.<絞り込�
 
 describe("攻撃の対象のこと(target.style / target.prepared / target.bs)", () => {
     const ayakashi = { id: "st", type: "style", system: { identificationKey: "ayakashi", level: 1 } };
-    const target = makeActor({ id: "t", items: [ayakashi, outfit("v", { minorCategory: "drone" })], bs: 2 });
+    const police = { id: "wk", type: "styleSkill", system: { identificationKey: "ngpd_skill", special: { works: { organization: "ngpd" } } } };
+    const target = makeActor({ id: "t", items: [ayakashi, police, outfit("v", { minorCategory: "drone" })], bs: 2 });
     it("与えるダメージ: 対象のスタイル・準備しているもの・バッドステータスの数", () => {
         const ctx = { target: targetStateFacts(target, null) };
         expect(checkContextConditionsMet("damage.dealt[target.style.ayakashi==1]", own(null), ctx)).toBe(true);
         expect(checkContextConditionsMet("damage.dealt[target.style.hiruko==1]", own(null), ctx)).toBe(false);
+        expect(checkContextConditionsMet("damage.dealt[target.works.ngpd==1]", own(null), ctx)).toBe(true);
+        expect(checkContextConditionsMet("damage.dealt[target.works.shingetsu==0]", own(null), ctx)).toBe(true);
         expect(checkContextConditionsMet("damage.dealt[target.prepared.cat.vehicle>=1]", own(null), ctx)).toBe(true);
         expect(checkContextConditionsMet("damage.dealt[target.bs>=1]", own(null), ctx)).toBe(true);
     });
@@ -217,8 +220,8 @@ describe("能力値・制御値などのキーにも、受けている効果・B
 
 describe("ダメージの文脈(covering.any・attacker.any・attack.damageType・reduction.self)", () => {
     it("カバーで受けたダメージ(ブレイブレスキュー)", () => {
-        expect(checkContextConditionsMet("damage.taken.physical[covering.any==1]", own(null), { coverItemIds: [] })).toBe(true);
-        expect(checkContextConditionsMet("damage.taken.physical[covering.any==1]", own(null), { coverItemIds: null })).toBe(false);
+        expect(checkContextConditionsMet("damage.taken.physical[covering.any==1]", own(null), { covered: true })).toBe(true);
+        expect(checkContextConditionsMet("damage.taken.physical[covering.any==1]", own(null), { covered: false })).toBe(false);
     });
     it("攻撃以外から受けるダメージ(臥烟)", () => {
         expect(checkContextConditionsMet("damage.taken.physical[attacker.any==0]", own(null), { attacker: null })).toBe(true);

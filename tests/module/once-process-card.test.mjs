@@ -114,6 +114,31 @@ describe("カードから「1回だけ行う処理」を行う", () => {
         expect(Object.values(r.requests[0])[0]).toMatchObject({ gm: "gm", kind: "processResource" });
     });
 
+    it("対象のスタイル技能を一覧から選び、使用回数を1回分回復する(〈グッドネイバー〉)。使ったものが無ければ知らせる", async () => {
+        const skill = (id, spent) => ({ id, name: id, type: "styleSkill", uuid: `Item.${id}`, documentName: "Item", effects: [],
+            system: { identificationKey: id, uses: { isLimit: true, type: "act", spent, max: "3" } } });
+        const source = makeActor("me");
+        const foe = makeActor("foe", { items: [skill("a", 2), skill("b", 0)] });
+        const r = await press({ source, others: [foe], targets: at(foe), picks: [["a"]], rows: [row("グッドネイバー", { kind: "uses", skills: "style" })] });
+        expect(r.lists[0].content).toContain('value="a"');
+        expect(r.lists[0].content).not.toContain('value="b"');
+        expect(foe.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "a", "system.uses.spent": 1 }]);
+        const none = makeActor("none", { items: [skill("b", 0)] });
+        const w = await press({ source, others: [none], targets: at(none), rows: [row("グッドネイバー", { kind: "uses", skills: "style" })] });
+        expect(none.updateEmbeddedDocuments).not.toHaveBeenCalled();
+        expect(w.warn).toHaveBeenCalled();
+    });
+
+    it("期間の違う制限を2つ持つ技能は、使用したときと同じく、両方の制限を1回分戻す", async () => {
+        const uses = { isLimit: true, type: "scene", spent: 1, max: "1", extraLimits: [{ type: "act", max: "3", spent: 3 }] };
+        const skill = { id: "a", name: "a", type: "styleSkill", uuid: "Item.a", documentName: "Item", effects: [], system: { identificationKey: "a", uses } };
+        const foe = makeActor("foe", { items: [skill] });
+        await press({ source: makeActor("me"), others: [foe], targets: at(foe), picks: [["a"]],
+            rows: [row("グッドネイバー", { kind: "uses", skills: "style" })] });
+        expect(foe.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "a", "system.uses.spent": 0,
+            "system.uses.extraLimits": [{ type: "act", max: "3", spent: 2 }] }]);
+    });
+
     it("カット進行中でない相手の【AR】は変えられないと知らせる", async () => {
         const source = makeActor("me");
         const foe = makeActor("foe", { system: { actionRank: { value: 0, inCombat: false } } });

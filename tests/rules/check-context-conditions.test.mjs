@@ -121,21 +121,6 @@ describe("修正の集計が条件を見る", () => {
     });
 });
 
-describe("カバーで受けるダメージ(〈女神の慈愛〉)", () => {
-    const goddess = { id: "s1", type: "styleSkill" };
-    const e = eff("女神の慈愛", "damage.taken[covering.self==1]", -5, goddess);
-    it("カバーの判定にこの技能を組み合わせて代わりに受けるダメージだけ", () => {
-        expect(checkContextConditionsMet("damage.taken[covering.self==1]", e, { coverItemIds: ["s0", "s1"] })).toBe(true);
-        expect(checkContextConditionsMet("damage.taken[covering.self==1]", e, { coverItemIds: ["s0"] })).toBe(false);
-        expect(checkContextConditionsMet("damage.taken[covering.self==1]", e, { coverItemIds: null })).toBe(false);
-    });
-    it("カバーの印に組み合わせた技能を残し、ダメージの対象の行へ運ぶ", async () => {
-        const { buildDamageTargets } = await import("../../scripts/flow/damage-flow.mjs");
-        const rows = buildDamageTargets([{ uuid: "A", name: "守られる人", coveredBy: { uuid: "B", name: "カバーした人", skillIds: ["s0", "s1"] } }]);
-        expect(rows).toEqual([expect.objectContaining({ uuid: "B", coveringFor: "守られる人", coverSkillIds: ["s0", "s1"] })]);
-    });
-});
-
 describe("効果を付けた武器での攻撃(デモンサイズ・ドラゴンブラスト・黒同)", () => {
     // 武器の宣言で自分に付けたコピー。キャラクターに付き、元の効果を grantedFrom に持つ
     const grantedCopy = (grantedFrom, key = "system.damage.dealt.physical[weapon.origin==1]") => ({

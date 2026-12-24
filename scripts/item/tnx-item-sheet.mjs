@@ -18,6 +18,7 @@ import { attachEditorSectionToggles } from "../ui/editor-sections.mjs";
 import { activateItemCheck } from "../flow/item-activation.mjs";
 import { renderItemChoicesPanel } from "../flow/item-choices-flow.mjs";
 import { styleSkillAttackType, SKILL_ATTACK_METHODS } from "../rules/style-skill-usage-defaults.mjs";
+import { overrideFieldNotes } from "../rules/formula-overrides.mjs";
 import { ATTACK_DAMAGE_TYPES } from "../data/item/helpers.mjs";
 import { blankExtraLimit } from "../data/item/uses.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -196,6 +197,7 @@ export class TokyoNovaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) 
             // 行動(templates/item/parts/skill-actions.hbs)の攻撃方法と、判定(skill-check-effects.hbs)のダメージ
             context.attackMethods = SKILL_ATTACK_METHODS;
             context.damageTypes = ATTACK_DAMAGE_TYPES;
+            context.overrideNotes = overrideFieldNotes(system);
             context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス", condition: "条件" };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };
             const conditionKind = system.damageBonusSelfCondition?.kind ?? "none";

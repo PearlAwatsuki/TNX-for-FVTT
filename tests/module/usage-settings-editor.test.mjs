@@ -67,6 +67,17 @@ describe("usage editor boundaries", () => {
         expect(usage.checkBonusSelf).toBe("5");
         expect(item.update).not.toHaveBeenCalled();
     });
+    it("リアクション・カバーの用途では、技能の「ダメージ修正」を、受けるダメージへの修正として出す", async () => {
+        const { usage, item, sheet } = fixture();
+        item.system.damageBonusSelf = "-(@card)";
+        const shown = async type => {
+            usage.type = type;
+            const context = await prepareUsageContext(sheet, {});
+            return [context.skillReductionContributions.map(r => [r.label, r.formula]), context.skillDamageContributions.map(r => [r.label, r.formula])];
+        };
+        for (const type of ["reaction", "covering"]) expect(await shown(type)).toEqual([[["Skill", "-(@card)"]], []]);
+        expect(await shown("check")).toEqual([[], [["Skill", "-(@card)"]]]);
+    });
     it("rejects migration if the entry changed during review", async () => {
         const { usage, item, sheet } = fixture(0);
         vi.stubGlobal("ui", { notifications: { warn: vi.fn() } });

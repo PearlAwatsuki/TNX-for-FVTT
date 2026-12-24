@@ -46,7 +46,8 @@ import { TnxActionHandler } from "../cards/tnx-action-handler.mjs";
 import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { formatAttackLabel } from "../rules/attack-flow.mjs";
 import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext,
-    targetStateFacts, gatherContextCharacterDefence, conditionTextMet, gatherDamageTagMods } from "../data/item/helpers.mjs";
+    targetStateFacts, gatherContextCharacterDefence, conditionTextMet, gatherDamageTagMods, checkEffectBuffs } from "../data/item/helpers.mjs";
+import { overrideBuffs } from "../rules/formula-overrides.mjs";
 import { splitEffectsByTiming, grantItemUsageEffectsTo } from "./usage-effects.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
 import { rlGrantAmount, rlGrantLedgerRow, rlGrantTypeLabel, buildRlDamageRollFlag } from "../rules/rl-grant.mjs";
@@ -100,6 +101,9 @@ export async function executeDamageCardFromHand(cardId) {
     return true;
 }
 
+/** 攻撃の判定の結果に残した、修正の式の上書き(@override.…)の行 */
+const attackOverrideRows = message => message.getFlag(SYSTEM_ID, "checkResult")?.result?.overrideRows ?? [];
+
 /** 進行中の待ち受けを解除する(新しい待ち受けを張る前・ダイアログも閉じる)。 */
 async function cancelPending() {
     const old = _pending;
@@ -149,7 +153,7 @@ export async function openDamageRollDialog(attackMessage) {
     // 対象行(カバー展開済み)を先に作り、その各行＝被弾者ごとにダメージ修正を評価する
     const damageTargets = buildDamageTargets(hitTargets);
     const { noTargetRows } = await evaluateDamageBonusesPerTarget(damageTargets, {
-        f, attacker, parentItem, result, category,
+        f, attacker, parentItem, result, category, overrideRows: attackOverrideRows(attackMessage),
     });
     // ダイアログのプレビュー: 全対象で同じなら1つの数字・対象ごとに違うならその旨を添える
     const sums = damageTargets.map(t => (t.bonusRows ?? []).reduce((s, r) => s + (Number(r.value) || 0), 0));
@@ -219,16 +223,17 @@ export async function openDamageRollDialog(attackMessage) {
  * @returns {Promise<{noTargetRows:Array<{name:string, value:number, note?:string}>}>}
  *   noTargetRows=対象なしのときの行(対象がいる場合は空配列)
  */
-async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, parentItem, result, category, cardSuits = null }) {
+async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, parentItem, result, category, cardSuits = null, overrideRows = [] }) {
     // 白兵/射撃の区別をペイロードから取得(damage.dealt.melee/ranged バフの照合に使う)
     const weaponKind = f.attackWeaponKind ?? null;
+    const overrides = overrideBuffs(overrideRows, attacker);
     // 対象非依存の AE(与えるダメージ +値)は 1 回だけ集計する
     const evaluateFor = async (targetActor) => {
         // 修正の行の条件: 組み合わせた技能・攻撃に使った武器・ダメージを与えるこの対象
-        const context = { ...attackRecordContext(f), target: targetStateFacts(targetActor, attacker),
+        const context = { ...attackRecordContext(f), overrides, target: targetStateFacts(targetActor, attacker),
             ...(cardSuits ? { damageCardSuits: cardSuits } : {}) };
         const dealtRows = gatherDamageDealtSources(collectActorEffectBuffs(attacker), category,
-            createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true }), weaponKind, context);
+            createEffectBonusEvaluator(attacker, { result, target: targetActor, withReferences: true, context }), weaponKind, context);
         const self = await evaluateSelfBonus(f.damageBonusSelf, attacker, result, targetActor, parentItem,
             f.damageBonusSelfCondition ?? null, { withReferences: true, stackable: f.damageBonusSelfStackable === true, context });
         // 武器の欄の「条件」は、効果の条件と同じくこの攻撃・この対象の文脈で確かめる(self.* は武器の持ち主)
@@ -255,12 +260,13 @@ async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, pare
 export async function finalizeDamageRoll(ctx, form, played) {
     const { attackMessage, f, attacker, category, attackPower, damageTargets, hitTargets } = ctx;
     let { damageBonusRows } = ctx;
+    const overrideRows = attackOverrideRows(attackMessage);
     // 出したカードのスートで決まる修正(条件 card.suit.*。活法衣)があれば、カードを出した後に計算し直す
     if (played?.suit && collectActorEffectBuffs(attacker).some(e => (e.changes ?? []).some(c => String(c.key ?? "").includes("card.suit.")))) {
         const parentItem = f.sourceItemId ? attacker?.items.get(f.sourceItemId) : null;
         const result = { diff: f.diff, achievement: f.achievement, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {} };
         ({ noTargetRows: damageBonusRows } = await evaluateDamageBonusesPerTarget(damageTargets, {
-            f, attacker, parentItem, result, category, cardSuits: [played.suit] }));
+            f, attacker, parentItem, result, category, cardSuits: [played.suit], overrideRows }));
     }
     const selectedDamageType = (f.damageTypeOptions ?? []).includes(form.damageType) ? form.damageType : f.damageType;
 
@@ -278,13 +284,15 @@ export async function finalizeDamageRoll(ctx, form, played) {
     }
 
     // ダメージの扱いを変える効果(一覧 B-12): 攻撃する人の効果を、この攻撃の文脈で読む。ダメージの代わりに与える BS は対象ごと
-    const handlingEffects = attacker ? collectActorEffectBuffs(attacker) : [];
+    const handlingEffects = attacker ? checkEffectBuffs(attacker, { overrides: overrideBuffs(overrideRows, attacker) }) : [];
     const recordContext = attackRecordContext(f);
     const rollTargets = damageTargets ?? buildDamageTargets(hitTargets);
     // 全対象に共通の扱いは、対象の条件(〈幻想の爪〉「アヤカシの対象には適用されない」)を全員で見る
     const rollContext = { ...recordContext, targets: attacker
         ? (await Promise.all(rollTargets.map(t => resolveTargetActor(t.uuid)))).filter(Boolean).map(a => targetStateFacts(a, attacker)) : [] };
     const handling = attacker ? damageRollHandling(handlingEffects, category, rollContext) : {};
+    // ［ダメージ軽減技能］で軽減できないダメージからは、カバーの判定に組み合わせた［ダメージ軽減技能］(〈最後の砦〉)の分も引かない
+    if (handling.noReductionSkill || handling.noReduction) for (const t of rollTargets) if (t.coveringFor) delete t.mods;
     const tagMods = gatherDamageTagMods(handlingEffects, rollContext);
     if (attacker) {
         for (const t of rollTargets) {
@@ -332,6 +340,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     achievement: f.achievement ?? null,
                     cardValue: f.cardValue ?? null,   // 命中判定のカード値(式の @card 用)
                     consumed: f.consumed ?? {},       // 用途の消費行で消費した点数(式の @consumed 用)
+                    ...(overrideRows.length ? { overrideRows } : {}), // 修正の式の上書き(このカードから付ける効果の強度で読む)
                     attackSkillStyles: f.attackSkillStyles ?? [],   // 攻撃に使ったスタイル技能のスタイル(damage.fromStyleSkill)
                     // 修正の行の条件: 攻撃に組み合わせた技能・使った武器(受ける側の damage.taken の条件が読む)
                     attackSkillKeys: f.attackSkillKeys ?? [],
@@ -376,7 +385,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
     if (consumeAfter) {
         const attackWeapons = (f.attackWeaponIds ?? []).map(id => attacker.items?.get(id)).filter(Boolean);
         await consumeAfterResolution(attacker, f.afterConsume,
-            { diff: f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {} },
+            { diff: f.diff ?? null, achievement: f.achievement ?? null, cardValue: f.cardValue ?? null, consumed: f.consumed ?? {}, overrideRows },
             { attackWeapons });
     }
     // 攻撃の判定はダメージ算出までを含む。算出結果の保存後に初めて失効させる。攻撃者を持たない人が
@@ -1114,7 +1123,7 @@ function collectDamageVsBonuses(attacker, target, category, result = null, conte
     // wet 系(vsWet/vsNotWet)は対象がウェットか否か+攻撃の系統で照合する
     return gatherDamageVsSources(collectActorEffectBuffs(attacker), {
         styles, works, isWet: isWetActor(target), category: category || "physical",
-    }, createEffectBonusEvaluator(attacker, { result, target, withReferences: true }), context); // 修正の行の条件(浄血＝“生身”の攻撃)
+    }, createEffectBonusEvaluator(attacker, { result, target, withReferences: true, context }), context); // 修正の行の条件(浄血＝“生身”の攻撃)
 }
 
 /**
@@ -1145,7 +1154,7 @@ function collectDamageTakenRows(defender, f, row = null) {
 
 /** 受ける側の修正の行の条件に使う、この攻撃の文脈(カバーで受けたか・攻撃した人も) */
 function damageTakenContext(f, row, attacker) {
-    return { ...attackRecordContext(f), coverItemIds: row?.coveringFor ? (row.coverSkillIds ?? []) : null, attacker,
+    return { ...attackRecordContext(f), covered: !!row?.coveringFor, attacker,
         reactionSkillKeys: row?.reactionSkillKeys ?? [] };
 }
 
@@ -1169,18 +1178,19 @@ function characterDefenceAgainst(defender, f, row = null) {
 /**
  * 攻撃カードの命中対象からダメージカードの対象行を組み立てる。カバー(coveredBy)が付いた元対象は
  * 被弾しないのでダメージカードに載せず、**カバーした側の行だけ**作る(uuid=カバー側・受け値なし・
- * coveringFor で誰をカバーしたか)。カバーした側が元々命中対象なら、その自分の行(受け値あり)は別に残る。
+ * coveringFor で誰をカバーしたか)。カバーの判定に組み合わせた技能の軽減(damageReduction・mods)はこの行に入れる
+ * (attack-flow の coverReduction)。カバーした側が元々命中対象なら、その自分の行(受け値あり)は別に残る。
  * reactionEstablished=その対象のリアクション判定の成立(一般定義・勝敗不問)。社会ダメージの
  * 報酬点軽減の起動条件。カバーした側は自分ではリアクションしていないため受け値と同様に不成立扱い。
- * @param {Array<{uuid:string,name:string,parryGuard?:number,reactionEstablished?:boolean,coveredBy?:{uuid:string,name:string}}>} hitTargets
+ * @param {Array<{uuid:string,name:string,parryGuard?:number,reactionEstablished?:boolean,
+ *   coveredBy?:{uuid:string,name:string,damageReduction?:number,mods?:Array<object>}}>} hitTargets
  */
 export function buildDamageTargets(hitTargets) {
     const out = [];
     for (const t of (hitTargets ?? [])) {
         if (t.coveredBy) {
-            out.push({ uuid: t.coveredBy.uuid, name: t.coveredBy.name, parryGuard: 0, damageReduction: 0, reactionEstablished: false, coveringFor: t.name,
-                // カバーの判定に組み合わせた技能(条件 covering.self・〈女神の慈愛〉)
-                coverSkillIds: t.coveredBy.skillIds ?? [] });
+            out.push({ uuid: t.coveredBy.uuid, name: t.coveredBy.name, parryGuard: 0, damageReduction: Number(t.coveredBy.damageReduction) || 0,
+                reactionEstablished: false, coveringFor: t.name, ...(t.coveredBy.mods?.length ? { mods: [...t.coveredBy.mods] } : {}) });
         } else {
             out.push({ uuid: t.uuid, name: t.name, parryGuard: Number(t.parryGuard) || 0, damageReduction: Number(t.damageReduction) || 0,
                 reactionEstablished: t.reactionEstablished === true,

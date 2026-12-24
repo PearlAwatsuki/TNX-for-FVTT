@@ -3,6 +3,7 @@ import {
   readChoiceDefs, substituteChoiceChanges, choiceEffectUpdates, choiceOptions, pendingChoices, choiceCount, choiceSystemUpdates,
   targetChoiceDef, applyTargetChoice,
 } from "../../scripts/rules/item-choices.mjs";
+import { buildFormulaData, evaluateBonusRows } from "../../scripts/rules/tnx-formula.mjs";
 
 const SYS = "tokyo-nova-axleration";
 const withChoices = (choices, effects = [], system = {}) => ({ flags: { [SYS]: { choices } }, effects, system });
@@ -189,6 +190,30 @@ describe("選んだ部位をアイテムの部位の欄に書く(setsPart。テ�
   });
 });
 
+describe("ダメージ修正の欄で、選択項目を読む", () => {
+  const skill = (key, kind, value) => ({ id: key, name: key, type: "styleSkill", effects: [], system: { identificationKey: key },
+    flags: { [SYS]: { choices: [{ key: "a", kind, value }] } } });
+  const actorOf = (...items) => { items.get = id => items.find(i => i.id === id); return { id: "A", uuid: "Actor.A", type: "cast", system: {}, effects: [], items }; };
+  it("能力値の選択項目は @chosen.<欄>.value(離れ業)", () => {
+    const host = skill("stunt", "ability", ["life"]);
+    const actor = { system: { life: { total: 7, value: 7 } }, items: [host] };
+    expect(buildFormulaData(actor, null, host).chosen.a.value).toBe(buildFormulaData(actor).abilities.life.value);
+  });
+  it("対象条件の文の {choice.<欄>} と、攻撃の系統(ハンター・伝説の一族)", async () => {
+    const row = (id, key) => ({ formula: "6", origin: { itemId: id }, targetCondition: { kind: "condition", mode: "only", key } });
+    const target = { type: "cast", system: {}, effects: [], items: [{ type: "style", system: { identificationKey: "kabuki" } }] };
+    const total = async (actor, r, context = null) => (await evaluateBonusRows([r], actor, null, {}, target, null, { context })).total;
+    const hunter = value => actorOf(skill("hunter", "style", value));
+    const h = row("hunter", "target.style.{choice.a}==1");
+    expect(await total(hunter(["kabuki"]), h)).toBe(6);
+    expect(await total(hunter(["kaze"]), h)).toBe(0);
+    expect(await total(hunter([]), h)).toBe(0);
+    const legend = actorOf(skill("legend", "option", ["mental"]));
+    const l = row("legend", "attack.category.{choice.a}==1");
+    expect(await total(legend, l, { attackCategory: "mental" })).toBe(6);
+    expect(await total(legend, l, { attackCategory: "physical" })).toBe(0);
+  });
+});
 
 describe("効果を付けるときに、付ける相手の技能・アイテムから選ぶ(結縁・ツールアシスト・アジャスト)", () => {
   const data = (extra = {}) => ({ name: "アジャスト", system: { changes: [

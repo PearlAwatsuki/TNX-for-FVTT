@@ -24,6 +24,7 @@ import { loadOutfitHostChoices, loadOutfitDictNames } from "../dictionary/outfit
 import { buildOutfitSummaryRows } from "../ui/outfit-view.mjs";
 import { MODIFICATION_PARAMS } from "../data/item/modification-params.mjs";
 import { hiddenOutfitFields } from "../rules/outfit-hidden-fields.mjs";
+import { overrideFieldNotes } from "../rules/formula-overrides.mjs";
 import { prepareCombinePreview, deactivateCombine, setupCombineSourceMenu, combineParamRowKeys }
     from "./outfit-combine.mjs";
 
@@ -272,6 +273,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         // 武器の判定修正・ダメージ修正。対象条件の選択肢は技能の画面と同じだが、条件の文は「ダメージ修正の条件」の欄に
         // 一本化する(判定・攻撃の文脈も読める)。前に「条件」を選んで保存した武器だけ、その選択肢を残す
         if (context.isWeapon) {
+            context.overrideNotes = overrideFieldNotes(system);
             context.damageConditionKinds = { none: "条件なし", wet: "ウェット", style: "スタイル", works: "ワークス",
                 ...(system.damageBonusSelfCondition?.kind === "condition" ? { condition: "条件" } : {}) };
             context.damageConditionModes = { exclude: "には無効", only: "のみ有効" };

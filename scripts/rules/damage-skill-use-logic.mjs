@@ -10,6 +10,8 @@ import { getComboSuits } from "./tnx-check-engine.mjs";
 import { timingConflict } from "./usage-parameters.mjs";
 import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
 import { usageProcesses } from "./once-process.mjs";
+import { createEffectBonusEvaluator } from "./tnx-formula.mjs";
+import { collectActorEffectBuffs, gatherReductionSkillSources } from "../data/item/helpers.mjs";
 
 /** ダメージのカードが出ている間に使えるタイミング(適用の直後はカードが閉じているので含めない)。 */
 export const DAMAGE_CARD_TIMINGS = Object.freeze(["preCalcDamge", "onCalcDmage", "postClacDamge", "preDamage"]);
@@ -130,6 +132,20 @@ export function damageModifyTargetChoices(f, { actorUuid = "", targetMode = "", 
 /** 行の適用系統(categories)が、ダメージの系統に合うものだけを残す。系統を持たない行は残す。 */
 export function filterRowsByCategory(rows, category) {
     return (rows ?? []).filter(row => row?.categories?.[category] !== false);
+}
+
+/**
+ * ［ダメージ軽減技能］の軽減量を増やす効果(system.damage.reductionSkill。〈鉄の筋肉〉)の合計と、その出どころ。
+ * 1回の使用につき1回足す。
+ * @param {Actor} actor 技能を使う人
+ * @param {{category:string, skillKeys:string[], self:boolean, result?:?object, context?:?object}} use
+ *   skillKeys=使った［ダメージ軽減技能］の識別キー・self=使う人自身が受けるダメージを軽減する(条件 reduction.self)
+ * @returns {{bonus:number, bonusLabel:string}}
+ */
+export function reductionSkillBonus(actor, { category, skillKeys, self, result = null, context = null }) {
+    const sources = gatherReductionSkillSources(collectActorEffectBuffs(actor), { category, skillKeys },
+        createEffectBonusEvaluator(actor, { result, context }), { reductionSelf: self });
+    return { bonus: sources.reduce((sum, s) => sum + (Number(s.value) || 0), 0), bonusLabel: sources.map(s => s.name).join("・") };
 }
 
 /**

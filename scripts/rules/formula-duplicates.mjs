@@ -1,4 +1,5 @@
 import { settleFinalRuleRows } from "./ae-change-types.mjs";
+import { splitFormulaOverrides } from "./formula-override-syntax.mjs";
 
 /** 式の直接参照だけを照合する。参照値の算出元は展開しない。 */
 const docKey = (doc, fallback) => doc?.uuid ?? doc?.id ?? fallback;
@@ -59,8 +60,9 @@ export function largerEffect(a, b, pick = "max") {
     return pick === "min" ? a < b : a > b;
 }
 
+/** 式が直接参照している式キー。上書き(@override.…)は数を足すものではないので、中の式キーも数えない。 */
 export function formulaReferenceKeys(formula, context = {}) {
-    return [...String(formula ?? "").matchAll(/@([a-zA-Z0-9_.-]+)/g)]
+    return [...splitFormulaOverrides(formula).formula.matchAll(/@([a-zA-Z0-9_.-]+)/g)]
         .map(match => canonicalFormulaReference(match[1], context));
 }
 

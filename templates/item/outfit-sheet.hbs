@@ -386,6 +386,7 @@
                         <label class="usage-toggle-inline"><input type="checkbox" name="system.checkBonusSelfStackable" {{checked system.checkBonusSelfStackable}}>重複可</label>
                         <label class="usage-toggle-inline"><input type="checkbox" name="system.checkBonusSelfParry" {{checked system.checkBonusSelfParry}}>パリーの判定にも加える</label>
                     </div>
+                    {{> "systems/tokyo-nova-axleration/templates/parts/formula-overrides.hbs" notes=overrideNotes.check}}
                     {{!-- 条件: 効果のキーの [ ] の中と同じ書き方。この判定・この攻撃の文脈で確かめ、当てはまるときだけ加わる --}}
                     <div class="form-group">
                         <label>判定修正の条件</label>
@@ -398,6 +399,7 @@
                         </div>
                         <label class="usage-toggle-inline"><input type="checkbox" name="system.damageBonusSelfStackable" {{checked system.damageBonusSelfStackable}}>重複可</label>
                     </div>
+                    {{> "systems/tokyo-nova-axleration/templates/parts/formula-overrides.hbs" notes=overrideNotes.damage}}
                     <div class="form-group">
                         <label>ダメージ修正の条件</label>
                         <input type="text" name="system.damageBonusSelfWhen" value="{{system.damageBonusSelfWhen}}" placeholder="例: combined.stealth==1">

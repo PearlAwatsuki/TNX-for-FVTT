@@ -17,6 +17,7 @@ import { USAGE_TYPE_DEFS, isAttackType, executionFormOf } from "./usage-types.mj
 import { RANGE_SPAN_CAPABLE } from "./usage-autofill.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "./attack-weapons.mjs";
+import { isSkillConfrontation } from "./confrontation.mjs";
 
 const NO_REF = () => ({ uuid: "", name: "" });
 const SKILL_PARTICIPATION = [
@@ -117,9 +118,9 @@ function resetRows(usage) {
         });
         if (rows.some((r, i) => r !== usage.consumeTargets[i])) { next.consumeTargets = rows; changed = true; }
     }
-    // 対決: 技能名の行だけが辞典の段と技能名を持つ
+    // 対決: 技能を選ぶ行(技能名・技能名※・組み合わせ不可の技能)だけが辞典の段と技能名を持つ
     if (Array.isArray(usage.confrontation)) {
-        const rows = usage.confrontation.map(row => !row || ["skillName", "skillNameAsterisk"].includes(row.value)
+        const rows = usage.confrontation.map(row => !row || isSkillConfrontation(row.value)
             || ["name", "skillDict", "skillGroup", "skillSub"].every(k => (row[k] ?? "") === "")
             ? row : { ...row, name: "", skillDict: "", skillGroup: "", skillSub: "" });
         if (rows.some((r, i) => r !== usage.confrontation[i])) { next.confrontation = rows; changed = true; }

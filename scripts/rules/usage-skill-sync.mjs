@@ -3,6 +3,7 @@ import { effectiveBaseSkillId, isMiracleType, isReactionType, isAttackType } fro
 import { deriveUsageParameters, applyUsageParameters, timingConflict, timingConflictMessage, derivableUsageFields,
     planAutoConsumeTargets, consumeParticipant, planAutoEffects } from "./usage-parameters.mjs";
 import { npcAcquireProviders, SKILL_ACQUIRE_MODES } from "./npc-acquisition.mjs";
+import { overrideProblems } from "./formula-overrides.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 
 export const USAGE_SETTINGS_VERSION = 1;
@@ -122,15 +123,16 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     // 組み合わせの条件「全技能のタイミングが同じ」(用途シートに出し、判定の起動を止める)
     const conflict = timingConflict(skills, { reaction: isReactionType(local.type) });
     if (conflict) diagnostics.push({ code: "timing-conflict", error: true, message: timingConflictMessage(conflict) });
-    // ダメージ修正は用途の種類で行き先が変わる: リアクションでは成立したときの軽減(正＝軽減の行へ
-    // 正負反転して)、それ以外では修正行(系統・手入力・属性つき)
+    // ダメージ修正は用途の種類で行き先が変わる: リアクションとカバーでは、成立したときに受けるダメージの軽減
+    // (正＝軽減の行へ正負反転して)、それ以外では修正行(系統・手入力・属性つき)
     const reaction = isReactionType(local.type);
+    const reduces = reaction || local.type === "covering";
     for (const self of ["checkBonusSelf", "damageBonusSelf", "guardBonusSelf"]) {
         for (const { item, data } of settings) {
             const damage = self === "damageBonusSelf";
-            const rows = damage ? (reaction ? "damageReductions" : "damageBonuses") : { checkBonusSelf: "checkBonuses", guardBonusSelf: "guardBonuses" }[self];
+            const rows = damage ? (reduces ? "damageReductions" : "damageBonuses") : { checkBonusSelf: "checkBonuses", guardBonusSelf: "guardBonuses" }[self];
             const formula = String(data[self] ?? "").trim();
-            const manual = damage && !reaction && data.damageBonusManual === true;
+            const manual = damage && !reduces && data.damageBonusManual === true;
             if (!formula && !manual) continue;
             const source = item.system.identificationKey ?? "";
             if (item.id !== parent.id && !source && /@item\.self\b/.test(formula)) {
@@ -146,7 +148,7 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
                 origin: { kind: "skill", itemId: item.id, field: self },
                 ...(rows === "damageBonuses" ? { targetCondition: copy(data.damageBonusSelfCondition ?? { kind: "none", mode: "exclude", key: "" }),
                     categories, manual, skillKind: data.damageSkillKind ?? "" } : {}),
-                ...(rows === "damageReductions" ? { categories } : {}) });
+                ...(rows === "damageReductions" ? { categories, ...(data.damageSkillKind ? { skillKind: data.damageSkillKind } : {}) } : {}) });
         }
     }
     // 使用武器の修正欄。技能の行と同じ形で、同じ合算・重複の処理に通す
@@ -210,6 +212,13 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
         effective[rows] = [...(local[rows] ?? []).map((row, index) => ({ ...copy(row),
             origin: { kind: "usage", field: rows, index } })), ...contributions[rows]];
     }
+    // 修正の式に書いた上書き(@override.…)が読めないときは、黙って無視せず、理由を出して判定を止める
+    const own = ["checkBonusSelf", "damageBonusSelf", "guardBonusSelf"].map(field => ({ formula: local[field],
+        targetCondition: field === "damageBonusSelf" ? local.damageBonusSelfCondition : null }));
+    const rows = ["checkBonuses", "damageBonuses", "guardBonuses", "damageReductions", ...Object.values(opposing)].flatMap(key => effective[key]);
+    for (const row of [...own, ...rows]) for (const problem of overrideProblems(row))
+        diagnostics.push({ code: "formula-override", error: true, itemId: row.origin?.itemId ?? "",
+            message: `「${row.label || "この用途"}」の修正の式: ${problem}` });
     for (const key of permissions) effective[key] = local[key] === true || settings.some(s => s.data[key] === true);
     // リアクションの効果は技能だけが持つ(用途には無い)
     for (const key of ["reactionFailsCheck", "reactionMultiTarget"]) effective[key] = settings.some(s => s.data[key] === true);

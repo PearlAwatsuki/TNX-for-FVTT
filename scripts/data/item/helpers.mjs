@@ -21,7 +21,6 @@ import { changeTypeOf, changeTypePriority, isModifierRuleChange, settleFinalRule
 import { isActorInStartedCombat } from "../helpers.mjs";
 import { sceneFacts } from "../../rules/scene-facts.mjs";
 import { skillCapState } from "../../rules/skill-level-cap.mjs";
-import { combinedRuleBuffs } from "../../rules/combined-rules.mjs";
 
 /**
  * 旧 uses.value（残り回数）→ uses.spent（消費済み回数）へのデータ移行。
@@ -562,7 +561,7 @@ export function checkChangeMatches(key, criteria) {
  * - style.<スタイル>.<分類>: この判定に、そのスタイルの特技(special)・奥義(secret)・秘技(mystery)を組み合わせた(メイクバディ)
  * - attack.vehicleCrew: この攻撃の対象に、ヴィークルの乗員(操縦者か同乗者)が一人でもいる。攻撃の判定で見る
  *   (ガーンデーヴァ＝乗員がいなければ－5。targetsIncludeVehicleCrew)
- * - covering.self: このダメージをカバーで代わりに受けていて、そのカバーの判定にこの効果を持つ技能を組み合わせた
+ * - covering.any: このダメージをカバーで代わりに受けている(〈ブレイブレスキュー〉・ターミネーター)
  * - effect.<識別キー>(末尾 * で前方一致): この効果を持つキャラクターが、その識別キーの技能・アイテムの用途で
  *   付けた効果を受けている(〈狙撃体勢〉の効果中など)。誰が付けたかは問わない
  * - bs.self: この効果を持つキャラクターが受けているバッドステータスの数(効果を無視しているもの・
@@ -1219,9 +1218,7 @@ function checkContextValue(path, eff, context) {
   if (head === "attack" && rest[0] === "category" && rest.length > 1) {
     return yes(!!context.attackCategory && rest.slice(1).join(".").split("|").includes(context.attackCategory));
   }
-  if (head === "covering" && name === "self") return yes(!!eff?.bearer?.id && (context.coverItemIds ?? []).includes(eff.bearer.id));
-  // このダメージをカバーで代わりに受けている(どの技能でも。ブレイブレスキュー・ターミネーター)
-  if (head === "covering" && name === "any") return yes(Array.isArray(context.coverItemIds));
+  if (head === "covering" && name === "any") return yes(context.covered === true);
   if (head === "effect" && rest[0] === "cat" && rest.length > 1) return countEffectsFromCategory(bearerActor(eff), rest.slice(1).join("."));
   if (head === "effect" && name) return yes(actorUnderEffectFrom(bearerActor(eff), name));
   // バッドステータスを受けていないものとして扱う技能(〈逆境の灯〉「〈信念の剣〉を使用できる」＝assumeFacts "bs.self=0")
@@ -1292,6 +1289,10 @@ function checkContextValue(path, eff, context) {
       const pattern = rest.slice(1).join(".");
       return yes((t.styles ?? []).some(k => anyKeyMatches(pattern, k)));
     }
+    if (rest[0] === "works" && rest.length > 1) {
+      const pattern = rest.slice(1).join(".");
+      return t.actor ? yes(targetStyleWorksKeys(t.actor).works.some(k => anyKeyMatches(pattern, k))) : NaN;
+    }
     if (rest[0] === "prepared") return t.actor ? countPreparedOutfits(t.actor, rest.slice(1)) : NaN;
     if (name === "bs") return Number(t.bs ?? 0);
     // その種類のバッドステータスを受けているか(〈バックドア〉＝target.bs.interference)
@@ -1354,6 +1355,13 @@ export function conditionTextMet(text, eff, context) {
   // 読めない条件(書き間違い)は当てはまらない
   if (conditions.some(c => !CHECK_CONTEXT_PATH.test(c.path))) return false;
   return contextConditionsMet(conditions, eff, context);
+}
+
+/** 条件の文をすべて読めるか(書き間違いを知らせるために使う)。空の文は読める */
+export function conditionTextReadable(text) {
+  const parts = String(text ?? "").split(";").map(t => t.trim()).filter(Boolean);
+  const conditions = parseEffectConditions(String(text ?? ""));
+  return conditions.length === parts.length && conditions.every(c => CHECK_CONTEXT_PATH.test(c.path) && Number.isFinite(c.value));
 }
 
 /**
@@ -1609,8 +1617,7 @@ export function bountyCostAfter(amount, rows) {
 }
 
 /**
- * 使用回数を消費しない技能の識別キー(uses.free.<識別キー>)を効果から集める。【AR】を消費しない行
- * (技能の「組み合わせた1回に働く効果」の欄。〈パーソナルバリアⅡ〉)は "@ar"。
+ * 使用回数を消費しない技能の識別キー(uses.free.<識別キー>)を効果から集める。
  * @param {Array<{active?:boolean, changes?:Array<{key:string}>}>} effects 正規形の効果
  * @param {?object} [context] 修正の行の条件の文脈(checkContextConditionsMet)
  * @returns {Set<string>}
@@ -1763,18 +1770,18 @@ export function gatherCheckBonusSources(effects, criteria, evaluateValue = Numbe
   return _gatherBonusSources(effects, (key) => checkChangeMatches(key, criteria), { evaluateValue, context });
 }
 
-/** 判定で受けないことにできる修正: スタイル技能・アウトフィットによるマイナスの修正 / スタイル技能による修正(プラスも) / スタイル技能によるマイナスの修正 */
-const IGNORED_CHECK_MODS = ["minus", "styleSkill", "styleSkillMinus"];
+/** 判定で受けないことにできる修正: マイナスの修正(スタイル技能・アウトフィット・バッドステータス) / スタイル技能による修正(プラスも) / スタイル技能によるマイナスの修正 / バッドステータスによる修正 */
+const IGNORED_CHECK_MODS = ["minus", "styleSkill", "styleSkillMinus", "bs"];
 
 /**
- * この判定で受けない修正(system.ignore.check.minus・.styleSkill・.styleSkillMinus)と、受けなくしている効果の名前。
- * バッドステータスによる修正は system.ignore.bs で書く。
+ * この判定で受けない修正(system.ignore.check.minus・.styleSkill・.styleSkillMinus・.bs)と、受けなくしている効果の名前。
+ * .bs は達成値への修正だけ(〈悪辣〉)。捕縛・重圧・恐慌などの、使えなくする効果も無視するなら system.ignore.bs で書く(〈ベイルアウト〉)。
  * @param {Array<object>} effects 判定する人の効果(collectActorEffectBuffs)
  * @param {?object} [context] この判定の文脈(TnxCheckFlow._checkContext)
- * @returns {{minus:string, styleSkill:string, styleSkillMinus:string}} 受けなくしている効果の名前。無ければ空
+ * @returns {{minus:string, styleSkill:string, styleSkillMinus:string, bs:string}} 受けなくしている効果の名前。無ければ空
  */
 export function gatherIgnoredCheckMods(effects, context = null) {
-  const names = { minus: [], styleSkill: [], styleSkillMinus: [] };
+  const names = Object.fromEntries(IGNORED_CHECK_MODS.map(k => [k, []]));
   for (const e of (effects ?? [])) {
     if (e?.active === false) continue;
     for (const c of (e?.changes ?? [])) {
@@ -1787,12 +1794,13 @@ export function gatherIgnoredCheckMods(effects, context = null) {
 
 /**
  * その修正をこの判定で受けない理由(内訳に残す文)。受けるなら空。
- * @param {?{minus:string, styleSkill:string}} ignored {@link gatherIgnoredCheckMods}
- * @param {{value:number, styleSkill?:boolean}} row 修正の値と、スタイル技能によるものか
+ * @param {?{minus:string, styleSkill:string, bs?:string}} ignored {@link gatherIgnoredCheckMods}
+ * @param {{value:number, styleSkill?:boolean, bs?:boolean}} row 修正の値と、スタイル技能によるものか・バッドステータスによるものか
  * @returns {string}
  */
-export function ignoredCheckModNote(ignored, { value, styleSkill = false } = {}) {
-  const by = (styleSkill && ignored?.styleSkill) || (value < 0 && (ignored?.minus || (styleSkill && ignored?.styleSkillMinus))) || "";
+export function ignoredCheckModNote(ignored, { value, styleSkill = false, bs = false } = {}) {
+  const by = (bs && ignored?.bs) || (styleSkill && ignored?.styleSkill)
+    || (value < 0 && (ignored?.minus || (styleSkill && ignored?.styleSkillMinus)));
   return by ? `「${by}」により受けない` : "";
 }
 
@@ -2505,7 +2513,7 @@ const CARD_LETTER_TO_NUMERIC = Object.freeze({ A: 1, J: 11, Q: 12, K: 13 });
  * @returns {?number} 生のカード数字(1〜13)。無し/不正は null
  */
 export function actorCardValueOverride(actor, context = null) {
-  for (const e of collectActorEffectBuffs(actor)) {
+  for (const e of checkEffectBuffs(actor, context)) {
     if (!e.active) continue;
     for (const c of (e.changes ?? [])) {
       const p = parseEffectTargetKey(c.key);
@@ -2516,6 +2524,17 @@ export function actorCardValueOverride(actor, context = null) {
     }
   }
   return null;
+}
+
+/**
+ * その1回の判定・攻撃に働く効果: 修正の式の上書き(文脈の overrides。rules/formula-overrides.mjs)を先に、
+ * そのあとにキャラクターの効果を並べる。
+ * @param {Actor} actor 判定・攻撃をする人
+ * @param {?{overrides?:Array<object>}} [context] この判定・攻撃の文脈
+ * @returns {Array<object>} 正規形の effects({@link collectActorEffectBuffs})
+ */
+export function checkEffectBuffs(actor, context = null) {
+  return [...(context?.overrides ?? []), ...collectActorEffectBuffs(actor)];
 }
 
 /**
@@ -2631,7 +2650,6 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
       if (!normalEffectSourceIsAvailable(e, item, scope)) continue;
       push(e, item);
     }
-    out.push(...combinedRuleBuffs(item)); // 技能の「組み合わせた1回に働く効果」の欄
   }
   // 「そのシーンに登場している他のキャラクターにも適用する」効果(flags.sharedToScene。〈秘密基地〉・トロフィー):
   // 自分が登場していれば、同じシーンに登場している他のキャラクターのアイテムの効果も集める。
@@ -2829,16 +2847,12 @@ export function parseEffectTargetKey(key) {
     // カード数字の上書き: check.cardValue＝判定に使用したカードの
     // 数字を A〜K で上書きする(値は選択式・実行時系統=値バフ適用から除外)。
     // 無印「判定」の機構のため制御判定には効かない(判定フロー側でゲート)
-    if (x === "cardValue") {
+    if (x === "cardValue" && segs.length === 2) {
       return { scope: "cardValue", conditions };
     }
     // 対決不可にする: check.unopposable(値不要)。この判定・攻撃の対決欄に「不可」を足す(〈ジェノサイドモード〉・〈バックドア〉)
     if (x === "unopposable" && segs.length === 2) {
       return { scope: "unopposable", conditions };
-    }
-    // この判定へのリアクションに組み合わせられない技能: check.reactionForbids.<識別キー>(値不要。〈プレッシャー〉＝〈知覚〉)
-    if (x === "reactionForbids" && segs.length > 2) {
-      return { scope: "reactionForbids", selector: segs.slice(2).join("."), conditions };
     }
     // スート変更マーカー: check.suitChange＝値不要のマーカーキー。
     // 「判定で使用できないスートのカードを使用可能なスートに変更できる」効果の AE 付与形
@@ -3046,10 +3060,10 @@ export function parseEffectTargetKey(key) {
   }
   if (segs[0] === "ignore") {
     const x = segs[1];
-    if (x === "all") return { scope: "ignore", mode: "all", conditions };
+    if (x === "all" && segs.length === 2) return { scope: "ignore", mode: "all", conditions };
     // その判定で回復しようとしている状態だけ(〈獅子心〉「そのバッドステータスの効果が適用されるより前に行なえる」)
     if (x === "recovering" && segs.length === 2) return { scope: "ignore", mode: "recovering", conditions };
-    // 判定への修正を受けない: ignore.check.minus(〈不屈の盾〉)・ignore.check.styleSkill(〈ウルトラリラックス〉)
+    // 判定への修正を受けない: ignore.check.minus(〈不屈の盾〉)・ignore.check.styleSkill(〈ウルトラリラックス〉)・ignore.check.bs(〈悪辣〉)
     if (x === "check") {
       return segs.length === 3 && IGNORED_CHECK_MODS.includes(segs[2])
         ? { scope: "ignoreCheckMods", selector: segs[2], conditions } : null;

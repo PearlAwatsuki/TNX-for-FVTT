@@ -355,6 +355,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 固定達成値の用途(Check_Rules「固定値判定」): カードも出さず能力値も参照せず、
     // 記載の数値がそのまま達成値になる。エキストラが行える唯一の判定形(他アクターでも使用可)
     if (Number.isFinite(selectedUsage.fixedResult)) {
+        let skillKeys = [];
         if (reaction) {
             const { allSkillIds } = resolveUsageSkillSet(item, selectedUsage, actor);
             const participants = allSkillIds.map(id => actor.items.get(id)).filter(Boolean);
@@ -364,9 +365,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
                 rows: reactionRowsFor(reaction.confrontation ?? [], actor.effects), hasVehicle: !!vehicle, operateSkillKey: vehicle?.system.operateSkillKey ?? "",
                 allowsUnopposable: effectsAllowUnopposable(actor.effects) });
             if (!legality.ok) { ui.notifications.warn(legality.reason); return; }
+            skillKeys = participants.map(s => s.system?.identificationKey).filter(Boolean);
         }
         const result = await postFixedCheckResult(actor, item, selectedUsage);
-        if (reaction) await completeReactionFromCheck(openExtra.reaction, result);
+        if (reaction) await completeReactionFromCheck({ ...openExtra.reaction, skillKeys }, result);
         return;
     }
 

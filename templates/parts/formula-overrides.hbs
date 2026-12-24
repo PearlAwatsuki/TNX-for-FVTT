@@ -1,0 +1,4 @@
+{{!-- 修正の式に書いた上書き(@override.…)の内容と、読めないときの理由(rules/formula-overrides.mjs overrideNotes)。
+     呼び出し側が notes を渡す。上書きが無ければ何も出さない --}}
+{{#each notes.labels}}<p class="formula-override-note">{{this}}</p>{{/each}}
+{{#each notes.problems}}<p class="notification error" role="alert">{{this}}</p>{{/each}}

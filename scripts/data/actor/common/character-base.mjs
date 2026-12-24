@@ -264,7 +264,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     this.partSlotSources = [];
     if (!actor?.items) return;
     // 実行時評価の別系統(判定バフ・ダメージバフ)は値バフの適用対象外
-    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "unopposable", "reactionForbids", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue", "ignore", "ignoreCheckMods",
+    const CHECK_SCOPES = new Set(["abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "unopposable", "usageRangeStep", "npcAcquireHeads", "skillCheck", "anyCheck", "withAbilityCheck", "usageCheck", "timingCheck", "specialCheck", "damageVs", "damageDealt", "damageTaken", "damageFrom", "damageReductionSkill", "suitChange", "damageTag", "cardValue", "parryGuard", "conditionDealt", "conditionTaken", "conditionModifier", "chartEntry", "usesFree", "bountyCost", "extraSuit", "opposingControl", "controlAgainst", "checkTargetValue", "reactionAgainst", "formulaValue", "ignore", "ignoreCheckMods",
       "damageApplyAs", "damageFinal", "damageNoReductionSkill", "damageNoReduction", "damageControlFail", "damageAsCondition", "damageTakenOption",
       "damageAsItem", "grantWith", "grantWithItem"]);
     // 文字列フィールドの上書きパス(数値の加算でなく値の置き換え)。

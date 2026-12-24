@@ -1,10 +1,10 @@
 import { TokyoNovaItemSheet } from "./tnx-item-sheet.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
-import { bindCombinedRuleEditor, prepareCombinedRuleContext } from "../ui/combined-rule-editor.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK, SOCIETY_CLASSES } from "../dictionary/skill-dictionary.mjs";
 import { MIRACLE_PACK } from "../dictionary/dictionary-browser-data.mjs";
 import { STAND_IN_KINDS } from "../rules/designation-response.mjs";
 import { hiddenStyleSkillFields } from "../rules/skill-hidden-fields.mjs";
+import { isSkillConfrontation } from "../rules/confrontation.mjs";
 
 export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
@@ -52,8 +52,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const comboSkillNames = await loadSkillChoices([SKILL_PACKS.general, SKILL_PACKS.style, SKILL_PACKS.works]);
         context.view = TnxSkillUtils.prepareStyleSkillView(system, context.options, comboSkillNames);
 
-        prepareCombinedRuleContext(this.item, context, comboSkillNames);
-
         // 代用対象の選択肢: 一般技能辞典(compendium)を identificationKey→名前 で読み込む(辞典内/直下でも選択可)
         context.substituteSkillChoices = await loadSkillChoices([SKILL_PACKS.general]);
         // 指定充足宣言: 条件=あらゆる社会+社会下位区分。行ビューはチェック状態を展開
@@ -85,9 +83,9 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             }
         }
 
-        // 対決も技能と同形: 「技能名」「技能名※」で辞典カスケードを表示する
+        // 対決も技能と同形: 技能を選ぶ行(「技能名」「技能名※」「組み合わせ不可の技能」)で辞典カスケードを表示する
         for (const e of system.confrontation) {
-            if (e?.value === "skillName" || e?.value === "skillNameAsterisk") {
+            if (isSkillConfrontation(e?.value)) {
                 e.cascadeSteps = buildSkillCascadeSteps(cascadeData,
                     { dict: e.skillDict, group: e.skillGroup, sub: e.skillSub, skill: e.name });
                 e.typeFull = false;
@@ -275,7 +273,6 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     /** @override */
     _onRender(context, options) {
         super._onRender(context, options);
-        bindCombinedRuleEditor(this);
 
         // 自動取得ボタンの閲覧/編集/削除コンテキストメニュー(editable に関わらず閲覧可)
         if (this.element.querySelector('[data-context-menu="acquire-ref"]')) this._setupAcquireMenu();

@@ -10,6 +10,7 @@ import { isAttackType, isReactionType, executionFormOf } from "../rules/usage-ty
 import { RANGE_SPAN_CAPABLE } from "../rules/usage-autofill.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { TARGET_CONDITION_KINDS, TARGET_CONDITION_MODES } from "../rules/target-condition.mjs";
+import { isSkillConfrontation } from "../rules/confrontation.mjs";
 
 export async function submitUsageForm(sheet, event, form, formData) {
     const usage = sheet.usage;
@@ -262,9 +263,9 @@ export async function submitUsageForm(sheet, event, form, formData) {
             const p = prev[i] ?? {};
             const value = raw[`confrontValue-${i}`] || "blank";
             const row = { value, name: "", skillDict: "", skillGroup: "", skillSub: "" };
-            if (value === "skillName" || value === "skillNameAsterisk") {
+            if (isSkillConfrontation(value)) {
                 // 種別が技能名系に変わった直後はカスケード初期状態(空)から始める
-                const wasSkill = p.value === "skillName" || p.value === "skillNameAsterisk";
+                const wasSkill = isSkillConfrontation(p.value);
                 row.skillDict  = raw[`confront-${i}-skillDict`]  ?? (wasSkill ? p.skillDict  : "") ?? "";
                 row.skillGroup = raw[`confront-${i}-skillGroup`] ?? (wasSkill ? p.skillGroup : "") ?? "";
                 row.skillSub   = raw[`confront-${i}-skillSub`]   ?? (wasSkill ? p.skillSub   : "") ?? "";

@@ -11,7 +11,8 @@
  */
 import { SYSTEM_ID } from "../constants.mjs";
 import { grantConditionsMet, isOutfitItem, isOutfitServiceImmune } from "../data/item/helpers.mjs";
-import { readChoiceDefs } from "./item-choices.mjs";
+import { usesLimitsOf } from "../data/item/uses.mjs";
+import { readChoiceDefs, skillMatchesFilter } from "./item-choices.mjs";
 import { OUTFIT_STATUS_GRANTS } from "./outfit-status-grant.mjs";
 import { nextBountyValue } from "./bounty-grant.mjs";
 
@@ -20,6 +21,7 @@ export const ONCE_PROCESS_KINDS = Object.freeze({
     outfitStatus: "アウトフィットを［故障］［破壊］にする",
     resource:     "【AR】・報酬点を増減する",
     damage:       "ダメージを与える",
+    uses:         "技能の使用回数を1回分回復する",
     suit:         "直前の判定のカードのスートを変える",
     damageModify: "そのダメージだけを増減する",
 });
@@ -39,6 +41,7 @@ const PROCESS_FIELDS = Object.freeze({
     outfitStatus: Object.freeze(["target", "status", "outfits", "condition"]),
     resource:     Object.freeze(["target", "resource", "formula", "condition"]),
     damage:       Object.freeze(["target", "category", "formula", "draws", "irreducible", "condition"]),
+    uses:         Object.freeze(["target", "skills", "condition"]),
     suit:         Object.freeze([]),
     damageModify: Object.freeze(["categories", "formula", "condition"]),
 });
@@ -92,6 +95,7 @@ export function processLabel(process) {
             const amount = draws ? `［山札${draws}枚${formula ? `＋${formula}` : ""}］` : amountText(formula);
             return `${self ? "自分" : "対象"}に${amount}点の${O.category[process.category] ?? ""}ダメージを与える`;
         }
+        case "uses": return `${self ? "自分" : "対象"}の技能ひとつの使用回数を1回分回復する`;
         case "damageModify": {
             const on = Object.keys(O.category).filter(c => process.categories?.[c] === true);
             const text = amountText(process.formula, { signed: true });
@@ -175,6 +179,15 @@ export function resourceUpdate(system, resource, amount) {
     if (system?.actionRank?.inCombat !== true) return null;
     return { "system.actionRank.value": Math.max(0, (Number(system.actionRank.value) || 0) + delta) };
 }
+
+/**
+ * 使用回数を回復できる技能。使っていないものは回復しない。
+ * @param {object} process skills=技能の絞り込み(選択項目の絞り込みと同じ書き方)
+ * @param {Iterable<object>} items 付ける先のアイテム
+ * @returns {object[]}
+ */
+export const recoverableSkills = (process, items) => [...(items ?? [])]
+    .filter(i => usesLimitsOf(i?.system).some(limit => limit.spent > 0) && skillMatchesFilter(i, process?.skills));
 
 /** ［故障］［破壊］の表示名(［ ］つき)。 */
 export const outfitStatusLabel = status => OUTFIT_STATUS_GRANTS[status]?.label ?? "";

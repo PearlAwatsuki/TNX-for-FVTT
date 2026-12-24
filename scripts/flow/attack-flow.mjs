@@ -37,6 +37,7 @@ import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
 import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
 import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, attackRecordContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
+import { overrideBuffs } from "../rules/formula-overrides.mjs";
 import { formatSkillCombination } from "../ui/skill-select.mjs";
 import { usageParentName, deriveUsageAutoFill } from "../core/usage-derivation.mjs";
 import { movementStagesFromAchievement } from "../rules/vehicle-move.mjs";
@@ -56,6 +57,7 @@ import { cardField, cardResult } from "../chat/chat-card.mjs";
 import { restoreReactionDefense, reactionEffectPatch } from "../rules/reaction-effects.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
 import { opposingParryGuard, opposingControlValue } from "../rules/opposing-mods.mjs";
+import { filterRowsByCategory, buildDamageModifyRows, reductionSkillBonus } from "../rules/damage-skill-use-logic.mjs";
 
 export const ATTACK_CATEGORY_LABELS = Object.freeze({
     physical: "物理攻撃",
@@ -1350,6 +1352,16 @@ export async function handleOpenReactionClick(attackMsg) {
 }
 
 /**
+ * 受けるダメージの軽減の行(リアクション・カバーの用途の damageReductions)を、判定の結果で評価する。値は正＝軽減。
+ * @returns {Promise<{total:number, sources:Array<{name:string, value:number}>}>}
+ */
+async function evaluateReductionRows(rows, actor, result, sourceItemId, context) {
+    const bearer = actor?.items?.get?.(sourceItemId) ?? null;
+    const { sources } = await evaluateBonusRows(rows, actor, result, null, null, bearer, { withReferences: true, context });
+    return selectFormulaContributions(sources);
+}
+
+/**
  * リアクション判定完了時の対決解決(TnxCheckFlow._execute から)。
  * **受動有利**: 攻撃達成値がリアクション達成値を**上回れば**命中・**同値はリアクション側勝利=攻撃回避**。
  * リアクション不成立(ファンブル/スート不一致)は達成値 0 として扱う。
@@ -1387,13 +1399,12 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     const { hit, diff } = suitMismatch ? { hit: true, diff: f.achievement ?? 0 } : resolveOpposed(f.achievement, reactAch);
     let resolvedParryGuard = 0;
     let parryGuardBonusSources = [];
-    const reductionRows = f.isAttack === false ? []
-        : (payload.damageReductions ?? []).filter(row => row.categories?.[f.category] !== false);
+    const reductionRows = f.isAttack === false ? [] : filterRowsByCategory(payload.damageReductions, f.category);
     const reactorDoc = ok && (payload.mode === "parry" || reductionRows.length) && payload.reactorUuid
         ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
     const reactor = reactorDoc?.actor ?? reactorDoc;
     // リアクションに組み合わせた技能(式の値に足す効果の条件 combined.*)
-    const reactionContext = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [] };
+    const reactionContext = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, reactor) };
     if (payload.mode === "parry" && ok) {
         const bearer = reactor?.items?.get?.(payload.guardBonusSourceItemId) ?? null;
         const rows = [];
@@ -1405,9 +1416,8 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         // 受け手の効果の受け値への加算(system.guard.parry)。パリーが成立したときだけ
         // 条件: weapon.self=パリーに使った武器 / weapon.laser・flesh=相手の攻撃に使った武器
         if (reactor) rows.push(...gatherParryGuardSources(collectActorEffectBuffs(reactor),
-            createEffectBonusEvaluator(reactor, { result, withReferences: true }),
-            { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [],
-                weaponIds: (payload.parryWeapons ?? []).map(w => w.itemId).filter(Boolean) }));
+            createEffectBonusEvaluator(reactor, { result, withReferences: true, context: reactionContext }),
+            { ...reactionContext, weaponIds: (payload.parryWeapons ?? []).map(w => w.itemId).filter(Boolean) }));
         const selected = selectFormulaContributions(rows);
         // 攻撃する側からの受け値の修正(攻撃の記録で数値になったもの)。結果は最低0
         const opposing = f.opposingMods?.parryGuard ?? [];
@@ -1418,9 +1428,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     let damageReduction = 0;
     let damageReductionSources = [];
     if (ok && reductionRows.length) {
-        const bearer = reactor?.items?.get?.(payload.damageReductionSourceItemId) ?? null;
-        const evaluated = await evaluateBonusRows(reductionRows, reactor, result, null, null, bearer, { withReferences: true, context: reactionContext });
-        const selected = selectFormulaContributions(evaluated.sources);
+        const selected = await evaluateReductionRows(reductionRows, reactor, result, payload.damageReductionSourceItemId, reactionContext);
         damageReductionSources = selected.sources;
         damageReduction = Math.max(0, selected.total);
     }
@@ -1617,6 +1625,28 @@ async function pickCoveringUsage(options) {
 }
 
 /**
+ * カバーの判定に組み合わせた技能の「ダメージ修正」による、代わりに受けるダメージの軽減。カバーの印に残し、
+ * buildDamageTargets がダメージのカードの行へ入れる。
+ * - ［ダメージ軽減技能］(〈最後の砦〉): ダメージのカードから使ったときと同じく、10の上限のあとに引く修正の行(mods)。
+ *   軽減量を増やす効果も足す。
+ * - それ以外(〈女神の慈愛〉): リアクションの軽減と同じ(damageReduction。10の上限の前)。
+ * @returns {Promise<{damageReduction?:number, mods?:Array<{label:string, value:number}>}>} 軽減が無ければ空
+ */
+async function coverReduction(payload, result, coverer, f) {
+    const category = f.category || "physical";
+    const rows = filterRowsByCategory(payload.damageReductions, category);
+    if (!rows.length) return {};
+    const context = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, coverer) };
+    const evaluate = list => evaluateReductionRows(list, coverer, result, payload.damageReductionSourceItemId, context);
+    const reductionSkills = rows.filter(row => row.skillKind === "reduction");
+    const other = await evaluate(rows.filter(row => row.skillKind !== "reduction"));
+    const skill = await evaluate(reductionSkills);
+    const mods = skill.total > 0 ? buildDamageModifyRows({ sources: skill.sources.map(s => ({ ...s, value: -s.value })),
+        ...reductionSkillBonus(coverer, { category, skillKeys: reductionSkills.map(row => row.source), self: true, result, context }) }) : [];
+    return { ...(other.total > 0 ? { damageReduction: other.total } : {}), ...(mods.length ? { mods } : {}) };
+}
+
+/**
  * カバーの完了継続(判定成功で攻撃カードの対象にカバーの印を付ける)。目標値「なし」運用ではスート一致
  * (不成立でない)で成功(result.success は null=未比較のため false 以外で成立)。成功なら対象に coveredBy
  * を付ける——ダメージカードを出すとき buildDamageTargets がこれを展開し、元対象は被弾なし・カバーした側
@@ -1636,9 +1666,8 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
     if (!t || t.state !== "hit" || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
     const ok = !result.fumble && !suitMismatch && result.success !== false;
     if (!ok) { ui.notifications.info(`「${coverer.name}」のカバーは成立しませんでした。`); return; }
-    // カバーの判定に組み合わせた技能を残す(条件 covering.self・〈女神の慈愛〉)
     await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name,
-        skillIds: payload.skillIds ?? [] } });
+        ...await coverReduction(payload, result, coverer, f) } });
     ui.notifications.info(`「${coverer.name}」が「${t.name}」をカバーしました。`);
 }
 

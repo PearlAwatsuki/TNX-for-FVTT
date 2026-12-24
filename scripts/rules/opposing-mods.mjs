@@ -18,11 +18,12 @@ const sum = rows => (rows ?? []).reduce((s, r) => s + (Number(r?.value) || 0), 0
  * @param {Actor} actor 攻撃する側
  * @param {object} result 攻撃の判定の結果
  * @param {?Item} bearer 用途の親(式の @item.self)
+ * @param {?object} context この攻撃の文脈(スタイル技能の式の値を変える効果・上書き)
  * @returns {Promise<{parryGuard:Array<{name:string,value:number}>, dodge:Array, defence:Array, vehicleDefence:Array}>}
  */
-export async function evaluateOpposingMods(attack, actor, result, bearer = null) {
+export async function evaluateOpposingMods(attack, actor, result, bearer = null, context = null) {
     const evaluate = async rows => rows?.length
-        ? (await evaluateBonusRows(rows, actor, result, null, null, bearer)).sources.map(({ name, value }) => ({ name, value }))
+        ? (await evaluateBonusRows(rows, actor, result, null, null, bearer, { context })).sources.map(({ name, value }) => ({ name, value }))
         : [];
     const defenceRows = attack?.targetDefenceBonuses ?? [];
     return {

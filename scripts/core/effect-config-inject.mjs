@@ -241,8 +241,8 @@ export function registerEffectConfigInjection() {
                 ...Object.entries(CONDITION_KINDS).filter(([, d]) => d.type === "numeric" || d.majorCheckPenalty)
                     .map(([k]) => `system.condition.${k}.modifier`),
                 "system.baseAttack.damageType",
-                // 式の値に足す(スタイル技能の式を評価するときなど。ロックンロール＝［カードの数字］・アームドスカル＝【生命】)
-                "system.formula.card", ...abilities.map(a => `system.formula.abilities.${a}.value`),
+                // 式の値に足す(スタイル技能の式を評価するときなど。アームドスカル＝【生命】)
+                "system.formula.card", ...abilities.map(a => `system.formula.abilities.${a}.value`), "system.formula.vehicle.speedFactor.value",
             ];
             // 値バフ②乗り先別(§2.2)。素のキー=乗っているアイテム自身 / item.<識別キー>=識別キー狙い(`<key>`) /
             // system.category.<分類>=分類狙い(実キーで全列挙)。属性軸(attrs)は全モード共通。
@@ -267,7 +267,7 @@ export function registerEffectConfigInjection() {
                 // ダメージの扱いを変える(一覧 B-12・rules/damage-handling.mjs)
                 ...["physical", "mental", "social"].flatMap(c => [`damage.dealtApplyAs.${c}`,
                     `damage.takenAsOption.${c}`, `damage.takenChartShiftOption.${c}`]),
-                "damage.dealtFinal", "damage.dealtNoReductionSkill",
+                "damage.dealtFinal", "damage.dealtNoReductionSkill", "damage.dealtNoReduction", "damage.dealtControlFail",
                 ...bsKinds.map(k => `damage.dealtAsCondition.${k}`),
                 "damage.dealtAsItem",
                 // ほかの技能の効果に連動して付ける(一覧 B-13・rules/linked-grants.mjs)
@@ -282,8 +282,8 @@ export function registerEffectConfigInjection() {
                 ...bsKinds.map(k => `ignore.bs.${k}`),
                 // リアクションの判定でだけ無視する
                 ...bsKinds.map(k => `ignore.bs.${k}.reaction`),
-                // この判定で回復しようとしている状態・判定へのマイナスの修正・スタイル技能による判定への修正
-                "ignore.recovering", "ignore.check.minus", "ignore.check.styleSkill", "ignore.check.styleSkillMinus",
+                // この判定で回復しようとしている状態・判定へのマイナスの修正・スタイル技能やバッドステータスによる判定への修正
+                "ignore.recovering", "ignore.check.minus", "ignore.check.styleSkill", "ignore.check.styleSkillMinus", "ignore.check.bs",
             ];
 
             const escAttr = (v) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

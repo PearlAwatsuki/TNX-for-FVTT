@@ -91,10 +91,11 @@ describe("recheck runtime choices", () => {
         Flow._context = null;
         block.mockRestore(); refresh.mockRestore(); vi.unstubAllGlobals();
     });
-    it("先に足した技能が「使用回数を消費しない」なら、使用回数0の技能も消費を尋ねずに足せる(〈霞斬りⅡ〉と〈霞斬り〉)", async () => {
+    it("先に足した技能の効果で使用回数を消費しなくなるなら、使用回数0の技能も消費を尋ねずに足せる", async () => {
         const a = skill("a", { suits: { spade: true } });
         const b = skill("b", { suits: { spade: true }, uses: { isLimit: true, max: 1, spent: 1 } });
-        const free = { ...skill("free", { suits: { spade: true }, combinedRules: [{ _id: "r", kind: "freeUses", skill: "b", condition: "" }] }), name: "Ⅱ" };
+        const free = { ...skill("free", { suits: { spade: true } }), name: "Ⅱ", effects: [{ id: "e", name: "Ⅱ", active: true, disabled: false, transfer: true, flags: {},
+            changes: [{ key: "system.uses.free.b[combined.free==1]", type: "add", value: "1" }] }] };
         const items = new Map([["a", a], ["b", b], ["free", free]]);
         items[Symbol.iterator] = () => items.values();
         const actor = { id: "actor", system: {}, items };

@@ -20,6 +20,8 @@ export function onceProcessesField() {
     // 【AR】・報酬点を増減する / ダメージを与える / そのダメージだけを増減する: 値の式
     resource:    pick("resource", "ar"),
     formula:     new fields.StringField({ initial: "" }),
+    // 技能の使用回数を回復する: 選べる技能の絞り込み(選択項目の絞り込みと同じ書き方。空ならすべて)
+    skills:      new fields.StringField({ initial: "" }),
     // ダメージを与える: 系統・足すカードの枚数(山札から引く)・軽減、減少できない
     category:    pick("category", "physical"),
     draws:       new fields.NumberField({ initial: 0, integer: true, min: 0 }),

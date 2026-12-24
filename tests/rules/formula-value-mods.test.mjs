@@ -44,6 +44,14 @@ describe("system.formula.<式の値>", () => {
         expect(applyFormulaValueMods(data, [skull()], { formulaStyleSkill: true }, evaluate(data)).abilities.life.value).toBe(7);
         expect(applyFormulaValueMods(data, [skull(), skull()], { formulaStyleSkill: true }, evaluate(data)).abilities.life.value).toBe(9);
     });
+    it("数えて返す式キー(@prepared.…・@target.style.…)は、足したあとのデータでも読める", () => {
+        const counted = new Proxy({}, { get: (_o, k) => (typeof k === "string" ? 3 : undefined), has: () => true });
+        const data = { ...base(), prepared: counted, target: { style: counted } };
+        const out = applyFormulaValueMods(data, [skull()], { formulaStyleSkill: true }, evaluate(data));
+        expect(out.abilities.life.value).toBe(7);
+        expect(out.prepared.weapon).toBe(3);
+        expect(out.target.style.kabuki).toBe(3);
+    });
     it("元のデータは書き換えない", () => {
         const data = base();
         applyFormulaValueMods(data, [skull()], { formulaStyleSkill: true }, evaluate(data));
