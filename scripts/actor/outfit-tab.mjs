@@ -9,7 +9,7 @@
 
 import { getMinorCategoryLabel, getMajorCategoryLabel, isMajorLevelSlotMajor } from "../data/item/outfit-categories.mjs";
 import { pickCombineSource } from "../rules/combine-values.mjs";
-import { formatWeaponRangeLabel, attackLabel } from "../ui/outfit-view.mjs";
+import { formatWeaponRangeLabel, attackLabel, outfitHideLabel } from "../ui/outfit-view.mjs";
 import { selectedPartRows, partIsOptional, canHostOptions } from "../data/item/part-helpers.mjs";
 import { formatPartDesignation, joinPartDesignations, computePartOccupancy, computeHostOccupancy, resolvePartRowsForDisplay, resolvePartAdditions, OUTFIT_NAME_SLOT_KIND } from "../data/item/part-helpers.mjs";
 import { SLOT_KINDS } from "../data/item/common/extensible.mjs";
@@ -106,7 +106,7 @@ export function computeColValue(key, sys, effectiveValues, partCtx = null) {
     const mvT = (f) => f?.mode === "reference" ? "解説参照" : f?.mode === "control" ? "制御値" : f?.mode === "value" ? (f.total ?? f.value) : null;
     switch (key) {
         case "hide": {
-            const h = mvT(sys.hide) ?? "-";
+            const h = outfitHideLabel(sys);
             const d = mvT(sys.appearancePenalty) ?? "-";
             return (h === "-" && d === "-") ? "-" : `${h}／${d}`;
         }
@@ -144,7 +144,9 @@ export function computeColValue(key, sys, effectiveValues, partCtx = null) {
         case "cycle":
             return mvT(sys.cycle) !== null ? String(mvT(sys.cycle)) : "-";
         case "cs":
-            return mvT(sys.combatSpeedMod) !== null ? String(mvT(sys.combatSpeedMod)) : "-";
+            if (mvT(sys.combatSpeedMod) === null) return "-";
+            // ゴーストのとき読み飛ばす CS 修正は、説明タブと同じ「（-20）」
+            return sys.combatSpeedModGhostIgnore ? `（${mvT(sys.combatSpeedMod)}）` : String(mvT(sys.combatSpeedMod));
         case "sf":
             return mvT(sys.speedFactor) !== null ? String(mvT(sys.speedFactor)) : "-";
         case "passenger":
@@ -207,8 +209,8 @@ export function computeCombinedColValue(key, combinerItem, srcItem1, srcItem2, p
     switch (key) {
         case "hide": {
             // 見た目元の隠(コンバイナーの隠) ／ 選択した元の危険値
-            const h  = mvT(appearSys.hide) ?? "-";
-            const ch = mvT(csys.hide) ?? "-";
+            const h  = outfitHideLabel(appearSys);
+            const ch = outfitHideLabel(csys);
             const d  = mvT(chosenSys("appearancePenalty").appearancePenalty) ?? "-";
             return (h === "-" && ch === "-" && d === "-") ? "-"
                 : `${h}(${ch})／${d}`;

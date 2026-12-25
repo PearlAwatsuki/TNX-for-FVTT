@@ -17,7 +17,7 @@ import { formulaReferenceKeys } from "./formula-duplicates.mjs";
 import { splitFormulaOverrides } from "./formula-override-syntax.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
-import { targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countMatchingOutfits, countSkills, partSlotCount, actorUnderEffectFrom,
+import { bracketAttackGain, targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countMatchingOutfits, countSkills, partSlotCount, actorUnderEffectFrom,
     countOthersInCut, checkEffectBuffs, gatherFormulaValueSources } from "../data/item/helpers.mjs";
 import { CONDITION_KINDS, getEffectiveConditions, isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
@@ -213,12 +213,20 @@ function countReference(count, segs = []) {
     });
 }
 
-/** 判定・攻撃に使った武器(@weapons.<絞り込み>)と組み合わせた技能(@combined.<絞り込み>)の数を、文脈で読めるようにした評価データ */
-const withUsedThings = (data, actor, context) => ({ ...data,
+/**
+ * 判定・攻撃に使った武器(@weapons.<絞り込み>)と組み合わせた技能(@combined.<絞り込み>)の数を、文脈で読めるようにした評価データ。
+ * この攻撃だけ括弧内の値になっている攻撃力(元力剣)は、@weapon.attack.value(〈絶刀〉〈盾打ち〉)にも入れる
+ */
+const withUsedThings = (data, actor, context) => ({ ...withAttackGain(data, actor, context),
     ...(context?.weaponIds?.length ? { weapons: countReference(segs => countMatchingOutfits(context.weaponIds.map(id => actor?.items?.get?.(id)), segs)) } : {}),
     ...(context?.skillKeys?.length ? { combined: countReference(segs => countSkills(actor, segs, context.skillKeys)) } : {}) });
 
-/** アウトフィット参照の正準値。自身・準備先・識別キー参照で共用する。 */
+function withAttackGain(data, actor, context) {
+    const id = actor?.system?.weaponRefs?.attackItemId;
+    const gain = id && context?.overrides?.length && context.weaponIds?.includes(id) ? bracketAttackGain(actor.items?.get?.(id), context) : 0;
+    return gain ? { ...data, weapon: { ...data.weapon, attack: { ...data.weapon.attack, value: data.weapon.attack.value + gain } } } : data;
+}
+
 /**
  * 技能・アイテム(bearer)の選ぶ欄ごとの、選んだアイテム(最初のひとつ)の値。攻撃力・受け値・防御力は無ければ0。
  * @param {?Actor} actor
@@ -253,6 +261,7 @@ function chosenFormulaData(actor, bearer) {
     return out;
 }
 
+/** アウトフィット参照の正準値。自身・準備先・識別キー参照で共用する。 */
 function outfitFormulaData(system = {}) {
     return {
         ...system,
@@ -388,7 +397,7 @@ export function createEffectBonusEvaluator(actor, { result = null, target = null
     const evaluate = (value, effect) => {
         const plain = parsePlainNumber(value);
         if (plain !== null) return plain;
-        const data = buildFormulaData(actor, result, effect?.bearer, target);
+        const data = withAttackGain(buildFormulaData(actor, result, effect?.bearer, target), actor, context);
         return evaluateFormulaSync(value, effect?.bearer?.type === "styleSkill" ? styleSkillFormulaData(data, actor, context) : data);
     };
     if (withReferences) evaluate.describe = (formula, effect) => ({

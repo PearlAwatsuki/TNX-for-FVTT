@@ -18,14 +18,16 @@ import { AttributesTemplate } from "./attributes.mjs";
 import { ActorBaseTemplate } from "./actor-base.mjs";
 import { UsageTemplate } from "../../item/common/usage.mjs";
 import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDisplayTotal, isActorInStartedCombat } from "../../helpers.mjs";
-import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, parseBooleanFlagValue, isOneTimeChange } from "../../item/helpers.mjs";
+import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, ITEM_SELF_SCOPES, parseBooleanFlagValue, isOneTimeChange } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
 import { planActorPartUnits } from "../../../rules/part-units.mjs";
 import { resolvePreparedOutfits } from "../../../rules/option-hosts.mjs";
+import { followAttachedHosts } from "../../../rules/attached-outfits.mjs";
 import { computeUsesMaxTotalForActor, clampUsesMaxTotalForActor } from "../../item/uses.mjs";
 import { getEffectiveConditions, gatherConditionControlPenalty, gatherPartSlotMods, countBadStatuses, countEffectBadStatuses } from "../../../rules/conditions.mjs";
 import { parsePlainNumber, evaluateFormulaSync, buildFormulaData } from "../../../rules/tnx-formula.mjs";
 import { changeTypeOf, changeTypePriority, isFinalChangeType } from "../../../rules/ae-change-types.mjs";
+import { switchBracket } from "../../../rules/bracket-values.mjs";
 
 /**
  * 修正の欄に着地するキーの着地先(キャラクターの system からのパス)。ここへのダウングレード・アップグレード・
@@ -149,6 +151,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
    */
   prepareDerivedData() {
     super.prepareDerivedData?.();
+    followAttachedHosts(this.parent?.items); // 付属するアウトフィットの携帯・準備は、付属先に合わせる
     this._prepareOutfitAggregates();
     this._prepareOptionPreparedGate();
     this._prepareCombatSpeedTotals();
@@ -273,12 +276,16 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const STRING_OVERRIDE_PATHS = new Set(["attack.damageType", "attack.damageTypeTotal", "uses.type", "uses.typeTotal", "range.stepMax", "range.stepMaxTotal", "target", "targetTotal", "range", "rangeTotal"]);
     const isStringScope = (parsed) => parsed.scope === "baseAttackType" || STRING_OVERRIDE_PATHS.has(parsed.path ?? "");
 
+    // 準備していないアウトフィットの効果は働かない。「準備していない場合」の括弧内の値(プルートー「危険値：-1（0）」)だけは別
+    const worksUnprepared = (parsed) => parsed.scope === "bracket"
+      && parsed.conditions.some(c => c.path === "prepared" && c.op === "==" && c.value === 0);
+
     const entries = [];
     const collect = (effects, bearer) => {
       for (const effect of (effects ?? [])) {
         if (!effect.active) continue;
         if (!effectAutoApplies(effect)) continue;
-        if (!normalEffectSourceIsAvailable(effect, bearer)) continue;
+        const available = normalEffectSourceIsAvailable(effect, bearer);
         if (!enchantmentAppliesToSelf(effect, bearer)) continue;
         // 準備先(親アイテム)に適用: 供給元の素のキーは準備先ホスト上の転送コピーが適用する
         if (effect.flags?.[SYSTEM_ID]?.applyToParent === true && bearer?.documentName === "Item") continue;
@@ -287,7 +294,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
           if (isEnchantment(effect) ? ENCHANTMENT_ATTRIBUTES[enchantmentAttributeKey(change.key)] : (isOutfitItem(bearer) && isStructuralEffectKey(change.key))) continue;
           const parsed = parseEffectTargetKey(change.key);
           if (!parsed || CHECK_SCOPES.has(parsed.scope) || isOneTimeChange(parsed.path, change.value)) continue;
-          if (isEnchantment(effect) && !["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
+          if (!available && !worksUnprepared(parsed)) continue;
+          if (isEnchantment(effect) && !ITEM_SELF_SCOPES.includes(parsed.scope)) continue;
           entries.push({ effect, change, parsed, bearer });
         }
       }
@@ -300,9 +308,12 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const apps = [];
     const nameApps = [];     // 名前装飾(キー name)
     const partAddApps = [];  // 部位行の追加(system.part.<部位キー>)
+    const bracketApps = [];  // 括弧内の値への切り替え(system.bracket.<項目>)
     for (const { effect, change, parsed, bearer } of entries) {
-      const identity  = effect.flags?.[SYSTEM_ID]?.effectId || effect.id;
-      const stackable = effect.flags?.[SYSTEM_ID]?.stackable === true;
+      const flags     = effect.flags?.[SYSTEM_ID] ?? {};
+      // 重複しない群(flags.stackGroup)は、別の効果でもひとつの効果として扱う
+      const identity  = flags.stackGroup ? `group:${flags.stackGroup}` : (flags.effectId || effect.id);
+      const stackable = flags.stackable === true;
       // 名前装飾: 効果が乗るアイテム自身の名前を実行時に飾る(in-memory・source 不変)。
       // total パスへの着地ではないため通常の適用フェーズとは別に末尾で適用する
       if (parsed.scope === "itemName") {
@@ -316,6 +327,10 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         if (bearer?.documentName !== "Item" || !Array.isArray(bearer.system?.partAdded)) continue;
         if (!evalEffectConditions(bearer.system, parsed.conditions)) continue;
         partAddApps.push({ effect, change, doc: bearer, selector: parsed.selector, relation: parsed.relation, identity, stackable });
+        continue;
+      }
+      if (parsed.scope === "bracket") {
+        if (bearer?.documentName === "Item") bracketApps.push({ change, parsed, bearer });
         continue;
       }
       for (const { doc, totalPath } of this._resolveBuffApplications(parsed, bearer)) {
@@ -361,12 +376,30 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     const isFinalRuleApp = (app) => app.doc?.documentName === "Actor" && isModifierTotalPath(app.totalPath)
       && isFinalChangeType(changeTypeOf(app.change));
 
+    // 重ねたときの上限(flags.stackMax・数字か式): 同じ効果の、同じ値への修正の合計の大きさを上限で止める(〈アップグレード〉)
+    const stackedSize = new Map();
+    const withinStackMax = (app) => {
+      const raw = String(app.effect.flags?.[SYSTEM_ID]?.stackMax ?? "").trim();
+      if (!raw || typeof app.value !== "number" || !["add", "subtract"].includes(changeTypeOf(app.change))) return app;
+      const cap = parsePlainNumber(raw) ?? evaluateFormulaSync(raw, buildFormulaData(actor, null, app.bearer));
+      if (!Number.isFinite(cap)) return app;
+      const key = `${app.doc.id}|${app.totalPath}|${app.identity}`;
+      const used = stackedSize.get(key) ?? 0;
+      const size = Math.min(Math.abs(app.value), Math.max(0, Math.abs(cap) - used));
+      stackedSize.set(key, used + size);
+      return size ? { ...app, value: Math.sign(app.value) * size } : null;
+    };
+
     const applyPhase = (phaseApps) => {
       // 同一効果の重複適用不可: 非 stackable は (対象, パス, モード, identity)ごとに最大値1つだけ。
       const best = new Map();
       const finalApps = [];
       for (const app of phaseApps) {
-        if (app.stackable) { finalApps.push(app); continue; }
+        if (app.stackable) {
+          const kept = withinStackMax(app);
+          if (kept) finalApps.push(kept);
+          continue;
+        }
         const k = `${app.doc.id}|${app.totalPath}|${app.change.type ?? app.change.mode}|${app.identity}`;
         const prev = best.get(k);
         // 文字列上書きは大小比較しない(同一効果内の重複は先勝ち)
@@ -413,6 +446,14 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
     applyPhase(literalApps.filter(a => !isLate(a)));
     // 文字列上書き(ダメージ種別等)はリテラルと同段で適用(式は数値のみ=文字列は式評価を通さない)
     applyPhase(stringApps);
+    // 括弧内の値への切り替え。ここまでの効果を当てたあとの状態(技能のレベル・能力値など)で条件を見る。元の値との差を
+    // 足すので、先に乗った修正はそのまま残る(rules/bracket-values.mjs)。値はオン・オフか、0 以外で切り替わる式
+    for (const { change, parsed, bearer } of bracketApps) {
+      if (!evalEffectConditions(bearer.system, parsed.conditions)) continue;
+      if (parseBooleanFlagValue(change.value) ?? !!evaluateFormulaSync(change.value, buildFormulaData(actor, null, bearer))) {
+        switchBracket(bearer.system, parsed.selector);
+      }
+    }
     // フェーズ2: リテラル適用後の total を参照して式値を評価 → 優先度20以下を適用(評価不能・非数は 0)
     for (const app of formulaApps) {
       const v = evaluateFormulaSync(app.change.value, buildFormulaData(actor, null, app.bearer));

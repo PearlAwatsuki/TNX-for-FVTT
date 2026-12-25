@@ -13,16 +13,50 @@ beforeEach(() => {
 });
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
-function sheet(type, transfer, flags = {}) {
+function sheet(type, transfer, flags = {}, parent = { documentName: "Item" }) {
     const root = document.createElement("form");
     root.innerHTML = `<div class="tab" data-tab="details"><div class="form-group"><label>自動適用</label>
         <input name="transfer" type="checkbox" ${transfer ? "checked" : ""}></div></div>`;
     document.body.appendChild(root);
-    const effect = { type, transfer, statuses: [], parent: { documentName: "Item" }, getFlag: (_scope, key) => flags[key] };
+    const effect = { type, transfer, statuses: [], parent, getFlag: (_scope, key) => flags[key] };
     render({ document: effect }, root);
     const input = key => root.querySelector(`[name="flags.${SYSTEM_ID}.${key}"]`);
     return { root, parent: input("applyToParent"), target: input("applyToTarget"), self: input("applyToSelf"), transfer: root.querySelector('[name="transfer"]') };
 }
+
+describe("キーの候補", () => {
+    /** 候補の欄を開いたときに選べるキー(公開の綴り) */
+    const offered = (type, parent) => {
+        const s = sheet(type, true, {}, parent);
+        s.root.dispatchEvent(new CustomEvent("tnx:combobox-open"));
+        return new Set([...s.root.querySelectorAll("#tnx-ae-key-suggestions option")].filter(o => !o.disabled).map(o => o.value));
+    };
+    it("アウトフィット自身に書く通常AEでは、判定などのキーに加えて、そのアウトフィットの値のキーも出す", () => {
+        const keys = offered("base", { documentName: "Item", type: "weapon" });
+        for (const k of ["system.attack.value", "system.hack", "system.bracket.attack", "system.check.all", "system.category.weapon.attack"]) expect(keys.has(k), k).toBe(true);
+    });
+    it("キャラクターに直接書く通常AEでは、アウトフィットの値のキーを出さない", () => {
+        const keys = offered("base", { documentName: "Actor" });
+        expect([keys.has("system.check.all"), keys.has("system.attack.value"), keys.has("system.bracket.attack")]).toEqual([true, false, false]);
+    });
+    it("付与AEでは、アウトフィットの値のキーだけを出す", () => {
+        const keys = offered("enchantment", { documentName: "Item", type: "weapon" });
+        expect([keys.has("system.check.all"), keys.has("system.attack.value"), keys.has("system.bracket.attack")]).toEqual([false, true, true]);
+    });
+    it("括弧内の値にするキーは、項目の名前を添えて切り替えられる項目だけを出す。値はオン／オフから選ぶ", () => {
+        const s = sheet("base", true);
+        const options = [...s.root.querySelectorAll("#tnx-ae-key-suggestions option")].filter(o => o.value.startsWith("system.bracket."));
+        expect(options.map(o => `${o.value} ${o.label}`)).toContain("system.bracket.guard 受け値を括弧内の値にする");
+        expect(options.some(o => o.value === "system.bracket.hide")).toBe(false);
+        const row = document.createElement("div");
+        row.innerHTML = '<input name="system.changes.0.key" value="system.bracket.attack[self.wet==1]"><input name="system.changes.0.value" value="true"><select name="system.changes.0.type"><option value="add">加算</option><option value="override">上書き</option></select>';
+        s.root.appendChild(row);
+        row.querySelector("input").dispatchEvent(new Event("input", { bubbles: true }));
+        const value = row.querySelector('[name$=".value"]');
+        expect([value.tagName, value.value, [...value.options].map(o => o.textContent)]).toEqual(["SELECT", "true", ["オン", "オフ"]]);
+        expect(row.querySelector('[name$=".type"]').value).toBe("override");
+    });
+});
 
 describe("付与先チェックのフォーム制御", () => {
     it("手入力した小分類キーもプルダウンと上書きになり、副分類では加算を選べる", () => {

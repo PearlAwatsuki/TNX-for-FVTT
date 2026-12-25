@@ -20,6 +20,21 @@ describe("OutfitBaseTemplate.defineSchema()", () => {
     expect(schema.furigana.options.initial).toBe("");
   });
 
+  it("brackets(括弧内の値)は、項目・値・射程の行の配列", () => {
+    expect(schema.brackets).toBeInstanceOf(MockArrayField);
+    const row = schema.brackets.element.schema ?? schema.brackets.element.fields;
+    expect(Object.keys(row)).toEqual(["param", "value", "rangeMin", "rangeMax"]);
+    expect(row.value.options.initial).toBe(0);
+    expect(row.rangeMin.options.initial).toBe("none");
+  });
+
+  it("attachedOutfits(付属するアウトフィット)は、参照・名前・使うスロットの行の配列。attachedTo(付属先)は空", () => {
+    const row = schema.attachedOutfits.element.schema ?? schema.attachedOutfits.element.fields;
+    expect(Object.keys(row)).toEqual(["uuid", "name", "slots"]);
+    expect(row.slots.options.initial).toBe(0);
+    expect(schema.attachedTo.options.initial).toBe("");
+  });
+
   describe("Boolean フィールドが正しい", () => {
     it("isPrepared は BooleanField で initial が true", () => {
       expect(schema.isPrepared).toBeInstanceOf(MockBooleanField);

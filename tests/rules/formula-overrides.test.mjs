@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitFormulaOverrides } from "../../scripts/rules/formula-override-syntax.mjs";
 import { overrideBuffs, overrideLabels, overrideProblems, overrideRowsOf, overrideNotes } from "../../scripts/rules/formula-overrides.mjs";
 import { formulaReferenceKeys } from "../../scripts/rules/formula-duplicates.mjs";
-import { actorCardValueOverride, gatherDamageTagMods, gatherIgnoredCheckMods, ignoredCheckModNote } from "../../scripts/data/item/helpers.mjs";
+import { actorCardValueOverride, bracketAttackGain, effectRowConditionsMet, gatherDamageTagMods, gatherIgnoredCheckMods, ignoredCheckModNote, parseEffectTargetKey } from "../../scripts/data/item/helpers.mjs";
 import { damageRollHandling } from "../../scripts/rules/damage-handling.mjs";
 import { getEffectiveConditions } from "../../scripts/rules/conditions.mjs";
 import { ArithmeticRoll } from "../helpers/arithmetic-roll.mjs";
@@ -74,11 +74,13 @@ describe("書き方の間違いは、理由を出す", () => {
             "@override.formula.vehicle.speedFactor.value[self.prepared.cat.vehicle>=1](@vehicle.speedFactor.value + 1)",
             "@override.damage.dealtNoReductionSkill", "@override.damage.dealtNoReduction", "@override.damage.dealtControlFail",
             "@override.damage.dealtReplaceTag.stupor(dominated)", "@override.damage.dealtAddTag.erased(dominated)", "3 + @skill.s.level",
-            "@override.damage.dealtApplyAs.mental(physical)", "@override.damage.keepReductionSkill", "@override.check.meleeAsFlesh[weapon.melee==1]"])
+            "@override.damage.dealtApplyAs.mental(physical)", "@override.damage.keepReductionSkill", "@override.check.meleeAsFlesh[weapon.melee==1]",
+            "@override.bracket.attack[combined.element_*==1]"])
             expect(problems(f), f).toEqual([]);
     });
     it("無いキー・この1回の上書きに使えないキー", () => {
-        for (const f of ["@override.noReductionSkill", "@override.check.all(3)", "@override.cs.value(3)", "@override.check.unopposable", "@override.uses.free.melee"])
+        for (const f of ["@override.noReductionSkill", "@override.check.all(3)", "@override.cs.value(3)", "@override.check.unopposable", "@override.uses.free.melee",
+            "@override.bracket.guard", "@override.bracket.range", "@override.bracket.hide"])
             expect(problems(f), f).toEqual([expect.stringContaining("使えません")]);
     });
     it("値が足りない・値の間違い・要らない値", () => {
@@ -90,6 +92,7 @@ describe("書き方の間違いは、理由を出す", () => {
         expect(problems("@override.ignore.bs(1)")[0]).toContain("要りません");
         expect(problems("@override.damage.dealtApplyAs.mental(body)")[0]).toContain("系統");
         expect(problems("@override.damage.keepReductionSkill(1)")[0]).toContain("要りません");
+        expect(problems("@override.bracket.attack(8)")[0]).toContain("要りません");
     });
     it("閉じていない括弧・読めない条件", () => {
         expect(problems("@override.check.cardValue(A")[0]).toContain("括弧");
@@ -126,6 +129,7 @@ describe("上書きの内容の文", () => {
         expect(label("@override.damage.dealtApplyAs.mental(physical)")).toEqual(["与える精神ダメージは、肉体ダメージチャートを参照する"]);
         expect(label("@override.damage.keepReductionSkill")).toEqual(["使用する［ダメージ軽減技能］は無効にされない"]);
         expect(label("@override.check.meleeAsFlesh")).toEqual(["白兵武器を使用した物理攻撃とパリーを、“生身”を使用したものとしても扱う"]);
+        expect(label("@override.bracket.attack")).toEqual(["この武器の攻撃力を、括弧内の値にする"]);
         expect(label("@override.damage.dealtReplaceTag.stupor(dominated)")).toEqual(["［昏睡］を与える場合、代わりに［支配］を与える"]);
         expect(label("@override.damage.dealtAddTag.erased(dominated)")).toEqual(["［抹殺］を与える場合、同時に［支配］を与える"]);
         expect(label("@override.damage.dealtReplaceTagOption.dead(faint)")).toEqual(["［完全死亡］を与える場合、［気絶］に変更できる"]);
@@ -256,6 +260,52 @@ describe("この1回の攻撃に働く", () => {
         const actor = actorOf([skill("s", { name: "幻想の爪" })]);
         expect(overrideBuffs([{ formula: "@override.ignore.bs", source: "s", origin: { itemId: "s" } }], actor)[0].name).toBe("幻想の爪");
         expect(overrideBuffs([{ formula: "@override.ignore.bs" }], actor)[0].name).toBe("用途");
+    });
+});
+
+describe("この1回の攻撃だけ、武器の攻撃力を括弧内の値にする", () => {
+    // 元力剣「攻：S+5（8）」「〈元力〉を組み合わせて攻撃する場合、「攻」をカッコ内に変更する」
+    const sword = (id = "sword", more = {}) => ({ id, name: "元力剣", type: "weapon", effects: [], system: { identificationKey: "elemental_sword", isMeleeWeapon: true, isRangedWeapon: false,
+        attack: { value: 5, total: 5, damageType: "S" }, brackets: [{ param: "attack", value: 8 }], bracketOn: {}, ...more } });
+    const attacker = (...weapons) => actorOf([...weapons, skill("shield_bash")], { system: { weaponRefs: { attackItemId: weapons[0]?.id ?? "" } } });
+    const FORMULA = "@override.bracket.attack[combined.element_*==1]";
+    const contextOf = (actor, rows, more = {}) => ({ weaponIds: ["sword"], skillKeys: ["melee", "element_fire"], overrides: overrideBuffs(rows, actor), ...more });
+    const gain = (actor, context, id = "sword") => bracketAttackGain(actor.items.get(id), context);
+
+    it("条件に合う攻撃なら、括弧内の値との差だけ変わる", () => {
+        const actor = attacker(sword());
+        expect(gain(actor, contextOf(actor, [row(FORMULA, "sword")]))).toBe(3);
+        expect(gain(actor, contextOf(actor, [row(FORMULA, "sword")], { skillKeys: ["melee"] }))).toBe(0);
+        expect(gain(actor, contextOf(actor, []))).toBe(0);
+        expect(gain(actor, null)).toBe(0);
+        expect(bracketAttackGain(null, contextOf(actor, [row(FORMULA, "sword")]))).toBe(0);
+    });
+    it("もう括弧内の値になっている武器・括弧内の値の無い武器は変わらない", () => {
+        const on = attacker(sword("sword", { attack: { value: 5, total: 8, damageType: "S" }, bracketOn: { attack: true } }));
+        expect(gain(on, contextOf(on, [row(FORMULA, "sword")]))).toBe(0);
+        const none = attacker(sword("sword", { brackets: [] }));
+        expect(gain(none, contextOf(none, [row(FORMULA, "sword")]))).toBe(0);
+    });
+    it("上書きを書いた武器だけに働く(2本で攻撃しても、もう1本は変わらない)。同じ武器に2行あっても1回だけ", () => {
+        const actor = attacker(sword(), sword("other"));
+        const context = contextOf(actor, [row(FORMULA, "sword"), row("@override.bracket.attack", "sword")], { weaponIds: ["sword", "other"] });
+        expect([gain(actor, context), gain(actor, context, "other")]).toEqual([3, 0]);
+    });
+    it("武器の攻撃力を読む式も、変わったあとの値で計算する(〈盾打ち〉「攻撃力を「P＋使用した武器の受け値」とする」)", async () => {
+        const actor = attacker(sword("sword", { guardValue: { mode: "value", value: 1, total: 1 } }));
+        const total = async context => (await evaluateBonusRows([row("@weapon.guard.value - @weapon.attack.value", "shield_bash")], actor, null, null, null, null, { context })).total;
+        expect(await total(contextOf(actor, []))).toBe(-4);
+        expect(await total(contextOf(actor, [row(FORMULA, "sword")]))).toBe(-7);
+        expect(createEffectBonusEvaluator(actor, { context: contextOf(actor, [row(FORMULA, "sword")]) })("@weapon.attack.value", { bearer: actor.items.get("shield_bash") })).toBe(8);
+    });
+    it("使った武器の攻撃力の条件も、変わったあとの値で見る(〈重破撃〉「攻撃力が7以上の射撃武器を使用した物理攻撃」)", () => {
+        const actor = attacker(sword());
+        const met = (rows, text) => effectRowConditionsMet(parseEffectTargetKey(`system.damage.dealt.physical[${text}]`).conditions, { bearer: actor.items.get("shield_bash") }, contextOf(actor, rows));
+        expect([met([], "weapon.melee.attack.7==1"), met([row(FORMULA, "sword")], "weapon.melee.attack.7==1")]).toEqual([false, true]);
+        expect(met([row(FORMULA, "sword")], "weapon.melee.attack.9==1")).toBe(false);
+        // 上書きの条件に、その武器の攻撃力を書いても止まらない(元の値で見る)
+        expect(gain(actor, contextOf(actor, [row("@override.bracket.attack[weapon.attack.7==1]", "sword")]))).toBe(0);
+        expect(gain(actor, contextOf(actor, [row("@override.bracket.attack[weapon.attack.5==1]", "sword")]))).toBe(3);
     });
 });
 

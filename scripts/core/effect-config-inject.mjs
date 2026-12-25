@@ -12,7 +12,8 @@ import { forcedDeletion } from "./forced-deletion.mjs";
 import { getSessionState } from "../session/session-state.mjs";
 import { TNX_DURATIONS, RECOVERY_NOTES } from "../rules/time-boundary.mjs";
 import { CONDITION_KINDS, CONDITION_GROUP_LABELS, getConditionKinds } from "../rules/conditions.mjs";
-import { parseEffectTargetKey, AE_FLAG_PARAMS, isOneTimeChange, blockedSkillKeys } from "../data/item/helpers.mjs";
+import { parseEffectTargetKey, AE_FLAG_PARAMS, ITEM_SELF_SCOPES, isOneTimeChange, blockedSkillKeys } from "../data/item/helpers.mjs";
+import { BRACKET_PARAMS, isSwitchableBracket } from "../rules/bracket-values.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { enhanceComboboxes } from "../ui/combobox.mjs";
 import { OUTFIT_CATEGORIES, OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
@@ -106,8 +107,8 @@ export function registerEffectConfigInjection() {
               options: ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"].map(o => opt(o)) },
             { match: (k) => k.endsWith(".attack.damageType") || k === "system.baseAttack.damageType",
               options: ["S", "P", "I", "X"].map(o => opt(o)) },
-            // 特性フラグのオン/オフ。キーが登録フラグを指すとき値をオン/オフの選択に
-            { match: (k) => !!flagKeyParam(k), options: [opt("true", "オン"), opt("false", "オフ")] },
+            // 特性フラグのオン/オフと、括弧内の値への切り替え。値をオン/オフの選択に
+            { match: (k) => !!flagKeyParam(k) || parseEffectTargetKey(k)?.scope === "bracket", options: [opt("true", "オン"), opt("false", "オフ")] },
         ];
         const syncChangeValueInputs = () => {
             for (const keyInput of root.querySelectorAll('[name^="changes."][name$=".key"], [name^="system.changes."][name$=".key"]')) {
@@ -247,7 +248,10 @@ export function registerEffectConfigInjection() {
             ];
             // 値バフ②乗り先別(§2.2)。素のキー=乗っているアイテム自身 / item.<識別キー>=識別キー狙い(`<key>`) /
             // system.category.<分類>=分類狙い(実キーで全列挙)。属性軸(attrs)は全モード共通。
-            const selfKeys = ["name", ...attrs.map(a => `system.${a}`)];
+            // 括弧内の値への切り替えは、乗っているアウトフィット自身だけ
+            const bracketLabels = Object.fromEntries(Object.keys(BRACKET_PARAMS).filter(isSwitchableBracket)
+                .map(p => [`system.bracket.${p}`, `${BRACKET_PARAMS[p].label}を括弧内の値にする`]));
+            const selfKeys = ["name", ...attrs.map(a => `system.${a}`), ...Object.keys(bracketLabels)];
             const itemKeys = [];
             const categoryKeys = catKeys.flatMap(c => attrs.map(a => `system.category.${c}.${a}`));
             // ダメージバフ(§2.8): 与える/受ける固定キー全数＋タグ改変(元タグ全数)＋識別キー狙いは `<key>` 雛形
@@ -319,8 +323,8 @@ export function registerEffectConfigInjection() {
                 keyList.appendChild(option);
             }
             for (const option of keyList.options) {
-                const def = ENCHANTMENT_ATTRIBUTES[option.value];
-                if (def) option.label = def.label;
+                const label = ENCHANTMENT_ATTRIBUTES[option.value]?.label ?? bracketLabels[option.value];
+                if (label) option.label = label;
             }
             for (const kind of ["", "surface.", "deep.", "unconscious.", "software.", "hardware."]) {
                 const option = document.createElement("option");
@@ -415,11 +419,12 @@ export function registerEffectConfigInjection() {
         });
 
         function filterKeySuggestions() {
-            const enchantment = isEnchmnt;
+            // アイテムの値のキーは、そのアイテム自身に着地する。付与AEはそれだけ、アイテムの通常AEはほかのキーも、
+            // キャラクターに直接書いた通常AEは着地する先が無いので出さない
+            const onItem = app.document?.parent?.documentName === "Item";
             for (const option of root.querySelectorAll("#tnx-ae-key-suggestions option")) {
-                const parsed = parseEffectTargetKey(option.value);
-                const itemAttribute = ["self", "partAdd", "itemName"].includes(parsed?.scope);
-                option.disabled = enchantment ? !itemAttribute : itemAttribute;
+                const itemAttribute = ITEM_SELF_SCOPES.includes(parseEffectTargetKey(option.value)?.scope);
+                option.disabled = isEnchmnt ? !itemAttribute : itemAttribute && !onItem;
             }
         }
 

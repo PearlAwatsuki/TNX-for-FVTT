@@ -46,7 +46,7 @@ import { TnxActionHandler } from "../cards/tnx-action-handler.mjs";
 import { getCardCheckValue } from "../rules/tnx-check-engine.mjs";
 import { formatAttackLabel } from "../rules/attack-flow.mjs";
 import { gatherDamageVsSources, gatherDamageDealtSources, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, attackRecordContext,
-    targetStateFacts, gatherContextCharacterDefence, conditionTextMet, gatherDamageTagMods, checkEffectBuffs } from "../data/item/helpers.mjs";
+    targetStateFacts, gatherContextCharacterDefence, conditionTextMet, gatherDamageTagMods, checkEffectBuffs, bracketAttackGain } from "../data/item/helpers.mjs";
 import { overrideBuffs } from "../rules/formula-overrides.mjs";
 import { splitEffectsByTiming, grantItemUsageEffectsTo } from "./usage-effects.mjs";
 import { spinnerDialogActions } from "../ui/tnx-dialog.mjs";
@@ -240,7 +240,10 @@ async function evaluateDamageBonusesPerTarget(damageTargets, { f, attacker, pare
         const when = (text, row) => conditionTextMet(text, { bearer: attacker?.items?.get?.(row.origin?.itemId) ?? attacker }, context);
         const { sources } = await evaluateBonusRows(f.damageBonuses, attacker, result, null, targetActor, parentItem, { withReferences: true, when, context });
         const vsRows = targetActor ? collectDamageVsBonuses(attacker, targetActor, category, result, context) : [];
-        return selectFormulaContributions([...(self ? [self] : []), ...sources, ...dealtRows, ...vsRows]).sources;
+        // この攻撃だけ括弧内の値になる攻撃力(元力剣・アンダーテイカー)。対象によって変わるので、攻撃力ではなくここに差を足す
+        const switched = (context.weaponIds ?? []).map(id => attacker?.items?.get?.(id)).filter(Boolean)
+            .map(w => ({ name: `${w.name}（「攻」をカッコ内に変更）`, value: bracketAttackGain(w, context) })).filter(r => r.value);
+        return [...switched, ...selectFormulaContributions([...(self ? [self] : []), ...sources, ...dealtRows, ...vsRows]).sources];
     };
     if (!damageTargets.length) return { noTargetRows: await evaluateFor(null) };
     for (const t of damageTargets) {

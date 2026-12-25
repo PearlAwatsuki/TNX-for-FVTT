@@ -245,6 +245,16 @@ describe("効果を付けるときに、付ける相手の技能・アイテム�
     expect(out.flags[SYS].targetChoice).toBeUndefined();
     expect(out.flags[SYS].stackable).toBe(true);
   });
+  it("使えなくするアイテムの設定にも、付ける相手から選んだものを書ける(サイバーシール「取りつけることで、それを使用不能にする」)", () => {
+    const flags = { choiceTemplate: [], choiceFlags: { blockedItems: "{choice.t}" }, targetChoice: { label: "アウトフィット", kind: "item" } };
+    const [update] = choiceEffectUpdates({ flags: { [SYS]: { choices: [] } }, effects: [{ id: "e1", flags: { [SYS]: flags } }] });
+    // 使ったときには、まだ選んでいないのでそのまま残す
+    expect(update.flags.blockedItems).toBe("{choice.t}");
+    const out = applyTargetChoice({ changes: [], flags: { [SYS]: { ...flags, ...update.flags } } }, ["i7"]);
+    expect(out.flags[SYS].blockedItems).toBe("i7");
+    // 用途を通さずに付けても、選んだものが入る
+    expect(applyTargetChoice({ changes: [], flags: { [SYS]: flags } }, ["i7"]).flags[SYS].blockedItems).toBe("i7");
+  });
   it("自分の選択項目と、付ける相手から選ぶ欄を、同じ行に書ける(〈グリーンランプ〉「対象が所持しているアウトフィットひとつと一般技能ひとつを指定する」)", () => {
     const choiceTemplate = [{ key: "system.check.{choice.a}[weapon.id.{choice.t}==1]", type: "add", value: "2" }];
     const item = { flags: { [SYS]: { choices: [{ key: "a", kind: "skill", value: ["melee"] }] } }, effects: [

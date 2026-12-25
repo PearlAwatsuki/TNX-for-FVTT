@@ -15,6 +15,7 @@
  */
 
 import { planOutfitFlagToggle } from "../data/item/helpers.mjs";
+import { attachedHostOf } from "../rules/attached-outfits.mjs";
 
 /**
  * 携帯中/準備済みの切り替えを不変条件つきで適用する。
@@ -28,6 +29,7 @@ import { planOutfitFlagToggle } from "../data/item/helpers.mjs";
 export async function applyOutfitFlagToggle(item, flag, actor) {
     const plan = planOutfitFlagToggle(item, flag, {
         host:     item.system.isOption ? (actor?.items.get(item.system.parentItemId) ?? null) : null,
+        attachedHost: attachedHostOf(item, actor?.items),
         siblings: actor?.items ?? [],
     });
     if (!plan) return false;                       // 対象外のフラグ

@@ -283,13 +283,14 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
         // isCheckAcquired（購入判定による入手）は経験点不要
         // isPre-play（プレアクト購入）も経験点不要(正本 Outfits.md「true だと所持した際の
         // 経験点消費がなくなる」)
-        // 消費アイテムは preserveExp.value × 常備化個数(quantity.max)
+        // 点数は表示と同じ実効値(中古品「常備化に必要な経験点に-1する（最低1）」・真銘装備の括弧内の値)。
+        // 消費アイテムは、その点数 × 常備化個数(quantity.max)
         if (OUTFIT_ITEM_TYPES.has(item.type)) {
             if (system.isCheckAcquired) return 0;
             if (system["isPre-play"] === true) return 0;
             if (system.isDerivedData) return 0; // 派生データは派生元が経験点を負担するため二重計上しない
             if (system.preserveExp?.mode !== "value") return 0;
-            const base = Number(system.preserveExp.value) || 0;
+            const base = Number(system.preserveExp.total ?? system.preserveExp.value) || 0;
             return readFlag(system, "isConsumption") ? base * (Number(system.quantity?.max) || 0) : base;
         }
 

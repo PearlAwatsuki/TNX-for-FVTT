@@ -31,7 +31,7 @@ function ignoreLabel(p) {
     return `${p.reactionOnly ? "リアクションの判定では、" : ""}${what}の影響を受けない`;
 }
 
-/** 上書きに使えるキー(parseEffectTargetKey の scope)。value=( ) に書くもの。label=内容の文 */
+/** 上書きに使えるキー(parseEffectTargetKey の scope)。value=( ) に書くもの。label=内容の文。usable=使えるキーの絞り込み */
 const KINDS = Object.freeze({
     ignore:                 { state: p => (p.mode === "kind" ? p.kind : null), label: ignoreLabel },
     ignoreCheckMods:        { label: p => `${IGNORED_MOD_LABELS[p.selector]}を受けない` },
@@ -44,6 +44,8 @@ const KINDS = Object.freeze({
     damageApplyAs:          { value: "category", label: (p, v) => `与える${CATEGORY_LABELS[p.category]}ダメージは、${CATEGORY_LABELS[v]}ダメージチャートを参照する` },
     damageKeepReductionSkill: { label: () => "使用する［ダメージ軽減技能］は無効にされない" },
     meleeAsFlesh:           { label: () => "白兵武器を使用した物理攻撃とパリーを、“生身”を使用したものとしても扱う" },
+    // 武器の「ダメージ修正」に書く。攻撃1回だけの切り替えは攻撃力だけ(ほかの項目は、効果のキー system.bracket.<項目>)
+    bracket:                { usable: p => p.selector === "attack", label: () => "この武器の攻撃力を、括弧内の値にする" },
     damageTag:              { value: "state", state: p => p.tag, label: (p, v) => `${stateLabel(p.tag)}を与える場合、${p.mode === "option" ? `${stateLabel(v)}に変更できる`
         : `${p.mode === "add" ? "同時に" : "代わりに"}${stateLabel(v)}を与える`}` },
 });
@@ -66,7 +68,7 @@ function readOverride(override) {
     if (override.broken) return { problem: `「${override.text}」の書き方を読めません（括弧が閉じているか確かめてください）。` };
     const parsed = parseEffectTargetKey(`system.${override.key}`);
     const kind = KINDS[parsed?.scope];
-    if (!kind) return { problem: `${name}は、修正の式の上書きには使えません。` };
+    if (!kind || kind.usable?.(parsed) === false) return { problem: `${name}は、修正の式の上書きには使えません。` };
     if (!conditionTextReadable(override.conditions)) return { problem: `「${override.text}」の条件を読めません。` };
     const state = kind.state?.(parsed);
     if (state && !CONDITION_KINDS[state]) return { problem: `${name}の「${state}」という状態はありません。` };

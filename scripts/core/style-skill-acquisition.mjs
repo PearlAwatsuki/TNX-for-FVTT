@@ -12,6 +12,8 @@
  * プレフィックス照合・重複判定は Foundry 非依存の純粋関数（テスト対象）。フック側のみ Foundry に依存。
  */
 
+import { attachedCopySystem } from "../rules/attached-outfits.mjs";
+
 /**
  * 識別キーのプレフィックス（区切り「_」まで＝最初の `_` の前）。区切りが無ければキー全体。
  * 重複防止の同種照合に使う（ユーザーは変種キーを `base_variant` 形式で設計する規約）。
@@ -192,6 +194,27 @@ export async function autoImportDerivedData(actor, outfitItem) {
     delete data._id;
     data.system = data.system ?? {};
     data.system.isDerivedData = true; // 派生データ＝常備化経験点なし
+    toCreate.push(data);
+  }
+  if (toCreate.length) await actor.createEmbeddedDocuments("Item", toCreate);
+}
+
+/**
+ * 「付属するアウトフィット」のあるアウトフィットを手に入れたとき、登録したものの写しをいっしょに取り込む
+ * (カフェバーのバーカウンター・阿修羅のアームユニット4つ)。オプションは付属先に準備した状態で置き、経験点はかからない。
+ * 付属するものに付属するものは取り込まない。
+ * @param {Actor} actor
+ * @param {Item} outfitItem 手に入れたアウトフィット(付属先)
+ */
+export async function autoImportAttachedOutfits(actor, outfitItem) {
+  if (!actor || outfitItem?.system?.attachedTo) return;
+  const toCreate = [];
+  for (const row of (outfitItem?.system?.attachedOutfits ?? [])) {
+    const src = row?.uuid ? await fromUuid(row.uuid) : null;
+    if (!src) continue;
+    const data = src.toObject();
+    delete data._id;
+    data.system = attachedCopySystem(data.system ?? {}, outfitItem, Number(row.slots) || 0);
     toCreate.push(data);
   }
   if (toCreate.length) await actor.createEmbeddedDocuments("Item", toCreate);

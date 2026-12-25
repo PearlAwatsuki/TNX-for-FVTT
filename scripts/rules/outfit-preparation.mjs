@@ -5,6 +5,7 @@
 import { OUTFIT_TYPES, hasClassification } from "../data/item/outfit-categories.mjs";
 import { computePartOccupancy, OUTFIT_NAME_SLOT_KIND, partIsOptional } from "../data/item/part-helpers.mjs";
 import { canHostOption, optionHostSpec, hostMatchesOption, optionMovesHost } from "./option-hosts.mjs";
+import { attachedHostOf } from "./attached-outfits.mjs";
 
 const HOST_NOT_PREPARED = "準備先を準備していないため";
 
@@ -21,6 +22,7 @@ export function planInvalidOutfitPreparation(actor) {
         const sys = item.system;
         if ((item._source?.system?.isPrepared ?? sys.isPrepared) !== true) continue;
         if (hasClassification(sys, "background")) continue; // 常時準備・携帯の既存規約。
+        if (attachedHostOf(item, items)) continue; // 付属するものの準備は、付属先に合わせて決まる
         if (sys.isPrepared === false) { invalid.set(item.id, "部位が変わり、準備できなくなったため"); continue; }
         if (sys.isOption) {
             if (!sys.parentItemId) { invalid.set(item.id, "準備先を選んでいないため"); continue; }

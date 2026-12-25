@@ -71,6 +71,14 @@ describe("キーの条件の候補", () => {
     expect(v.some(x => x.includes("weapon."))).toBe(false);
   });
 
+  it("そのアイテムに準備したものの数の条件を、分類から選べる。合わないものを数える not の書き方も出す(ヴァイパー)", () => {
+    const at = text => conditionSuggestions(text).map(s => s.value);
+    expect(at("system.bracket.controlMod[")).toContain("system.bracket.controlMod[child.cat.");
+    expect(at("system.bracket.controlMod[child.cat.")).toEqual(expect.arrayContaining(["system.bracket.controlMod[child.cat.mounted>=1]", "system.bracket.controlMod[child.cat.mounted==0]"]));
+    expect(at("system.bracket.controlMod[child.cat.mounted>=1;")).toContain("system.bracket.controlMod[child.cat.mounted>=1;child.cat.mounted.not.hack.17==0]");
+    expect(at("system.check.all[").some(v => v.includes("child.cat"))).toBe(false);
+    for (const v of at("system.bracket.controlMod[child.cat.mounted>=1;").filter(v => v.endsWith("]"))) expect(parseEffectTargetKey(v), v).toBeTruthy();
+  });
   it("状態の効果を無視するキーには、アイテム自身の値の条件と、この判定についての条件の両方を出す", () => {
     const v = values("system.ignore.bs[");
     expect(v).toContain("system.ignore.bs[level>=1]");

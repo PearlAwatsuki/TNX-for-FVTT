@@ -185,6 +185,8 @@ const ITEM_TARGET_CONDITIONS = [
   { path: "capKnown", yes: "値を変える技能の上限が数で分かる(「-」「解説参照」でない)", no: "値を変える技能の上限が数で分からない" },
   { path: "capSL", yes: "値を変える技能の上限が「SL」", no: "値を変える技能の上限が「SL」でない" },
   { path: "company.千早|CHIHAYA", ops: [["==1", "値を変えるアイテムの企業名が「千早」か「CHIHAYA」(企業名は書き換えて使う。| で区切るとどれか)"]] },
+  // not は、その後ろの絞り込みに合わないもの(ヴァイパー「準備した搭載兵器の「電制」がすべて17以上」)
+  { path: "child.cat.mounted.not.hack.17", ops: [["==0", "値を変えるアイテムに準備した搭載兵器の電制が、すべて17以上(not はその後ろに合わないものを数える。絞り込みと数は書き換えて使う)"]] },
 ];
 
 /** 乗せる先が、この効果を持つアイテム自身か。分類・識別キーで乗せるキーのときだけ出す(ルックアウト「このアウトフィット以外」) */
@@ -214,6 +216,10 @@ const KEYED_CONDITIONS = [
   { head: "key", list: "outfits", on: "item",
     entry: "値を変えるアイテムの識別キー(識別キーを続けて入れる)",
     yes: (name) => `値を変えるアイテムが${name}`, no: (name) => `値を変えるアイテムが${name}でない` },
+  { head: "child.cat", list: "categories", on: "item", ops: true,
+    entry: "値を変えるアイテムに準備しているもののうち、その分類のものの数(分類キーを続けて入れる)",
+    yes: (name) => `値を変えるアイテムに準備している「${name}」の数(数は書き換えて使う)`,
+    no: (name) => `値を変えるアイテムに「${name}」を準備していない` },
   { head: "combined", list: "skills", on: ATTACKING.concat("taken", "ignore"),
     entry: "組み合わせた技能(識別キーを続けて入れる)",
     yes: (name) => `この判定・攻撃に${name}を組み合わせた`, no: (name) => `この判定・攻撃に${name}を組み合わせていない` },

@@ -10,7 +10,7 @@
 import { getMajorCategoryLabel, getMinorCategoryLabel } from "../data/item/outfit-categories.mjs";
 import { getPartSlotPreset } from "../app/part-slot-preset-app.mjs";
 import { joinPartDesignations, resolvePartRowsForDisplay, resolvePartAdditions } from "../data/item/part-helpers.mjs";
-import { hideLabel, formatWeaponRangeLabel } from "../ui/outfit-view.mjs";
+import { outfitHideLabel, formatWeaponRangeLabel } from "../ui/outfit-view.mjs";
 
 /**
  * コンバイン元の比較対象パラメータ定義。
@@ -129,7 +129,7 @@ export async function prepareCombinePreview(sheet, system) {
     const s2 = await resolve(system.combine.source2);
 
     const hackOf = (it) => (it?.system?.hack?.mode === "value" ? num(it.system.hack.value) : null);
-    const hideOf = (sys) => hideLabel(sys?.hide, sys?.isDisguisedHide);
+    const hideOf = outfitHideLabel;
     const penaltyOf = (sys) => sys?.appearancePenalty?.mode === "value"
         ? String(num(sys.appearancePenalty.value)) : "-";
 
@@ -141,7 +141,7 @@ export async function prepareCombinePreview(sheet, system) {
 
     if (s1 && s2) {
         // 常備化経験点: コンバイナー本体 + 元1 + 元2 の合計
-        const expNum = (s) => s?.preserveExp?.mode === "value" ? num(s.preserveExp.value) : 0;
+        const expNum = (s) => s?.preserveExp?.mode === "value" ? num(s.preserveExp.total ?? s.preserveExp.value) : 0;
         const preserveExpTotal = expNum(system)
             + expNum(s1.system)
             + expNum(s2.system);

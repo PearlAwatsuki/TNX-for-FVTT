@@ -25,6 +25,9 @@ import { buildOutfitSummaryRows } from "../ui/outfit-view.mjs";
 import { MODIFICATION_PARAMS } from "../data/item/modification-params.mjs";
 import { hiddenOutfitFields } from "../rules/outfit-hidden-fields.mjs";
 import { overrideFieldNotes } from "../rules/formula-overrides.mjs";
+import { BLANK_BRACKET, bracketEditorRows } from "../rules/bracket-values.mjs";
+import { optionConsumption } from "../actor/outfit-tab.mjs";
+import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
 import { prepareCombinePreview, deactivateCombine, setupCombineSourceMenu, combineParamRowKeys }
     from "./outfit-combine.mjs";
 
@@ -64,6 +67,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             viewCombineSource:   TokyoNovaOutfitSheet._onViewCombineSource,
             deactivateCombine:   TokyoNovaOutfitSheet._onDeactivateCombine,
             viewDerivedRef:      TokyoNovaOutfitSheet._onViewDerivedRef,
+            stepListNumber:      TokyoNovaOutfitSheet._onStepListNumber,
             clearExtraActorRef:  TokyoNovaOutfitSheet._onClearExtraActorRef,
         },
     };
@@ -285,6 +289,9 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         // 特性: 式神装備のタイプ選択肢・派生元アウトフィットの派生データ参照(名前ライブ解決)
         context.shikiTypeChoices = { "": "-", ...SHIKI_TYPES };
         context.derivedDataRefs = await this.constructor._resolveDerivedRefs(system.derivedDataRefs);
+        // 括弧内の値(「攻：S+2（6）」)と、付属するアウトフィット(カフェバーのバーカウンター)
+        context.bracketRows = bracketEditorRows(system);
+        context.attachedOutfits = await this.constructor._resolveDerivedRefs(system.attachedOutfits);
 
         // 専用: スタイル/オーガニゼーション辞典を2つのオプショングループにまとめた複数行プルダウン。
         // 名前は辞典から都度解決(保持名キャッシュなし)。自動化はしない(指定のみ)。
@@ -763,6 +770,27 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             });
         }
 
+        // 括弧内の値・付属するアウトフィット: 行の変更・追加・削除
+        for (const el of this.element.querySelectorAll("[data-list-field]")) {
+            el.addEventListener("change", (event) => {
+                event.stopPropagation();
+                const { list, listField, index } = event.currentTarget.dataset;
+                const value = event.currentTarget.value;
+                this._setListField(list, Number(index), listField, event.currentTarget.type === "number" ? Number(value) || 0 : value);
+            });
+        }
+        this.element.querySelector("[data-bracket-add]")?.addEventListener("click", (event) => {
+            event.preventDefault();
+            this._updateList("brackets", (rows) => rows.push({ ...BLANK_BRACKET }));
+        });
+        for (const btn of this.element.querySelectorAll("[data-list-del]")) {
+            btn.addEventListener("click", (event) => {
+                event.preventDefault();
+                const { list, index } = event.currentTarget.dataset;
+                this._updateList(list, (rows) => rows.splice(Number(index), 1));
+            });
+        }
+
         // 副分類: チェックボックス展開・行の変更・追加・削除(配列フィールド=全体更新)。
         // チェック ON=空行を1つ作って展開・OFF=全消去(チェック状態は副分類の有無から導出=状態レス)
         this.element.querySelector("[data-additional-category-toggle]")?.addEventListener("change", (event) => {
@@ -886,23 +914,51 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
             cur.push({ uuid: dropped.uuid, name: dropped.name });
             await this._update({ "system.derivedDataRefs": cur });
         }
+
+        // 付属するアウトフィット: 同じものをいくつでも登録できる(阿修羅のアームユニット4つ)
+        if (area === "attached-outfits") {
+            if (!OUTFIT_ITEM_TYPES.has(dropped.type) || dropped.uuid === this.item.uuid) {
+                ui.notifications.warn(dropped.uuid === this.item.uuid ? "自分自身は、付属するアウトフィットにできません。" : "アウトフィットをドロップしてください。");
+                return;
+            }
+            const uses = dropped.system.isOption === true && dropped.system.minorCategory !== "housingAccessory";
+            await this._updateList("attachedOutfits", (rows) => rows.push({ uuid: dropped.uuid, name: dropped.name, slots: uses ? optionConsumption(dropped.system) : 0 }));
+        }
+    }
+
+    // ─── 行の並び(括弧内の値・付属するアウトフィット) ─────────────────────
+    /** 配列の欄の全体更新(1行だけを保存することはできない)。 */
+    _updateList(list, mutator) {
+        const rows = foundry.utils.deepClone(this.item._source.system[list] ?? []);
+        mutator(rows);
+        return this._update({ [`system.${list}`]: rows });
+    }
+    _setListField(list, index, field, value) {
+        return this._updateList(list, (rows) => { rows[index] = { ...(list === "brackets" ? BLANK_BRACKET : {}), ...rows[index], [field]: value }; });
+    }
+    /** 行の数字の － ＋ */
+    static async _onStepListNumber(_event, target) {
+        const { list, listNumber, index, step, min } = target.dataset;
+        const now = Number(this.item._source.system[list]?.[Number(index)]?.[listNumber]) || 0;
+        await this._setListField(list, Number(index), listNumber, Math.max(min === undefined ? -Infinity : Number(min), now + Number(step)));
     }
 
     // ─── 派生データ参照 ───────────────────────────────────────────────
-    /** derivedDataRefs を表示用に解決(名前ライブ解決・削除済みフォールバック)。 */
+    /** 派生データ・付属するアウトフィットの行を表示用に解決(名前ライブ解決・削除済みフォールバック)。 */
     static async _resolveDerivedRefs(refs) {
         const out = [];
         for (const r of (Array.isArray(refs) ? refs : [])) {
             const doc = r?.uuid ? await fromUuid(r.uuid).catch(() => null) : null;
-            out.push({ uuid: r?.uuid ?? "", name: doc?.name ?? r?.name ?? "(不明)", img: doc?.img ?? null, missing: !doc });
+            out.push({ ...r, uuid: r?.uuid ?? "", name: doc?.name ?? r?.name ?? "(不明)", img: doc?.img ?? null, missing: !doc });
         }
         return out;
     }
-    /** data-index から派生データ参照を解決する。 */
+    /** data-index から派生データ参照を解決する(data-list が無ければ派生データ。付属するアウトフィットは attachedOutfits)。 */
     _derivedRefAt(el) {
         const index = Number(el?.dataset.index);
-        const list = this.item.system.derivedDataRefs ?? [];
-        return { index, list, ref: (index >= 0 && index < list.length) ? list[index] : null };
+        const field = el?.dataset.list ?? "derivedDataRefs";
+        const list = this.item.system[field] ?? [];
+        return { index, field, list, ref: (index >= 0 && index < list.length) ? list[index] : null };
     }
     async _openDerivedRef(el, { edit = false } = {}) {
         const { ref } = this._derivedRefAt(el);
@@ -910,11 +966,8 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
         if (doc) doc.sheet.render(true, edit ? {} : { editable: false });
     }
     async _removeDerivedRef(el) {
-        const { index, list } = this._derivedRefAt(el);
-        if (index < 0 || index >= list.length) return;
-        const cur = [...list];
-        cur.splice(index, 1);
-        await this._update({ "system.derivedDataRefs": cur });
+        const { index, field, ref } = this._derivedRefAt(el);
+        if (ref) await this._updateList(field, (rows) => rows.splice(index, 1));
     }
     static async _onViewDerivedRef(_event, target) { await this._openDerivedRef(target); }
     /** 派生データ参照ボタンの右クリックメニュー(閲覧/編集/削除)。 */

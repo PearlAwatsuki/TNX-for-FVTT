@@ -158,6 +158,10 @@ export function substituteChoiceChanges(template, values) {
     return out;
 }
 
+/** 効果のフラグのひな形(flags.choiceFlags)に、選んだ値を入れる。いくつも選べば「,」でつなぐ */
+const fillChoiceFlags = (template, values) => Object.fromEntries(Object.entries(template).map(([k, t]) => [k,
+    substituteChoiceChanges([{ key: String(t ?? "") }], values).map(r => r.key).filter(Boolean).join(",")]));
+
 /**
  * ひな形を持つ効果の、選んだ値を入れた行。
  * @param {?object} item
@@ -175,8 +179,7 @@ export function choiceEffectUpdates(item, values = choiceValues(item)) {
         // 効果のフラグのひな形(禁固術式＝blockedSkills "{choice.a}")。いくつも選べば「,」でつなぐ。選んでいなければ空
         const flagTpl = e?.flags?.[SYSTEM_ID]?.choiceFlags;
         if (flagTpl && typeof flagTpl === "object") {
-            update.flags = Object.fromEntries(Object.entries(flagTpl).map(([k, t]) => [k,
-                substituteChoiceChanges([{ key: String(t ?? "") }], values).map(r => r.key).filter(Boolean).join(",")]));
+            update.flags = fillChoiceFlags(flagTpl, own);
         }
         // 効果の状態のひな形(麻酔針＝選んだバッドステータスを与える)。選んでいなければ状態なし
         const statusTpl = e?.flags?.[SYSTEM_ID]?.choiceStatuses;
@@ -203,7 +206,8 @@ export function targetChoiceDef(data) {
 }
 
 /**
- * 付けるコピーの行の {choice.t} を、付ける相手から選んだもので置き換える。選ぶ欄の設定はコピーに残さない。
+ * 付けるコピーの行と、効果のフラグ(サイバーシール＝使えなくするアイテム)の {choice.t} を、付ける相手から選んだもので
+ * 置き換える。選ぶ欄の設定はコピーに残さない。
  * @param {object} data 効果のデータ(書き換えない)
  * @param {string[]} picked 選んだもの
  * @returns {object}
@@ -213,7 +217,12 @@ export function applyTargetChoice(data, picked) {
     const values = { t: asList(picked) };
     if (Array.isArray(out.system?.changes)) out.system.changes = substituteChoiceChanges(out.system.changes, values);
     else if (Array.isArray(out.changes)) out.changes = substituteChoiceChanges(out.changes, values);
-    if (out.flags?.[SYSTEM_ID]) delete out.flags[SYSTEM_ID].targetChoice;
+    const own = out.flags?.[SYSTEM_ID];
+    if (own) {
+        const template = Object.fromEntries(Object.entries(own.choiceFlags ?? {}).filter(([, t]) => String(t).includes("{choice.t}")));
+        Object.assign(own, fillChoiceFlags(template, values));
+        delete own.targetChoice;
+    }
     return out;
 }
 

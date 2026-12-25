@@ -517,3 +517,37 @@ describe("［故障］［破壊］の行", () => {
     expect(malfunctionAfter(true, effectMock({ changes: rows("system.isMalfunction", "false"), disabled: true }))).toEqual([true, false]);
   });
 });
+
+describe("重ねたときの上限・重複しない群（値を変える効果）", () => {
+  const SYS = "tokyo-nova-axleration";
+  const stack = (id, value, flags, key = "system.attack.value") => effectMock({ id, changes: [{ key, value: String(value), type: "add" }],
+    flags: { [SYS]: { effectId: "upgrade", stackable: true, ...flags } } });
+  const applied = (effects) => effects.flatMap(e => e.apply.mock.calls.map(c => Number(c[1].value)));
+
+  it("重複可の効果を重ねても、合計は上限までしか足さない（〈アップグレード〉「最大［レベル×3］」）", () => {
+    const effects = ["a", "b", "c"].map(id => stack(id, 2, { stackMax: "5" }));
+    runBuffs([weaponMock(effects)]);
+    expect(applied(effects)).toEqual([2, 2, 1]);
+  });
+  it("マイナスの修正も大きさで止める。別の効果・別の値は別に数える（スプレッダー）", () => {
+    const minus = ["a", "b"].map(id => stack(id, -2, { stackMax: "3" }));
+    const other = stack("c", 2, { effectId: "other", stackMax: "3" });
+    const guard = stack("d", 2, { stackMax: "3" }, "system.hack.value");
+    const weapon = weaponMock([...minus, other, guard]);
+    weapon.system.hack = { mode: "value", value: 10, total: 10 };
+    runBuffs([weapon]);
+    expect(applied(minus)).toEqual([-2, -1]);
+    expect(applied([other])).toEqual([2]);
+    expect(applied([guard])).toEqual([2]);
+  });
+  it("上限が無ければ、重ねただけ足す", () => {
+    const effects = ["a", "b", "c"].map(id => stack(id, 2, {}));
+    runBuffs([weaponMock(effects)]);
+    expect(applied(effects)).toEqual([2, 2, 2]);
+  });
+  it("重複しない群は、別の効果でもひとつの効果として扱い、最も大きい1つだけを足す", () => {
+    const effects = [["a", 1], ["b", 3]].map(([id, v]) => stack(id, v, { effectId: id, stackable: false, stackGroup: "holder" }));
+    runBuffs([weaponMock(effects)]);
+    expect(applied(effects)).toEqual([3]);
+  });
+});

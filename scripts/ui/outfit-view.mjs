@@ -13,7 +13,9 @@
 
 import { WEAPON_RANGES } from "../data/item/weapon.mjs";
 import { SHIKI_TYPES } from "../data/item/common/outfit-base.mjs";
-import { readFlag, shikiTypesOf } from "../data/item/helpers.mjs";
+import { readFlag, shikiTypesOf, effectiveWeaponRange } from "../data/item/helpers.mjs";
+import { bracketSuffix } from "../rules/bracket-values.mjs";
+import { attachedSlotsUsed } from "../rules/attached-outfits.mjs";
 import { formatPartDesignation, resolvePartRowsForDisplay, resolvePartAdditions } from "../data/item/part-helpers.mjs";
 
 /**
@@ -35,11 +37,6 @@ export function formatWeaponRangeLabel(range) {
 }
 
 /**
- * 攻撃力の表記(「攻：I+4」相当)。ダメージ種別＋符号付き値。
- * @param {{damageType: string, damageTypeTotal?: string, value: number, total?: number}} attack
- * @returns {string}
- */
-/**
  * 隠匿値の表示文字列。
  *
  * 「制御値」: 隠匿値はキャラクターの制御値**そのもの**になる。ただし
@@ -60,6 +57,14 @@ export function hideLabel(hide, isDisguised = false) {
     return "-";
 }
 
+/** アウトフィットの隠匿値の表示文字列。偽装しているときの値(括弧内の値)があれば「12（16）」と添える */
+export const outfitHideLabel = (system) => hideLabel(system?.hide, system?.isDisguisedHide) + bracketSuffix(system, "hide");
+
+/**
+ * 攻撃力の表記(「攻：I+4」相当)。ダメージ種別＋符号付き値。
+ * @param {{damageType: string, damageTypeTotal?: string, value: number, total?: number}} attack
+ * @returns {string}
+ */
 export function attackLabel(attack) {
     const type = attack?.damageTypeTotal || attack?.damageType || "";
     if (type === "reference") return "解説参照";
@@ -100,9 +105,11 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
         return isOption ? numSigned(v) : num(v);
     };
     const fmtNum = (v) => isOption ? numSigned(v) : num(v);
+    // 括弧内の値(「攻：S+2（6）」)。切り替わっているあいだは空=切り替わった値だけを出す
+    const bracket = (param, number = fmtNum) => bracketSuffix(system, param, { number, range: formatWeaponRangeLabel });
 
     // 常備化経験点ラベル(除外対象: 符号なし)
-    const expLabel = mv(system.preserveExp);
+    const expLabel = mv(system.preserveExp) + bracket("preserveExp", num);
 
     // 購：購入値／常備化経験点(解説参照時は常備化経験点を表記しない)
     let buy;
@@ -111,8 +118,8 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
     else buy = `-／${expLabel}`;
 
     // 隠匿値／危険値(住宅オプション・住宅アクセサリは危険値なし=隠匿値のみ)
-    const hideVal = hideLabel(system.hide, system.isDisguisedHide);
-    const penaltyVal = mvOpt(system.appearancePenalty);
+    const hideVal = outfitHideLabel(system);
+    const penaltyVal = mvOpt(system.appearancePenalty) + bracket("appearancePenalty");
     const noPenaltyCategory = system.minorCategory === "housingOption" || system.minorCategory === "housingAccessory";
     const hideFull = noPenaltyCategory ? `${hideVal}` : `${hideVal}／${penaltyVal}`;
 
@@ -129,11 +136,15 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
         return `${fmtNum(d.S_total ?? d.S_defence)}／${fmtNum(d.P_total ?? d.P_defence)}／${fmtNum(d.I_total ?? d.I_defence)}`;
     };
     const slots = Array.isArray(system.slots) ? system.slots : [];
+    // 「ス：2（1）」: 付属するアウトフィット(カフェバーのバーカウンター)が使った残り
+    const usedByAttached = attachedSlotsUsed(system);
+    const freeSlots = (count) => (usedByAttached ? `（${fmtNum(count - usedByAttached)}）` : "");
     const countOf = (kind) => {
         const slot = slots.find((s) => s.kind === kind);
         if (slot?.count?.mode === "reference") return "解説参照";
         if (!slot?.count || slot.count.mode !== "value") return "-";
-        return fmtNum(slot.count.total ?? slot.count.value);
+        const count = slot.count.total ?? slot.count.value;
+        return fmtNum(count) + (kind === "normal" ? freeSlots(count) : "");
     };
 
     // 型ごとに概要の項目と順序が異なる
@@ -151,23 +162,23 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
     switch (type) {
         case "weapon":
             push("購", buy); push("隠", hideFull);
-            push("攻", attackLabel(system.attack));
-            push("受", mvOpt(system.guardValue));
-            push("射", formatWeaponRangeLabel(system.range));
+            push("攻", attackLabel(system.attack) + bracket("attack", num));
+            push("受", mvOpt(system.guardValue) + bracket("guard"));
+            push("射", formatWeaponRangeLabel(effectiveWeaponRange(system)) + bracket("range"));
             push("ス", countOf("normal"));
             push("電制", hack); push("部位", part);
             break;
         case "armor":
             push("購", buy); push("隠", hideFull);
             push("防(S／P／I)", defence(), "full");
-            push("制", mvOpt(system.controlMod));
+            push("制", mvOpt(system.controlMod) + bracket("controlMod"));
             push("電制", hack); push("部位", part, "full");
             break;
         case "cyborg":
             push("購", buy); push("隠", hideFull);
             push("防(S／P／I)", defence(), "full");
-            push("攻", attackLabel(system.attack));
-            push("受", mvOpt(system.guardValue));
+            push("攻", attackLabel(system.attack) + bracket("attack", num));
+            push("受", mvOpt(system.guardValue) + bracket("guard"));
             push("電制", hack); push("部位", part);
             break;
         case "ianus":
@@ -177,7 +188,7 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
             push("表", countOf("surface"));
             push("深", countOf("deep"));
             push("無", countOf("unconscious"));
-            push("制", mvOpt(system.controlMod));
+            push("制", mvOpt(system.controlMod) + bracket("controlMod"));
             push("部位", part);
             break;
         case "tron":
@@ -187,22 +198,23 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
             break;
         case "tap": {
             push("購", buy); push("隠", hideFull);
-            push("サ", mvOpt(system.cycle), "full");
+            push("サ", mvOpt(system.cycle) + bracket("cycle"), "full");
             push("ソ", countOf("software"), "third");
             push("ハ", countOf("hardware"), "third");
             // ゴースト時読み飛ばしフラグONのCS修正は原作の括弧書き「CS：（-20）」を再現
             const csLabel = mvOpt(system.combatSpeedMod);
-            push("CS", (system.combatSpeedModGhostIgnore && csLabel !== "-") ? `（${csLabel}）` : csLabel, "third");
+            push("CS", ((system.combatSpeedModGhostIgnore && csLabel !== "-") ? `（${csLabel}）` : csLabel)
+                + bracket("combatSpeedMod", numSigned), "third");
             push("電制", hack); push("部位", part);
             break;
         }
         case "vehicle":
             push("購", buy); push("隠", hideFull);
-            push("攻", attackLabel(system.attack));
-            push("SF", mvOpt(system.speedFactor));
+            push("攻", attackLabel(system.attack) + bracket("attack", num));
+            push("SF", mvOpt(system.speedFactor) + bracket("speedFactor"));
             push("防(S／P／I)", defence(), "full");
-            push("制", mvOpt(system.controlMod));
-            push("乗員", mvOpt(system.passenger));
+            push("制", mvOpt(system.controlMod) + bracket("controlMod"));
+            push("乗員", mvOpt(system.passenger) + bracket("passenger"));
             push("ス", countOf("normal"));
             push("電制", hack); push("部位", part, "full");
             break;
@@ -214,8 +226,7 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
             if (system.buy.mode === "reference") buyR = "解説参照";
             else if (system.buy.mode === "value") buyR = `${(system.buy.total ?? system.buy.value ?? 0) + am("buyRatingMod")}／${preserveR}`;
             else buyR = `-／${preserveR}`;
-            const hideR = hideLabel(system.hide, system.isDisguisedHide);
-            push("購", buyR); push("隠", hideR);
+            push("購", buyR); push("隠", hideVal);
             push("登場", fmtNum((system.appearanceTargetTotal ?? system.appearanceTarget ?? 0) + am("appearanceTargetMod")), "full");
             const security = key => system[`${key}Mode`] === "none" ? "-"
                 : system[`${key}Mode`] === "reference" ? "解説参照"
@@ -223,7 +234,8 @@ export function buildOutfitSummaryRows(system, type, { areaMods = null, resolveH
             push("セ(電／ア)", `${security("cyberSecurity")}／${security("analogSecurity")}`, "full");
             const slotBase = slots.find((s) => s.kind === "normal");
             const slotCount = slotBase?.count?.mode === "value" ? (slotBase.count.total ?? slotBase.count.value ?? 0) : 0;
-            push("ス", slotBase?.count?.mode === "reference" ? "解説参照" : fmtNum(slotCount + am("slotMod")));
+            push("ス", slotBase?.count?.mode === "reference" ? "解説参照"
+                : fmtNum(slotCount + am("slotMod")) + freeSlots(slotCount + am("slotMod")));
             push("部位", part);
             break;
         }

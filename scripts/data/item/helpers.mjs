@@ -21,6 +21,7 @@ import { changeTypeOf, changeTypePriority, isModifierRuleChange, settleFinalRule
 import { isActorInStartedCombat } from "../helpers.mjs";
 import { sceneFacts } from "../../rules/scene-facts.mjs";
 import { skillCapState } from "../../rules/skill-level-cap.mjs";
+import { bracketDifference, bracketedRange, bracketRowOf, isBracketOn, isSwitchableBracket } from "../../rules/bracket-values.mjs";
 
 /**
  * 旧 uses.value（残り回数）→ uses.spent（消費済み回数）へのデータ移行。
@@ -180,7 +181,8 @@ const WEAPON_RANGE_STEPS = ["close", "short", "middle", "long", "superLong"];
 export function effectiveWeaponRange(system) {
   const r = system?.range ?? {};
   const step = Math.trunc(Number(r.stepTotal) || 0);
-  const out = { min: r.min ?? "none", max: r.max ?? "none" };
+  const now = bracketedRange(system); // 括弧内の射程に切り替わっていれば、それ(為朝・狼忍)
+  const out = { min: now.min ?? "none", max: now.max ?? "none" };
   if (!step) return out;
   const capIdx = WEAPON_RANGE_STEPS.includes(r.stepMaxTotal) ? WEAPON_RANGE_STEPS.indexOf(r.stepMaxTotal) : WEAPON_RANGE_STEPS.length - 1;
   const shift = (key) => {
@@ -375,23 +377,25 @@ const OUTFIT_FLAG_BLOCK_MESSAGES = Object.freeze({
  * - オプションは装備先(親)が準備済みでないと準備できない
  * - 携帯中を外したら準備済みも連動して外す
  * - 装備先(ホスト)が未準備になったら、配下の準備済みオプションも準備解除する
+ * - 付属するアウトフィット(rules/attached-outfits.mjs)は、付属先に合わせるので切り替えられない
  *
  * @param {{id?:string, system?:object}} item 対象アイテム
  * @param {string} flag 切り替えるフラグ
- * @param {{host?: ?{system?:object}, siblings?: Iterable<{id:string, system:object}>}} [ctx]
- *   host=オプションの装備先(親)アイテム / siblings=同じアクターの全アイテム(配下の抽出に使う)
+ * @param {{host?: ?{system?:object}, attachedHost?: ?{name:string}, siblings?: Iterable<{id:string, system:object}>}} [ctx]
+ *   host=オプションの装備先(親)アイテム / attachedHost=付属先 / siblings=同じアクターの全アイテム(配下の抽出に使う)
  * @returns {?{blocked: ?{reason:string, message:string}, update: object, unprepareOptionIds: string[]}}
  *   対象外のフラグは null(呼び出し側が素で反転する)
  */
-export function planOutfitFlagToggle(item, flag, { host = null, siblings = [] } = {}) {
+export function planOutfitFlagToggle(item, flag, { host = null, attachedHost = null, siblings = [] } = {}) {
   if (flag !== "isCarrying" && flag !== "isPrepared") return null;
   const system = item?.system ?? {};
   const next = system[flag] !== true;
-  const deny = (reason) => ({
-    blocked: { reason, message: OUTFIT_FLAG_BLOCK_MESSAGES[reason] ?? "" },
+  const deny = (reason, message = OUTFIT_FLAG_BLOCK_MESSAGES[reason] ?? "") => ({
+    blocked: { reason, message },
     update: {}, unprepareOptionIds: [],
   });
 
+  if (attachedHost) return deny("attached", `「${attachedHost.name}」に付属しているため、携帯・準備は「${attachedHost.name}」に合わせます。`);
   if (flag === "isCarrying" && system.majorCategory === "housing") return deny("housingCarrying");
   if (flag === "isPrepared" && next && system.isCarrying !== true) return deny("needsCarrying");
   if (flag === "isPrepared" && next && system.isOption === true
@@ -409,6 +413,7 @@ export function planOutfitFlagToggle(item, flag, { host = null, siblings = [] } 
     ? [...(siblings ?? [])]
         .filter(o => o?.system?.isOption === true
           && o.system.parentItemId === item?.id
+          && o.system.attachedTo !== item?.id
           && o.system.isPrepared === true)
         .map(o => o.id)
     : [];
@@ -863,7 +868,28 @@ function weaponConditionValue(segs, eff, context) {
   }
   const filters = parseCountFilters(segs);
   if (!filters || filters.some(f => f.name === "style")) return NaN;
-  return yes(weapons.some(w => filters.every(f => outfitMatchesFilter(w.system, f, w))));
+  // 攻撃力の条件(〈重破撃〉)は、この攻撃だけ括弧内の値になっている分も見る
+  const gainOf = w => (filters.some(f => f.name === "attack") ? bracketAttackGain(w, context) : 0);
+  return yes(weapons.some(w => { const gain = gainOf(w); return filters.every(f => outfitMatchesFilter(w.system, f, w, gain)); }));
+}
+
+/**
+ * この1回の攻撃だけ、使った武器の攻撃力を括弧内の値にする上書き(武器の「ダメージ修正」の式の
+ * `@override.bracket.attack[条件]`。元力剣「〈元力〉を組み合わせて攻撃する場合」)で変わる分。
+ * もう括弧内の値になっている武器・条件に合わない攻撃では 0。
+ * @param {?Item} weapon 攻撃に使った武器
+ * @param {?object} context 攻撃の文脈(overrides=formula-overrides.mjs の overrideBuffs)
+ * @returns {number}
+ */
+export function bracketAttackGain(weapon, context) {
+  const rows = (context?.overrides ?? []).filter(e => e?.bearer && e.bearer === weapon);
+  if (!rows.length || isBracketOn(weapon.system, "attack")) return 0;
+  const plain = { ...context, overrides: [] }; // 上書きの条件は、上書きの前の攻撃力で見る
+  const met = rows.some(eff => (eff.changes ?? []).some(c => {
+    const p = parseEffectTargetKey(c.key);
+    return p?.scope === "bracket" && p.selector === "attack" && effectRowConditionsMet(p.conditions, eff, plain);
+  }));
+  return met ? bracketDifference(weapon.system, "attack") : 0;
 }
 /** 式神装備の「タイプ」。元のタイプと、効果で足したタイプ(〈複数属性〉。rules/enchantment-attributes.mjs が入れる) */
 export const shikiTypesOf = system => [system?.shikiType, ...(system?.additionalShikiTypes ?? [])].map(t => String(t ?? "")).filter(Boolean);
@@ -879,27 +905,32 @@ const ABILITY_CONDITION_KEYS = ["reason", "passion", "life", "mundane"];
  *     cycle.<数>・sf.<数>・attack.<数>・penalty.<数>(サイクル・SF・攻撃力・危険値＝登場判定への修正値がその数以上)、shikiType.<タイプ>(式神装備のタイプ。drive / attack / defense / independent)。
  *     key は * を途中にも書ける(designated_*)。
  * 1語: melee(白兵武器)・ranged(射撃武器)・defence(防御力を持つもの)・shiki(式神装備)。
+ * 絞り込みの前に not を付けると、それに合わないもの(ヴァイパー「準備した搭載兵器の「電制」がすべて17以上」＝
+ * child.cat.mounted.not.hack.17 が 0)。
  * @param {string[]} segs
- * @returns {?Array<{name:string, arg?:string|number}>} 読めなければ null
+ * @returns {?Array<{name:string, arg?:string|number, not?:boolean}>} 読めなければ null
  */
 function parseCountFilters(segs) {
   const out = [];
+  let not = false;
+  const push = (filter) => { out.push(not ? { ...filter, not } : filter); not = false; };
   for (let i = 0; i < segs.length; i++) {
     const name = segs[i];
-    if (["melee", "ranged", "defence", "shiki"].includes(name)) { out.push({ name }); continue; }
+    if (name === "not" && !not) { not = true; continue; }
+    if (["melee", "ranged", "defence", "shiki"].includes(name)) { push({ name }); continue; }
     const arg = segs[i + 1];
     if (!arg) return null;
     i++;
-    if (["key", "cat", "part", "style", "shikiType", "id"].includes(name)) { out.push({ name, arg: arg.split("|") }); continue; }
+    if (["key", "cat", "part", "style", "shikiType", "id"].includes(name)) { push({ name, arg: arg.split("|") }); continue; }
     if (["guard", "hide", "exp", "hack", "cycle", "sf", "attack", "penalty"].includes(name)) {
       const n = Number(arg);
       if (!Number.isFinite(n)) return null;
-      out.push({ name, arg: n });
+      push({ name, arg: n });
       continue;
     }
     return null;
   }
-  return out;
+  return not ? null : out;
 }
 
 /** 「ー」でない数値の欄の値(効果込みの total があればそれ)。「ー」なら NaN */
@@ -915,7 +946,8 @@ function outfitNumber(field) {
  */
 const isWeaponOfKind = (system, flag) => !!system?.attack && readFlag(system, flag);
 
-function outfitMatchesFilter(system, { name, arg }, item = null) {
+function outfitMatchesFilter(system, { name, arg, not }, item = null, attackGain = 0) {
+  if (not) return !outfitMatchesFilter(system, { name, arg }, item, attackGain);
   switch (name) {
     // アイテムの id(選択の欄で選んだアウトフィット。ホープカラット＝self.prepared.id.<id>)
     case "id": return !!item?.id && arg.includes(item.id);
@@ -930,7 +962,7 @@ function outfitMatchesFilter(system, { name, arg }, item = null) {
     case "hack": return outfitNumber(system?.hack) >= arg;
     case "cycle": return outfitNumber(system?.cycle) >= arg;
     case "sf": return outfitNumber(system?.speedFactor) >= arg;
-    case "attack": return outfitNumber(system?.attack) >= arg;
+    case "attack": return outfitNumber(system?.attack) + attackGain >= arg;
     case "penalty": return outfitNumber(system?.appearancePenalty) >= arg;
     case "shikiType": return shikiTypesOf(system).some(t => arg.includes(t));
     case "shiki": return readFlag(system, "isShiki");
@@ -967,6 +999,7 @@ function isPreparedOutfit(item) {
  * アイテムの値で見る条件のうち、名前で決まっているもの(分類・識別キーで乗せる効果が、乗せる先を絞る)。
  * prepared(準備している。準備の要らないものも)・carried(携帯している)・melee・ranged、
  * cat.<分類>・part.<部位>・partChosen.<部位>(「または」で選んだ部位)・company.<企業名>・style.<技能の流派>(| で区切るとどれか)。当てはまれば 1、当てはまらなければ 0。
+ * child.<絞り込み> は、このアウトフィットに準備しているもの(ヴィークルの搭載兵器など)のうち、絞り込みに合うものの数。
  * @param {object} system
  * @param {string} path
  * @returns {number|undefined} この語でなければ undefined
@@ -984,6 +1017,11 @@ function itemConditionValue(system, path) {
   const dot = path.indexOf(".");
   if (dot < 0) return undefined;
   const head = path.slice(0, dot);
+  if (head === "child") {
+    const host = system.parent;
+    return countMatchingOutfits([...(host?.actor?.items ?? [])].filter(i => i.system?.parentItemId === host.id && isPreparedOutfit(i)),
+      path.split(".").slice(1));
+  }
   const names = path.slice(dot + 1).split("|").map(n => n.trim()).filter(Boolean);
   if (!names.length) return undefined;
   if (head === "cat" || head === "part") return yes(outfitMatchesFilter(system, { name: head, arg: names }));
@@ -1053,7 +1091,7 @@ export function countSkills(actor, segs, among = null) {
   if (!filters || filters.some(f => !["key", "style"].includes(f.name))) return NaN;
   const matches = (s, { name, arg }) => arg.includes(name === "key" ? s?.identificationKey : s?.style);
   return [...(actor?.items ?? [])].filter(i => SKILL_TYPES.includes(i?.type) && (!among || among.includes(i.system?.identificationKey))
-    && filters.every(f => matches(i.system, f))).length;
+    && filters.every(f => matches(i.system, f) !== (f.not === true))).length;
 }
 
 /**
@@ -2451,7 +2489,7 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
     if (!parsed) continue;
     if (toParent || toTarget || toEquipped) {
       // 準備先転送・選択先転送・置き換えた部位への転送は素のキーのみ(混在非対応)。partAdd(system.part.<キー>)と name も素のキー形
-      if (!["self", "partAdd", "itemName"].includes(parsed.scope)) continue;
+      if (!ITEM_SELF_SCOPES.includes(parsed.scope)) continue;
     } else if (!itemChangeTargets(parsed, targetItem)) continue;
     if (isOneTimeChange(parsed.path, c.value)) continue; // 効果では書けない行
     // キーの条件は写した先のキーに残し、乗せる先の値で毎回見る。効果を持つアイテムと比べる条件
@@ -2476,7 +2514,10 @@ export function buildTransferredEffectData(effect, targetItem, bearer, scope = S
       ...(isEnchantment(effect) ? { applyToSelf: true, applyToParent: false, applyToEquipped: false } : {}),
       // 表示用の供給元名(「転送された効果」セクションで名前に添える)。供給元の効果更新時に取り直される
       transferredSourceName: bearer?.name ?? "",
-      ...(srcFlags.stackable === true ? { stackable: true } : {}),
+      // 準備先で集計する設定。コピー更新時に以前の値を残さないよう、解除した設定も渡す。
+      stackable: srcFlags.stackable === true,
+      stackMax: srcFlags.stackMax ?? "",
+      stackGroup: srcFlags.stackGroup ?? "",
       ...((srcFlags.effectId || effect.id) ? { effectId: srcFlags.effectId || effect.id } : {}),
     } },
   };
@@ -2846,6 +2887,9 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
  */
 export const ACTOR_FIELD_SELF_PATHS = Object.freeze(new Set(["combatSpeed.current"]));
 
+/** 効果が乗るアイテム自身を変えるキーの種類(素のパラメータ・部位の追加・名前・括弧内の値への切り替え) */
+export const ITEM_SELF_SCOPES = Object.freeze(["self", "partAdd", "itemName", "bracket"]);
+
 /** 解析済みのキーが、キャラクターの値を指す素のキー({@link ACTOR_FIELD_SELF_PATHS})か */
 export function isActorFieldSelfKey(parsed) {
   return parsed?.scope === "self" && ACTOR_FIELD_SELF_PATHS.has(parsed.path);
@@ -2868,7 +2912,7 @@ export function analyzeGrantLanding(changes, items = null, { self = false } = {}
     if (!p) continue;
     // 素のパラメータキー=「乗っているアイテム自身」。付与では付与先を選ばせる。
     // 【CSカレント】のキーはキャラクターへ着地する
-    if (p.scope === "self" && !isActorFieldSelfKey(p)) return "item";
+    if (p.scope === "bracket" || (p.scope === "self" && !isActorFieldSelfKey(p))) return "item";
     if (!self && (p.scope === "skill" || p.scope === "category") && grantTargetsOutfit(p, items)) return "item";
   }
   return "actor";
@@ -2895,7 +2939,8 @@ function grantTargetsOutfit(parsed, items) {
 /**
  * アイテム着地ペイロードの付与先候補を絞り込む。
  * - 識別キー/分類(疑似分類含む)の変更があればそれで絞る(全変更と、その条件に合致するアイテムのみ)
- * - 素のパラメータキーだけなら既定は**全アウトフィット**。対象パラメータを持たないアイテムは除く
+ * - 素のパラメータキーだけなら既定は**全アウトフィット**。対象パラメータ(括弧内の値への切り替えなら、その括弧内の値)を
+ *   持たないアイテムは除く
  * @param {Iterable<Item>} items 付与先アクターの所持アイテム
  * @param {Array<object>} changes ペイロードの changes
  * @param {{sourceItem?:?object, usedIds?:string[]}} [context] 効果を持つアイテム・攻撃に使った武器(キーの条件)
@@ -2904,19 +2949,22 @@ function grantTargetsOutfit(parsed, items) {
 export function itemGrantCandidates(items, changes, context = {}) {
   const selectors = [];
   const paramHeads = [];
+  const brackets = [];
   for (const c of (changes ?? [])) {
     const p = parseEffectTargetKey(c?.key);
     if (!p) continue;
     if (p.scope === "skill" || p.scope === "category") selectors.push(p);
     else if (p.scope === "self") paramHeads.push(p.path.split(".")[0]);
+    else if (p.scope === "bracket") brackets.push(p.selector);
   }
-  if (!selectors.length && !paramHeads.length) return [];
+  if (!selectors.length && !paramHeads.length && !brackets.length) return [];
   const out = [];
   for (const item of (items ?? [])) {
     if (selectors.length) {
       if (!selectors.every(p => itemChangeTargets(p, item) && itemMeetsLandingConditions(item, p.conditions, context))) continue;
     } else if (!OUTFIT_TYPES.has(item.type)) continue;
     if (!paramHeads.every(head => item.system?.[head] !== undefined)) continue;
+    if (!brackets.every(param => bracketRowOf(item.system, param))) continue;
     out.push(item);
   }
   return out;
@@ -2932,7 +2980,7 @@ export function rewriteGrantChangesForItem(changes) {
   const out = [];
   for (const c of (changes ?? [])) {
     const p = parseEffectTargetKey(c?.key);
-    if (!p || !["self", "skill", "category", "partAdd", "itemName"].includes(p.scope)) continue;
+    if (!p || ![...ITEM_SELF_SCOPES, "skill", "category"].includes(p.scope)) continue;
     // 名前装飾はドキュメント直下の `name`(system 外)へ書き換える
     out.push({ ...c, key: (p.scope === "itemName" || p.path === "name") ? "name" : `system.${p.path}` });
   }
@@ -3345,6 +3393,10 @@ export function parseEffectTargetKey(key) {
       if (after[1] === "modifier") return { scope: "conditionModifier", selector: after[0], conditions };
       return null;
     }
+    // 括弧内の値への切り替え: system.bracket.<項目>(攻：S+2（6）)。値はオン／オフか、0以外でオンになる式。
+    // 効果が乗っているアイテム自身の項目を、「括弧内の値」の欄の値にする(rules/bracket-values.mjs)
+    case "bracket":
+      return after.length === 1 && isSwitchableBracket(after[0]) ? { scope: "bracket", selector: after[0], path: `bracket.${after[0]}`, conditions } : null;
     // “生身”の受け値への加算: system.fleshGuard。生身のパリーの受け値に足す(バンブーボーン)。
     // 素のキー system.guard.value は効果が乗るアイテム自身の受け値なので、別の名前にする
     case "fleshGuard":

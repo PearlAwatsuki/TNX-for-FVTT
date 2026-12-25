@@ -40,6 +40,17 @@ describe("computeColValue()（アウトフィット行の列の値）", () => {
     expect(computeColValue("hide", { hide: mv(2), appearancePenalty: mv(-1) })).toBe("2／-1");
   });
 
+  it("偽装されている隠匿値は（ ）、括弧内の値を持つ隠匿値は両方を出す（隠匿値には切り替えが無い）", () => {
+    expect(computeColValue("hide", { hide: mv(20), isDisguisedHide: true, appearancePenalty: mv(-1) })).toBe("（20）／-1");
+    expect(computeColValue("hide", { hide: mv(12), brackets: [{ param: "hide", value: 16 }] })).toBe("12（16）／-");
+    expect(computeColValue("hide", { hide: { mode: "none" }, brackets: [{ param: "hide", value: 7 }] })).toBe("-（7）／-");
+  });
+
+  it("ゴーストのとき読み飛ばす CS 修正は、説明タブと同じ（ ）を付ける", () => {
+    expect(computeColValue("cs", { combatSpeedMod: mv(-20), combatSpeedModGhostIgnore: true })).toBe("（-20）");
+    expect(computeColValue("cs", { combatSpeedMod: mv(0) })).toBe("0");
+  });
+
   it("攻撃力は「種別+値」・種別が無ければ「-」（値だけでは列に出さない）", () => {
     expect(computeColValue("attack", { attack: { damageType: "P", value: 3 } })).toBe("P+3");
     expect(computeColValue("attack", { attack: { value: 3 } })).toBe("-");
@@ -133,6 +144,8 @@ describe("computeCombinedColValue()（コンバイン合成後の列の値）", 
   it("隠匿値は 3 つとも値が無いときだけ「-」に畳む", () => {
     const c = { system: { combine: { params: {}, appearance: "1" } } };
     expect(computeCombinedColValue("hide", c, src({}), src({}), null)).toBe("-");
+    // 見た目元が偽装されていれば、その隠匿値に（ ）
+    expect(computeCombinedColValue("hide", c, src({ hide: mv(20), isDisguisedHide: true }), src({}), null)).toBe("（20）(-)／-");
   });
 });
 

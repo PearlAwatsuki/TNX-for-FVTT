@@ -7,6 +7,7 @@ import { matchesHostDescriptor, canHostOptions, selectedPartRows } from "../data
 import { readFlag } from "../data/item/helpers.mjs";
 import { isOptionSystem } from "./outfit-hidden-fields.mjs";
 import { outfitSystemWithout } from "./enchantment-attributes.mjs";
+import { attachedHostOf } from "./attached-outfits.mjs";
 
 /** オプションの部位の行(装備先の条件と、使うスロットの数) */
 export function optionHostSpec(system) {
@@ -55,7 +56,7 @@ export function optionHostCandidates(option, items) {
 
 /**
  * 実効の準備。オプションは、装備先も準備しているときだけ準備しているものとして扱う(ヴィークルに準備した搭載兵器に
- * 準備した特殊弾なら、ヴィークルまでたどる)。
+ * 準備した特殊弾なら、ヴィークルまでたどる)。付属するもの(阿修羅のアームユニット)は、付属先が準備しているとき。
  * @returns {Map<string, boolean>} アイテムの ID ごと
  */
 export function resolvePreparedOutfits(items) {
@@ -69,7 +70,7 @@ export function resolvePreparedOutfits(items) {
         if (prepared && sys.isOption && sys.parentItemId) {
             const host = byId.get(sys.parentItemId);
             prepared = !!host && (optionMovesHost(host, item) || resolve(host));
-        }
+        } else if (prepared && attachedHostOf(item, byId)) prepared = resolve(attachedHostOf(item, byId));
         done.set(item.id, prepared);
         return prepared;
     };

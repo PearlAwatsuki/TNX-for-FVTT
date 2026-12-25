@@ -24,7 +24,7 @@ import { TnxCheckDialog } from "../app/tnx-check-dialog.mjs";
 import { sweepEffectScratchItems } from "./effect-authoring.mjs";
 import { getUserFlagData } from "./user-flag-schema.mjs";
 import { buildCastHistorySyncUpdate } from "../rules/exp-sync.mjs";
-import { autoAcquireForStyleSkill, autoImportDerivedData } from "./style-skill-acquisition.mjs";
+import { autoAcquireForStyleSkill, autoImportDerivedData, autoImportAttachedOutfits } from "./style-skill-acquisition.mjs";
 import { syncCastExpToUser, performInitialHistorySync, performUnsyncSeparation } from "./exp-user-sync.mjs";
 import { applyPendingMigrations } from "./migrations.mjs";
 import { planEffectKeyMigration } from "./ae-key-migration.mjs";
@@ -229,9 +229,11 @@ export async function onSystemReady() {
         }
         if (item.type === "styleSkill") {
             autoAcquireForStyleSkill(item.parent, item);
-        } else if ((item.system?.derivedDataRefs?.length ?? 0) > 0) {
+        } else {
             // 派生元アウトフィット: 派生データを自動生成(各々 isDerivedData=true＝経験点なし)
-            autoImportDerivedData(item.parent, item);
+            if ((item.system?.derivedDataRefs?.length ?? 0) > 0) autoImportDerivedData(item.parent, item);
+            // 付属するアウトフィット(カフェバーのバーカウンター・阿修羅のアームユニット)もいっしょに取り込む
+            if ((item.system?.attachedOutfits?.length ?? 0) > 0) autoImportAttachedOutfits(item.parent, item);
         }
     });
 

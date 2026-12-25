@@ -944,6 +944,36 @@
                             </div>
                         </div>
 
+                        {{!-- 括弧内の値(「攻：S+2（6）」)。1項目に1行。切り替えは効果のキー system.bracket.<項目> --}}
+                        <div class="form-group align-start">
+                            <label>括弧内の値</label>
+                            <div class="form-fields-column">
+                                {{#each bracketRows as |row|}}
+                                <div class="array-row">
+                                    <select data-list="brackets" data-list-field="param" data-index="{{row.index}}">
+                                        <option value="">-</option>
+                                        {{#each row.params as |opt|}}<option value="{{opt.value}}"{{#if opt.selected}} selected{{/if}}>{{opt.label}}</option>{{/each}}
+                                    </select>
+                                    {{#if row.isRange}}
+                                    <select data-list="brackets" data-list-field="rangeMin" data-index="{{row.index}}">{{selectOptions ../options.weaponRangeMin selected=row.rangeMin}}</select>
+                                    <span>～</span>
+                                    <select data-list="brackets" data-list-field="rangeMax" data-index="{{row.index}}">{{selectOptions ../options.weaponRangeMax selected=row.rangeMax}}</select>
+                                    {{else if row.param}}
+                                    <div class="number-input-spinner skill-sheet-spinner">
+                                        <button type="button" class="tnx-btn" data-action="stepListNumber" data-list="brackets" data-list-number="value" data-index="{{row.index}}" data-step="-1">-</button>
+                                        <input type="number" data-list="brackets" data-list-field="value" data-index="{{row.index}}" value="{{row.value}}">
+                                        <button type="button" class="tnx-btn" data-action="stepListNumber" data-list="brackets" data-list-number="value" data-index="{{row.index}}" data-step="1">+</button>
+                                    </div>
+                                    {{/if}}
+                                    <div class="row-controls">
+                                        {{#if (eq row.index 0)}}<a class="tnx-row-btn" data-bracket-add title="括弧内の値を追加"><i class="fas fa-plus"></i></a>{{/if}}
+                                        {{#if (or row.param (gte row.index 1))}}<a class="tnx-row-btn--delete" data-list-del data-list="brackets" data-index="{{row.index}}" title="削除"><i class="fas fa-trash"></i></a>{{/if}}
+                                    </div>
+                                </div>
+                                {{/each}}
+                            </div>
+                        </div>
+
                         {{!-- 派生データ(詳細設定・使用回数の上)。インポートボックスへのドロップで関連付ける。派生データがあれば派生元になる --}}
                         <div class="form-group align-start">
                             <label>派生データ</label>
@@ -956,6 +986,33 @@
                                 {{/each}}
                                 <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="derived-data">
                                     <span>派生データをここにドロップ</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{!-- 付属するアウトフィット(カフェバーのバーカウンター)。このアウトフィットを取り込むと、写しもいっしょに入る --}}
+                        <div class="form-group align-start">
+                            <label>付属するアウトフィット</label>
+                            <div class="style-acquire-list">
+                                {{#each attachedOutfits}}
+                                <div class="array-row tnx-attached-row">
+                                    <button type="button" class="tnx-linked-btn{{#if this.missing}} is-missing{{/if}}" data-action="viewDerivedRef" data-list="attachedOutfits" data-index="{{@index}}" data-context-menu="derived-ref">
+                                        {{#if this.img}}<img src="{{this.img}}" class="tnx-linked-btn__icon"/>{{/if}}
+                                        <span class="tnx-linked-btn__label">{{this.name}}{{#if this.missing}}（削除済み）{{/if}}</span>
+                                    </button>
+                                    <span>使うスロット</span>
+                                    <div class="number-input-spinner skill-sheet-spinner">
+                                        <button type="button" class="tnx-btn" data-action="stepListNumber" data-list="attachedOutfits" data-list-number="slots" data-index="{{@index}}" data-step="-1" data-min="0">-</button>
+                                        <input type="number" data-list="attachedOutfits" data-list-field="slots" data-index="{{@index}}" value="{{this.slots}}" min="0">
+                                        <button type="button" class="tnx-btn" data-action="stepListNumber" data-list="attachedOutfits" data-list-number="slots" data-index="{{@index}}" data-step="1">+</button>
+                                    </div>
+                                    <div class="row-controls">
+                                        <a class="tnx-row-btn--delete" data-list-del data-list="attachedOutfits" data-index="{{@index}}" title="削除"><i class="fas fa-trash"></i></a>
+                                    </div>
+                                </div>
+                                {{/each}}
+                                <div class="tnx-import-box tnx-import-box--dropzone" data-drop-area="attached-outfits">
+                                    <span>付属するアウトフィットをここにドロップ</span>
                                 </div>
                             </div>
                         </div>

@@ -2408,6 +2408,10 @@ ol.item-list { padding: 0; }
 
 .array-row input[type="text"] { flex: 1; min-width: 0; }
 
+.array-row .number-input-spinner { flex: 0 0 auto; width: auto; }
+
+.tokyo-nova.sheet.item .array-row > .tnx-linked-btn { flex: 1; min-width: 0; }
+
 /* 技能: 行=カード([selects の2列グリッド] + 削除)。ラベルなし・詰める(部位エディタの2列グリッド踏襲)。
    用途シートの対決セクションも同構造を踏襲するため .tnx-usage-sheet にも適用 */
 .tokyo-nova.sheet.item .tnx-combo-cards,

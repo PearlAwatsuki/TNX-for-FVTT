@@ -216,6 +216,28 @@ describe("攻撃のダメージ", () => {
         expect(await shown(undefined)).toBe(7);
         expect(await shown([row("@override.formula.card(@card + @abilities.passion.value)", "rock")])).toBe(12);
     });
+    it("攻撃1回だけ、武器の攻撃力を括弧内の値にする。対象ごとに、武器の名前の行で足す(アンダーテイカー＝アヤカシに攻撃する場合)", async () => {
+        const knife = { id: "knife", type: "weapon", name: "アンダーテイカー", effects: [], system: { identificationKey: "undertaker", isMeleeWeapon: true,
+            attack: { value: 5, total: 7, damageType: "S" }, brackets: [{ param: "attack", value: 8 }], bracketOn: {} } };
+        const actor = actorOf([skill("melee"), knife], { system: { weaponRefs: { attackItemId: "knife" } } });
+        const foe = (id, style) => Object.assign(actorOf([{ id: `${id}-style`, type: "style", name: style, effects: [], system: { identificationKey: style, level: 1 } }]), { id, uuid: `Actor.${id}`, name: id });
+        const foes = [foe("bat", "ayakashi"), foe("man", "kabuki")];
+        game(actor);
+        vi.stubGlobal("fromUuid", async uuid => [actor, ...foes].find(a => a.uuid === uuid) ?? null);
+        vi.stubGlobal("fromUuidSync", uuid => [actor, ...foes].find(a => a.uuid === uuid) ?? null);
+        foundry.applications.handlebars = { renderTemplate: vi.fn(async () => "") };
+        foundry.applications.api.DialogV2 = { wait: vi.fn(async () => ({ manualMod: 0 })) };
+        vi.spyOn(Handler, "flipFromDeck").mockResolvedValue({ name: "♠7", suit: "spade", value: 7 });
+        vi.spyOn(Socket, "applyMessagePatch").mockResolvedValue(true);
+        const create = vi.fn(async () => {});
+        vi.stubGlobal("ChatMessage", { getSpeaker: () => ({}), create });
+        const overrideRows = [row("@override.bracket.attack[target.style.ayakashi==1]", "knife")];
+        const f = { attackerUuid: "Actor.a", category: "physical", damageBonuses: overrideRows, attackWeaponIds: ["knife"], attackSkillKeys: ["melee"], weaponAttack: 7,
+            targets: foes.map(a => ({ uuid: a.uuid, name: a.name, included: true })) };
+        await Damage.openDamageRollDialog({ id: "m", getFlag: (_s, k) => ({ attackCheck: f, checkResult: { result: { overrideRows } } })[k] ?? null });
+        const { targets } = create.mock.calls[0][0].flags[S].damageRoll;
+        expect(targets.map(t => t.bonusRows)).toEqual([[{ name: "アンダーテイカー（「攻」をカッコ内に変更）", value: 3 }], []]);
+    });
 });
 
 describe("リアクションの軽減", () => {

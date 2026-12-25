@@ -527,12 +527,17 @@ describe("物理転送（itemChangeTargets / buildTransferredEffectData）", () 
     expect(buildTransferredEffectData(e, genSkill, optionBearer)).toBeNull();
   });
 
-  it("同一性と重複可を供給元から引き継ぐ（effectId / stackable）", () => {
-    const flags = { "tokyo-nova-axleration": { effectId: "dic-001", stackable: true } };
+  it("重複の同一性・可否・上限・群を準備先にも引き継ぐ", () => {
+    const flags = { "tokyo-nova-axleration": { effectId: "dic-001", stackable: true, stackMax: "6", stackGroup: "test" } };
     const e = effect([{ key: "item.buki.system.attack.value", mode: 2, value: "2" }], flags);
     const data = buildTransferredEffectData(e, weapon, optionBearer);
     expect(data.flags["tokyo-nova-axleration"].effectId).toBe("dic-001");
     expect(data.flags["tokyo-nova-axleration"].stackable).toBe(true);
+    expect(data.flags["tokyo-nova-axleration"]).toMatchObject({ stackMax: "6", stackGroup: "test" });
+    // Foundry は入れ子のフラグをマージするため、外した設定も明示的に消す。
+    e.flags["tokyo-nova-axleration"] = {};
+    const reset = buildTransferredEffectData(e, weapon, optionBearer);
+    expect(reset.flags["tokyo-nova-axleration"]).toMatchObject({ stackable: false, stackMax: "", stackGroup: "" });
   });
 
   it("［故障］［破壊］のオンの行は写さない(付けるときにフラグを入れるための行で、残る効果にはしない)。オフの行は写す", () => {

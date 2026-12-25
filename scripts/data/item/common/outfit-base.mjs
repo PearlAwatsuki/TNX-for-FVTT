@@ -38,6 +38,8 @@ import { isPartlessSystem, isOptionSystem } from "../../../rules/outfit-hidden-f
  *   defineSchema の戻り値オブジェクトでは文字列キーとして定義し、
  *   アクセス時は system["isPre-play"] 記法を使う。
  * - isCarrying は携帯中かどうか。
+ * - brackets(括弧内の値「攻：S+2（6）」)は 1項目に1行。表記と切り替えは rules/bracket-values.mjs。
+ * - attachedOutfits(付属するアウトフィット)と attachedTo(付属先)は rules/attached-outfits.mjs。
  */
 
 import { SystemDataModel } from "../../abstract.mjs";
@@ -144,6 +146,21 @@ export class OutfitBaseTemplate extends SystemDataModel {
         uuid: new fields.StringField({ initial: "" }),
         name: new fields.StringField({ initial: "" }),
       })),
+      // 括弧内の値。param=項目(BRACKET_PARAMS のキー)。射程だけは rangeMin・rangeMax、ほかは value
+      brackets: new fields.ArrayField(new fields.SchemaField({
+        param:    new fields.StringField({ initial: "" }),
+        value:    new fields.NumberField({ required: true, nullable: false, initial: 0 }),
+        rangeMin: new fields.StringField({ initial: "none" }),
+        rangeMax: new fields.StringField({ initial: "none" }),
+      })),
+      // 付属するアウトフィット。もとを手に入れると、写しをいっしょに取り込む。slots=付属先のスロットをいくつ使うか
+      attachedOutfits: new fields.ArrayField(new fields.SchemaField({
+        uuid:  new fields.StringField({ initial: "" }),
+        name:  new fields.StringField({ initial: "" }),
+        slots: new fields.NumberField({ required: true, nullable: false, initial: 0, min: 0, integer: true }),
+      })),
+      // 付属先のアイテムの ID(取り込んだ写しだけが持つ)。携帯・準備は付属先に合わせる
+      attachedTo: new fields.StringField({ initial: "" }),
       quantity: new fields.SchemaField({
         value: new fields.NumberField({ initial: 1, min: 0, integer: true }),
         max:   new fields.NumberField({ initial: 1, min: 0, integer: true }),
@@ -299,6 +316,7 @@ export class OutfitBaseTemplate extends SystemDataModel {
     super.prepareDerivedData?.();
     applyEnchantmentAttributes(this.parent);
     this.ghostPreparable = false; // 「ゴーストでも準備可能」の素の値。シートの欄は無く、効果だけが切り替える(AE_FLAG_PARAMS)
+    this.bracketOn = {}; // 括弧内の値に切り替わっている項目(効果のキー system.bracket.<項目> が入れる)
     computeItemEffectiveValues(this);
     // 改造記録の実効値合流: base→total 化の直後・アクター段 AE の前。
     // AE は改造込みの total の上に重なる(素値+改造が土台・ヴィークル制の上限0はここでクランプ)
