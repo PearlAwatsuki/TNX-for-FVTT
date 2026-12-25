@@ -3372,7 +3372,7 @@ export function parseEffectTargetKey(key) {
     // base=CSベース実効 / value=CS実効 / current=CSカレント実効。cs.base のみ適用パスで
     // 保持アイテムの準備状態ゲート(未準備=読み飛ばし)がかかる。
     // 生身のダメージ種別上書き: 実効フィールド baseAttack.damageTypeTotal へ着地
-    // (設定欄=素値 baseAttack.damageType は不変)。他の baseAttack キーはネイティブ
+    // (設定欄=素値 baseAttack.damageType は不変)。値が式かどうかの判別は parseEffectChangeTarget で行う
     case "baseAttack": {
       return after.join(".") === "damageType" ? { scope: "baseAttackType", conditions } : null;
     }
@@ -3576,4 +3576,12 @@ function resolveConditionValue(system, path) {
   }
   if (typeof system?.[`${path}Total`] === "number") return system[`${path}Total`];
   return typeof field === "number" ? field : NaN;
+}
+
+/** 生身の攻撃力に @skill などを使う式は、参照先が揃う派生値の計算時に扱う。数値は標準処理に任せる。 */
+export function parseEffectChangeTarget(change) {
+  if (change?.key === "system.baseAttack.value" && typeof change.value === "string" && change.value.includes("@")) {
+    return { scope: "baseAttackFormula", conditions: [] };
+  }
+  return parseEffectTargetKey(change?.key);
 }

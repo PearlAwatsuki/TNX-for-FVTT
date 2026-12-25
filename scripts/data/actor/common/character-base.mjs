@@ -19,7 +19,7 @@ import { AttributesTemplate } from "./attributes.mjs";
 import { ActorBaseTemplate } from "./actor-base.mjs";
 import { UsageTemplate } from "../../item/common/usage.mjs";
 import { computeAttributeFinal, computeOutfitAggregates, resolveCombatSpeedDisplayTotal, isActorInStartedCombat } from "../../helpers.mjs";
-import { ATTACK_DAMAGE_TYPES, parseEffectTargetKey, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, ITEM_SELF_SCOPES, parseBooleanFlagValue, isOneTimeChange } from "../../item/helpers.mjs";
+import { ATTACK_DAMAGE_TYPES, parseEffectChangeTarget, resolveItemTotalPath, evalEffectConditions, effectAutoApplies, normalEffectSourceIsAvailable, itemChangeTargets, isOutfitItem, AE_FLAG_TOTAL_PATHS, ITEM_SELF_SCOPES, parseBooleanFlagValue, isOneTimeChange } from "../../item/helpers.mjs";
 import { buildEffectivePartSlots } from "../../item/part-helpers.mjs";
 import { planActorPartUnits } from "../../../rules/part-units.mjs";
 import { resolvePreparedOutfits } from "../../../rules/option-hosts.mjs";
@@ -295,7 +295,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         for (const change of (effect.changes ?? [])) {
           // 射程・分類など選択肢で決まる欄は、アイテムの準備のときに差し替え済み(applyEnchantmentAttributes)
           if (isEnchantment(effect) ? ENCHANTMENT_ATTRIBUTES[enchantmentAttributeKey(change.key)] : (isOutfitItem(bearer) && isStructuralEffectKey(change.key))) continue;
-          const parsed = parseEffectTargetKey(change.key);
+          const parsed = parseEffectChangeTarget(change);
           if (!parsed || CHECK_SCOPES.has(parsed.scope) || isOneTimeChange(parsed.path, change.value)) continue;
           if (!available && !worksUnprepared(parsed)) continue;
           if (isEnchantment(effect) && !ITEM_SELF_SCOPES.includes(parsed.scope)) continue;
@@ -545,6 +545,8 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
         // プレアクトで獲得する報酬点への修正。rules/session.mjs buildPreActInit が【外界】に足す
         this.bountyPreactMod ??= 0;
         return [{ doc: actor, totalPath: "bountyPreactMod" }];
+      case "baseAttackFormula":
+        return [{ doc: actor, totalPath: "baseAttack.value" }];
       case "baseAttackType":
         // 生身のダメージ種別上書き。実効フィールドへ(素値は不変)
         return [{ doc: actor, totalPath: "baseAttack.damageTypeTotal" }];

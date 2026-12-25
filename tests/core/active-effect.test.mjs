@@ -41,6 +41,33 @@ describe("TNX ActiveEffect の v13 / v14 適用経路", () => {
     expect(ActiveEffect.prototype.shouldApplyChange).toHaveBeenCalledWith(change, { phase: "base" });
   });
 
+  it("生身の攻撃力の技能参照式は派生値の計算時に一度だけ加算し、定数は標準処理に残す", () => {
+    installFormulaRoll();
+    ActiveEffect.prototype.shouldApplyChange = vi.fn(() => true);
+    ActiveEffect.applyChange = vi.fn((doc, change) => {
+      doc.system.baseAttack.value += Number(change.value);
+    });
+    const key = "system.baseAttack.value";
+    // 加算だけを扱うテスト用 Roll で、全点を攻に振った場合のレベル×2を表す。
+    const formula = { key, type: "add", value: "@skill.steel_body.level + @skill.steel_body.level" };
+    const constant = { key, type: "add", value: 5 };
+    const skill = { id: "s1", documentName: "Item", type: "styleSkill",
+      system: { identificationKey: "steel_body", level: 1, levelTotal: 2 } };
+    const effect = Object.assign(new TokyoNovaActiveEffect(), {
+      id: "e1", parent: skill, active: true, transfer: true, flags: {}, changes: [formula, constant],
+    });
+    skill.effects = [effect];
+    expect(effect.shouldApplyChange(formula, { phase: "base" })).toBe(false);
+    expect(effect.shouldApplyChange(constant, { phase: "base" })).toBe(true);
+    const actor = { documentName: "Actor", effects: [], items: [skill], system: { baseAttack: { value: 5 } } };
+    const model = Object.create(CharacterBaseDataModel.prototype);
+    model.parent = actor;
+    model._applyEffectBuffs();
+    expect(ActiveEffect.applyChange).toHaveBeenCalledTimes(1);
+    expect(ActiveEffect.applyChange.mock.calls[0][1]).toMatchObject({ key, type: "add", value: "4" });
+    expect(actor.system.baseAttack.value).toBe(9);
+  });
+
   it("v13 の評価済み数値は既存 apply へ渡し、Actor の名前は変更しない", () => {
     ActiveEffect.prototype.apply = vi.fn(() => ({ "system.life.total": 5 }));
     const effect = new TokyoNovaActiveEffect();

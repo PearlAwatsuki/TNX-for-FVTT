@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MockNumberField, MockSchemaField, MockStringField } from "../../setup.mjs";
 
-const { defenceField, attackField, modeValueField, computeItemEffectiveValues, parseEffectTargetKey, parseEffectConditions, evalEffectConditions, resolveItemTotalPath, checkChangeMatches, gatherCheckBonusSources, damageVsChangeMatches, gatherDamageVsSources, damageDealtChangeMatches, gatherDamageDealtSources, damageTakenChangeMatches, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, actorCardValueOverride, itemChangeTargets, buildTransferredEffectData, planTransferCopySync, transferCopyIsCurrent, activeEffectChangeType, isOutfitItem, planCapabilityTransferCleanup, effectAutoApplies, analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, AE_FLAG_PARAMS, flagTotalPath, readFlag, computeFlagEffectiveValues, parseBooleanFlagValue, isOutfitServiceImmune, isOutfitMalfunctioning, planOutfitFlagToggle, isOutfitDestroyed, isOutfitUnusable, itemKindLabel } = await import("../../../scripts/data/item/helpers.mjs");
+const { defenceField, attackField, modeValueField, computeItemEffectiveValues, parseEffectChangeTarget, parseEffectTargetKey, parseEffectConditions, evalEffectConditions, resolveItemTotalPath, checkChangeMatches, gatherCheckBonusSources, damageVsChangeMatches, gatherDamageVsSources, damageDealtChangeMatches, gatherDamageDealtSources, damageTakenChangeMatches, gatherDamageTakenSources, collectActorEffectBuffs, targetStyleWorksKeys, actorCardValueOverride, itemChangeTargets, buildTransferredEffectData, planTransferCopySync, transferCopyIsCurrent, activeEffectChangeType, isOutfitItem, planCapabilityTransferCleanup, effectAutoApplies, analyzeGrantLanding, itemGrantCandidates, rewriteGrantChangesForItem, AE_FLAG_PARAMS, flagTotalPath, readFlag, computeFlagEffectiveValues, parseBooleanFlagValue, isOutfitServiceImmune, isOutfitMalfunctioning, planOutfitFlagToggle, isOutfitDestroyed, isOutfitUnusable, itemKindLabel } = await import("../../../scripts/data/item/helpers.mjs");
 
 describe("defenceField()", () => {
   it("呼び出せる", () => {
@@ -837,6 +837,15 @@ describe("parseEffectTargetKey()（v2 system.<名前空間> 文法）", () => {
     expect(parseEffectTargetKey("damage.dealt.physical")).toMatchObject({ scope: "damageDealt", category: "physical" });
     expect(parseEffectTargetKey("damage.dealt.social")).toMatchObject({ scope: "damageDealt", category: "social" });
     expect(parseEffectTargetKey("damage.dealt.slash")).toBeNull(); // 未知系統
+  });
+
+  it("〈鋼の肉体〉は技能レベルを参照して計算し、AD：クルードの定数は標準処理に残す", () => {
+    const key = "system.baseAttack.value";
+    expect(parseEffectChangeTarget({ key, value: "min(3, @skill.steel_body.level * 2)" }))
+      .toEqual({ scope: "baseAttackFormula", conditions: [] });
+    for (const value of [5, "5"]) expect(parseEffectChangeTarget({ key, value })).toBeNull();
+    expect(parseEffectChangeTarget({ key: "system.fleshGuard", value: "max(0, @skill.steel_body.level * 2 - 3)" }))
+      .toMatchObject({ scope: "fleshGuard" });
   });
 
   it("生身のダメージ種別上書き: system.baseAttack.damageType → 実効フィールドへ", () => {

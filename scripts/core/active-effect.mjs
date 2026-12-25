@@ -14,7 +14,7 @@
  * 除外する。独自適用からの apply は新しい静的 API へ橋渡しする。
  */
 import { deepeningEffectAllowed } from "../rules/shiki-deepening.mjs";
-import { parseEffectTargetKey, normalEffectSourceIsAvailable } from "../data/item/helpers.mjs";
+import { parseEffectChangeTarget, normalEffectSourceIsAvailable } from "../data/item/helpers.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { isEnchantment, normalizeEffectKindData, validateEffectTargetOutfit, ENCHANTMENT_STATUS_FLAGS } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
@@ -92,7 +92,7 @@ export class TokyoNovaActiveEffect extends ActiveEffect {
   shouldApplyChange(change, options) {
     if (isEnchantment(this)) return false;
     if (!normalEffectSourceIsAvailable(this, this.parent)) return false;
-    if (parseEffectTargetKey(change?.key)) return false;
+    if (parseEffectChangeTarget(change)) return false;
     return super.shouldApplyChange(change, options);
   }
 
