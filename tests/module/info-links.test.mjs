@@ -228,11 +228,11 @@ describe("情報リンクの表示", () => {
         // コアは同梱せず、手元のインストール先を指定した時だけ実ソースを読む。
         const root = process.env.TNX_FOUNDRY_CLIENT;
         const editorSource = await readFile(join(root, "applications/ux/text-editor.mjs"), "utf8");
-        const elementSource = await readFile(join(root, "applications/elements/enriched-content.mjs"), "utf8");
         const TextEditor = new Function(editorSource.replace(/^import .*;\r?\n/gm, "")
             .replace("export default class", "class") + "\nreturn TextEditor;")();
-        const Enriched = new Function("HTMLElement", elementSource.replace("export default class", "class")
-            + "\nreturn HTMLEnrichedContentElement;")(dom.window.HTMLElement);
+        // v14 の enriched-content は基底クラスも import する。実際のモジュールを依存先ごと読む。
+        vi.stubGlobal("HTMLElement", dom.window.HTMLElement);
+        const { default: Enriched } = await import(join(root, "applications/elements/enriched-content.mjs"));
         dom.window.customElements.define("enriched-content", Enriched);
         foundry.applications.elements = { HTMLEnrichedContentElement: Enriched };
         foundry.applications.ux.TextEditor = TextEditor;
