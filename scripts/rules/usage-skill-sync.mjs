@@ -193,6 +193,10 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
         for (const { item, kind } of providers) {
             const data = item?.system ?? {};
             const source = data.identificationKey ?? "";
+            if (kind === "weapon" && data.opposingDodgeModTotal) {
+                effective.opposingDodgeBonuses.push({ source, label: item.name ?? item.id,
+                    formula: String(data.opposingDodgeModTotal), origin: { kind, itemId: item.id, field: "opposingDodgeMod" } });
+            }
             for (const [field, rows] of Object.entries(opposing)) {
                 const formula = String(data[field] ?? "").trim();
                 if (!formula) continue;

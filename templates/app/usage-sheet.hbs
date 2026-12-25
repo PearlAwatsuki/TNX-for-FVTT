@@ -114,6 +114,12 @@
                                {{#unless editable}}disabled{{/unless}}>
                         <span>この用途を表示しない</span>
                     </label>
+                    {{#if isShiki}}
+                    <label class="usage-toggle-inline">
+                        <input type="checkbox" name="deepeningOnly" {{checked usage.deepeningOnly}} {{#unless editable}}disabled{{/unless}}>
+                        <span>深化中のみ使用可能</span>
+                    </label>
+                    {{/if}}
                 </div>
                 </div>
             </fieldset>

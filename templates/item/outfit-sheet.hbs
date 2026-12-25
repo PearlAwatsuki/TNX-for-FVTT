@@ -909,6 +909,18 @@
 
                         {{!-- 式神装備のタイプ(電脳制御値のすぐ下・式神装備 ON で表示。表示に関わる設定をここへ集約) --}}
                         {{#if system.isShiki}}
+                        {{#if item.actor}}
+                        <p>{{#if system.shikiDeepened}}深化中{{else}}未深化{{/if}}　〈覚醒深化〉{{#if system.shikiPicked}}選択済み{{else}}未選択{{/if}}（上限{{system.shikiLimit}}個）</p>
+                        {{/if}}
+                        {{#if system.shikiSingle}}
+                        <div class="form-group">
+                            <label>〈式神深化〉の加算先</label>
+                            <select name="system.shikiBonus">
+                                <option value="attack" {{#if (eq system.shikiBonus "attack")}}selected{{/if}}>攻撃力</option>
+                                <option value="defence" {{#if (eq system.shikiBonus "defence")}}selected{{/if}}>防御力（S／P／I）</option>
+                            </select>
+                        </div>
+                        {{/if}}
                         <div class="form-group">
                             <label>タイプ</label>
                             <select name="system.shikiType">{{selectOptions shikiTypeChoices selected=system.shikiType}}</select>

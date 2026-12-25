@@ -779,9 +779,9 @@
 
 /* フラグ列(携帯/準備ボタン) */
 .tokyo-nova.sheet.actor .tab[data-tab="outfits"] .outfit-col--flags {
-    flex: 0 0 40px;
-    min-width: 40px;
-    max-width: 40px;
+    flex: 0 0 60px;
+    min-width: 60px;
+    max-width: 60px;
     display: flex;
     justify-content: center;
     gap: 4px;

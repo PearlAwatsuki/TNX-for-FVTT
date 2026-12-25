@@ -26,6 +26,7 @@ export async function submitUsageForm(sheet, event, form, formData) {
         "timing.processName": raw["timing.processName"] ?? usage.timing.processName,
         "timing.timingOther": raw["timing.timingOther"] ?? usage.timing.timingOther,
         // この用途を表示しない: 用途選択ダイアログから除外する
+        deepeningOnly: raw["deepeningOnly"] ?? usage.deepeningOnly,
         hideFromUsageSelection: raw["hideFromUsageSelection"] ?? usage.hideFromUsageSelection,
         // 「ウェットの対象には効果がない」: ダメージ全体+適用効果の付与を
         // ウェットの対象に対して無効化する(適用される効果セクションのトグル)

@@ -14,6 +14,7 @@
  * import すると依存の向きが逆になるため、両方が参照できる中立な場所に置く。
  */
 
+import { shikiPlan, shikiSelectionError } from "../rules/shiki-deepening.mjs";
 import { planOutfitFlagToggle } from "../data/item/helpers.mjs";
 import { attachedHostOf } from "../rules/attached-outfits.mjs";
 
@@ -27,6 +28,16 @@ import { attachedHostOf } from "../rules/attached-outfits.mjs";
  *   (呼び出し側は false のとき、対象外なら素の反転へ進み、断られたなら何もしない)
  */
 export async function applyOutfitFlagToggle(item, flag, actor) {
+    if (flag === "shikiSelected") {
+        item = shikiPlan(actor).roots.get(item.id) ?? item;
+        const reason = shikiSelectionError(item);
+        if (reason) {
+            ui.notifications.warn(reason);
+            return false;
+        }
+        await item.update({ "system.shikiSelected": !item.system.shikiSelected });
+        return true;
+    }
     const plan = planOutfitFlagToggle(item, flag, {
         host:     item.system.isOption ? (actor?.items.get(item.system.parentItemId) ?? null) : null,
         attachedHost: attachedHostOf(item, actor?.items),
@@ -61,5 +72,5 @@ export function canTogglePreplayPurchase(system) {
 
 /** そのフラグが不変条件の対象か(対象外は呼び出し側が素で反転してよい)。 */
 export function isEquipStateFlag(flag) {
-    return flag === "isCarrying" || flag === "isPrepared";
+    return flag === "shikiSelected" || flag === "isCarrying" || flag === "isPrepared";
 }

@@ -189,6 +189,13 @@ export function gatherHandMaxSizeMod(user) {
  * @returns {number}
  */
 export function resolveEffectiveHandMaxSize(user) {
+  // 手札はユーザー単位。同じ持ち主のキャスト・RLのゲストで「上限を変更する」効果を読む。
+  if (user?.uuid) {
+    for (const actor of globalThis.game?.actors ?? []) {
+      if (!(actor.type === "cast" && actor.system?.ownerUserId === user.uuid) && !(actor.type === "guest" && user.isGM)) continue;
+      if (Number.isInteger(actor.system?.handMaxSizeOverride)) return actor.system.handMaxSizeOverride;
+    }
+  }
   const explicit = user?.flags?.[SYSTEM_ID]?.handMaxSize;
   const base = explicit !== undefined
     ? explicit

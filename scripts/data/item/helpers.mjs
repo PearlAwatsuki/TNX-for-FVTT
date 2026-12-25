@@ -10,6 +10,7 @@
  * modeValueField は各 DataModel で広く使うため、ここに集約している。
  */
 
+import { deepeningEffectAllowed, SHIKI_KEYS } from "../../rules/shiki-deepening.mjs";
 import { selectedPartRows } from "./part-helpers.mjs";
 import { SYSTEM_ID } from "../../constants.mjs";
 import { toRuntimeEffectKey } from "../../rules/ae-public-keys.mjs";
@@ -133,6 +134,7 @@ export function attackField() {
  * @param {object} system アイテムの system データ(prepareDerivedData の this)
  */
 export function computeItemEffectiveValues(system) {
+  if ("opposingDodgeBonus" in system) system.opposingDodgeModTotal = 0;
   // {mode|damageType, value} 形(modeValueField / attackField)を形状で検出して total=value
   for (const field of Object.values(system)) {
     if (field && typeof field === "object" && typeof field.value === "number"
@@ -2717,6 +2719,7 @@ export function checkEffectBuffs(actor, context = null) {
  * @returns {boolean} 自動適用の収集対象なら true
  */
 export function effectAutoApplies(effect, scope = SYSTEM_ID) {
+  if (!deepeningEffectAllowed(effect)) return false;
   if (effect?.parent?.documentName !== "Item") return true;
   const f = effect.flags?.[scope] ?? {};
   if (f.transferredFrom !== undefined || f.grantedFrom !== undefined || f.grantInstanceId) return true;
@@ -2798,6 +2801,7 @@ function effectSourceIsIgnored(effect, bearer, scope) {
  * 受けているキャラクターが効果を受けないアイテムの効果(使って付けたものも)も無効。
  */
 export function normalEffectSourceIsAvailable(effect, bearer, scope = SYSTEM_ID) {
+  if (!deepeningEffectAllowed(effect, bearer)) return false;
   if (isEnchantment(effect)) return true;
   if (effectSourceIsIgnored(effect, bearer, scope)) return false;
   if (!isOutfitItem(bearer)) return true;
@@ -2998,6 +3002,7 @@ export function parseEffectTargetKey(key) {
     conditions = parseEffectConditions(condMatch[2]);
     work = condMatch[1] + condMatch[3];
   }
+  if (Object.hasOwn(SHIKI_KEYS, work)) return { scope: "shiki", selector: work.slice(13), conditions };
   const segs = work.split(".").filter(Boolean);
   // 名前装飾(アイテムのみ): 素のキー `name`＝効果(またはそのコピー)が乗っている
   // アイテム自身の名前。値の `{}` は現在の名前に置換(ベタ打ちは上書き)。適用は in-memory
@@ -3444,7 +3449,7 @@ export function parseEffectTargetKey(key) {
       // 旧 system.self.*/item.self.system.* の後継で、転送コピー・付与コピーもこの綴りで着地する。
       // handMaxSizeMod はネイティブ着地の特例のためここでは扱わない
       const path = segs.slice(1).join(".");
-      if (path === "handMaxSizeMod") return null;
+      if (path === "handMaxSizeMod" || path === "handMaxSizeOverride") return null;
       const equipPart = path.match(/^equip\.(required|alternative)\.(.+)$/);
       if (equipPart) return { scope: "partAdd", selector: equipPart[2], relation: equipPart[1] === "required" ? "and" : "or", conditions };
       // 名前は素のキー `name`(system 外)が正——system.name は誤記として無効化する
@@ -3499,6 +3504,7 @@ function compareCondition(actual, op, value) {
  * @returns {string}
  */
 export function resolveItemTotalPath(param, system = {}) {
+  if (param === "opposingDodgeMod") return "opposingDodgeModTotal";
   if (param === "guard.value") return "guardValue.total";
   const slot = param.match(/^slot\.(?:(normal|surface|deep|unconscious|software|hardware)\.)?capacity$/);
   if (slot) {

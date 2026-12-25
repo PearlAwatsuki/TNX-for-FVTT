@@ -185,6 +185,7 @@ export async function prepareUsageContext(sheet, context) {
     // Inputs remain the saved local settings; effective output is read-only.
     context.usage      = foundry.utils.deepClone(usage);
     context.item       = sheet._item;
+    context.isShiki = sheet._item.system?.isShiki === true;
     context.noCombo    = sheet._item.system?.noCombo === true; // 組み合わせ不可: コンボ(組み合わせ技能)の設定を抑止
     context.editable   = sheet._item.isOwner;
     // 上書きのフラグ(rules/usage-parameters.mjs): 導いた値の項目は入力欄を入力不可にする

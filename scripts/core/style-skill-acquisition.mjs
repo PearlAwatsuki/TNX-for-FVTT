@@ -194,6 +194,7 @@ export async function autoImportDerivedData(actor, outfitItem) {
     delete data._id;
     data.system = data.system ?? {};
     data.system.isDerivedData = true; // 派生データ＝常備化経験点なし
+    if (outfitItem.system.isShiki && data.system.isShiki) data.system.shikiSourceId = outfitItem.id;
     toCreate.push(data);
   }
   if (toCreate.length) await actor.createEmbeddedDocuments("Item", toCreate);

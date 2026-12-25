@@ -7,6 +7,7 @@
  * オン等)を巻き戻すため使わない)。
  */
 
+import { SHIKI_KEYS } from "../rules/shiki-deepening.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { forcedDeletion } from "./forced-deletion.mjs";
 import { getSessionState } from "../session/session-state.mjs";
@@ -302,6 +303,7 @@ export function registerEffectConfigInjection() {
             keyList.innerHTML = [
                 ...checkKeys,
                 ...charValueKeys,
+                ...Object.keys(SHIKI_KEYS), "system.opposingDodgeMod", "system.handMaxSizeOverride",
                 ...selfKeys,
                 ...Object.keys(ENCHANTMENT_ATTRIBUTES),
                 ...partKeys.map(k => `system.partSlot.${k}`),
@@ -440,6 +442,14 @@ export function registerEffectConfigInjection() {
         const anchor = root.querySelector('[name="transfer"], [name="disabled"]')?.closest(".form-group");
         if (anchor) anchor.after(group);
         else (root.querySelector('.tab[data-tab="details"]') ?? root.querySelector("form"))?.appendChild(group);
+        if (app.document?.parent?.system?.isShiki) {
+            const field = document.createElement("div");
+            field.classList.add("form-group", "tnx-deepening-field");
+            field.innerHTML = `<label>深化効果</label><div class="form-fields">
+                <input type="checkbox" name="flags.${SYSTEM_ID}.deepening"></div>`;
+            field.querySelector("input").checked = app.document.getFlag(SYSTEM_ID, "deepening") === true;
+            group.after(field);
+        }
         // 重ねたときの上限: 同じ効果を重ねたときの合計の大きさの上限(数字か式。空=上限なし)。
         // 用途で付けるときの置き換えがあれば、式は付けたときの値で数字になる
         const capGroup = document.createElement("div");

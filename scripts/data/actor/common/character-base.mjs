@@ -9,6 +9,7 @@
  * cast.mjs が追加する(ゲストが持たないのはこの2群のみ)。
  */
 
+import { prepareShiki } from "../../../rules/shiki-deepening.mjs";
 import { SYSTEM_ID } from "../../../constants.mjs";
 import { isEnchantment, enchantmentAppliesToSelf } from "../../../rules/ae-kind.mjs";
 import { ENCHANTMENT_ATTRIBUTES, enchantmentAttributeKey, isStructuralEffectKey } from "../../../rules/enchantment-attributes.mjs";
@@ -128,6 +129,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
       // 手札上限への AE 修正(層③)。手札上限の権威は User flag にあるが User は
       // DataModel/AE を持てないため、所有 cast の AE がここに着地し(ADD)、
       // resolveEffectiveHandMaxSize が所有ユーザーの cast から合算する。
+      handMaxSizeOverride: new fields.NumberField({ initial: null, nullable: true, integer: true, min: 0 }),
       handMaxSizeMod: new fields.NumberField({ initial: 0, integer: true }),
       outfitMod: new fields.SchemaField({
         control:     new fields.NumberField({ initial: 0, integer: true }),
@@ -152,6 +154,7 @@ export class CharacterBaseDataModel extends SystemDataModel.mixin(
   prepareDerivedData() {
     super.prepareDerivedData?.();
     followAttachedHosts(this.parent?.items); // 付属するアウトフィットの携帯・準備は、付属先に合わせる
+    prepareShiki(this.parent);
     this._prepareOutfitAggregates();
     this._prepareOptionPreparedGate();
     this._prepareCombatSpeedTotals();

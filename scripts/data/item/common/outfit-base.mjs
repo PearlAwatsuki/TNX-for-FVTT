@@ -133,6 +133,9 @@ export class OutfitBaseTemplate extends SystemDataModel {
       // 準備していなければ判定不可・生身は白兵武器扱い。残弾セクションは射撃武器フラグ ON で表示。
       isMeleeWeapon:  new fields.BooleanField({ initial: false }),
       isRangedWeapon: new fields.BooleanField({ initial: false }),
+      shikiSourceId: new fields.StringField({ initial: "" }),
+      shikiSelected: new fields.BooleanField({ initial: false }),
+      shikiBonus: new fields.StringField({ choices: ["attack", "defence"], initial: "attack" }),
       isShiki:        new fields.BooleanField({ initial: false }), // 式神装備(ON でタイプ欄を表示)
       shikiType:      new fields.StringField({ initial: "" }),     // 式神のタイプ(SHIKI_TYPES: attack/defense/drive/independent)
       // 企業: 解説冒頭の「企業/種別：」に書かれていた企業名の置き場。シートのヘッダーで入力し、

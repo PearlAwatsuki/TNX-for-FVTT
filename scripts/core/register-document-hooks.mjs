@@ -5,6 +5,7 @@
  * tnx.mjs 側は元の並びのまま順に呼ぶ。ここで並びを変えないこと。
  */
 
+import { shikiSelectionError } from "../rules/shiki-deepening.mjs";
 import { refreshSheetsSoon } from "./sheet-refresh.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { actorForEffect, queueTemporarySkillSuitReconcile } from "./temporary-skill-suits.mjs";
@@ -267,6 +268,13 @@ export function registerDocumentHooks() {
 
     // pre 系は同期(理由は preDeleteItem のコメント)。非同期の連動は中の IIFE で流す
     Hooks.on("preUpdateItem", (item, changes) => {
+        if (item.actor && (changes.system?.shikiSelected ?? changes["system.shikiSelected"]) === true) {
+            const reason = shikiSelectionError(item);
+            if (reason) {
+                ui.notifications.warn(reason);
+                return false;
+            }
+        }
         // スタイルアイテム以外の更新は無視 (既存の処理)
         if (item.type === "style" && item.actor) {
             const oldLevel = item.system.level || 1;

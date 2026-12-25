@@ -80,6 +80,9 @@
                                         <button type="button" class="outfit-flag-btn{{#if row.system.isPreparedEffective}} active{{/if}}" data-action="toggleOutfitFlag" data-flag="isPrepared" title="準備済み" {{#if row.prepareToggleDisabled}}disabled{{/if}}><i class="fa-solid fa-shield-halved"></i></button>
                                         {{/unless}}
                                         {{/unless}}
+                                        {{#if row.system.isShiki}}
+                                        <button type="button" class="outfit-flag-btn{{#if row.system.shikiDeepened}} active{{/if}}" data-action="toggleOutfitFlag" data-flag="shikiSelected" aria-pressed="{{#if row.system.shikiPicked}}true{{else}}false{{/if}}" title="{{#if row.system.shikiDeepened}}深化中{{else}}未深化{{/if}}／〈覚醒深化〉の選択{{#if row.system.shikiPicked}}を外す{{else}}に加える{{/if}}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+                                        {{/if}}
                                     </span>
                                     <span class="outfit-col--actions">
                                         <button type="button" class="skill-desc-toggle" data-action="toggleOutfitDesc" title="説明を表示/非表示">

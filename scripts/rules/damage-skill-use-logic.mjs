@@ -6,6 +6,7 @@
  * その対象の修正行へ積む(flow/damage-skill-use.mjs)。ここは DOM・game に触れない部分。
  */
 
+import { usageDeepeningAllowed } from "../rules/shiki-deepening.mjs";
 import { getComboSuits } from "./tnx-check-engine.mjs";
 import { timingConflict, comboRefusal } from "./usage-parameters.mjs";
 import { executionFormOf, effectiveBaseSkillId } from "./usage-types.mjs";
@@ -166,7 +167,7 @@ export function enumerateDamageSkillOptions({ skills, combos = [], outfits = [],
             participants, combo);
     }
     for (const outfit of outfits ?? []) {
-        const usages = (outfit.system?.actions ?? []).filter(u => usable(u) && executionFormOf(u) === "declaration" && runsDamageModify(outfit, u));
+        const usages = (outfit.system?.actions ?? []).filter(u => usageDeepeningAllowed(outfit, u) && usable(u) && executionFormOf(u) === "declaration" && runsDamageModify(outfit, u));
         for (const usage of usages) {
             options.push({ itemId: outfit.id, baseId: outfit.id, skillIds: [outfit.id], usageId: usage._id ?? null, comboId: null,
                 usageName: usages.length > 1 ? (usage.name ?? "") : "", executionForm: "declaration", outfit: true });

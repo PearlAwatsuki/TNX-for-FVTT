@@ -546,6 +546,8 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 { flag: "isPre-play",    icon: "fa-cart-shopping",       title: "プレアクト購入" },
                 { flag: "isCarrying",    icon: "fa-suitcase",            title: "携帯中" },
                 { flag: "isPrepared",    icon: "fa-shield-halved",       title: "準備済み" },
+                ...(this.item.system.isShiki ? [{ flag: "shikiSelected", icon: "fa-wand-magic-sparkles",
+                    title: (this.item.system.shikiDeepened ? "深化中" : "未深化") + "／〈覚醒深化〉の選択" + (this.item.system.shikiPicked ? "を外す" : "に加える") }] : []),
                 { flag: "isMalfunction", icon: "fa-triangle-exclamation", title: "故障" },
                 { flag: "isDestroyed",   icon: "fa-burst",               title: "破壊" },
             // 部位「-」は準備できない=準備トグルを出さない(準備不要で常時適用)
@@ -558,7 +560,7 @@ export class TokyoNovaOutfitSheet extends TokyoNovaItemSheet {
                 const isDisabled = t.flag === "isPre-play"
                     && !canTogglePreplayPurchase(this.item.system);
                 const cls = ["outfit-flag-toggle"];
-                if (this.item.system[t.flag] === true) cls.push("active");
+                if (this.item.system[t.flag === "shikiSelected" ? "shikiDeepened" : t.flag] === true) cls.push("active");
                 if (isDisabled) cls.push("disabled");
                 a.className = cls.join(" ");
                 a.dataset.action = "toggleFlag";

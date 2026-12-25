@@ -9,6 +9,7 @@
  * 呼ばれるべき階層へ移す(「起動関数を増やさない」規約は名前が 1 つであることを指す)。
  */
 
+import { usageDeepeningAllowed } from "../rules/shiki-deepening.mjs";
 import { usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
 import { findReactionCombination, resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
 import { operateSkillKeysOf } from "../rules/action-qualifications.mjs";
@@ -191,7 +192,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         selectedUsage = allUsages.find(a => a._id === openExtra.covering.usageId) ?? comboUsage(openExtra.covering.usageId);
         if (!selectedUsage) return;
     } else {
-        const selectableUsages = reactionUsages.filter(u => !u.hideFromUsageSelection);
+        const selectableUsages = reactionUsages.filter(u => !u.hideFromUsageSelection && usageDeepeningAllowed(item, u));
         if (!selectableUsages.length) {
             if (reaction) { ui.notifications.warn("実行可能なリアクション用途がありません。"); return; }
             // 神業は用途が無くても機能する: 残回数ゲート→使用回数の消費→神業カード。
@@ -208,6 +209,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
+    if (!usageDeepeningAllowed(item, selectedUsage)) return ui.notifications.warn("この用途には深化が必要です。");
     // 神業: 消費先が空の用途は自身の使用回数×1を既定消費する(使用＝回数消費が定義に
     if (!openExtra.appearance && item.type !== "miracle" && !openExtra.infoGathering && !ghostCanInteract(actor)) {
         ui.notifications.warn("ゴーストが行動するにはドローンで登場してください。");

@@ -30,6 +30,7 @@
  * - 効果 `{itemId, effectId}` の itemId 空＝親アイテム。実データ(toObject)をカードのフラグに載せて運ぶ。
  */
 
+import { deepeningEffectAllowed, usageDeepeningAllowed } from "../rules/shiki-deepening.mjs";
 import { SYSTEM_ID, SOCKET_CHANNEL } from "../constants.mjs";
 import { isEnchantment, normalizeEffectKindData } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
@@ -141,6 +142,7 @@ export function buildGrantedEffectDataFrom(source, sourceUuid = null) {
 }
 
 export function resolveUsageEffectData(actor, parentItem, usage) {
+    if (!usageDeepeningAllowed(parentItem, usage)) return [];
     const out = [];
     // タイミングはリスト所属で決まる(AE 側には持たせない)。
     // effects=一般(攻撃では命中時・非攻撃では全体を1リストで扱う)・damageEffects=攻撃専用のダメージ時
@@ -164,6 +166,7 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
                     grantTarget: process.target === "self" ? "self" : "target", timing, ...vsWet });
                 continue;
             }
+            if (!deepeningEffectAllowed(eff, host)) continue;
             const data = buildGrantedEffectData(eff);
             // 神業由来の印: 用途の親が神業なら付与コピーに刻む(供給元が組み合わせ側でも
             // 「神業の用途から生じた効果」であることに変わりない)。読み手は治療・
@@ -496,7 +499,7 @@ async function grantEffectsToRefs(refs, entries, { sourceActor = null, message =
  * @returns {Promise<string[]>} 付けた効果の名前
  */
 export async function grantItemUsageEffectsTo(targetActor, sourceActor, item, { message = null, extraFlags = {} } = {}) {
-    const usage = (item?.system?.actions ?? []).find(a => (a?.effects ?? []).length);
+    const usage = (item?.system?.actions ?? []).find(a => usageDeepeningAllowed(item, a) && (a?.effects ?? []).length);
     if (!targetActor || !usage) return [];
     const names = [];
     for (const e of resolveUsageEffectData(sourceActor, item, { ...usage, damageEffects: [] })) {
