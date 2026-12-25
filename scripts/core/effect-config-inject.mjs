@@ -506,6 +506,37 @@ export function registerEffectConfigInjection() {
                     <select name="flags.${SYSTEM_ID}.tnxDuration">${options}</select>
                 </div>`;
             durationTab.prepend(durationGroup);
+            const nextCheck = document.createElement("fieldset");
+            nextCheck.classList.add("tnx-next-check-settings");
+            nextCheck.innerHTML = `
+                <legend>次の判定までの効果</legend>
+                <div class="form-group">
+                    <label>判定しなかった場合の期限</label>
+                    <div class="form-fields">
+                        <select name="flags.${SYSTEM_ID}.nextCheckLimit">
+                            <option value="">アクト終了</option>
+                            <option value="mainProcess">メインプロセス終了</option>
+                            <option value="cut">カット終了</option>
+                            <option value="scene">シーン終了</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>効果が適用されなくても次のメジャーアクションの判定で終了</label>
+                    <div class="form-fields">
+                        <input type="checkbox" name="flags.${SYSTEM_ID}.nextCheckOnMajor">
+                    </div>
+                </div>`;
+            const limit = app.document?.getFlag?.(SYSTEM_ID, "nextCheckLimit");
+            nextCheck.querySelector("select").value = ["mainProcess", "cut", "scene"].includes(limit) ? limit : "";
+            nextCheck.querySelector("input").checked = app.document?.getFlag?.(SYSTEM_ID, "nextCheckOnMajor") === true;
+            const duration = durationGroup.querySelector("select");
+            const showNextCheck = () => {
+                nextCheck.hidden = nextCheck.disabled = duration.value !== "nextCheck";
+            };
+            duration.addEventListener("change", showNextCheck);
+            showNextCheck();
+            durationGroup.after(nextCheck);
         }
 
         // 自動適用ゲート: ネイティブ transfer を「効果を対象に自動適用」として使う。

@@ -1,7 +1,7 @@
 /** 判定1回持続の対象を開始時に固定し、確定時に条件を照合する。 */
 import { reactionCheckTypes } from "./action-qualifications.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
-import { checkChangeMatches, parseEffectTargetKey, nextCheckConditionsMet } from "../data/item/helpers.mjs";
+import { checkChangeMatches, parseEffectTargetKey, nextCheckConditionsMet, isActionTiming } from "../data/item/helpers.mjs";
 
 const flagsOf = effect => effect.flags?.[SYSTEM_ID] ?? {};
 const sourceOf = effect => effect.toObject ? effect.toObject() : structuredClone(effect);
@@ -78,6 +78,10 @@ export function matchNextCheckEffects(actor, entries, criteria, context = null) 
     return (entries ?? []).filter(entry => {
         const current = resolveNextCheckEntry(actor, entry);
         if (!current) return false;
+        // 〈エンカレッジ〉はダメージを与える行動には加算しないが、メジャーアクションで終了する。
+        if (flagsOf(current.effect).nextCheckOnMajor === true) {
+            return isActionTiming(context?.timing ?? criteria.usageTiming, "major");
+        }
         const changes = current.effect.system?.changes ?? current.effect.changes ?? [];
         const parsed = changes.map(change => ({ change, parsed: parseEffectTargetKey(change.key) }));
         const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange", "extraSuit", "checkTargetValue", "unopposable"].includes(row.parsed?.scope));

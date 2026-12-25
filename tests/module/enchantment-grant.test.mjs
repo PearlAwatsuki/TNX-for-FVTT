@@ -22,6 +22,23 @@ function setup() {
 }
 
 describe("用途カードからのアウトフィット付与", () => {
+    it("〈鋭刃〉の使用者の技能レベルで武器の修正を確定し、元カードには式を残す", async () => {
+        const s = setup();
+        const formula = "@skill.sharp_edge.level";
+        s.entry.data.system.changes[0].value = formula;
+        s.entry.data.flags[SYSTEM_ID].grantReplacement = "source";
+        s.source.items = [{ type: "styleSkill", system: { identificationKey: "sharp_edge", level: 2 } }];
+        s.item.parent.items = [{ type: "styleSkill", system: { identificationKey: "sharp_edge", level: 1 } }];
+        vi.stubGlobal("Roll", class {
+            isDeterministic = true;
+            constructor(text, data) { this.total = text === formula ? data.skill.sharp_edge.level : null; }
+            evaluateSync() { return this; }
+        });
+        expect(await applyEnchantmentGrant("m", s.item.uuid, "pl")).toBe(true);
+        expect(s.item.effects[0].system.changes[0].value).toBe("2");
+        expect(s.entry.data.system.changes[0].value).toBe(formula);
+        expect(s.entry.data.flags[SYSTEM_ID].grantReplacement).toBe("source");
+    });
     it("所持アウトフィット1個へV14の変更内容を保持して付与する", async () => {
         const s = setup();
         expect(await applyEnchantmentGrant("m", s.item.uuid, "pl")).toBe(true);

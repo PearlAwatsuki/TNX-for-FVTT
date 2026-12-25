@@ -1226,7 +1226,7 @@ function grantSourceItem(actor, grantedFrom) {
 }
 
 /** そのアクションで行なう判定か(条件 timing.*・against.timing.*)。major はイニシアチブのメジャーも含む */
-function isActionTiming(timing, action) {
+export function isActionTiming(timing, action) {
   if (action === "major" && timing?.value === "initiativeMajor") return true;
   return timing?.value === "action" && timing?.actionName === action;
 }

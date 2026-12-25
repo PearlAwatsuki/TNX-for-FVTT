@@ -911,10 +911,13 @@ export async function applyEnchantmentGrant(messageId, targetUuid, userId) {
             if (!previous?.uuid) await message.setFlag(SYSTEM_ID, "enchantmentTarget", { uuid: targetUuid, name: targets[0].item.name });
         } else await message.setFlag(SYSTEM_ID, "enchantmentFixedTargets", fixedTargets);
         for (const { entry, item } of targets) {
-            const data = foundry.utils.deepClone(entry.data);
-            const identity = data.flags?.[SYSTEM_ID]?.effectId ?? entry.enchantment.sourceItemUuid;
+            const identity = entry.data.flags?.[SYSTEM_ID]?.effectId ?? entry.enchantment.sourceItemUuid;
             const grantKey = `${message.uuid}:${identity}`;
             if (item.effects.some(e => e.flags?.[SYSTEM_ID]?.usageGrantKey === grantKey)) continue;
+            // 別のキャラクターの武器に付ける〈鋭刃〉なども、指定された側のレベルで確定する。
+            const data = applyGrantReplacement(foundry.utils.deepClone(entry.data), {
+                sourceActor, targetActor: item.parent, targetBearer: item, result: grantCheckResult(message, item.parent?.uuid),
+            });
             data.flags[SYSTEM_ID].usageGrantKey = grantKey;
             await createOrRefreshGrant(item, data);
         }

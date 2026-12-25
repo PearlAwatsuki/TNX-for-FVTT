@@ -135,6 +135,50 @@ describe("次の1回の判定まで", () => {
         expect(item.deleteEmbeddedDocuments).toHaveBeenCalledWith("ActiveEffect", ["grant"]);
         expect(item.effects.has("definition")).toBe(true);
     });
+    it("次の判定が来なくても指定したカット・シーンの終了で付与分だけが消える", () => {
+        const list = ["cut", "scene", "unknown", "definition", "copy", "passive"].map(id => effect(id));
+        for (const e of list) e.flags[SYSTEM_ID].nextCheckLimit = e.id === "scene" || e.id === "unknown" ? e.id : "cut";
+        const [cut, scene, , , copy, passive] = list;
+        copy.flags[SYSTEM_ID].transferredFrom = "Item.source";
+        passive.transfer = true;
+        expect(durationLabelOf(cut)).toContain("カット中");
+        expect(durationLabelOf(scene)).toContain("シーン中");
+        const actorEffects = [cut, scene, list[2], copy, passive];
+        expect(planEffectExpiry(actorEffects, "mainProcessEnd")).toEqual([]);
+        expect(planEffectExpiry(actorEffects, "cutEnd")).toEqual(["cut"]);
+        expect(planEffectExpiry(actorEffects, "cutProgressionEnd")).toEqual(["cut"]);
+        expect(planEffectExpiry(actorEffects, "exit")).toEqual(["cut", "scene"]);
+        expect(planEffectExpiry(actorEffects, "actEnd")).toEqual(["cut", "scene", "unknown"]);
+        cut.flags[SYSTEM_ID].grantedFrom = "Item.source";
+        scene.flags[SYSTEM_ID].grantInstanceId = "grant";
+        expect(planItemGrantExpiry([{ id: "w", effects: list }], "exit"))
+            .toEqual([{ itemId: "w", effectIds: ["cut", "scene"] }]);
+    });
+    it("期限内に条件を満たした時点で消費し、無関係な判定では消費しない", () => {
+        const e = effect("life", "system.controlCheck.autoSuccess.life");
+        e.flags[SYSTEM_ID].nextCheckLimit = "scene";
+        const actor = actorWith([e]);
+        const entries = captureNextCheckEffects(actor);
+        expect(matchNextCheckEffects(actor, entries, { type: "control", ability: "passion" })).toEqual([]);
+        expect(matchNextCheckEffects(actor, entries, { type: "control", ability: "life" })).toEqual(entries);
+    });
+    it("追加行動の判定を行わなかった場合はメインプロセス終了時に失効する", () => {
+        const e = effect("tieUp", "system.check.all[timing.major==1]");
+        e.flags[SYSTEM_ID].nextCheckLimit = "mainProcess";
+        expect(planEffectExpiry([e], "mainProcessStart")).toEqual([]);
+        expect(planEffectExpiry([e], "mainProcessEnd")).toEqual(["tieUp"]);
+        expect(planEffectExpiry([e], "cutEnd")).toEqual(["tieUp"]);
+    });
+    it("〈エンカレッジ〉の終了は加算の有無によらず次のメジャーの判定", () => {
+        const e = effect("encourage", "system.check.all[timing.major==1;attack.category.physical|mental|social==0]");
+        e.flags[SYSTEM_ID].nextCheckOnMajor = true;
+        const actor = actorWith([e]);
+        const entries = captureNextCheckEffects(actor);
+        const match = timing => matchNextCheckEffects(actor, entries, { type: "skill" }, { timing, attackCategory: "physical" });
+        expect(match({ value: "action", actionName: "minor" })).toEqual([]);
+        expect(match({ value: "action", actionName: "major" })).toEqual(entries);
+        expect(match({ value: "initiativeMajor" })).toEqual(entries);
+    });
     it("シーン境界を越えて残り、アクト終了で実体のみ失効する", () => {
         const active = effect("active");
         const passive = effect("passive", undefined, { transfer: true });

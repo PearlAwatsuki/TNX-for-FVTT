@@ -108,6 +108,12 @@ export function readEffectDuration(effect) {
     return (typeof raw === "string" && Object.hasOwn(TNX_DURATIONS, raw)) ? raw : "";
 }
 
+/** 「次の判定」と期限の早いほうで終了。未指定の場合は従来どおりアクト終了まで。 */
+function nextCheckLimit(effect) {
+    const limit = effect?.flags?.[SYSTEM_ID]?.nextCheckLimit;
+    return ["mainProcess", "cut", "scene"].includes(limit) ? limit : "";
+}
+
 /**
  * 効果一覧の「効果時間」列に出す表示。持続を持たない効果は**空文字**を返す——
  * 全行に「なし」と書いて列を埋めないため。
@@ -116,6 +122,11 @@ export function readEffectDuration(effect) {
  */
 export function durationLabelOf(effect) {
     const d = readEffectDuration(effect);
+    if (d === "nextCheck") {
+        const limit = nextCheckLimit(effect);
+        const label = effect.flags[SYSTEM_ID].nextCheckOnMajor === true ? "次のメジャー判定まで" : TNX_DURATIONS[d];
+        return limit ? `${label}（${TNX_DURATIONS[limit]}）` : label;
+    }
     return d ? TNX_DURATIONS[d] : "";
 }
 
@@ -133,6 +144,14 @@ export function durationExpiresAt(duration, boundary) {
     return d <= b;
 }
 
+function effectExpiresAt(effect, boundary) {
+    const duration = readEffectDuration(effect);
+    if (!isEventDuration(duration)) return durationExpiresAt(duration, boundary);
+    if (effect.transfer === true || effect.flags?.[SYSTEM_ID]?.transferredFrom) return false;
+    return durationExpiresAt(duration, boundary)
+        || (duration === "nextCheck" && durationExpiresAt(nextCheckLimit(effect), boundary));
+}
+
 /**
  * 境界で失効させる効果の id を抽出する。
  *
@@ -148,8 +167,7 @@ export function durationExpiresAt(duration, boundary) {
  */
 export function planEffectExpiry(effects, boundary) {
     return (effects ?? [])
-        .filter(e => durationExpiresAt(readEffectDuration(e), boundary)
-            && (!isEventDuration(readEffectDuration(e)) || (e.transfer !== true && !e.flags?.[SYSTEM_ID]?.transferredFrom)))
+        .filter(e => effectExpiresAt(e, boundary))
         .map(e => e.id);
 }
 
@@ -173,8 +191,7 @@ export function planItemGrantExpiry(items, boundary) {
         const effectIds = [];
         for (const effect of (item?.effects ?? [])) {
             if (effect?.flags?.[SYSTEM_ID]?.grantedFrom === undefined && !effect?.flags?.[SYSTEM_ID]?.grantInstanceId) continue;
-            if (isEventDuration(readEffectDuration(effect)) && (effect.transfer === true || effect.flags?.[SYSTEM_ID]?.transferredFrom)) continue;
-            if (durationExpiresAt(readEffectDuration(effect), boundary)) effectIds.push(effect.id);
+            if (effectExpiresAt(effect, boundary)) effectIds.push(effect.id);
         }
         if (effectIds.length) out.push({ itemId: item.id, effectIds });
     }
