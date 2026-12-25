@@ -35,7 +35,7 @@ import { isEnchantment, normalizeEffectKindData } from "../rules/ae-kind.mjs";
 import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { runSerial } from "../core/serial-queue.mjs";
 import { currentTargetActors } from "./target-resolution.mjs";
-import { analyzeGrantLanding, itemGrantCandidates, resolveLandingRows, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext, conditionTextMet } from "../data/item/helpers.mjs";
+import { analyzeGrantLanding, itemGrantCandidates, resolveLandingRows, rewriteGrantChangesForItem, collectActorEffectBuffs, grantConditionsMet, attackRecordContext, conditionTextMet, targetStateFacts } from "../data/item/helpers.mjs";
 import { isWetActor, applyConditionMagnitudeMods, applyConditionGrantContext, conditionAbilityChoices, setConditionAbility, CONDITION_KINDS } from "../rules/conditions.mjs";
 import { createEffectBonusEvaluator, evaluateFormulaSync } from "../rules/tnx-formula.mjs";
 import { applyGrantReplacement, replaceConditionMagnitudeFormulas, grantSourceFormulaData, grantSourceItem } from "../rules/grant-replacement.mjs";
@@ -596,10 +596,22 @@ function usageEffectTrayContext(message) {
     }
     // 付ける条件(flags.grantConditions)を攻撃の記録で見て、合わない効果は出さない・付けない(〈雷電〉＝“生身”の攻撃だけ)
     const record = damageF ?? attackF;
-    if (record) {
-        const context = attackContextOf(record, damageF?.overrideRows ?? message.getFlag(SYSTEM_ID, "checkResult")?.result?.overrideRows);
-        entries = entries.filter(e => e?.process ? processConditionMet(e.process, context) : grantConditionsMet(e?.data, context));
-    }
+    const context = record
+        ? attackContextOf(record, damageF?.overrideRows ?? message.getFlag(SYSTEM_ID, "checkResult")?.result?.overrideRows)
+        : {};
+    // target.* は対象ごとに調べる。対象の行がないときはボタンを押してから手動のターゲットで調べる。
+    const matchesTarget = (entry, ref) => {
+        if (!entryAppliesTo(entry, ref.uuid)) return false;
+        if (!needsProcessTarget(entry)) return true;
+        const actor = trayActor(ref.uuid);
+        if (!actor) return false;
+        const attacker = context.attacker ?? trayActor(payload.sourceActorUuid);
+        return processConditionMet(entry.process, { ...context, attacker, target: targetStateFacts(actor, attacker) });
+    };
+    entries = entries.filter(e => {
+        if (needsProcessTarget(e)) return !refs.length || refs.some(ref => matchesTarget(e, ref));
+        return !record || (e?.process ? processConditionMet(e.process, context) : grantConditionsMet(e?.data, context));
+    });
     entries = entries.filter(isTrayEntry);
     if (!entries.length) return null;
     // 「ウェットの対象には効果がない」(noEffectVsWet): ウェットの対象行に印を付ける
@@ -612,6 +624,7 @@ function usageEffectTrayContext(message) {
     const anyGated = allGated || entries.some(e => e?.noEffectVsWet === true);
     return {
         entries,
+        matchesTarget,
         mode,
         refs: refs.map(t => {
             const wet = anyGated && isWetTargetRef(t.uuid);
@@ -631,20 +644,24 @@ function usageEffectTrayContext(message) {
 /** カードの効果の欄に出す行か(効果のデータか、1回だけ行う処理を持つ)。 */
 const isTrayEntry = e => !!(e?.data || e?.process);
 
+const needsProcessTarget = e => !!e?.process && !e.self && /(?:^|;|\|\|)\s*target\./.test(e.process.condition ?? "");
+
 /** 行った処理をカードに記すときの名前(同じ処理でも、持っているアイテムが違えば別)。 */
 const processKey = ({ process }) => `${String(process.hostUuid ?? "").split(".").pop()}_${process._id}`;
 
 /**
- * 対象行の uuid がウェットのアクターを指すか(同期解決・解決不能は false=ゲートしない)。
+ * カードの対象行からアクターを同期解決する。
  * @param {string} uuid
- * @returns {boolean}
+ * @returns {?Actor}
  */
-function isWetTargetRef(uuid) {
-    if (!uuid) return false;
+function trayActor(uuid) {
+    if (!uuid) return null;
     let doc = null;
-    try { doc = fromUuidSync(uuid); } catch { return false; }
-    return isWetActor(doc?.actor ?? doc);
+    try { doc = fromUuidSync(uuid); } catch { return null; }
+    return doc?.actor ?? doc;
 }
+
+const isWetTargetRef = uuid => isWetActor(trayActor(uuid));
 
 /**
  * 結果カード(判定結果/攻撃/ダメージ/用途使用)に効果セクション(トレイ)を描画する。
@@ -814,7 +831,11 @@ async function runProcessFromTray(message, block, key) {
     const picked = self ? [] : checkedTrayRefs(ctx, block, { needed: true });
     if (!picked) return;
     const refs = self ? (sourceActor ? [{ uuid: sourceActor.uuid, name: sourceActor.name }] : [])
-        : picked.filter(r => !(r.wet && entry.noEffectVsWet === true) && entryAppliesTo(entry, r.uuid));
+        : picked.filter(r => !(r.wet && entry.noEffectVsWet === true) && ctx.matchesTarget(entry, r));
+    if (!refs.length && needsProcessTarget(entry)) {
+        ui.notifications.warn(`「${label}」の条件に合う対象がいません。`);
+        return;
+    }
     const damageRoll = message.getFlag(SYSTEM_ID, "damageRoll") ?? null;
     // damage-flow はこのファイルを読み込むため、使うときに読み込む(読み込みの循環を避ける)
     const dealt = damageRoll ? (await import("./damage-flow.mjs")).dealtDamageOf : null;

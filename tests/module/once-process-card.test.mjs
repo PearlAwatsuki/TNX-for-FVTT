@@ -23,13 +23,14 @@ const process = extra => ({ _id: "p", name: "", kind: "outfitStatus", target: "t
 const row = (name, extra, more = {}) => ({ name, timing: "hit", process: process(extra), ...(extra.target === "self" ? { self: true } : {}), ...more });
 
 /** カードを描いて、処理のボタンを押す。picks=一覧で選ぶ id(null=やめる)、confirm=もう一度行うか */
-async function press({ rows, targets = [], source, others = [], flags = {}, picks = [], confirm = true, isGM = true }) {
+async function press({ rows, targets = [], source, others = [], manual = [], flags = {}, picks = [], confirm = true, isGM = true }) {
     const d = new JSDOM('<div class="tnx-card"></div>');
     const warn = vi.fn();
     const created = [];
     const requests = [];
     const lists = [];
-    const user = { isGM, id: "u", update: async (data) => { requests.push(data); } };
+    const user = { isGM, id: "u", targets: manual.map(actor => ({ actor, isVisible: true })),
+        update: async (data) => { requests.push(data); } };
     vi.stubGlobal("document", d.window.document);
     vi.stubGlobal("game", { user, users: { activeGM: isGM ? user : { id: "gm" } }, messages: { get: () => null } });
     vi.stubGlobal("ui", { notifications: { warn, info: vi.fn() } });
@@ -190,6 +191,53 @@ describe("カードから「1回だけ行う処理」を行う", () => {
         [source, foe] = make();
         await press({ source, others: [foe], targets: at(foe), rows, flags: { processRuns: { w1_p: true } }, confirm: true });
         expect(foe.update).toHaveBeenCalled();
+    });
+
+    it.each([
+        ["ストッパーⅡ", "target.troop==1", 1],
+        ["狩りの庭", "target.troopClass==1", 2],
+    ])("%s は条件を満たした対象だけに処理する", async (name, condition, count) => {
+        const source = makeActor("me");
+        const others = ["troop", "enigma", "cast"].map(mode => ({
+            ...makeActor(mode, { system: { troopMode: mode } }), type: mode === "cast" ? "cast" : "troop",
+        }));
+        const targets = others.flatMap(at);
+        const rows = [row(name, { kind: "damage", formula: "7", condition })];
+        const r = await press({ source, others, rows, flags: { attackCheck: { targets } } });
+        expect(r.shown).toHaveLength(1);
+        expect(r.created).toHaveLength(1);
+        expect(r.created[0].flags[SYSTEM_ID].damageRoll.targets.map(t => t.uuid))
+            .toEqual(targets.slice(0, count).map(t => t.uuid));
+    });
+
+    it("処理の条件はカバー後の相手で調べ、外した対象には適用しない", async () => {
+        const source = makeActor("me"), cast = makeActor("cast");
+        const troop = { ...makeActor("troop"), type: "troop" };
+        const rows = [row("壊滅", { kind: "damage", formula: "7", condition: "target.troop==1" })];
+        const targets = [{ ...at(troop)[0], coveredBy: at(cast)[0] }, { ...at(troop)[0], included: false }];
+        const r = await press({ source, others: [cast, troop], rows, flags: { attackCheck: { targets } } });
+        expect(r.shown).toEqual([]);
+        expect(r.created).toEqual([]);
+    });
+
+    it("宣言の処理にも対象の条件を使う", async () => {
+        const source = makeActor("me"), cast = makeActor("cast");
+        const rows = [row("壊滅", { kind: "damage", formula: "7", condition: "target.troop==1" })];
+        const r = await press({ source, others: [cast], rows, targets: at(cast) });
+        expect(r.created).toEqual([]);
+        expect(r.message.update).not.toHaveBeenCalled();
+    });
+
+    it("対象を後から選ぶときも、攻撃と対象の両方の条件を満たした人だけに適用する", async () => {
+        const source = makeActor("me"), cast = makeActor("cast");
+        const troop = { ...makeActor("troop"), type: "troop" };
+        const rows = [row("壊滅", { kind: "damage", formula: "7", condition: "weapon.flesh==1;target.troop==1" })];
+        const args = { source, others: [cast, troop], rows, flags: { attackCheck: { attackWeaponFlesh: true, targets: [] } } };
+        const none = await press({ ...args, manual: [cast] });
+        expect(none.created).toEqual([]);
+        expect(none.message.update).not.toHaveBeenCalled();
+        const hit = await press({ ...args, manual: [cast, troop] });
+        expect(hit.created[0].flags[SYSTEM_ID].damageRoll.targets.map(t => t.uuid)).toEqual([troop.uuid]);
     });
 
     it("攻撃の条件に合わない処理は出さない", async () => {
