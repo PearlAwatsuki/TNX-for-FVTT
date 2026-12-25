@@ -87,7 +87,7 @@ export async function requestAuthority(kind, data, localHandler) {
             else reject(new Error(reply.error));
         };
         const timer = setTimeout(() => finish({ ok: false,
-            error: "RLからの応答がありません。少し待ってからもう一度操作してください。" }), 20000);
+            error: "RLからの応答がありません。少し待ってからもう一度操作してください。" }), kind === "messagePatch" ? 100000 : 20000);
         waiting.set(id, { gm: gm.id, finish: reply => {
             finish(reply);
             void game.user.unsetFlag(SYSTEM_ID, `operationReplies.${id}`).catch(console.warn);

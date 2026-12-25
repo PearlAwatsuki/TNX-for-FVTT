@@ -33,6 +33,7 @@
  */
 
 import { requestAuthority } from "./authority-request.mjs";
+import { commitCardUpdate } from "./message-patch.mjs";
 import { SYSTEM_ID, SOCKET_CHANNEL } from "../constants.mjs";
 import { getUserFlagData } from "./user-flag-schema.mjs";
 import { applyTreatmentDelegated } from "../flow/treatment-flow.mjs";
@@ -488,18 +489,12 @@ export class TnxSocketHandler {
 
     // ─── messagePatch（メッセージ更新の汎用委譲） ──────────────
 
-    /** メッセージ更新を RL クライアントが代行する(自スコープの flags と content=カード本文、
-     *  および whisper=リアクションカードの公開切替(シークレット解除)のみ受理。
-     *  再判定の置き換え着地は本文の差し替えを含む)。依頼は User フラグ経由のみ。 */
-    static async commitMessagePatch(data) {
+    /** 依頼は User フラグ経由のみ。第2引数は updateUser で操作主と照合した User。
+     *  メッセージの種類に応じた権限と更新内容の検証は commitCardUpdate が行う。 */
+    static async commitMessagePatch(data, user) {
         const message = game.messages.get(data?.messageId);
         if (!message || !data?.patch) throw new Error("更新先のチャットが見つかりません。");
-        const updates = {};
-        for (const [k, v] of Object.entries(data.patch)) {
-            if (k !== "content" && k !== "whisper" && !k.startsWith(`flags.${SYSTEM_ID}.`)) continue; // 自スコープ外は無視
-            updates[k] = v;
-        }
-        if (Object.keys(updates).length) await message.update(updates);
+        await commitCardUpdate(message, user, data.patch);
     }
 
     /**

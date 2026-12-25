@@ -1,6 +1,7 @@
 import { beforeAll, afterEach, describe, it, expect, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { TnxSocketHandler } from "../../scripts/core/tnx-socket-handler.mjs";
+import * as dialogs from "../../scripts/ui/tnx-dialog.mjs";
 import { AmountInputDialog } from "../../scripts/ui/tnx-dialog.mjs";
 let Flow, render;
 beforeAll(async () => {
@@ -128,8 +129,19 @@ describe("manual result correction", () => {
         await Flow._applyRecheckReplacement({ ctx: { recheckMessageId: "m", actorId: "a", targetValue: 10 },
             card: { id: "new" }, suit: "spade", result: { achievement: 12, success: true } });
         const update = vi.fn();
-        game.messages.set("m", { ...message, update });
-        await TnxSocketHandler.commitMessagePatch({ messageId: "m", patch: patch.mock.lastCall[1] });
+        const player = { id: "p", active: true, name: "PL" };
+        game.users = new Map([["p", player]]);
+        game.users.activeGM = game.user = { id: "gm", isGM: true };
+        game.actors.get("a").testUserPermission = user => user === player;
+        game.messages.set("m", { ...message, update, toObject: () => ({}) });
+        const confirm = vi.spyOn(dialogs, "confirmDialog").mockResolvedValue(true);
+        vi.stubGlobal("foundry", { ...foundry, utils: { ...foundry.utils, cleanHTML: html => html } });
+        // モックの削除演算子を、実機で JSON 化された形に直して RL へ渡す。
+        const data = { ...patch.mock.lastCall[1] };
+        expect(data["flags.tokyo-nova-axleration.checkMods"]).toBeInstanceOf(foundry.data.operators.ForcedDeletion);
+        data["flags.tokyo-nova-axleration.checkMods"] = { "__$OPERATOR$__": "ForcedDeletion" };
+        await TnxSocketHandler.commitMessagePatch({ messageId: "m", patch: data }, player);
+        expect(confirm).toHaveBeenCalledOnce();
         expect(update.mock.lastCall[0]).toHaveProperty(["flags.tokyo-nova-axleration.checkMods"]);
         dom.window.close();
     });
