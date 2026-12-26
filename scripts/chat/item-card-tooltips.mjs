@@ -58,6 +58,7 @@ const TOOLTIP_ROW_SELECTORS = [
     ".style-slot[data-item-id]",                 // ヘッダ(編集): スタイルスロット
     ".miracle-slot[data-item-id]",               // ヘッダ(編集): 神業スロット
     ".miracle-use-button[data-item-id]",         // ヘッダ(閲覧): 神業使用ボタン
+    ".hotbar-slot[data-item-id]",                // HUD のホットバー
 ];
 
 /**

@@ -1,0 +1,69 @@
+{{!-- HUD のホットバー。中身は ui/hotbar-view.mjs、操作は app/tnx-hotbar.mjs(data-hotbar-action) --}}
+<div class="hotbar-panel hud-panel">
+<div class="hotbar-head">
+    <span class="hotbar-actor" title="{{actorName}}">{{actorName}}</span>
+    {{#if hasPages}}
+    <span class="hotbar-pager">
+        <a data-hotbar-action="page" data-step="-1" title="前のページ"><i class="fas fa-chevron-left"></i></a>
+        <span>{{pageNumber}}/{{pages}}</span>
+        <a data-hotbar-action="page" data-step="1" title="次のページ"><i class="fas fa-chevron-right"></i></a>
+    </span>
+    {{/if}}
+</div>
+
+{{#if operations}}
+<div class="hotbar-operations" style="--columns: {{columns}}">
+    {{#each operations.weapons as |w|}}
+    <label class="hotbar-op"><span>{{w.label}}</span>
+        <select data-weapon-ref="{{w.key}}" {{#if w.locked}}disabled{{/if}}>{{selectOptions w.choices selected=w.selected}}</select>
+    </label>
+    {{/each}}
+    {{#each operations.counters as |c|}}
+    <span class="hotbar-op"><span>{{c.label}}</span>
+        <a class="hotbar-step" data-hotbar-action="count" data-field="{{c.field}}" data-step="-1" title="{{c.label}}を1減らす">−</a>
+        <b>{{c.value}}</b>
+        <a class="hotbar-step" data-hotbar-action="count" data-field="{{c.field}}" data-step="1" title="{{c.label}}を1増やす">＋</a>
+    </span>
+    {{/each}}
+    {{#if operations.counters}}
+    <a class="hotbar-command" data-hotbar-action="initCombatSpeed">CSを決定</a>
+    {{/if}}
+    {{#each operations.conditions as |bs|}}
+    <a class="hotbar-command hotbar-command--bs" data-hotbar-action="recover" data-kind="{{bs.kind}}" title="アクションを支払って回復">{{bs.name}}</a>
+    {{/each}}
+    {{#if operations.boarding}}
+    <a class="hotbar-command" data-hotbar-action="leaveVehicle" title="{{operations.boarding.name}}（{{operations.boarding.role}}）"><i class="fas fa-right-from-bracket"></i> 降車</a>
+    {{/if}}
+</div>
+{{else if slots}}
+<div class="hotbar-grid" style="--columns: {{columns}}">
+    {{#each slots as |slot|}}
+    {{#if slot}}
+    <button type="button" data-tooltip-direction="UP" class="hotbar-slot{{#if slot.blocked}} is-blocked{{/if}}{{#if slot.combo}} is-combo{{/if}}{{#if slot.prepared}} is-prepared{{/if}}"
+        {{#if slot.combo}}data-hotbar-action="combo" data-combo-id="{{slot.comboId}}" data-base-id="{{slot.baseId}}"
+        {{else}}data-hotbar-action="item" data-item-id="{{slot.itemId}}" draggable="{{#if slot.favorite}}true{{else}}false{{/if}}"{{/if}}>
+        {{#if slot.img}}<img class="hotbar-slot__art" src="{{slot.img}}" alt="" draggable="false">{{/if}}
+        <span class="hotbar-slot__name">{{slot.name}}</span>
+        <span class="hotbar-slot__foot">
+            {{#each slot.suits as |s|}}<span class="hotbar-suit{{#if s.red}} is-red{{/if}}">{{s.mark}}</span>{{/each}}
+            {{#if slot.note}}<span class="hotbar-slot__note">{{slot.note}}</span>{{/if}}
+            {{#if slot.combo}}<i class="fas fa-link" title="技能の組み合わせ"></i>{{/if}}
+            {{#if slot.prepared}}<i class="fas fa-shield-halved" title="準備済み"></i>{{/if}}
+        </span>
+    </button>
+    {{else}}
+    <span class="hotbar-slot is-empty"></span>
+    {{/if}}
+    {{/each}}
+</div>
+{{else}}
+<div class="hotbar-empty">自分のコマを選ぶか、担当キャラクターを設定すると使えます。</div>
+{{/if}}
+</div>
+
+{{!-- タブはパネルの外(下) --}}
+<div class="hotbar-tabs{{#if narrow}} is-narrow{{/if}}">
+    {{#each tabs as |t|}}
+    <a class="hotbar-tab{{#if t.active}} is-active{{/if}}" data-hotbar-action="tab" data-tab="{{t.key}}">{{t.label}}</a>
+    {{/each}}
+</div>

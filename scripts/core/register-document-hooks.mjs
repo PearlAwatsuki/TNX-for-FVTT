@@ -418,7 +418,8 @@ export function registerDocumentHooks() {
     // 再描画しない(依頼1回につき User 更新が3回走るため、描き直すと全クライアントの HUD を無駄に描き直す)
     Hooks.on("updateUser", (user, changes) => {
         const keys = Object.keys(changes.flags?.[SYSTEM_ID] ?? {});
-        if (keys.some(key => key !== "operationRequests" && key !== "operationReplies")) {
+        // ホットバーのお気に入りも同じ(ホットバーが自分で描き直す)
+        if (keys.some(key => !["operationRequests", "operationReplies", "hotbarFavorites"].includes(key))) {
             foundry.applications.instances.get("tnx-hud")?.render(false);
         }
     });

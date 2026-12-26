@@ -14,6 +14,7 @@ import {
 import { loadGeneralSkillNameByKey } from '../dictionary/skill-dictionary.mjs';
 import { enrichInfoCardData } from "../chat/reference-links.mjs";
 import { startInfoGatheringCheck } from "../flow/info-gathering.mjs";
+import { TnxHotbar } from "./tnx-hotbar.mjs";
 
 /** トランプの裏面画像(非開示時・RL手札の裏向き表示に使用) */
 const PLAYING_CARD_BACK = "systems/tokyo-nova-axleration/assets/cards/playing-cards/back.png";
@@ -31,6 +32,9 @@ function _normalizeSuit(rawSuit) {
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
+
+    /** 切り札の右隣のホットバー。HUD を描き直しても同じものを使い続ける。 */
+    hotbar = new TnxHotbar();
 
     static DEFAULT_OPTIONS = {
         id: "tnx-hud",
@@ -285,6 +289,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         TnxHud._setupRightOffsetObserver();
         TnxHud._setupPlayerListObserver();
         this._restoreCollapseState();
+        this.hotbar.mount(this.element);
     }
 
     _restoreCollapseState() {
@@ -342,6 +347,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             document.documentElement.style.setProperty(
                 "--tnx-right-offset", `${Math.max(minOffset, isPip ? fromRight + 10 : fromRight)}px`
             );
+            game.tnx?.hud?.hotbar.layout();
         };
 
         TnxHud._applyRightOffset = apply;
@@ -701,7 +707,11 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const nowCollapsed = container.classList.toggle("collapsed");
         game.settings.set(SYSTEM_ID, settingKey, nowCollapsed);
 
-        if (column === "bottom") TnxHud._syncHotbarVisibility(!nowCollapsed);
+        if (column === "bottom") {
+            TnxHud._syncHotbarVisibility(!nowCollapsed);
+            // 開く動き(0.4秒)が終わって位置が決まってから、ホットバーの列数を合わせる
+            if (!nowCollapsed) setTimeout(() => game.tnx?.hud?.hotbar.layout(), 450);
+        }
 
         const hud = target.closest(".tnx-hud");
         if (hud) TnxHud._updateCollapseIcons(hud);

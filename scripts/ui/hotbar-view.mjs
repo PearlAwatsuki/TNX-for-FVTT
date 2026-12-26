@@ -1,0 +1,133 @@
+/**
+ * @fileoverview HUD のホットバーに並べる中身を、キャラクターから組む。
+ *
+ * 使えるもの(選べる用途を持つ技能・アウトフィット、神業、技能の組み合わせ)だけを
+ * マスにする。使えない状態のものも消さず、blocked を付けて押せるまま残す(理由は使ったときの処理が出す)。
+ */
+
+import { CHARACTER_ACTOR_TYPES, OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
+import { isOutfitUnusable, weaponUseBlockNames } from "../data/item/helpers.mjs";
+import { groupStyleSkillsByStyle } from "../core/style-skill-acquisition.mjs";
+import { usageDisplayName } from "../rules/usage-types.mjs";
+import { getComboSuits } from "../rules/tnx-check-engine.mjs";
+import { usageDeepeningAllowed } from "../rules/shiki-deepening.mjs";
+import { CONDITION_KINDS, conditionDisplayName, getEffectiveConditions } from "../rules/conditions.mjs";
+import { slotSuits } from "../rules/hotbar.mjs";
+import { detectUsageDefect, resolveUsageSkillSet, suitMarks, usageValidSuits } from "../flow/usage-check-context.mjs";
+import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
+import { prepareComboList, prepareCombatData, prepareMiraclesForDisplay } from "../actor/combat-tab.mjs";
+import { prepareOutfitGroups } from "../actor/outfit-tab.mjs";
+
+const bySort = (a, b) => (a.sort ?? 0) - (b.sort ?? 0);
+
+/** ホットバーに出すキャラクター: 選択中の、自分が操作できるコマ。無ければ担当キャラクター。 */
+export function hotbarActor() {
+    const usable = actor => !!actor?.isOwner && CHARACTER_ACTOR_TYPES.includes(actor.type);
+    const token = (globalThis.canvas?.tokens?.controlled ?? []).find(t => usable(t.actor));
+    if (token) return token.actor;
+    return usable(game.user.character) ? game.user.character : null;
+}
+
+/** 使ったときに止められる状態か(表示を暗くするためだけに見る。止めるのは使ったときの処理)。 */
+function isBlocked(actor, item, usages) {
+    if (usages.length && usages.every(u => !usageDeepeningAllowed(item, u) || detectUsageDefect(item, u, actor))) return true;
+    if (OUTFIT_ITEM_TYPES.has(item.type)) {
+        return isOutfitUnusable(item.system) || weaponUseBlockNames(actor, [item.id]).length > 0;
+    }
+    return item.type !== "miracle" && !!TnxCheckFlow._conditionBlockReason({ skillIds: [item.id] }, actor);
+}
+
+/** アイテム1つのマス。選べる用途が無いもの(常時の効果だけのもの)は null。神業は用途が無くても使える。 */
+function itemSlot(actor, item, favorites) {
+    const usages = (item.system.actions ?? []).filter(u => !u.hideFromUsageSelection);
+    if (!usages.length && item.type !== "miracle") return null;
+    const perUsage = usages.map(usage => usageValidSuits(item, usage, actor));
+    const shown = slotSuits(perUsage);
+    // 技能は習得スート。用途によって実際に出せるスートが変わるときは、内訳に出す
+    const acquired = ["generalSkill", "styleSkill"].includes(item.type) ? getComboSuits([item.system]) : [];
+    const differs = acquired.length > 0 && perUsage.some(suits => suits && suits.join() !== acquired.join());
+    const { suits, note } = acquired.length ? { suits: acquired, note: "" } : shown;
+    const isOutfit = OUTFIT_ITEM_TYPES.has(item.type);
+    return {
+        itemId: item.id, name: item.name, img: item.img, suits: suitMarks(suits), note,
+        blocked: isBlocked(actor, item, usages),
+        favorite: favorites.includes(item.id),
+        prepared: isOutfit && item.system.isPreparedEffective === true,
+        // 用途が複数あるときと、習得スートと違うときに、カーソルを合わせたら内訳を出す
+        breakdown: usages.length < 2 && !differs ? [] : usages.map((usage, i) => ({
+            name: usageDisplayName(usage, item.name),
+            suits: perUsage[i] ? suitMarks(perUsage[i]).map(s => s.mark).join("") || "使えるスートなし" : "判定なし",
+        })),
+    };
+}
+
+/** 技能の組み合わせのマス(技能タブの一覧と同じ並び)。お気に入りの先頭に入り、ここからは外せない。 */
+function comboSlots(actor) {
+    const context = {};
+    prepareComboList(actor, context);
+    return (context.comboList?.groups ?? []).flatMap(group => group.entries.map(entry => {
+        const base = actor.items.get(entry._id);
+        const usage = actor.system.actions.find(a => a._id === entry.usageId);
+        const { suits, note } = slotSuits([base ? usageValidSuits(base, usage, actor) : []]);
+        const ids = base ? resolveUsageSkillSet(base, usage, actor).allSkillIds : [];
+        return {
+            comboId: entry.usageId, baseId: base?.id ?? "", name: entry.name, img: base?.img ?? "", suits: suitMarks(suits), note,
+            blocked: !base || !!detectUsageDefect(base, usage, actor) || !!TnxCheckFlow._conditionBlockReason({ skillIds: ids }, actor),
+            combo: true,
+            breakdown: [{ name: ids.map(id => actor.items.get(id)?.name).filter(Boolean).join("＋") || "ベース技能なし",
+                suits: suitMarks(suits).map(s => s.mark).join("") }, { name: "タイミング", suits: group.label }],
+        };
+    }));
+}
+
+/** 神業のパネルのマス(枠の数はシートと同じ=最大3)。使い切った枠は「使用済み」。 */
+export function buildMiracleSlots(actor) {
+    return prepareMiraclesForDisplay(actor.items.filter(i => i.type === "miracle").sort(bySort))
+        .map(slot => ({ ...itemSlot(actor, actor.items.get(slot._id), []), note: "", breakdown: [],
+            ...(slot.isDisabled ? { spent: true, blocked: true, note: "使用済み" } : {}) }));
+}
+
+/**
+ * タブの中身のマス(「操作」以外)。
+ * @param {Actor} actor
+ * @param {string} tab HOTBAR_TABS の key
+ * @param {string[]} favorites お気に入りに登録したアイテムの id
+ * @returns {Promise<object[]>}
+ */
+export async function buildHotbarSlots(actor, tab, favorites) {
+    const slotsOf = items => items.map(item => item && itemSlot(actor, item, favorites)).filter(Boolean);
+    if (tab === "favorites") return [...comboSlots(actor), ...slotsOf(favorites.map(id => actor.items.get(id)))];
+    if (tab === "general") return slotsOf(actor.items.filter(i => i.type === "generalSkill").sort(bySort));
+    if (tab === "style") {
+        const skills = actor.items.filter(i => i.type === "styleSkill").sort(bySort);
+        const styles = actor.items.filter(i => i.type === "style").map(s => ({ key: s.system.identificationKey, name: s.name }));
+        const groups = groupStyleSkillsByStyle(skills.map(i => ({ id: i.id, style: i.system.style })), styles);
+        return slotsOf(groups.flatMap(group => group.skillIds).map(id => actor.items.get(id)));
+    }
+    const rows = (await prepareOutfitGroups(actor)).flatMap(group => group.items);
+    return slotsOf(rows.map(row => actor.items.get(row._id)));
+}
+
+/** 「操作」タブの中身。無い項目は null(エキストラの武器・CS・AR など)。 */
+export function buildHotbarOperations(actor) {
+    const system = actor.system;
+    const context = {};
+    if (system.weaponRefs && actor.type !== "extra") prepareCombatData(actor, context);
+    // 選べるものが1つだけのとき(ゴースト登場中など)は、表示だけにする
+    const weapon = (key, label, choices) => choices && {
+        key, label, choices, selected: system.weaponRefs[key] ?? "", locked: Object.keys(choices).length < 2,
+    };
+    const counter = (field, label, value) => ({ field, label, value });
+    const kinds = new Set(getEffectiveConditions(actor).map(c => c.kind).filter(kind => CONDITION_KINDS[kind]?.payment));
+    return {
+        weapons: [weapon("attackItemId", "攻撃", context.combatAttackWeaponChoices),
+            weapon("parryItemId", "パリー", context.combatParryWeaponChoices)].filter(Boolean),
+        counters: system.combatSpeed ? [
+            counter("system.combatSpeed.value", "CS", system.combatSpeed.valueTotal ?? system.combatSpeed.value),
+            counter("system.combatSpeed.current", "カレント", system.combatSpeed.currentTotal ?? system.combatSpeed.current),
+            counter("system.actionRank.value", "AR", system.actionRank.value),
+        ] : null,
+        conditions: [...kinds].map(kind => ({ kind, name: conditionDisplayName(kind) })),
+        boarding: context.boarding ?? null,
+    };
+}

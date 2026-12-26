@@ -1852,3 +1852,264 @@ body.tnx-bottom-hud-expanded #hotbar {
     border-color: var(--tnx2-accent);
     box-shadow: 0 0 12px var(--tnx2-accent-glow);
 }
+
+/* ── ホットバー(切り札の右隣) ──────────────────────────────────
+   パネル165 + 間3 + タブ22 = 190px で、手札のパネルと同じ高さ。
+   マスの幅76・間3・3段は rules/hotbar.mjs の列数の計算と対 */
+.tnx-hud .hotbar-area,
+.tnx-hud .miracle-area {
+    overflow: hidden;
+    max-width: 700px;
+    margin-right: 8px;
+    transition: max-width 0.4s ease-in-out, padding-left 0.4s ease-in-out, padding-right 0.4s ease-in-out, opacity 0.4s ease-in-out, margin-right 0.4s ease-in-out;
+}
+
+/* 横に入らない狭い画面では、手札の1段上に置く */
+.tnx-hud .hud-bottom-bar > .hotbar-area {
+    max-height: 190px;
+    margin-bottom: 5px;
+}
+
+.tnx-hud .hud-bottom-bar.collapsed > .hotbar-area {
+    max-height: 0;
+    margin-bottom: 0;
+}
+
+.tnx-hud .miracle-area.is-empty { display: none; }
+
+.tnx-hud .hud-bottom-bar.collapsed .miracle-area,
+.tnx-hud .hud-bottom-bar.collapsed .hotbar-area {
+    max-width: 0;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.tnx-hotbar {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    height: 190px;
+    color: var(--tnx2-text-primary);
+    font-size: 11px;
+}
+
+.tnx-hotbar .hotbar-panel {
+    flex-direction: column;
+    gap: 3px;
+    height: 165px;
+}
+
+/* 神業は最大3枠。見出しの下に縦に並べる */
+.tnx-hotbar-miracles {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    height: 174px;
+}
+
+.tnx-hotbar-miracles .card-slot-label { align-self: flex-start; margin-bottom: 3px; }
+
+.tnx-hud .tnx-hotbar-miracles .hotbar-slot { width: 100px; height: 48px; }
+.tnx-hud .tnx-hotbar-miracles .hotbar-slot__art { width: 44px; height: 44px; opacity: 0.3; }
+
+.tnx-hotbar .hotbar-head {
+    display: flex;
+    justify-content: space-between;
+    height: 14px;
+    line-height: 14px;
+    font-size: 10px;
+    color: var(--tnx2-text-accent);
+}
+
+/* 長い名前でパネルの幅を広げない */
+.tnx-hotbar .hotbar-actor {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tnx-hotbar .hotbar-pager {
+    display: flex;
+    gap: 6px;
+    padding-left: 8px;
+}
+
+.tnx-hotbar .hotbar-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), 76px);
+    grid-auto-rows: 42px;
+    gap: 3px;
+}
+
+.tnx-hud .hotbar-slot {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 0;
+    width: 76px;
+    height: 42px;
+    min-height: 0;
+    margin: 0;
+    padding: 2px 4px;
+    overflow: hidden;
+    text-align: left;
+    color: var(--tnx2-text-bright);
+    background: var(--tnx2-bg-2);
+    border: 1px solid var(--tnx2-border-active);
+    border-radius: var(--tnx2-radius);
+    box-shadow: none;
+    cursor: pointer;
+}
+
+.tnx-hud .hotbar-slot:hover {
+    background: var(--tnx2-bg-hover);
+    border-color: var(--tnx2-accent);
+    box-shadow: 0 0 6px var(--tnx2-accent-glow);
+}
+
+.tnx-hud .hotbar-slot.is-empty {
+    background: rgba(8, 11, 16, 0.5);
+    border-color: var(--tnx2-border-subtle);
+    box-shadow: none;
+    cursor: default;
+}
+
+.tnx-hud .hotbar-slot.is-combo { border-left: 2px solid var(--tnx2-accent); }
+.tnx-hud .hotbar-slot.is-prepared { border-left: 2px solid var(--tnx2-color-success); }
+
+/* 使えない状態でも押せる(押すと理由を出す)ので、暗くするだけにする */
+.tnx-hud .hotbar-slot.is-blocked { opacity: 0.5; }
+
+.tnx-hud .hotbar-slot__art {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    border: none;
+    opacity: 0.16;
+    pointer-events: none;
+}
+
+.tnx-hud .hotbar-slot__name {
+    position: relative;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 10.5px;
+    line-height: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.tnx-hud .hotbar-slot__foot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 12px;
+    font-size: 11px;
+    line-height: 12px;
+}
+
+.tnx-hud .hotbar-slot__foot > i { margin-left: auto; font-size: 9px; color: var(--tnx2-text-accent); }
+.tnx-hud .hotbar-slot__note { font-size: 9px; color: var(--tnx2-text-secondary); }
+.tnx-hud .hotbar-suit.is-red { color: var(--tnx2-color-danger-text); }
+
+.tnx-hotbar .hotbar-tabs {
+    display: flex;
+    gap: 2px;
+    height: 22px;
+}
+
+.tnx-hotbar .hotbar-tab {
+    flex: 1 1 auto;
+    padding: 0 3px;
+    font-size: 10px;
+    line-height: 20px;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--tnx2-text-secondary);
+    background: var(--tnx2-bg-1);
+    border: 1px solid var(--tnx2-border-active);
+}
+
+.tnx-hotbar .hotbar-tab:hover { color: var(--tnx2-text-bright); text-shadow: none; }
+
+.tnx-hotbar .hotbar-tab.is-active {
+    color: var(--tnx2-accent);
+    background: var(--tnx2-bg-3);
+    border-color: var(--tnx2-accent-dim);
+    box-shadow: inset 0 -2px 0 var(--tnx2-accent);
+}
+
+/* 3列のときも名前を出す */
+.tnx-hotbar .hotbar-tabs.is-narrow .hotbar-tab { padding: 0 1px; font-size: 9px; }
+
+.tnx-hotbar .hotbar-operations {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 5px;
+    width: calc(var(--columns) * 79px - 3px);
+    height: 132px;
+    overflow-y: auto;
+}
+
+.tnx-hotbar .hotbar-op {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 5px;
+    white-space: nowrap;
+    background: var(--tnx2-bg-2);
+    border: 1px solid var(--tnx2-border-active);
+}
+
+.tnx-hotbar .hotbar-op > span { color: var(--tnx2-text-accent); }
+.tnx-hotbar .hotbar-op > b { min-width: 2ch; margin-left: auto; text-align: center; }
+.tnx-hotbar label.hotbar-op { flex-basis: 45%; min-width: 0; }
+
+.tnx-hotbar .hotbar-op select {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 22px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 20px;
+}
+
+.tnx-hotbar .hotbar-step { padding: 0 4px; font-weight: bold; }
+
+.tnx-hotbar .hotbar-command {
+    height: 24px;
+    padding: 0 8px;
+    line-height: 22px;
+    color: var(--tnx2-text-bright);
+    background: var(--tnx2-bg-3);
+    border: 1px solid var(--tnx2-accent-dim);
+}
+
+.tnx-hotbar .hotbar-command--bs { border-color: var(--tnx2-color-warn); }
+
+.tnx-hotbar .hotbar-empty {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    width: calc(var(--columns, 4) * 79px - 3px);
+    color: var(--tnx2-text-secondary);
+}
+
+.hotbar-tip { padding: 4px 8px; text-align: left; color: var(--tnx2-text-primary); background: var(--tnx2-bg-1); }
+.hotbar-tip > div { display: flex; justify-content: space-between; gap: 16px; }

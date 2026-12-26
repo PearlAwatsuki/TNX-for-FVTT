@@ -1,0 +1,9 @@
+{{!-- HUD の神業のパネル(切り札とホットバーの間)。中身は ui/hotbar-view.mjs、操作は app/tnx-hotbar.mjs --}}
+<span class="card-slot-label">神業</span>
+{{#each slots as |slot|}}
+<button type="button" data-tooltip-direction="UP" class="hotbar-slot{{#if slot.blocked}} is-blocked{{/if}}" data-hotbar-action="item" data-item-id="{{slot.itemId}}"{{#if slot.spent}} data-spent="true"{{/if}}>
+    {{#if slot.img}}<img class="hotbar-slot__art" src="{{slot.img}}" alt="" draggable="false">{{/if}}
+    <span class="hotbar-slot__name">{{slot.name}}</span>
+    {{#if slot.note}}<span class="hotbar-slot__foot"><span class="hotbar-slot__note">{{slot.note}}</span></span>{{/if}}
+</button>
+{{/each}}

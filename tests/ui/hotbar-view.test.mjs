@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildHotbarSlots, buildMiracleSlots, hotbarActor } from "../../scripts/ui/hotbar-view.mjs";
+
+const { blockReason } = vi.hoisted(() => ({ blockReason: vi.fn() }));
+vi.mock("../../scripts/flow/tnx-check-flow.mjs", () => ({ TnxCheckFlow: { _conditionBlockReason: blockReason } }));
+vi.mock("../../scripts/flow/usage-check-context.mjs", async original => ({
+    ...await original(),
+    usageValidSuits: (_item, usage) => (usage.type === "check" ? usage.suits ?? [] : null),
+    // 用途に書いたスートをそのまま使用可能スートとして返す
+    resolveUsageSkillSet: (item, usage) => ({ validSuits: usage.suits ?? [], allSkillIds: [item.id] }),
+    detectUsageDefect: (_item, usage) => (usage.type === "check" && !usage.suits?.length ? "スートなし" : null),
+}));
+vi.mock("../../scripts/actor/outfit-tab.mjs", () => ({
+    prepareOutfitGroups: async actor => [{ items: actor.items.filter(i => i.type === "general").map(i => ({ _id: i.id })) }],
+}));
+
+const item = (id, type, system = {}) => {
+    const doc = { id, name: id, type, img: "", sort: 0, system: { actions: [], ...system }, effects: [] };
+    return Object.assign(doc, { toObject: () => ({ _id: id, name: id, type }) });
+};
+const actorOf = (items, system = {}) => ({
+    id: "actor", type: "cast", isOwner: true, effects: [], system,
+    items: Object.assign([...items], { get: id => items.find(i => i.id === id), contents: items }),
+});
+const check = (suits, extra = {}) => ({ _id: "u", type: "check", suits, ...extra });
+const names = slots => slots.map(slot => slot?.name ?? null);
+
+beforeEach(() => blockReason.mockReset().mockReturnValue(null));
+afterEach(() => vi.unstubAllGlobals());
+
+describe("ホットバーに並べるもの", () => {
+    it("選べる用途の無いアイテム(常時の効果だけのもの)は出さない", async () => {
+        const actor = actorOf([
+            item("常時の技能", "generalSkill"),
+            item("隠した用途だけ", "generalSkill", { actions: [check(["spade"], { hideFromUsageSelection: true })] }),
+            item("知覚", "generalSkill", { actions: [check(["spade", "heart"])] }),
+        ]);
+        const slots = await buildHotbarSlots(actor, "general", []);
+        expect(names(slots)).toEqual(["知覚"]);
+        expect(slots[0].suits.map(s => s.mark)).toEqual(["♠", "♥"]);
+    });
+
+    it("使えない状態のものは、消さずに暗くする", async () => {
+        const actor = actorOf([
+            item("知覚", "generalSkill", { actions: [check(["spade"])] }),
+            item("壊れた装備", "general", { actions: [{ _id: "d", type: "declaration" }], isMalfunctioning: true, malfunction: true }),
+        ]);
+        blockReason.mockReturnValue("負傷により使用できません");
+        expect((await buildHotbarSlots(actor, "general", []))[0].blocked).toBe(true);
+        expect((await buildHotbarSlots(actor, "outfit", []))[0]).toMatchObject({ name: "壊れた装備", note: "判定なし" });
+    });
+
+    it("用途ごとにスートが違っても習得スートを出し、内訳はカーソルを合わせたときに出す", async () => {
+        const actor = actorOf([item("心理", "generalSkill", { suits: { spade: true, heart: true },
+            actions: [check(["spade"], { name: "判定" }), check(["heart"], { name: "精神攻撃" })] })]);
+        const [slot] = await buildHotbarSlots(actor, "general", []);
+        expect(slot).toMatchObject({ suits: [{ mark: "♠" }, { mark: "♥" }], note: "",
+            breakdown: [{ name: "判定", suits: "♠" }, { name: "精神攻撃", suits: "♥" }] });
+    });
+});
+
+describe("お気に入り", () => {
+    const combo = (id, name, baseId) => ({ _id: id, type: "check", name, suits: ["club"], baseSkillRef: { itemId: baseId }, skillRefs: [], timing: { value: "blank" } });
+    it("技能の組み合わせが先頭に入り、アイテムの id を持たない(外すメニューが出ない)。手で登録したものは登録順", async () => {
+        const actor = actorOf([
+            item("a", "generalSkill", { actions: [check(["spade"])] }), item("b", "generalSkill", { actions: [check(["spade"])] }),
+        ], { actions: [combo("c1", "いつもの", "a"), combo("c2", "ベースなし", "消えた技能")] });
+        const slots = await buildHotbarSlots(actor, "favorites", ["b", "消えたアイテム", "a"]);
+        expect(names(slots)).toEqual(["いつもの", "ベースなし", "b", "a"]);
+        expect(slots.map(s => s.itemId)).toEqual([undefined, undefined, "b", "a"]);
+        expect(slots.map(s => s.blocked)).toEqual([false, true, false, false]);
+    });
+});
+
+describe("神業のパネル", () => {
+    it("神業は用途が無くても出し、使い切ったら使用済みにする", () => {
+        const slots = buildMiracleSlots(actorOf([
+            item("脱出", "miracle", { uses: { max: "1", spent: 1 } }), item("死の舞踏", "miracle", { uses: { max: "1", spent: 0 } })]));
+        expect(names(slots)).toEqual(["脱出", "死の舞踏"]);
+        expect(slots.map(s => [!!s.spent, s.note])).toEqual([[true, "使用済み"], [false, ""]]);
+    });
+});
+
+describe("スタイル技能のスート", () => {
+    const style = suits => item("静音", "styleSkill", { suits: { spade: true, heart: true }, actions: [check(suits)] });
+    it("習得スートを出す。ベース技能との組み合わせで出せるスートが違えば、内訳に出す", async () => {
+        const [same] = await buildHotbarSlots(actorOf([style(["spade", "heart"])]), "style", []);
+        expect([same.suits.map(s => s.mark).join(""), same.breakdown]).toEqual(["♠♥", []]);
+        const [narrowed] = await buildHotbarSlots(actorOf([style(["heart"])]), "style", []);
+        expect([narrowed.suits.map(s => s.mark).join(""), narrowed.breakdown[0].suits]).toEqual(["♠♥", "♥"]);
+    });
+});
+
+describe("ホットバーに出すキャラクター", () => {
+    const character = { type: "cast", isOwner: true };
+    const select = (...actors) => {
+        vi.stubGlobal("canvas", { tokens: { controlled: actors.map(actor => ({ actor })) } });
+        vi.stubGlobal("game", { user: { character } });
+    };
+    it("選択中の、自分が操作できるキャラクターのコマ。無ければ担当キャラクター", () => {
+        const guest = { type: "guest", isOwner: true };
+        select({ type: "vehicle", isOwner: true }, { type: "guest", isOwner: false }, guest);
+        expect(hotbarActor()).toBe(guest);
+        select({ type: "guest", isOwner: false });
+        expect(hotbarActor()).toBe(character);
+    });
+});

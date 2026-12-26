@@ -264,3 +264,18 @@ export async function saveUserFlagCards(user, handPileId, trumpCardPileId) {
 export async function saveIsScenePlayer(user, value) {
   return user.update({ [`flags.${SYSTEM_ID}.isScenePlayer`]: value === true });
 }
+
+/**
+ * HUD のホットバーのお気に入り(手で登録したアイテムの id。並び順)。キャラクターごとに持つ。
+ * @param {User} user
+ * @param {string} actorId
+ * @returns {string[]}
+ */
+export function getHotbarFavorites(user, actorId) {
+  return user?.flags?.[SYSTEM_ID]?.hotbarFavorites?.[actorId] ?? [];
+}
+
+/** ホットバーのお気に入りを保存する。 */
+export async function saveHotbarFavorites(user, actorId, itemIds) {
+  return user.update({ [`flags.${SYSTEM_ID}.hotbarFavorites.${actorId}`]: itemIds });
+}
