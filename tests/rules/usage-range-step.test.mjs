@@ -44,6 +44,15 @@ describe("射程「武器」は、攻撃に使う武器の射程にしてから�
         expect(shift(weaponUsageRange({ range: "weapon" }, [{ system: { range: { min: "middle", max: "none" } } }]), [{ value: 1, max: "long" }]))
             .toMatchObject({ range: "long" });
     });
+    it("括弧内の射程に切り替わっている武器は、その射程を使う(為朝・狼忍)", () => {
+        const range = { min: "short", max: "none" }, brackets = [{ param: "range", value: 0, rangeMin: "middle", rangeMax: "long" }];
+        expect(weaponUsageRange({ range: "weapon" }, [{ system: { range, brackets } }])).toMatchObject({ range: "short", rangeMax: "none" });
+        expect(weaponUsageRange({ range: "weapon" }, [{ system: { range, brackets, bracketOn: { range: true } } }])).toMatchObject({ range: "middle", rangeMax: "long" });
+    });
+    it("武器の射程に足した段階も反映する(ロングボウ「射程に＋1段階する（最大で中）」)", () => {
+        expect(weaponUsageRange({ range: "weapon" }, [{ system: { range: { min: "short", max: "none", stepTotal: 1, stepMaxTotal: "middle" } } }]))
+            .toEqual({ range: "middle", rangeMax: "none", rangeOther: "" });
+    });
 });
 
 describe("射程の表示", async () => {

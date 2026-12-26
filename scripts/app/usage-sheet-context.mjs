@@ -13,7 +13,7 @@ import { getComboSuits } from "../rules/tnx-check-engine.mjs";
 import { comboLockAnalysis, isComboRequired, comboIgnoreKeys } from "../rules/skill-chain-resolution.mjs";
 import { ATTACK_DAMAGE_TYPES, readFlag } from "../data/item/helpers.mjs";
 import { OUTFIT_ITEM_TYPES } from "../data/helpers.mjs";
-import { firstAttackWeapon, attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, usageWeaponSettingsInput, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
+import { firstAttackWeapon, attackWeaponDisplayName, attackWeaponKindEligible, weaponUnavailableReason, usageWeaponItems, usageWeaponSettingsInput, usesVehicleAsWeapon, ATTACK_WEAPON_TARGETS, attackWeaponTargetResource } from "../rules/attack-weapons.mjs";
 import { effectiveGuardValue, effectiveUnarmedGuardValue, isParryWeaponEligible } from "../rules/parry-weapons.mjs";
 import { WEAPON_RANGE_MAX_OPTIONS } from "../data/item/weapon.mjs";
 import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -122,7 +122,37 @@ export function buildSkillBonusSourceOptions(usage, baseId, getItem) {
         .map(it => ({ value: it.system.identificationKey, label: formatSkillName(it.name) }));
 }
 
-/** @override */
+/**
+ * 物理攻撃の用途の画面の「使用武器」(名前と攻撃力)。攻撃のときの解決(resolvePhysicalAttackWeapons)と同じものを出す。
+ * 一本目=用途を持つ武器自身(銃座)か、シートの「攻撃で使用」(戦闘タブ・空欄=生身)。ヴィークルを武器にする攻撃
+ * (〈ライドファイト〉)では、準備しているヴィークル。用途の weaponRefs は2本目以降の追加分で、攻撃力は一本目と合算される。
+ * @returns {{first:{name:string, attackLabel:string}, extra:Array<{idx:number, id:string, name:string, attackLabel:string}>}}
+ */
+export function usageWeaponLabels(actor, usage, item) {
+    const kind = usage.attackWeaponKind;
+    const attackText = w => {
+        const atk = w.system.attack ?? {}, val = Number(atk.total ?? atk.value) || 0;
+        return `${atk.damageTypeTotal || atk.damageType || ""}${val >= 0 ? `+${val}` : val}`;
+    };
+    const label = w => weaponUnavailableReason(w) ?? (attackWeaponKindEligible(w, kind) ? attackText(w) : "攻撃区分が異なります");
+    const asVehicle = usesVehicleAsWeapon(actor, usage, item);
+    const extra = (usage.weaponRefs ?? []).map((r, idx) => {
+        const w = actor?.items.get(r.itemId);
+        return { idx, id: r.itemId, name: w ? attackWeaponDisplayName(w) : "（不明な武器）",
+            attackLabel: !w ? "" : asVehicle ? "ヴィークルを武器にするため使用しません" : label(w) };
+    });
+    if (asVehicle) {
+        const [vehicle] = usageWeaponItems(actor, usage, item);
+        return { first: vehicle ? { name: vehicle.name, attackLabel: attackText(vehicle) } : { name: "ヴィークル", attackLabel: "準備していません" }, extra };
+    }
+    const weapon = firstAttackWeapon(actor, item), base = actor?.system?.baseAttack ?? {};
+    // 生身は白兵武器。射撃では生身・白兵専用の武器は使えず「武器なし」、白兵では射撃専用の武器が選ばれていれば生身
+    const first = attackWeaponKindEligible(weapon, kind) ? { name: attackWeaponDisplayName(weapon), attackLabel: label(weapon) }
+        : kind === "ranged" ? { name: "武器なし", attackLabel: "" }
+            : { name: "生身", attackLabel: `${base.damageTypeTotal || base.damageType || "I"}+${(base.value ?? 0) + (base.mod ?? 0)}` };
+    return { first, extra };
+}
+
 /** 判定の修正の「出どころ」の候補(使用武器のグループ)。識別キーを持つ武器だけ。 */
 export function weaponBonusSourceOptions(weapons) {
     return (weapons ?? []).filter(it => it?.system?.identificationKey)
@@ -582,38 +612,10 @@ export async function prepareUsageContext(sheet, context) {
         const refs = usage.weaponRefs ?? [];
         const refIds = new Set(refs.map(r => r.itemId).filter(Boolean));
         const kindFlag = context.attackWeaponKind === "ranged" ? "isRangedWeapon" : "isMeleeWeapon";
-        // 一本目の武器=用途を持つ武器自身(銃座)か、シートの「攻撃で使用」(戦闘タブ・空欄=生身)。
-        // 用途の weaponRefs は2本目以降の追加分。表示もこの実体に合わせる(firstAttackWeapon)
-        const sheetActor = sheet._ownerActor;
-        const sheetWeapon = firstAttackWeapon(sheetActor, sheet._item);
-        const sheetWeaponId = sheetWeapon?.id ?? "";
-        const atkLabel = (w) => {
-            const unavailable = weaponUnavailableReason(w);
-            if (unavailable) return unavailable;
-            if (!attackWeaponKindEligible(w, context.attackWeaponKind)) return "攻撃区分が異なります";
-            const atk = w?.system.attack ?? {};
-            const val = Number(atk.total ?? atk.value) || 0;
-            return `${atk.damageTypeTotal || atk.damageType || ""}${val >= 0 ? `+${val}` : val}`;
-        };
-        const base = sheetActor?.system?.baseAttack ?? {};
-        // 生身は白兵武器。一本目も区分の適格判定(攻撃フローと同じ
-        // attackWeaponKindEligible)を通す——射撃では生身・白兵専用武器は使えず「武器なし」、
-        // 白兵では射撃専用武器が選ばれていれば生身フォールバック(実行時と同じ解決)
-        const sheetEligible = attackWeaponKindEligible(sheetWeapon, context.attackWeaponKind);
-        context.sheetAttackWeapon = sheetEligible
-            ? { name: attackWeaponDisplayName(sheetWeapon), attackLabel: atkLabel(sheetWeapon) }
-            : (context.attackWeaponKind === "ranged"
-                ? { name: "武器なし", attackLabel: "" }
-                : { name: "生身", attackLabel: `${base.damageTypeTotal || base.damageType || "I"}+${(base.value ?? 0) + (base.mod ?? 0)}` });
-        // 選択済みの追加武器(表示行・攻撃力ラベル付き)。攻撃力はシート武器と合算される
-        context.selectedWeapons = refs.map((r, idx) => {
-            const w = sheetActor?.items.get(r.itemId);
-            return {
-                idx, id: r.itemId,
-                name: w ? attackWeaponDisplayName(w) : "（不明な武器）",
-                attackLabel: w ? atkLabel(w) : "",
-            };
-        });
+        const sheetWeaponId = firstAttackWeapon(sheet._ownerActor, sheet._item)?.id ?? "";
+        const labels = usageWeaponLabels(sheet._ownerActor, { ...usage, attackWeaponKind: context.attackWeaponKind }, sheet._item);
+        context.sheetAttackWeapon = labels.first;
+        context.selectedWeapons = labels.extra;
         // 追加候補: 白兵/射撃の区分フラグで絞り込む(ヴィークル等もフラグがあれば候補)
         context.availableWeapons = actorItems
             .filter(i => (i.type === "weapon" || i.type === "vehicle")

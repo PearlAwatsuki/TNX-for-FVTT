@@ -45,3 +45,34 @@ describe("アウトフィットの効果の「この条件のとき使えない�
         expect(result).toBe(false);
     });
 });
+
+describe("深化しているときだけ使える用途", () => {
+    const setup = (actions) => {
+        vi.stubGlobal("game", { system: { id: "tokyo-nova-axleration" }, messages: new Map(), actors: new Map() });
+        const notice = vi.spyOn(Flow, "noticeBlocked").mockResolvedValue();
+        const item = { id: "s", type: "weapon", name: "死蜂", effects: [], system: { isShiki: true, actions }, postDescriptionCard: vi.fn() };
+        const actor = { id: "a", type: "cast", items: Object.assign([item], { get: () => item }), effects: [], system: {}, getFlag: () => undefined };
+        item.actor = actor;
+        return { notice, item, actor };
+    };
+    const deep = { _id: "u", name: "重圧", type: "declaration", deepeningOnly: true };
+    const reason = "「死蜂」は深化していないため、この用途は使用できません。";
+
+    it("その用途しか無ければ、解説のカードを出さずに、理由のダイアログを出して止める", async () => {
+        const { notice, item, actor } = setup([deep]);
+        expect(await activate(actor, item)).toBe(false);
+        expect(notice).toHaveBeenCalledWith(reason);
+        expect(item.postDescriptionCard).not.toHaveBeenCalled();
+    });
+    it("用途を指定して使っても、同じダイアログで止める", async () => {
+        const { notice, item, actor } = setup([deep, { _id: "v", name: "ふつうの用途", type: "declaration" }]);
+        expect(await activate(actor, item, { usageId: "u" })).toBe(false);
+        expect(notice).toHaveBeenCalledWith(reason);
+    });
+    it("用途が1つも無いアイテムは、これまでどおり解説のカードを出す", async () => {
+        const { notice, item, actor } = setup([]);
+        await activate(actor, item);
+        expect(notice).not.toHaveBeenCalled();
+        expect(item.postDescriptionCard).toHaveBeenCalled();
+    });
+});

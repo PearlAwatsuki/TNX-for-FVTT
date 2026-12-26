@@ -12,9 +12,14 @@
  * (「※複数は最短」の既定)。**武器が無い(生身)・射程を持たない場合は至近(close)**
  * (生身であっても生身の射程（当然至近）が読み取られる)。
  * 「近〜遠」等の幅は幅解決(resolveAttackRangeSpan)で読む。単一値解決はその上限と一致する。
+ *
+ * ヴィークルを武器にする攻撃(〈ライドファイト〉〈マシンインファイト〉)では、上の武器の代わりに、準備しているヴィークルを使う。
  */
 
 import { readFlag, isOutfitDestroyed, isOutfitMalfunctioning, effectiveWeaponRange } from "../data/item/helpers.mjs";
+import { preparedVehicle } from "../session/vehicle-state.mjs";
+import { combineWeaponAttack } from "./attack-flow.mjs";
+import { splitFormulaOverrides } from "./formula-override-syntax.mjs";
 
 /** 射程の物理的な短さ順(rules/usage-autofill.mjs の RANGE_PHYSICAL と同値・複数武器の最短採用に使用)。 */
 const RANGE_ORDER = { close: 0, short: 1, middle: 2, long: 3, superLong: 4 };
@@ -34,6 +39,27 @@ export const ATTACK_WEAPON_TARGETS = Object.freeze({
 export function attackWeaponTargetResource(itemId) {
     return itemId === "@weaponsQty" ? "quantity" : "ammo";
 }
+
+/** ヴィークルを武器にする攻撃で、ヴィークルを準備していないときの理由 */
+export const NO_VEHICLE_REASON = "準備済みのヴィークルが無いため、この判定は行えません。";
+
+/**
+ * ヴィークルを武器とした物理攻撃か。組み合わせた技能か用途の「ダメージ修正」に `@override.check.vehicleAsWeapon` を書いて表す
+ * (〈ライドファイト〉「組み合わせた判定で、ヴィークルを武器とした物理攻撃を行なう」)。使う武器は攻撃を始める前に決まる。
+ * @param {Actor|null} actor
+ * @param {object} usage 用途エントリ
+ * @param {Item|null} [parentItem] 用途の親アイテム
+ * @returns {boolean}
+ */
+export function usesVehicleAsWeapon(actor, usage, parentItem = null) {
+    if (usage?.type !== "physicalAttack") return false;
+    const skills = [parentItem, ...[usage.baseSkillRef, ...(usage.skillRefs ?? [])].map(r => actor?.items?.get?.(r?.itemId))]
+        .filter(i => i?.type === "styleSkill" || i?.type === "generalSkill");
+    return [usage.damageBonusSelf, ...(usage.damageBonuses ?? []).map(row => row?.formula), ...skills.map(s => s.system.damageBonusSelf)]
+        .some(formula => splitFormulaOverrides(formula).overrides.some(o => o.key === "check.vehicleAsWeapon"));
+}
+
+const usageVehicle = (actor, usage) => preparedVehicle(actor, usage.vehicleRef?.itemId || "");
 
 /**
  * 一本目の武器。用途を持つアイテムが武器なら、その武器で攻撃する(銃座「あなたがメジャーで使用することで、
@@ -78,6 +104,7 @@ export function resolveAttackWeapons(actor, usage, parentItem = null) {
  * @returns {Item[]}
  */
 export function usageWeaponItems(actor, usage, parentItem = null) {
+    if (usesVehicleAsWeapon(actor, usage, parentItem)) return [usageVehicle(actor, usage)].filter(Boolean);
     // 攻撃の区分(白兵/射撃)に合わない武器は、攻撃に使われない(攻撃のときの解決と同じ)
     if (usage?.type === "physicalAttack") return resolveAttackWeapons(actor, usage, parentItem)
         .filter(w => attackWeaponKindEligible(w, usage.attackWeaponKind));
@@ -104,9 +131,37 @@ export function attachedOptionItems(actor, weapons) {
 }
 
 /** 用途の使用武器と、それに準備したオプション(resolveUsageSettings の第4引数) */
-export function usageWeaponSettingsInput(actor, usage, parentItem = null) {
-    const weapons = usageWeaponItems(actor, usage, parentItem);
+export function usageWeaponSettingsInput(actor, usage, parentItem = null, weapons = usageWeaponItems(actor, usage, parentItem)) {
     return { weapons, weaponOptions: attachedOptionItems(actor, weapons) };
+}
+
+/**
+ * 攻撃の記録に入れる、使用武器の値(攻撃力・ダメージ種別・名前と、修正の行の条件 weapon.* が見る性質)。
+ * 数値は実効値(total=効果込み)を読む(画面の表示と同じ値)。武器が無ければ生身(value＋mod が実効値)。
+ * @param {Actor} actor 攻撃する人
+ * @param {Item[]} weapons 使用武器(空=生身)
+ * @param {boolean} [asVehicle] ヴィークルを武器にした攻撃(usesVehicleAsWeapon)
+ */
+export function attackWeaponRecord(actor, weapons, asVehicle = false) {
+    const base = actor.system.baseAttack ?? {};
+    const { weaponAttack, damageType, attackSourceName } = combineWeaponAttack(weapons.map(w => ({
+        name:        attackWeaponDisplayName(w),
+        attackValue: Number(w.system.attack?.total ?? w.system.attack?.value) || 0,
+        damageType:  w.system.attack?.damageTypeTotal || w.system.attack?.damageType || "",
+    })), "", { value: (Number(base.value) || 0) + (Number(base.mod) || 0), damageType: base.damageTypeTotal || base.damageType });
+    return {
+        weaponAttack, weaponDamageType: damageType, attackSourceName,
+        // 操縦しているほかの人のヴィークルは、攻撃する人の持ち物から引けないので入れない
+        attackWeaponIds: weapons.map(w => w.id).filter(id => actor.items.get(id)),
+        attackWeaponLaser: weapons.some(w => readFlag(w.system, "isLaser")),
+        // “生身”か(生身を書き換える武器を含む)
+        attackWeaponFlesh: !weapons.length || weapons.some(w => readFlag(w.system, "isFleshChange") || w.system.attackAsFlesh === true),
+        // 電制があるか(「－」は無い・0 は有る。バーチャルアーマー)
+        attackWeaponHack: weapons.some(w => w.system.hack?.mode === "value"),
+        weaponCanStun: !weapons.length || weapons.some(w => readFlag(w.system, "canStun")),
+        // 白兵武器を使用した攻撃として扱う(条件 weapon.melee)
+        attackVehicle: asVehicle,
+    };
 }
 
 export function weaponUnavailableReason(item) {
@@ -119,6 +174,10 @@ export function weaponUnavailableReason(item) {
 
 /** 射程と攻撃力は同じ実物の武器を使う。参照切れを生身として扱わない。 */
 export function resolvePhysicalAttackWeapons(actor, usage, parentItem) {
+    if (usesVehicleAsWeapon(actor, usage, parentItem)) {
+        const vehicle = usageVehicle(actor, usage);
+        return vehicle ? { weapons: [vehicle], error: null } : { weapons: [], error: NO_VEHICLE_REASON };
+    }
     const sheetRef = parentItem?.type === "weapon" ? parentItem.id : actor?.system?.weaponRefs?.attackItemId;
     const refs = [sheetRef, ...(usage.weaponRefs ?? []).map(r => r.itemId)].filter(Boolean);
     const items = resolveAttackWeapons(actor, usage, parentItem);

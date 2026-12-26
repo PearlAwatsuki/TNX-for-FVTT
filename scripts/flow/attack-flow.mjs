@@ -30,13 +30,13 @@ import { resolveUsageTargetRefs, currentTargetRefs } from "./target-resolution.m
 import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
 import { ListSelectionDialog, ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
-import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
+import { resolveNoReaction, resolveOpposed, formatAttackLabel, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
 import { resolveTargetDefense, resolveOpenReactions, wholeCheckFailed, targetStateLocked } from "../rules/reaction.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
-import { resolvePhysicalAttackWeapons, attackWeaponDisplayName } from "../rules/attack-weapons.mjs";
-import { readFlag, gatherParryGuardSources, collectActorEffectBuffs, checkEffectBuffs, attackRecordContext, againstContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
+import { resolvePhysicalAttackWeapons, attackWeaponRecord, usesVehicleAsWeapon } from "../rules/attack-weapons.mjs";
+import { gatherParryGuardSources, collectActorEffectBuffs, checkEffectBuffs, attackRecordContext, againstContext, gatherControlAgainstSources } from "../data/item/helpers.mjs";
 import { overrideBuffs } from "../rules/formula-overrides.mjs";
 import { keepsReductionSkill } from "../rules/damage-handling.mjs";
 import { isFleshParry } from "../rules/parry-weapons.mjs";
@@ -96,53 +96,31 @@ export async function useAttack(item, usage) {
     // 武器解決(物理のみ): **一本目=戦闘タブの「攻撃で使用」**
     // (actor.system.weaponRefs.attackItemId・空欄=生身)・用途の weaponRefs は2本目以降の追加分。
     // どちらも無ければ生身(baseAttack)フォールバック。複数武器は攻撃力を合算する
-    // (合算能力の表現・純ロジックは combineWeaponAttack)。
+    // (合算能力の表現・純ロジックは attackWeaponRecord)。
     // FA(フルオート)の自動加算はしない——FA 値は用途のダメージボーナス式で
     // 手動参照(@item.<識別キー>.system.FAValueTotal)する。弾数の消費は用途の消費設定のみ。
-    let weaponAttack = 0, damageType = "", attackSourceName = "", stunCapable = false, weaponDamageType = "";
-    let attackWeaponIds = [];
     let attackWeaponItems = [];
-    let weaponCanStun = false;
+    let weaponRecord = { weaponAttack: 0, weaponDamageType: "", attackSourceName: "", attackWeaponIds: [], attackWeaponLaser: false,
+        attackWeaponFlesh: false, attackWeaponHack: false, weaponCanStun: false, attackVehicle: false };
     if (category === "physical") {
         // 白兵/射撃の区分フラグで使用武器を絞る。生身(生身書き換え装備・
         // cyborg 含む)は白兵武器として扱う。射撃攻撃は純粋な生身では行えない=射撃武器フラグの
         // 武器を準備していなければ「準備している武器が無い」扱いで判定不可
         const { weapons: usedWeapons, error } = resolvePhysicalAttackWeapons(actor, usage, item);
         if (error) {
-            ui.notifications.warn(error);
+            await TnxCheckFlow.noticeBlocked(error);
             return;
         }
         const referenceWeapon = usedWeapons.find(w => (w.system.attack?.damageTypeTotal || w.system.attack?.damageType) === "reference");
         if (referenceWeapon) {
-            ui.notifications.warn(`「${referenceWeapon.name}」の攻撃力は解説参照です。解説に従って攻撃属性と数値を設定してください。`);
+            await TnxCheckFlow.noticeBlocked(`「${referenceWeapon.name}」の攻撃力は解説参照です。解説に従って攻撃属性と数値を設定してください。`);
             return;
         }
-        // 数値は実効値(total=AE込み)を読む(UI 表示と同じ値・素値 value は編集用ベース)
-        const weapons = usedWeapons
-            .map(w => ({
-                itemId:      w.id,
-                name:        attackWeaponDisplayName(w),
-                attackValue: Number(w.system.attack?.total ?? w.system.attack?.value) || 0,
-                damageType:  w.system.attack?.damageTypeTotal || w.system.attack?.damageType || "",
-            }));
-        attackWeaponIds = weapons.map(w => w.itemId);
         attackWeaponItems = usedWeapons;
         // 武器の「使うときに選ぶ」欄(グラスBEE「使用時に携帯しているドラッグひとつを選択」)。やめたら攻撃しない
         const { ensureUseChoices } = await import("./item-choices-flow.mjs");
         for (const w of usedWeapons) if (!(await ensureUseChoices(w))) return;
-        weaponCanStun = !usedWeapons.length || usedWeapons.some(w => readFlag(w.system, "canStun"));
-        stunCapable = weaponCanStun || usage.canStun === true;
-        // 生身は value+mod が実効(AE はネイティブに value/mod へ乗る・UI 表示も value+mod)
-        const baseAtk = actor.system.baseAttack ?? {};
-        weaponDamageType = combineWeaponAttack(weapons, "", {
-            value: (Number(baseAtk.value) || 0) + (Number(baseAtk.mod) || 0),
-            damageType: baseAtk.damageTypeTotal || baseAtk.damageType,
-        }).damageType;
-        ({ weaponAttack, damageType, attackSourceName } =
-            combineWeaponAttack(weapons, usage.damageType, {
-                value: (Number(baseAtk.value) || 0) + (Number(baseAtk.mod) || 0),
-                damageType: baseAtk.damageTypeTotal || baseAtk.damageType,
-            }));
+        weaponRecord = attackWeaponRecord(actor, usedWeapons, usesVehicleAsWeapon(actor, usage, item));
     }
 
     // 対象決定(決定表駆動): 用途の「対決」×「対象」で解決する(レティクル全件・
@@ -181,7 +159,8 @@ export async function useAttack(item, usage) {
             attackWeaponKind: category === "physical" ? (usage.attackWeaponKind === "ranged" ? "ranged" : "melee") : null,
             // 対決欄: リアクション導線の正本(手段行・技能名行・不可マスク)
             confrontation: foundry.utils.deepClone(usage.confrontation ?? []),
-            category, damageType, weaponDamageType, weaponAttack, attackSourceName,
+            category, ...weaponRecord,
+            damageType: category === "physical" ? (usage.damageType || weaponRecord.weaponDamageType) : "",
             damageTypeOptions: usage.damageTypeOptions ?? [],
             damageBonuses: usage.damageBonuses ?? [],
             damageBonusSelf: usage.damageBonusSelf ?? "",
@@ -195,15 +174,7 @@ export async function useAttack(item, usage) {
             targetDefenceBonuses: usage.targetDefenceBonuses ?? [],
             noEffectVsWet: usage.noEffectVsWet === true,
             sourceItemId: item.id,
-            attackWeaponIds,
-            // 修正の行の条件: 攻撃に使った武器がレーザー武器か・“生身”か(生身を書き換える武器を含む)
-            attackWeaponLaser: attackWeaponItems.some(w => readFlag(w.system, "isLaser")),
-            attackWeaponFlesh: category === "physical"
-                && (!attackWeaponItems.length || attackWeaponItems.some(w => readFlag(w.system, "isFleshChange") || w.system?.attackAsFlesh === true)),
-            // 修正の行の条件 weapon.hack: 攻撃に使った武器に電制がある(「－」は無い・0 は有る。バーチャルアーマー)
-            attackWeaponHack: attackWeaponItems.some(w => w.system?.hack?.mode === "value"),
-            weaponCanStun,
-            stunCapable,
+            stunCapable: category === "physical" && (weaponRecord.weaponCanStun || usage.canStun === true),
             stunDeclared: false,               // 判定ダイアログのトグルで宣言される
             // 修正の行の条件 attack.thrown: 武器を投射した攻撃(判定ダイアログのチェックで決める。貫威)
             attackThrown: false,

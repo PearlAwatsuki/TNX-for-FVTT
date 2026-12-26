@@ -44,6 +44,8 @@ const KINDS = Object.freeze({
     damageApplyAs:          { value: "category", label: (p, v) => `与える${CATEGORY_LABELS[p.category]}ダメージは、${CATEGORY_LABELS[v]}ダメージチャートを参照する` },
     damageKeepReductionSkill: { label: () => "使用する［ダメージ軽減技能］は無効にされない" },
     meleeAsFlesh:           { label: () => "白兵武器を使用した物理攻撃とパリーを、“生身”を使用したものとしても扱う" },
+    // 使う武器は攻撃を始める前に決めるので(attack-weapons.mjs)、条件のある行では使えない
+    vehicleAsWeapon:        { unconditional: true, label: () => "準備しているヴィークルを武器とした物理攻撃を行なう。白兵武器を使用した攻撃として扱う" },
     // 武器の「ダメージ修正」に書く。攻撃1回だけの切り替えは攻撃力だけ(ほかの項目は、効果のキー system.bracket.<項目>)
     bracket:                { usable: p => p.selector === "attack", label: () => "この武器の攻撃力を、括弧内の値にする" },
     damageTag:              { value: "state", state: p => p.tag, label: (p, v) => `${stateLabel(p.tag)}を与える場合、${p.mode === "option" ? `${stateLabel(v)}に変更できる`
@@ -70,6 +72,7 @@ function readOverride(override) {
     const kind = KINDS[parsed?.scope];
     if (!kind || kind.usable?.(parsed) === false) return { problem: `${name}は、修正の式の上書きには使えません。` };
     if (!conditionTextReadable(override.conditions)) return { problem: `「${override.text}」の条件を読めません。` };
+    if (kind.unconditional && override.conditions) return { problem: `${name}には、条件を書けません。` };
     const state = kind.state?.(parsed);
     if (state && !CONDITION_KINDS[state]) return { problem: `${name}の「${state}」という状態はありません。` };
     const spec = VALUES[kind.value];
@@ -111,6 +114,8 @@ export function overrideProblems(row) {
     const out = overrides.map(o => readOverride(o).problem).filter(Boolean);
     if (overrides.length && targetConditionText(row?.targetCondition) === null)
         out.push("対象条件の「条件」に「||」を書いた行と、2つ以上の条件を書いて除外にした行では、上書きを使えません。上書きの後ろの [ ] に条件を書いてください。");
+    else if (hasTargetCondition(row?.targetCondition)) out.push(...overrides.filter(o => readOverride(o).kind?.unconditional)
+        .map(o => `「@override.${o.key}」は、対象条件のある行では使えません。`));
     return out;
 }
 

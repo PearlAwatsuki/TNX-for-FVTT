@@ -1252,8 +1252,11 @@ function meleeCountsAsFlesh(context, eff) {
   if (bearer && bearer.documentName !== "Actor" && bearer.type !== "styleSkill") return false;
   if (!(context.overrides ?? []).some(o => (o.changes ?? []).some(c => parseEffectTargetKey(c.key)?.scope === "meleeAsFlesh"
     && checkContextConditionsMet(c.key, o, { ...context, overrides: [] })))) return false;
-  return weaponConditionValue(["melee"], eff, context) === 1;
+  return attacksAsMelee(context) || weaponConditionValue(["melee"], eff, context) === 1;
 }
+
+/** ヴィークルを武器にした、「白兵武器を使用した攻撃として扱う」攻撃か(〈ライドファイト〉)。リアクションの文脈の武器は自分のパリーの武器なので見ない */
+const attacksAsMelee = context => context.attackVehicle === true && context.parryFlesh === undefined;
 
 function checkContextValue(path, eff, context) {
   const [head, ...rest] = path.split(".");
@@ -1296,6 +1299,7 @@ function checkContextValue(path, eff, context) {
         .flatMap(d => [].concat(d?.value ?? []).map(String));
       return yes((context.weaponIds ?? []).some(id => chosen.includes(id)));
     }
+    if (name === "melee" && attacksAsMelee(context)) return 1;
     if (name === "laser") return yes(context.weaponLaser === true);
     // リアクションの文脈(parryFlesh がある)では、相手の攻撃に使った武器
     if (name === "flesh") return yes(context.weaponFlesh === true || (context.parryFlesh === undefined && meleeCountsAsFlesh(context, eff)));
@@ -1703,7 +1707,7 @@ function contextConditionsMet(conditions, eff, context) {
 
 /**
  * 攻撃の記録(攻撃カード・ダメージカードのフラグ)から、修正の行の条件に使う文脈を作る。
- * @param {?object} rec attackSkillKeys / attackWeaponIds / attackWeaponLaser / attackWeaponFlesh / attackWeaponHack /
+ * @param {?object} rec attackSkillKeys / attackWeaponIds / attackWeaponLaser / attackWeaponFlesh / attackWeaponHack / attackVehicle /
  *   stunDeclared(攻撃カード)・stun(ダメージカード) / attackTarget / attackSkillStyles を持つ記録
  * @returns {{skillKeys:string[], skillStyles:string[], weaponIds:string[], weaponLaser:boolean, weaponFlesh:boolean, stunDeclared:boolean, attackTarget:string, attackFullAuto:boolean}}
  */
@@ -1715,6 +1719,7 @@ export function attackRecordContext(rec) {
     weaponLaser: rec?.attackWeaponLaser === true,
     weaponFlesh: rec?.attackWeaponFlesh === true,
     weaponHack: rec?.attackWeaponHack === true,
+    attackVehicle: rec?.attackVehicle === true, // ヴィークルを武器にした攻撃(白兵武器を使用した攻撃として扱う)
     stunDeclared: rec?.stunDeclared === true || rec?.stun === true,
     attackTarget: rec?.attackTarget ?? "",
     attackFullAuto: rec?.attackFullAuto === true,
@@ -2471,6 +2476,7 @@ export function itemTransferSource(effect, bearer, scope = SYSTEM_ID) {
  * @returns {?object} createEmbeddedDocuments("ActiveEffect") 用データ。向く変更が無ければ null
  */
 export function buildTransferredEffectData(effect, targetItem, bearer, scope = SYSTEM_ID) {
+  if (!deepeningEffectAllowed(effect, bearer)) return null;
   const srcFlags = effect.flags?.[scope] ?? {};
   const toParent = srcFlags.applyToParent === true;
   const toTarget = srcFlags.applyToTarget === true && !!srcFlags.targetItemId;
@@ -3075,6 +3081,11 @@ export function parseEffectTargetKey(key) {
     // (〈纏気〉＝@override.check.meleeAsFlesh)にだけ書く。条件 weapon.flesh・parry.flesh が読む
     if (x === "meleeAsFlesh" && segs.length === 2) {
       return { scope: "meleeAsFlesh", conditions };
+    }
+    // ヴィークルを武器とした物理攻撃を行なう: check.vehicleAsWeapon。これも、組み合わせた1回の攻撃の上書き
+    // (〈ライドファイト〉＝@override.check.vehicleAsWeapon)にだけ書く。使用武器を決める所(attack-weapons.mjs)が読む
+    if (x === "vehicleAsWeapon" && segs.length === 2) {
+      return { scope: "vehicleAsWeapon", conditions };
     }
     // 対決不可にする: check.unopposable(値不要)。この判定・攻撃の対決欄に「不可」を足す(〈ジェノサイドモード〉・〈バックドア〉)
     if (x === "unopposable" && segs.length === 2) {

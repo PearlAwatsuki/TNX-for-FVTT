@@ -17,7 +17,7 @@
 
 import { resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor, confrontationWithEffects } from "../rules/reaction-qualification.mjs";
 import { vehicleActionBlockReason, operateSkillKeysOf } from "../rules/action-qualifications.mjs";
-import { weaponUnavailableReason, usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
+import { weaponUnavailableReason, usageWeaponSettingsInput, usageWeaponItems, usesVehicleAsWeapon, attackWeaponRecord, NO_VEHICLE_REASON } from "../rules/attack-weapons.mjs";
 import { isFleshParry } from "../rules/parry-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { prepareCheckContext } from "./check-preparation.mjs";
@@ -213,8 +213,8 @@ export class TnxCheckFlow {
                     usageWeaponSettingsInput(actor, input, parent));
                 const error = resolution.diagnostics.find(d => d.error);
                 if (error) return error.message;
-                if (resolution.effective.requiresVehicle && !preparedVehicle(actor, resolution.effective.vehicleRef?.itemId || ""))
-                    return "準備済みのヴィークルが無いため、この判定は行えません。";
+                if ((resolution.effective.requiresVehicle || usesVehicleAsWeapon(actor, input, parent))
+                    && !preparedVehicle(actor, resolution.effective.vehicleRef?.itemId || "")) return NO_VEHICLE_REASON;
             }
         }
         // ダメージのカードから使う判定: ［ダメージ軽減技能］を使えないダメージ
@@ -337,6 +337,20 @@ export class TnxCheckFlow {
         return true;
     }
 
+    /**
+     * この判定の使用武器。攻撃の武器は、攻撃を始めたときに決まる(再判定でも元の攻撃の武器のまま)。判定の画面で足した・外した
+     * 技能で、ヴィークルを武器にする攻撃(〈ライドファイト〉)かどうかが変わったときだけ、選び直して攻撃力などを入れ替える。
+     */
+    static _usageWeaponsOf(ctx, actor, input, parent) {
+        const attack = ctx.attack;
+        if (!attack?.isAttack || attack.category !== "physical" || !attack.attackWeaponIds) return usageWeaponItems(actor, input, parent);
+        const asVehicle = usesVehicleAsWeapon(actor, input, parent);
+        if (ctx.isRecheck || asVehicle === (attack.attackVehicle === true)) return attack.attackWeaponIds.map(id => actor.items.get(id)).filter(Boolean);
+        const weapons = usageWeaponItems(actor, input, parent);
+        Object.assign(attack, attackWeaponRecord(actor, weapons, asVehicle));
+        return weapons;
+    }
+
     /** 用途の固有入力から参加技能の数値だけを再解決する。消費や保存用途は変更しない。 */
     static _refreshUsageModifiers(ctx, actor) {
         if (ctx.usageSettingsInput?.settingsVersion !== 1 || !actor) return null;
@@ -345,9 +359,9 @@ export class TnxCheckFlow {
         // 実効行には必ずoriginがある。入口が後から加えた行は別枠として保持する。
         ctx.usageExtraCheckBonuses ??= structuredClone((ctx.checkBonuses ?? []).filter(row => !row.origin));
         const input = { ...ctx.usageSettingsInput, skillRefs: (ctx.skillIds ?? []).map(itemId => ({ itemId })) };
-        // 使用武器の修正欄も解決し直す(持ち替えたら新しい武器の行に替わる)
+        // 使用武器の修正欄も解決し直す
         const resolution = resolveUsageSettings(input, parent, id => actor.items.get(id),
-            usageWeaponSettingsInput(actor, input, parent));
+            usageWeaponSettingsInput(actor, input, parent, TnxCheckFlow._usageWeaponsOf(ctx, actor, input, parent)));
         const supplied = resolution.effective;
         ctx.usageAllowsSuitChange = supplied.allowSuitChange === true;
         TnxCheckFlow._refreshSuitChangePermission(ctx, actor);

@@ -356,6 +356,7 @@ export async function finalizeDamageRoll(ctx, form, played) {
                     attackWeaponLaser: f.attackWeaponLaser === true,
                     attackWeaponFlesh: f.attackWeaponFlesh === true,
                     attackWeaponHack: f.attackWeaponHack === true,
+                    attackVehicle: f.attackVehicle === true,     // ヴィークルを武器にした攻撃(条件 weapon.melee)
                     attackTarget: f.attackTarget ?? "",   // 攻撃の用途の「対象」(条件 attack.single)
                     attackFullAuto: f.attackFullAuto === true,   // フルオート射撃の攻撃(条件 attack.fullAuto)
                     attackThrown: f.attackThrown === true,       // 武器を投射した攻撃(条件 attack.thrown)

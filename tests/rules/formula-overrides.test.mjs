@@ -75,7 +75,7 @@ describe("書き方の間違いは、理由を出す", () => {
             "@override.damage.dealtNoReductionSkill", "@override.damage.dealtNoReduction", "@override.damage.dealtControlFail",
             "@override.damage.dealtReplaceTag.stupor(dominated)", "@override.damage.dealtAddTag.erased(dominated)", "3 + @skill.s.level",
             "@override.damage.dealtApplyAs.mental(physical)", "@override.damage.keepReductionSkill", "@override.check.meleeAsFlesh[weapon.melee==1]",
-            "@override.bracket.attack[combined.element_*==1]"])
+            "@override.bracket.attack[combined.element_*==1]", "@override.check.vehicleAsWeapon"])
             expect(problems(f), f).toEqual([]);
     });
     it("無いキー・この1回の上書きに使えないキー", () => {
@@ -93,6 +93,12 @@ describe("書き方の間違いは、理由を出す", () => {
         expect(problems("@override.damage.dealtApplyAs.mental(body)")[0]).toContain("系統");
         expect(problems("@override.damage.keepReductionSkill(1)")[0]).toContain("要りません");
         expect(problems("@override.bracket.attack(8)")[0]).toContain("要りません");
+    });
+    it("ヴィークルを武器にする上書きは、攻撃を始める前に決めるので、条件のある行では使えない", () => {
+        expect(problems("@override.check.vehicleAsWeapon(1)")[0]).toContain("要りません");
+        expect(problems("@override.check.vehicleAsWeapon[self.wet==1]")[0]).toContain("条件");
+        expect(problems("@override.check.vehicleAsWeapon", { targetCondition: { kind: "wet", mode: "exclude", key: "" } })[0]).toContain("対象条件");
+        expect(problems("3", { targetCondition: { kind: "wet", mode: "exclude", key: "" } })).toEqual([]);
     });
     it("閉じていない括弧・読めない条件", () => {
         expect(problems("@override.check.cardValue(A")[0]).toContain("括弧");
@@ -130,6 +136,7 @@ describe("上書きの内容の文", () => {
         expect(label("@override.damage.keepReductionSkill")).toEqual(["使用する［ダメージ軽減技能］は無効にされない"]);
         expect(label("@override.check.meleeAsFlesh")).toEqual(["白兵武器を使用した物理攻撃とパリーを、“生身”を使用したものとしても扱う"]);
         expect(label("@override.bracket.attack")).toEqual(["この武器の攻撃力を、括弧内の値にする"]);
+        expect(label("@override.check.vehicleAsWeapon")).toEqual(["準備しているヴィークルを武器とした物理攻撃を行なう。白兵武器を使用した攻撃として扱う"]);
         expect(label("@override.damage.dealtReplaceTag.stupor(dominated)")).toEqual(["［昏睡］を与える場合、代わりに［支配］を与える"]);
         expect(label("@override.damage.dealtAddTag.erased(dominated)")).toEqual(["［抹殺］を与える場合、同時に［支配］を与える"]);
         expect(label("@override.damage.dealtReplaceTagOption.dead(faint)")).toEqual(["［完全死亡］を与える場合、［気絶］に変更できる"]);

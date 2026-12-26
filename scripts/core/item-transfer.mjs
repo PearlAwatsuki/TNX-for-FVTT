@@ -364,7 +364,9 @@ export function registerItemTransferHooks() {
         if (!["parentItemId", "isPrepared", "identificationKey", "majorCategory", "minorCategory", "additionalCategories",
             "part", "partOrChoice", "partAltChoice", "equipChoices",
             // コンバインした・解いた: コンバインの相手に乗せる効果(条件 combine)が変わる
-            "combineGroupId", "isCombineActive", "combine"].some(k => k in sys)) return;
+            "combineGroupId", "isCombineActive", "combine",
+            // 深化する式神装備を選んだ・外した: 深化しているときの効果が変わる
+            "shikiSelected"].some(k => k in sys)) return;
         for (const e of actor.effects) await materializeItemTransfers(actor, e, actor);
         for (const it of actor.items) {
             for (const e of it.effects) await materializeItemTransfers(actor, e, it);

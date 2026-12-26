@@ -8,7 +8,7 @@
  * 用途の射程(射程「武器」は使用武器の実射程へ解決済み)に、判定のときの効果を足して見せる(判定のダイアログ・結果カード)。
  */
 
-import { checkContextConditionsMet, parseEffectTargetKey } from "../data/item/helpers.mjs";
+import { checkContextConditionsMet, effectiveWeaponRange, parseEffectTargetKey } from "../data/item/helpers.mjs";
 
 /** 射程の段階(短い順)。 */
 export const RANGE_STEPS = Object.freeze(["close", "short", "middle", "long", "superLong"]);
@@ -37,7 +37,8 @@ export function usageRangeBonusesOf(buffs, context) {
 }
 
 /**
- * 用途の射程が「武器」なら、攻撃に使う武器(最初の1つ)の射程にする。武器が無い・射程が「武器」でなければそのまま。
+ * 用途の射程が「武器」なら、攻撃に使う武器(最初の1つ)の射程(括弧内の射程・段階を反映したもの)にする。
+ * 武器が無い・射程が「武器」でなければそのまま。
  * @param {{range:string, rangeMax?:string, rangeOther?:string}} range 用途の射程
  * @param {Array<{system?:{range?:{min?:string, max?:string}}}>} weapons 攻撃に使う武器
  * @returns {{range:string, rangeMax:string, rangeOther?:string}}
@@ -45,7 +46,8 @@ export function usageRangeBonusesOf(buffs, context) {
 export function weaponUsageRange(range, weapons) {
   const w = (weapons ?? []).find(x => x?.system?.range?.min);
   if (range?.range !== "weapon" || !w) return range;
-  return { range: w.system.range.min, rangeMax: w.system.range.max || "none", rangeOther: "" };
+  const { min, max } = effectiveWeaponRange(w.system);
+  return { range: min, rangeMax: max || "none", rangeOther: "" };
 }
 
 /**

@@ -10,7 +10,7 @@
  */
 
 import { usageDeepeningAllowed } from "../rules/shiki-deepening.mjs";
-import { usageWeaponSettingsInput } from "../rules/attack-weapons.mjs";
+import { usageWeaponSettingsInput, NO_VEHICLE_REASON } from "../rules/attack-weapons.mjs";
 import { findReactionCombination, resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor } from "../rules/reaction-qualification.mjs";
 import { operateSkillKeysOf } from "../rules/action-qualifications.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
@@ -76,6 +76,12 @@ async function noticeSkillUseBlock(actor, itemIds, ctx = {}) {
     if (!reason) return false;
     await TnxCheckFlow.noticeBlocked(reason);
     return true;
+}
+
+/** 深化しているときだけ使える用途を、深化していない式神装備で使おうとしたことを、警告のダイアログで知らせる。 */
+async function noticeNotDeepened(item) {
+    await TnxCheckFlow.noticeBlocked(`「${item.name}」は深化していないため、この用途は使用できません。`);
+    return false;
 }
 
 /**
@@ -192,7 +198,10 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         selectedUsage = allUsages.find(a => a._id === openExtra.covering.usageId) ?? comboUsage(openExtra.covering.usageId);
         if (!selectedUsage) return;
     } else {
-        const selectableUsages = reactionUsages.filter(u => !u.hideFromUsageSelection && usageDeepeningAllowed(item, u));
+        const shownUsages = reactionUsages.filter(u => !u.hideFromUsageSelection);
+        const selectableUsages = shownUsages.filter(u => usageDeepeningAllowed(item, u));
+        // 深化しているときの用途しか無い式神装備: 解説のカードを出さずに、使えない理由を知らせる
+        if (shownUsages.length && !selectableUsages.length) return noticeNotDeepened(item);
         if (!selectableUsages.length) {
             if (reaction) { ui.notifications.warn("実行可能なリアクション用途がありません。"); return; }
             // 神業は用途が無くても機能する: 残回数ゲート→使用回数の消費→神業カード。
@@ -209,7 +218,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         }
     }
 
-    if (!usageDeepeningAllowed(item, selectedUsage)) return ui.notifications.warn("この用途には深化が必要です。");
+    if (!usageDeepeningAllowed(item, selectedUsage)) return noticeNotDeepened(item);
     // 神業: 消費先が空の用途は自身の使用回数×1を既定消費する(使用＝回数消費が定義に
     if (!openExtra.appearance && item.type !== "miracle" && !openExtra.infoGathering && !ghostCanInteract(actor)) {
         ui.notifications.warn("ゴーストが行動するにはドローンで登場してください。");
@@ -272,7 +281,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         const refId = selectedUsage.vehicleRef?.itemId || "";
         const vehicle = preparedVehicle(actor, refId);
         if (!vehicle) {
-            ui.notifications.warn("準備済みのヴィークルが無いため、この判定は行えません。");
+            await TnxCheckFlow.noticeBlocked(NO_VEHICLE_REASON);
             return;
         }
         if (selectedUsage.type === "move" && !openExtra.movement) {
