@@ -11,8 +11,10 @@ import { recordCurrentSceneCard } from "../session/session-state.mjs";
 
 /** スタイル枠ニューロカードの日本語名 → タロット名アルファベット対応表 */
 const NEURO_STYLE_ROMAJI = {
+    "ウツワ":     "UTSUWA",
     "アヤカシ":   "AYAKASHI",
     "エトランゼ": "ETRANGER",
+    "ミギウデ":   "MIGIUDE",
     "カゲムシャ": "KAGEMUSHA",
     "アラシ":     "ARASHI",
     "シキガミ":   "SHIKIGAMI",
