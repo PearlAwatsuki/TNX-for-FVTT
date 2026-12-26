@@ -161,6 +161,15 @@ describe("ひな形の書き方を足す", () => {
     expect(substituteChoiceChanges(tpl, { a: ["guard"] })).toEqual([{ key: "system.guard.value", type: "add", value: "2" }]);
     expect(substituteChoiceChanges(tpl, {})).toEqual([]);
   });
+  it("入れ子のフラグのひな形も置き換える(スクールデイズ＝選んだ〈コネ〉で、選んだ業界社会の指定に応じる)", () => {
+    const item = withChoices([], [
+      { id: "e1", flags: { [SYS]: { choiceTemplate: [], choiceFlags: { skillStandIn: { skill: "{choice.b}", as: "{choice.a}" } } } } },
+    ]);
+    expect(choiceEffectUpdates(item, { a: ["contact_friend"], b: ["society_media"] }))
+      .toEqual([{ _id: "e1", changes: [], flags: { skillStandIn: { skill: "society_media", as: "contact_friend" } } }]);
+    expect(choiceEffectUpdates(item, { a: ["contact_friend"], b: [] })[0].flags).toEqual({ skillStandIn: { skill: "", as: "contact_friend" } });
+  });
+
   it("効果のフラグのひな形(choiceFlags)も置き換える(禁固術式＝選んだ技能を使えなくする)", () => {
     const item = { flags: { [SYS]: { choices: [{ key: "a", kind: "skill", value: ["kaen"] }] } }, effects: [
       { id: "e1", flags: { [SYS]: { choiceTemplate: [], choiceFlags: { blockedSkills: "{choice.a}" } } } },

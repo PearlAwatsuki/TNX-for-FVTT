@@ -756,7 +756,7 @@ export function registerEffectConfigInjection() {
             // 選択の欄で選んだ値を入れる前の行(ひな形。rules/item-choices.mjs)。効果の行は選ぶたびにここから書き直す。
             // 読み取り専用で見せる(書き換えた結果は「変更」タブの行)
             const tpl = flagsNow.choiceTemplate;
-            const flagTpl = flagsNow.choiceFlags && typeof flagsNow.choiceFlags === "object" ? Object.entries(flagsNow.choiceFlags) : [];
+            const flagTpl = flagsNow.choiceFlags && typeof flagsNow.choiceFlags === "object" ? Object.entries(foundry.utils.flattenObject(flagsNow.choiceFlags)) : [];
             const statusTpl = typeof flagsNow.choiceStatuses === "string" ? flagsNow.choiceStatuses : "";
             // 付けるときに、付ける相手の技能・アイテムから選ぶ(結縁・アジャスト。行の {choice.t} を置き換える)
             const tc = flagsNow.targetChoice && typeof flagsNow.targetChoice === "object" ? flagsNow.targetChoice : null;

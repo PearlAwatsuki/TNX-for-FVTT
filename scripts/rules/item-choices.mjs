@@ -158,9 +158,13 @@ export function substituteChoiceChanges(template, values) {
     return out;
 }
 
-/** 効果のフラグのひな形(flags.choiceFlags)に、選んだ値を入れる。いくつも選べば「,」でつなぐ */
+/**
+ * 効果のフラグのひな形(flags.choiceFlags)に、選んだ値を入れる。いくつも選べば「,」でつなぐ。
+ * 入れ子のフラグ(スクールデイズ＝skillStandIn の skill・as)は、中の値に入れる
+ */
 const fillChoiceFlags = (template, values) => Object.fromEntries(Object.entries(template).map(([k, t]) => [k,
-    substituteChoiceChanges([{ key: String(t ?? "") }], values).map(r => r.key).filter(Boolean).join(",")]));
+    t && typeof t === "object" ? fillChoiceFlags(t, values)
+        : substituteChoiceChanges([{ key: String(t ?? "") }], values).map(r => r.key).filter(Boolean).join(",")]));
 
 /**
  * ひな形を持つ効果の、選んだ値を入れた行。
