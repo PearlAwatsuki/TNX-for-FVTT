@@ -12,7 +12,7 @@ import { usageDisplayName } from "../rules/usage-types.mjs";
 import { getComboSuits } from "../rules/tnx-check-engine.mjs";
 import { usageDeepeningAllowed } from "../rules/shiki-deepening.mjs";
 import { CONDITION_KINDS, conditionDisplayName, getEffectiveConditions } from "../rules/conditions.mjs";
-import { slotSuits } from "../rules/hotbar.mjs";
+import { arrangeSlots, slotSuits } from "../rules/hotbar.mjs";
 import { detectUsageDefect, resolveUsageSkillSet, suitMarks, usageValidSuits } from "../flow/usage-check-context.mjs";
 import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { prepareComboList, prepareCombatData, prepareMiraclesForDisplay } from "../actor/combat-tab.mjs";
@@ -28,6 +28,20 @@ export function hotbarActor() {
     return usable(game.user.character) ? game.user.character : null;
 }
 
+/** 使うときに選べる用途。 */
+const selectableUsages = item => (item.system.actions ?? []).filter(u => !u.hideFromUsageSelection);
+
+/**
+ * お気に入りに登録できない理由。登録できるなら null。
+ * 登録できるのは技能とアウトフィットで、選べる用途が無いもの(常時の効果だけのもの)はマスにできない。
+ */
+export function favoriteError(item) {
+    if (!["generalSkill", "styleSkill"].includes(item.type) && !OUTFIT_ITEM_TYPES.has(item.type)) {
+        return "お気に入りに登録できるのは、技能とアウトフィットだけです。";
+    }
+    return selectableUsages(item).length ? null : `「${item.name}」には選べる用途が無いため、ホットバーには出せません。`;
+}
+
 /** 使ったときに止められる状態か(表示を暗くするためだけに見る。止めるのは使ったときの処理)。 */
 function isBlocked(actor, item, usages) {
     if (usages.length && usages.every(u => !usageDeepeningAllowed(item, u) || detectUsageDefect(item, u, actor))) return true;
@@ -39,8 +53,8 @@ function isBlocked(actor, item, usages) {
 }
 
 /** アイテム1つのマス。選べる用途が無いもの(常時の効果だけのもの)は null。神業は用途が無くても使える。 */
-function itemSlot(actor, item, favorites) {
-    const usages = (item.system.actions ?? []).filter(u => !u.hideFromUsageSelection);
+function itemSlot(actor, item) {
+    const usages = selectableUsages(item);
     if (!usages.length && item.type !== "miracle") return null;
     const perUsage = usages.map(usage => usageValidSuits(item, usage, actor));
     const shown = slotSuits(perUsage);
@@ -50,9 +64,8 @@ function itemSlot(actor, item, favorites) {
     const { suits, note } = acquired.length ? { suits: acquired, note: "" } : shown;
     const isOutfit = OUTFIT_ITEM_TYPES.has(item.type);
     return {
-        itemId: item.id, name: item.name, img: item.img, suits: suitMarks(suits), note,
+        id: item.id, itemId: item.id, name: item.name, img: item.img, suits: suitMarks(suits), note,
         blocked: isBlocked(actor, item, usages),
-        favorite: favorites.includes(item.id),
         prepared: isOutfit && item.system.isPreparedEffective === true,
         // カーソルを合わせたときの内訳。ほかの技能と組み合わせて使うスタイル技能では必ず、
         // それ以外は用途が複数あるときと習得スートと違うときに出す
@@ -63,42 +76,44 @@ function itemSlot(actor, item, favorites) {
     };
 }
 
-/** 技能の組み合わせのマス(技能タブの一覧と同じ並び)。お気に入りの先頭に入り、ここからは外せない。 */
-function comboSlots(actor) {
+/** 技能の組み合わせ(技能タブの一覧と同じ並び)。 */
+export function comboEntries(actor) {
     const context = {};
     prepareComboList(actor, context);
-    return (context.comboList?.groups ?? []).flatMap(group => group.entries.map(entry => {
+    return (context.comboList?.groups ?? []).flatMap(group => group.entries.map(entry => ({ ...entry, timing: group.label })));
+}
+
+/** 技能の組み合わせのマス。お気に入りに必ず入り、ここからは外せない。 */
+function comboSlots(actor) {
+    return comboEntries(actor).map(entry => {
         const base = actor.items.get(entry._id);
         const usage = actor.system.actions.find(a => a._id === entry.usageId);
         const { suits, note } = slotSuits([base ? usageValidSuits(base, usage, actor) : []]);
         const ids = base ? resolveUsageSkillSet(base, usage, actor).allSkillIds : [];
         return {
-            comboId: entry.usageId, baseId: base?.id ?? "", name: entry.name, img: base?.img ?? "", suits: suitMarks(suits), note,
+            id: entry.usageId, comboId: entry.usageId, baseId: base?.id ?? "", name: entry.name, img: base?.img ?? "", suits: suitMarks(suits), note,
             blocked: !base || !!detectUsageDefect(base, usage, actor) || !!TnxCheckFlow._conditionBlockReason({ skillIds: ids }, actor, { skillsCanChange: true }),
             combo: true,
             breakdown: [{ name: ids.map(id => actor.items.get(id)?.name).filter(Boolean).join("＋") || "ベース技能なし",
-                suits: suitMarks(suits).map(s => s.mark).join("") }, { name: "タイミング", suits: group.label }],
+                suits: suitMarks(suits).map(s => s.mark).join("") }, { name: "タイミング", suits: entry.timing }],
         };
-    }));
+    });
 }
 
 /** 神業のパネルのマス(枠の数はシートと同じ=最大3)。使い切った枠は「使用済み」。 */
 export function buildMiracleSlots(actor) {
     return prepareMiraclesForDisplay(actor.items.filter(i => i.type === "miracle").sort(bySort))
-        .map(slot => ({ ...itemSlot(actor, actor.items.get(slot._id), []), note: "", breakdown: [],
+        .map(slot => ({ ...itemSlot(actor, actor.items.get(slot._id)), note: "", breakdown: [],
             ...(slot.isDisabled ? { spent: true, blocked: true, note: "使用済み" } : {}) }));
 }
 
-/**
- * タブの中身のマス(「操作」以外)。
- * @param {Actor} actor
- * @param {string} tab HOTBAR_TABS の key
- * @param {string[]} favorites お気に入りに登録したアイテムの id
- * @returns {Promise<object[]>}
- */
-export async function buildHotbarSlots(actor, tab, favorites) {
-    const slotsOf = items => items.map(item => item && itemSlot(actor, item, favorites)).filter(Boolean);
-    if (tab === "favorites") return [...comboSlots(actor), ...slotsOf(favorites.map(id => actor.items.get(id)))];
+/** タブに並べるもの。位置の決まっていないものはこの順(シートと同じ並び。お気に入りは技能の組み合わせが先)に入る。 */
+async function tabSlots(actor, tab, saved) {
+    const slotsOf = items => items.map(item => item && itemSlot(actor, item)).filter(Boolean);
+    if (tab === "favorites") {
+        const items = saved.map(id => actor.items.get(id)).filter(item => item && !favoriteError(item));
+        return [...comboSlots(actor), ...slotsOf(items)];
+    }
     if (tab === "general") return slotsOf(actor.items.filter(i => i.type === "generalSkill").sort(bySort));
     if (tab === "style") {
         const skills = actor.items.filter(i => i.type === "styleSkill").sort(bySort);
@@ -108,6 +123,18 @@ export async function buildHotbarSlots(actor, tab, favorites) {
     }
     const rows = (await prepareOutfitGroups(actor)).flatMap(group => group.items);
     return slotsOf(rows.map(row => actor.items.get(row._id)));
+}
+
+/**
+ * タブの中身のマス(「操作」以外)。空のマスは null。
+ * @param {Actor} actor
+ * @param {string} tab HOTBAR_TABS の key
+ * @param {Array<?string>} saved 覚えている並び。お気に入りでは、登録したアイテムもここから読む
+ * @returns {Promise<Array<?object>>}
+ */
+export async function buildHotbarSlots(actor, tab, saved) {
+    const slots = new Map((await tabSlots(actor, tab, saved)).map(slot => [slot.id, slot]));
+    return arrangeSlots(saved, [...slots.keys()]).map(id => slots.get(id) ?? null);
 }
 
 /** 報酬点(初期値＋修正)と、これ以上減らせないか。 */

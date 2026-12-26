@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildHotbarOperations, buildHotbarSlots, buildMiracleSlots, hotbarActor } from "../../scripts/ui/hotbar-view.mjs";
+import { buildHotbarOperations, buildHotbarSlots, buildMiracleSlots, favoriteError, hotbarActor } from "../../scripts/ui/hotbar-view.mjs";
 
 const { blockReason } = vi.hoisted(() => ({ blockReason: vi.fn() }));
 vi.mock("../../scripts/flow/tnx-check-flow.mjs", () => ({ TnxCheckFlow: { _conditionBlockReason: blockReason } }));
@@ -69,14 +69,40 @@ describe("ホットバーに並べるもの", () => {
 
 describe("お気に入り", () => {
     const combo = (id, name, baseId) => ({ _id: id, type: "check", name, suits: ["club"], baseSkillRef: { itemId: baseId }, skillRefs: [], timing: { value: "blank" } });
-    it("技能の組み合わせが先頭に入り、アイテムの id を持たない(外すメニューが出ない)。手で登録したものは登録順", async () => {
-        const actor = actorOf([
-            item("a", "generalSkill", { actions: [check(["spade"])] }), item("b", "generalSkill", { actions: [check(["spade"])] }),
-        ], { actions: [combo("c1", "いつもの", "a"), combo("c2", "ベースなし", "消えた技能")] });
-        const slots = await buildHotbarSlots(actor, "favorites", ["b", "消えたアイテム", "a"]);
-        expect(names(slots)).toEqual(["いつもの", "ベースなし", "b", "a"]);
-        expect(slots.map(s => s.itemId)).toEqual([undefined, undefined, "b", "a"]);
-        expect(slots.map(s => s.blocked)).toEqual([false, true, false, false]);
+    const actor = () => actorOf([
+        item("a", "generalSkill", { actions: [check(["spade"])] }), item("b", "general", { actions: [check(["spade"])] }),
+        item("常時の技能", "generalSkill"), item("神業", "miracle", { uses: { max: "1", spent: 0 } }),
+    ], { actions: [combo("c1", "いつもの", "a"), combo("c2", "ベースなし", "消えた技能")] });
+
+    it("技能の組み合わせは、覚えていなくても必ず入る。アイテムの id を持たない(外すメニューが出ない)", async () => {
+        const slots = await buildHotbarSlots(actor(), "favorites", []);
+        expect(names(slots)).toEqual(["いつもの", "ベースなし"]);
+        expect(slots.map(s => s.itemId)).toEqual([undefined, undefined]);
+        expect(slots.map(s => s.blocked)).toEqual([false, true]);
+    });
+
+    it("登録したものと技能の組み合わせを、覚えている位置に置く。まだ位置の無い組み合わせは空きに入る", async () => {
+        const slots = await buildHotbarSlots(actor(), "favorites", ["b", null, "c2", "消えたアイテム", "a"]);
+        expect(names(slots)).toEqual(["b", "いつもの", "ベースなし", null, "a"]);
+        expect(slots.map(s => s?.id ?? null)).toEqual(["b", "c1", "c2", null, "a"]);
+    });
+
+    it("登録できるのは、技能とアウトフィットのうち、選べる用途を持つものだけ", async () => {
+        expect(names(await buildHotbarSlots(actor(), "favorites", ["常時の技能", "神業", "a"]))).toEqual(["いつもの", "ベースなし", "a"]);
+        const { items } = actor();
+        expect(favoriteError(items.get("a"))).toBeNull();
+        expect(favoriteError(items.get("b"))).toBeNull();
+        expect(favoriteError(items.get("常時の技能"))).toContain("選べる用途が無い");
+        expect(favoriteError(items.get("神業"))).toContain("技能とアウトフィットだけ");
+    });
+});
+
+describe("並べ替えたタブ", () => {
+    it("覚えている位置に置き、あとから増えた技能は空きに入る", async () => {
+        const skill = id => item(id, "generalSkill", { actions: [check(["spade"])] });
+        const actor = actorOf([skill("知覚"), skill("医療"), skill("射撃")]);
+        expect(names(await buildHotbarSlots(actor, "general", []))).toEqual(["知覚", "医療", "射撃"]);
+        expect(names(await buildHotbarSlots(actor, "general", ["射撃", null, null, "知覚"]))).toEqual(["射撃", "医療", null, "知覚"]);
     });
 });
 

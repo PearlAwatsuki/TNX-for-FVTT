@@ -526,7 +526,7 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         // 閲覧モードでも有効(編集モードに限ると、アウトフィットタブが「ドラッグできない」
         // ように見える)
         new foundry.applications.ux.DragDrop.implementation({
-            dragSelector: ".item-list .item, .style-skills-list .item, .skills-list-view .item, .outfit-groups-container .outfit-row:not(.outfit-row--option):not(.outfit-row--header)",
+            dragSelector: ".item-list .item, .style-skills-list .item, .skills-list-view .item, .outfit-groups-container .outfit-row:not(.outfit-row--header)",
             dropSelector: null,
             permissions: {
                 dragstart: () => this.isEditable,
@@ -741,7 +741,11 @@ export class TnxCharacterSheetBase extends HandlebarsApplicationMixin(ActorSheet
         const row  = event.currentTarget.closest("[data-item-id]");
         const item = this.actor.items.get(row?.dataset.itemId);
         if (!item) return;
-        event.dataTransfer.setData("text/plain", JSON.stringify(item.toDragData()));
+        const data = item.toDragData();
+        // 装備先の下に並ぶオプションは、並び替えも持ち出しもしない。HUD のホットバーへの登録だけできるよう、
+        // ほかのドロップ先が受け取らない種類にする
+        if (row.classList.contains("outfit-row--option")) data.type = "TnxNestedOption";
+        event.dataTransfer.setData("text/plain", JSON.stringify(data));
     }
 
     // ─── コンテキストメニュー ──────────────────────────────────────────────────

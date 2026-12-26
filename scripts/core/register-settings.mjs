@@ -88,6 +88,8 @@ export function registerSettings() {
     game.settings.register(SYSTEM_ID, "hudAccessCollapsed", { ..._hudUiSetting, default: true });
     // 参加者パネルはステータスと受け渡し先(D&D)を常時見せる場のため、既定は展開
     game.settings.register(SYSTEM_ID, "hudParticipantsCollapsed", { ..._hudUiSetting });
+    // 神業は使うときだけ開けばよいので、既定は折りたたみ
+    game.settings.register(SYSTEM_ID, "hudMiracleCollapsed", { ..._hudUiSetting, default: true });
     // HUD のホットバーで開いているタブ(クライアントローカル)
     game.settings.register(SYSTEM_ID, "hudHotbarTab", { scope: "client", config: false, type: String, default: "favorites" });
 

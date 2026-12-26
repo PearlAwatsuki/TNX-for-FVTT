@@ -46,12 +46,13 @@
     {{/if}}
 </div>
 {{else if slots}}
-<div class="hotbar-grid" style="--columns: {{columns}}">
+<div class="hotbar-grid" data-start="{{start}}" style="--columns: {{columns}}">
     {{#each slots as |slot|}}
     {{#if slot}}
-    <button type="button" data-tooltip-direction="UP" class="hotbar-slot{{#if slot.blocked}} is-blocked{{/if}}{{#if slot.combo}} is-combo{{/if}}{{#if slot.prepared}} is-prepared{{/if}}"
+    {{!-- button 要素はドラッグできないブラウザがあるので使わない --}}
+    <div role="button" draggable="true" data-slot-id="{{slot.id}}" data-tooltip-direction="UP" class="hotbar-slot{{#if slot.blocked}} is-blocked{{/if}}{{#if slot.combo}} is-combo{{/if}}{{#if slot.prepared}} is-prepared{{/if}}"
         {{#if slot.combo}}data-hotbar-action="combo" data-combo-id="{{slot.comboId}}" data-base-id="{{slot.baseId}}"
-        {{else}}data-hotbar-action="item" data-item-id="{{slot.itemId}}" draggable="{{#if slot.favorite}}true{{else}}false{{/if}}"{{/if}}>
+        {{else}}data-hotbar-action="item" data-item-id="{{slot.itemId}}"{{/if}}>
         {{#if slot.img}}<img class="hotbar-slot__art" src="{{slot.img}}" alt="" draggable="false">{{/if}}
         <span class="hotbar-slot__name">{{slot.name}}</span>
         <span class="hotbar-slot__foot">
@@ -60,7 +61,7 @@
             {{#if slot.combo}}<i class="fas fa-link" title="技能の組み合わせ"></i>{{/if}}
             {{#if slot.prepared}}<i class="fas fa-shield-halved" title="準備済み"></i>{{/if}}
         </span>
-    </button>
+    </div>
     {{else}}
     <span class="hotbar-slot is-empty"></span>
     {{/if}}

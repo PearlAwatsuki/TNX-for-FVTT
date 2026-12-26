@@ -78,7 +78,7 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     top: 17px;
     bottom: 15px;
     right: var(--tnx-right-offset, 370px);
-    transition: opacity 0.25s ease;
+    transition: opacity 0.25s ease, bottom 0.25s ease;
     /* 幅を明示しないと absolute の shrink-to-fit が max-content で確定し、
        wrap 前提のフレックス子(プレイヤー手札)がカラムごと押し広げてしまう。
        基準はニューロ/デッキパネル幅 (カード100px×2 + gap 8px + padding 16px)。 */
@@ -354,14 +354,18 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     flex-direction: row;
     align-items: flex-end;
     gap: 0;
+    /* サイドバーを開いたときの右カラムの右端まで。値は tnx-hotbar.mjs の layout が入れる(開閉では変えない) */
+    width: var(--tnx-bottom-width, auto);
 }
+.tnx-hud .hud-bottom-bar.collapsed .hud-bottom-main { width: auto; }
 
-/* 手札エリアのみをラップするコラプス用コンテナ。 */
+/* 手札。幅は4枚分で固定し、5枚からは横にスクロールする(狭い画面では縮む) */
 .tnx-hud .hud-bottom-content {
     display: flex;
     overflow: hidden;
+    flex: 0 1 434px;
     min-width: 0;
-    max-width: 540px;
+    max-width: 434px;
     margin-right: 8px;
     transition: max-width 0.4s ease-in-out, opacity 0.4s ease-in-out, margin-right 0.4s ease-in-out;
 }
@@ -369,19 +373,27 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
 .tnx-hud .hand-area {
     flex-direction: column;
     align-items: flex-start;
-    height: auto;
-    max-width: 534px;
+    height: 190px; /* スクロールバーが出ても、ほかのパネルと高さを揃える */
+    width: 100%;
+    min-width: 0;
     gap: 6px;
 }
 
 .tnx-hud .hand-cards-row {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
     align-items: flex-end;
+    width: 100%;
+    /* スクロールできる欄は上も切れるので、浮き上がるカードの分を空けておく */
+    margin-top: -14px;
+    padding-top: 14px;
+    overflow: auto hidden;
+    scrollbar-width: thin;
 }
+.tnx-hud .hand-cards-row > * { flex: 0 0 auto; }
 
 .tnx-hud .trump-area {
+    flex: 0 0 auto;
     height: auto;
     align-items: center;
     justify-content: center;
@@ -394,6 +406,7 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
 /* ── ステータスカードエリア(状態からの自動表示)。
       手札の左隣に置き、カードは手札・切り札と同サイズ(100x150) ── */
 .tnx-hud .status-card-area {
+    flex: 0 0 auto;
     flex-direction: column;
     align-items: flex-start;
     height: auto;
@@ -408,6 +421,8 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     display: flex;
     gap: 4px;
     align-items: flex-end;
+    width: 108px;
+    height: 150px;
 }
 
 /* 手札・切り札と高さを揃える(150px)。幅はアクセスカード素材のアスペクト比のまま
@@ -426,6 +441,16 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     width: auto;
     border-radius: 4px;
 }
+
+/* 2枚以上のときは、1枚分の枠(108×150)の中で斜めに重ねる。手前は最初の1枚(登場の状態)で、奥のカードは右上に
+   はみ出した所にカーソルを合わせると手前に出る */
+.tnx-hud .status-cards-row:has(> :nth-child(2)) { position: relative; }
+.tnx-hud .status-cards-row:has(> :nth-child(2)) > * { position: absolute; bottom: 0; left: 0; z-index: 3; width: 98px; height: 136px; }
+.tnx-hud .status-cards-row:has(> :nth-child(3)) > * { width: 88px; height: 122px; }
+.tnx-hud .status-cards-row:has(> :nth-child(2)) > :nth-child(2) { bottom: 14px; left: 10px; z-index: 2; }
+.tnx-hud .status-cards-row:has(> :nth-child(3)) > :nth-child(3) { bottom: 28px; left: 20px; z-index: 1; }
+.tnx-hud .status-cards-row:has(> :nth-child(2)) > :hover { z-index: 4; }
+.tnx-hud .status-cards-row:has(> :nth-child(2)) img { width: 100%; }
 
 /* ── 下バー上段のパネル行(参加者・アクセスカード) ── */
 .tnx-hud .hud-bottom-panels {
@@ -672,8 +697,9 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     color: var(--tnx2-text-muted);
 }
 
-/* ── アクセスカードエリア ── */
-.tnx-hud .access-area {
+/* ── アクセスカードエリア・神業エリア ── */
+.tnx-hud .access-area,
+.tnx-hud .miracle-area {
     flex-direction: column;
     align-items: stretch;
     padding: 6px 8px 6px 12px;
@@ -698,11 +724,13 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     color: var(--tnx2-accent-dim);
     transition: transform 0.4s ease-in-out;
 }
-.tnx-hud .access-area.collapsed .access-fold-icon {
+.tnx-hud .access-area.collapsed .access-fold-icon,
+.tnx-hud .miracle-area.collapsed .access-fold-icon {
     transform: rotate(-90deg);
 }
 
-.tnx-hud .access-cards-row {
+.tnx-hud .access-cards-row,
+.tnx-hud .miracle-slots {
     display: flex;
     gap: 4px;
     align-items: flex-end;
@@ -715,13 +743,20 @@ body:not(.tnx-hud-settled) .tnx-hud .hud-right-column {
     transition: max-height 0.25s ease, max-width 0.25s ease, opacity 0.25s ease, margin-top 0.25s ease, padding-top 0.25s ease;
 }
 /* アコーディオン折りたたみ時: 高さ・幅ともにゼロへ → エリアがラベル幅のみに縮小 */
-.tnx-hud .access-area.collapsed .access-cards-row {
+.tnx-hud .access-area.collapsed .access-cards-row,
+.tnx-hud .miracle-area.collapsed .miracle-slots {
     max-height: 0;
     max-width: 0;
     opacity: 0;
     margin-top: 0;
     padding-top: 0;
 }
+
+/* 神業を持たないキャラクター */
+.tnx-hud .miracle-area.is-empty { display: none; }
+
+.tnx-hud .miracle-slots .hotbar-slot { flex: 0 0 auto; width: 100px; height: 48px; }
+.tnx-hud .miracle-slots .hotbar-slot__art { width: 44px; height: 44px; opacity: 0.3; }
 
 .tnx-hud .access-card {
     width: 56px;
@@ -817,6 +852,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 /* 下バー全体収納: 参加者・アクセスエリア・ステータス・手札コンテンツ・切り札をそれぞれ非表示へ。
    ボタン(.hud-collapse-bottom)は hud-bottom-main 内で対象外のため常に表示される。 */
 .tnx-hud .hud-bottom-bar.collapsed .access-area,
+.tnx-hud .hud-bottom-bar.collapsed .miracle-area,
 .tnx-hud .hud-bottom-bar.collapsed .participants-area {
     max-height: 0;
     opacity: 0;
@@ -1853,32 +1889,24 @@ body.tnx-bottom-hud-expanded #hotbar {
     box-shadow: 0 0 12px var(--tnx2-accent-glow);
 }
 
-/* ── ホットバー(切り札の右隣) ──────────────────────────────────
+/* 下段と右カラムが重なるとき(サイドバーを開いているとき)は、右カラムを1ブロック分(190＋間8)上げる */
+body.tnx-bottom-hud-expanded.tnx-lift-right .tnx-hud .hud-right-column { bottom: 213px; }
+
+/* ── ホットバー(ステータスの右隣) ──────────────────────────────────
    パネル165 + 間3 + タブ22 = 190px で、手札のパネルと同じ高さ。
-   マスの幅76・間3・3段は rules/hotbar.mjs の列数の計算と対 */
-.tnx-hud .hotbar-area,
-.tnx-hud .miracle-area {
+   幅は残りをすべて使い、マスは入る数だけ並べて端まで広げる(列数は rules/hotbar.mjs) */
+.tnx-hud .hotbar-area {
+    flex: 1 1 256px;
+    min-width: 256px;
     overflow: hidden;
-    max-width: 700px;
+    max-width: 100%;
     margin-right: 8px;
     transition: max-width 0.4s ease-in-out, padding-left 0.4s ease-in-out, padding-right 0.4s ease-in-out, opacity 0.4s ease-in-out, margin-right 0.4s ease-in-out;
 }
 
-/* 横に入らない狭い画面では、手札の1段上に置く */
-.tnx-hud .hud-bottom-bar > .hotbar-area {
-    max-height: 190px;
-    margin-bottom: 5px;
-}
-
-.tnx-hud .hud-bottom-bar.collapsed > .hotbar-area {
-    max-height: 0;
-    margin-bottom: 0;
-}
-
-.tnx-hud .miracle-area.is-empty { display: none; }
-
-.tnx-hud .hud-bottom-bar.collapsed .miracle-area,
 .tnx-hud .hud-bottom-bar.collapsed .hotbar-area {
+    flex-basis: 0;
+    min-width: 0;
     max-width: 0;
     margin-right: 0;
     padding-left: 0;
@@ -1901,19 +1929,6 @@ body.tnx-bottom-hud-expanded #hotbar {
     gap: 3px;
     height: 165px;
 }
-
-/* 神業は最大3枠。見出しの下に縦に並べる */
-.tnx-hotbar-miracles {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    height: 174px;
-}
-
-.tnx-hotbar-miracles .card-slot-label { align-self: flex-start; margin-bottom: 3px; }
-
-.tnx-hud .tnx-hotbar-miracles .hotbar-slot { width: 100px; height: 48px; }
-.tnx-hud .tnx-hotbar-miracles .hotbar-slot__art { width: 44px; height: 44px; opacity: 0.3; }
 
 .tnx-hotbar .hotbar-head {
     display: flex;
@@ -1941,7 +1956,7 @@ body.tnx-bottom-hud-expanded #hotbar {
 
 .tnx-hotbar .hotbar-grid {
     display: grid;
-    grid-template-columns: repeat(var(--columns), 76px);
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     grid-auto-rows: 42px;
     gap: 3px;
 }
@@ -1953,7 +1968,7 @@ body.tnx-bottom-hud-expanded #hotbar {
     align-items: stretch;
     justify-content: space-between;
     gap: 0;
-    width: 76px;
+    width: 100%;
     height: 42px;
     min-height: 0;
     margin: 0;
@@ -1966,6 +1981,7 @@ body.tnx-bottom-hud-expanded #hotbar {
     border-radius: var(--tnx2-radius);
     box-shadow: none;
     cursor: pointer;
+    user-select: none;
 }
 
 .tnx-hud .hotbar-slot:hover {
@@ -2025,6 +2041,20 @@ body.tnx-bottom-hud-expanded #hotbar {
 .tnx-hud .hotbar-slot__note { font-size: 9px; color: var(--tnx2-text-secondary); }
 .tnx-hud .hotbar-suit.is-red { color: var(--tnx2-color-danger-text); }
 
+/* ドラッグ中: 空のマスにも置けることと、落とす先を示す。ページ送りの矢印は、狙いやすいよう広げる */
+.tnx-hotbar.is-dragging .hotbar-slot.is-empty { border: 1px dashed var(--tnx2-accent-dim); }
+
+.tnx-hotbar .is-drop-target {
+    outline: 2px solid var(--tnx2-accent);
+    outline-offset: -2px;
+}
+
+.tnx-hotbar.is-dragging .hotbar-pager a:not(.is-disabled) {
+    margin: -8px 0 -4px;
+    padding: 8px 14px 4px;
+    background: var(--tnx2-bg-3);
+}
+
 .tnx-hotbar .hotbar-tabs {
     display: flex;
     gap: 2px;
@@ -2060,7 +2090,6 @@ body.tnx-bottom-hud-expanded #hotbar {
     flex-wrap: wrap;
     align-content: flex-start;
     gap: 5px;
-    width: calc(var(--columns) * 79px - 3px);
     height: 132px;
     overflow-y: auto;
 }
@@ -2141,7 +2170,6 @@ body.tnx-bottom-hud-expanded #hotbar {
     display: grid;
     flex: 1;
     place-items: center;
-    width: calc(var(--columns, 4) * 79px - 3px);
     color: var(--tnx2-text-secondary);
 }
 

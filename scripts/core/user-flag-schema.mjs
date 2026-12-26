@@ -266,16 +266,23 @@ export async function saveIsScenePlayer(user, value) {
 }
 
 /**
- * HUD のホットバーのお気に入り(手で登録したアイテムの id。並び順)。キャラクターごとに持つ。
+ * HUD のホットバーのマスの並び(添字＝マスの位置、中身＝アイテムか技能の組み合わせの id。空のマスは null)。
+ * ユーザーごと・キャラクターごと・タブごとに持つ。並べ替えていない(お気に入りなら登録していない)タブは null。
  * @param {User} user
  * @param {string} actorId
- * @returns {string[]}
+ * @param {string} tab rules/hotbar.mjs の HOTBAR_TABS の key
+ * @returns {?Array<?string>}
  */
-export function getHotbarFavorites(user, actorId) {
-  return user?.flags?.[SYSTEM_ID]?.hotbarFavorites?.[actorId] ?? [];
+export function getHotbarSlots(user, actorId, tab) {
+  return user?.flags?.[SYSTEM_ID]?.hotbarSlots?.[actorId]?.[tab] ?? null;
 }
 
-/** ホットバーのお気に入りを保存する。 */
-export async function saveHotbarFavorites(user, actorId, itemIds) {
-  return user.update({ [`flags.${SYSTEM_ID}.hotbarFavorites.${actorId}`]: itemIds });
+/** ホットバーのマスの並びを保存する。 */
+export async function saveHotbarSlots(user, actorId, tab, slots) {
+  return user.update({ [`flags.${SYSTEM_ID}.hotbarSlots.${actorId}.${tab}`]: slots });
+}
+
+/** 位置を覚えるようになる前の、お気に入りの登録(アイテムの id の並び順だけ)。読むだけで、もう書かない。 */
+export function getHotbarFavorites(user, actorId) {
+  return user?.flags?.[SYSTEM_ID]?.hotbarFavorites?.[actorId] ?? [];
 }

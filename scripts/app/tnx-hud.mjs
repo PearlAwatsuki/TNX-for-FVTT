@@ -7,7 +7,6 @@ import { getCardCheckValue, getAbilityBySuit, SUIT_TO_ABILITY } from '../rules/t
 import { getUserFlagData } from '../core/user-flag-schema.mjs';
 import { getSessionState, getActiveActJournal } from '../session/session-state.mjs';
 import { isAppearing } from '../session/appearance-state.mjs';
-import { crewVehicle } from "../session/vehicle-state.mjs";
 import {
     hudInfoItems, hudInfoTnChips, withResolvedInfoSkillNames, buildInfoCardData, infoDesignationRows,
 } from '../rules/session.mjs';
@@ -28,6 +27,13 @@ function _normalizeSuit(rawSuit) {
     if (s === "diamonds" || s === "diamond")  return "diamond";
     return null;
 }
+
+/** 画面左下の上の段で開閉するパネル(要素のクラスは「<名前>-area」)と、開閉の状態を覚える設定。 */
+const FOLDING_PANELS = Object.freeze({
+    participants: "hudParticipantsCollapsed",
+    access:       "hudAccessCollapsed",
+    miracle:      "hudMiracleCollapsed",
+});
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -51,8 +57,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             resetRlTrump:    TnxHud._onResetRlTrump,
             replenishHand:   TnxHud._onReplenishHand,
             toggleHudColumn:    TnxHud._onToggleHudColumn,
-            toggleAccessArea:   TnxHud._onToggleAccessArea,
-            toggleParticipantsArea: TnxHud._onToggleParticipantsArea,
+            togglePanel:        TnxHud._onTogglePanel,
             presentAccessCard:  TnxHud._onPresentAccessCard,
             infoCheck:          TnxHud._onInfoCheck,
         },
@@ -61,6 +66,7 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
     static PARTS = {
         main: {
             template: "systems/tokyo-nova-axleration/templates/hud/hud.hbs",
+            scrollable: [".hand-cards-row"],
         },
     };
 
@@ -75,8 +81,8 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         // チラつき＝展開状態で描画→直後に収納、を防ぐ。_restoreCollapseState は冪等に残す)
         context.rightCollapsed  = game.settings.get(SYSTEM_ID, "hudRightCollapsed");
         context.bottomCollapsed = game.settings.get(SYSTEM_ID, "hudBottomCollapsed");
-        context.accessCollapsed = game.settings.get(SYSTEM_ID, "hudAccessCollapsed");
-        context.participantsCollapsed = game.settings.get(SYSTEM_ID, "hudParticipantsCollapsed");
+        context.collapsed = Object.fromEntries(Object.entries(FOLDING_PANELS)
+            .map(([panel, setting]) => [panel, game.settings.get(SYSTEM_ID, setting)]));
 
         // --- カードID取得（ゲーム設定から直接読み込み）---
         const cardDeckId    = game.settings.get(SYSTEM_ID, "cardDeckId");
@@ -255,11 +261,6 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         const statusBase = "systems/tokyo-nova-axleration/assets/cards/access-cards/";
         const cards = [];
         const character = user.character;
-        const boarding = crewVehicle(character);
-        if (boarding && isAppearing(character)) {
-            const label = boarding.member.operationMode === "remote" ? "遠隔操縦" : boarding.member.role === "driver" ? "操縦" : "同乗";
-            cards.push({ plate: { en: "VEHICLE", ja: label }, label: `${label}：${boarding.vehicle.name}` });
-        }
         if (!user.isGM) {
             if (getUserFlagData(user).isScenePlayer) {
                 cards.push({ img: `${statusBase}scene_player.png`, label: "シーン・プレイヤー" });
@@ -290,21 +291,20 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         TnxHud._setupPlayerListObserver();
         this._restoreCollapseState();
         this.hotbar.mount(this.element);
+        // 手札は横にしか動かないので、ホイールでも横に送る
+        this.element.querySelector(".hand-cards-row")?.addEventListener("wheel", event => { event.currentTarget.scrollLeft += event.deltaY; }, { passive: true });
     }
 
     _restoreCollapseState() {
         const rightCollapsed  = game.settings.get(SYSTEM_ID, "hudRightCollapsed");
         const bottomCollapsed = game.settings.get(SYSTEM_ID, "hudBottomCollapsed");
-        const accessCollapsed = game.settings.get(SYSTEM_ID, "hudAccessCollapsed");
-        const participantsCollapsed = game.settings.get(SYSTEM_ID, "hudParticipantsCollapsed");
         const right  = this.element.querySelector(".hud-right-column");
         const bottom = this.element.querySelector(".hud-bottom-bar");
-        const access = this.element.querySelector(".access-area");
-        const participants = this.element.querySelector(".participants-area");
         if (right  && rightCollapsed)  right.classList.add("collapsed");
         if (bottom && bottomCollapsed) bottom.classList.add("collapsed");
-        if (access && accessCollapsed) access.classList.add("collapsed");
-        if (participants && participantsCollapsed) participants.classList.add("collapsed");
+        for (const [panel, setting] of Object.entries(FOLDING_PANELS)) {
+            if (game.settings.get(SYSTEM_ID, setting)) this.element.querySelector(`.${panel}-area`)?.classList.add("collapsed");
+        }
         TnxHud._syncHotbarVisibility(!bottomCollapsed);
         TnxHud._updateCollapseIcons(this.element);
     }
@@ -344,13 +344,15 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             const fromRight = window.innerWidth - target.getBoundingClientRect().left;
             // pip モードではサイドバー収納時にも追従できるよう下限を小さくし、10px の余白を加える
             const minOffset = isPip ? 18 : 370;
-            document.documentElement.style.setProperty(
-                "--tnx-right-offset", `${Math.max(minOffset, isPip ? fromRight + 10 : fromRight)}px`
-            );
-            // ホットバーの長さは、サイドバーを開いたときの幅で決める(開閉で変えない)
+            const offset = Math.max(minOffset, isPip ? fromRight + 10 : fromRight);
+            document.documentElement.style.setProperty("--tnx-right-offset", `${offset}px`);
+            // 下段の幅は、サイドバーを開いたときの幅で決める(開閉で変えない)
             const tabs = document.querySelector("#sidebar-tabs")?.offsetWidth ?? 48;
             const sidebar = parseFloat(getComputedStyle(content).getPropertyValue("--sidebar-width")) || 300;
-            game.tnx?.hud?.hotbar.setSidebarOffset(Math.max(minOffset, tabs + sidebar + (isPip ? 10 : 0)));
+            const opened = Math.max(minOffset, tabs + sidebar + (isPip ? 10 : 0));
+            game.tnx?.hud?.hotbar.setSidebarOffset(opened);
+            // 右カラム(幅224)が下段と重なる間は上げ、サイドバーを閉じて重ならなくなったら下ろす
+            document.body.classList.toggle("tnx-lift-right", offset + 224 > opened);
         };
 
         TnxHud._applyRightOffset = apply;
@@ -655,20 +657,12 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
         await TnxActionHandler.autoReplenishHand();
     }
 
-    static _onToggleAccessArea(event, target) {
+    /** 上の段のパネル(参加者・アクセスカード・神業)を開閉する。 */
+    static _onTogglePanel(event, target) {
         event.preventDefault();
-        const area = target.closest(".access-area");
-        if (!area) return;
-        const nowCollapsed = area.classList.toggle("collapsed");
-        game.settings.set(SYSTEM_ID, "hudAccessCollapsed", nowCollapsed);
-    }
-
-    static _onToggleParticipantsArea(event, target) {
-        event.preventDefault();
-        const area = target.closest(".participants-area");
-        if (!area) return;
-        const nowCollapsed = area.classList.toggle("collapsed");
-        game.settings.set(SYSTEM_ID, "hudParticipantsCollapsed", nowCollapsed);
+        const { panel } = target.dataset;
+        const nowCollapsed = target.closest(`.${panel}-area`).classList.toggle("collapsed");
+        game.settings.set(SYSTEM_ID, FOLDING_PANELS[panel], nowCollapsed);
     }
 
     /**

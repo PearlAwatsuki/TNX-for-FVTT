@@ -15,6 +15,7 @@ import { startTreatment } from "../flow/treatment-flow.mjs";
 import { isVehicleBody } from "../rules/vehicle.mjs";
 import { editVehicleToken } from "../session/vehicle-state.mjs";
 import { openComboUsage, duplicateComboUsage, deleteComboUsage } from "./combo-usages.mjs";
+import { favoriteMenu } from "../ui/hotbar-slots.mjs";
 
 export function activateContextMenus(sheet, el) {
     const getItemFromHeader = header => {
@@ -101,7 +102,9 @@ export function activateContextMenus(sheet, el) {
     };
 
     const baseItemMenu = [viewOption, editOption, deleteOption];
-    const skillMenu    = [viewOption, editOption, duplicateOption, deleteOption];
+    // HUD のホットバーのお気に入り(技能とアウトフィットだけ)
+    const favoriteOptions = favoriteMenu(getItemFromHeader, { onSheet: true });
+    const skillMenu    = [viewOption, editOption, ...favoriteOptions, duplicateOption, deleteOption];
 
     const CM = foundry.applications.ux.ContextMenu.implementation;
 
@@ -251,6 +254,7 @@ export function activateContextMenus(sheet, el) {
                 item.sheet.render({ force: true });
             }
         },
+        ...favoriteOptions,
         {
             label:     "ヴィークルコマを編集",
             icon:      '<i class="fas fa-car"></i>',

@@ -100,8 +100,8 @@
             {{!-- 参加者パネル: 自分以外の参加者のステータス+手札を常時表示する。
                   行はカードのドロップ先(ドラッグしたカードをそのユーザーに渡す)。
                   裏向きのカードには名前を一切出さない(title なし=内容漏れ防止) --}}
-            <div class="participants-area hud-panel{{#if participantsCollapsed}} collapsed{{/if}}">
-                <div class="participants-header" data-action="toggleParticipantsArea" title="参加者の表示を開閉">
+            <div class="participants-area hud-panel{{#if collapsed.participants}} collapsed{{/if}}">
+                <div class="participants-header" data-action="togglePanel" data-panel="participants" title="参加者の表示を開閉">
                     <i class="fas fa-chevron-down participants-fold-icon"></i>
                     <span class="card-slot-label">参加者</span>
                 </div>
@@ -158,8 +158,8 @@
             </div>
 
             {{#if accessCards}}
-            <div class="access-area hud-panel{{#if accessCollapsed}} collapsed{{/if}}">
-                <div class="access-area-header" data-action="toggleAccessArea" title="アクセスカードの表示を開閉">
+            <div class="access-area hud-panel{{#if collapsed.access}} collapsed{{/if}}">
+                <div class="access-area-header" data-action="togglePanel" data-panel="access" title="アクセスカードの表示を開閉">
                     <i class="fas fa-chevron-down access-fold-icon"></i>
                     <span class="card-slot-label">アクセスカード</span>
                 </div>
@@ -172,6 +172,14 @@
                 </div>
             </div>
             {{/if}}
+
+            {{!-- 神業。マスは TnxHotbar が差し込む(神業を持たないキャラクターでは、パネルごと出さない) --}}
+            <div class="miracle-area hud-panel is-empty{{#if collapsed.miracle}} collapsed{{/if}}">
+                <div class="access-area-header" data-action="togglePanel" data-panel="miracle" title="神業の表示を開閉">
+                    <i class="fas fa-chevron-down access-fold-icon"></i>
+                    <span class="card-slot-label">神業</span>
+                </div>
+            </div>
         </div>
 
         <div class="hud-bottom-main">
@@ -194,6 +202,30 @@
                 </div>
             </div>
             {{/if}}
+
+            {{!-- ホットバーの置き場所。中身は TnxHotbar が差し込む --}}
+            <div class="hotbar-area"></div>
+
+            <div class="trump-area hud-panel">
+                <div class="card-slot">
+                    <span class="card-slot-label">切り札</span>
+                    {{#if trumpCard}}
+                        <div class="card-in-hand-disabled {{#if checkTrumpMode}}trump-active-glow{{/if}}" data-card-id="{{trumpCard.id}}" title="切り札">
+                            <img src="{{trumpCard.img}}" alt="{{trumpCard.name}}">
+                        </div>
+                    {{else}}
+                        {{#if isGM}}
+                        <div class="card-empty-placeholder card-empty-clickable" data-action="resetRlTrump" title="切り札（クリックで再配布）">
+                            <i class="fas fa-star"></i>
+                        </div>
+                        {{else}}
+                        <div class="card-empty-placeholder" title="切り札">
+                            <i class="fas fa-star"></i>
+                        </div>
+                        {{/if}}
+                    {{/if}}
+                </div>
+            </div>
 
             <div class="hud-bottom-content">
                 <div class="hand-area hud-panel {{#if checkPending}}check-pending{{/if}} {{#if checkTrumpMode}}trump-mode{{/if}}" data-drop-zone="hand">
@@ -222,31 +254,6 @@
                     </div>
                 </div>
             </div>
-
-            <div class="trump-area hud-panel">
-                <div class="card-slot">
-                    <span class="card-slot-label">切り札</span>
-                    {{#if trumpCard}}
-                        <div class="card-in-hand-disabled {{#if checkTrumpMode}}trump-active-glow{{/if}}" data-card-id="{{trumpCard.id}}" title="切り札">
-                            <img src="{{trumpCard.img}}" alt="{{trumpCard.name}}">
-                        </div>
-                    {{else}}
-                        {{#if isGM}}
-                        <div class="card-empty-placeholder card-empty-clickable" data-action="resetRlTrump" title="切り札（クリックで再配布）">
-                            <i class="fas fa-star"></i>
-                        </div>
-                        {{else}}
-                        <div class="card-empty-placeholder" title="切り札">
-                            <i class="fas fa-star"></i>
-                        </div>
-                        {{/if}}
-                    {{/if}}
-                </div>
-            </div>
-
-            {{!-- 神業とホットバーの置き場所。中身は TnxHotbar が差し込む --}}
-            <div class="miracle-area hud-panel is-empty"></div>
-            <div class="hotbar-area"></div>
 
             <button class="hud-collapse-toggle hud-collapse-bottom" data-action="toggleHudColumn" data-column="bottom" title="HUD / ホットバーを切り替え">
                 <i class="fas fa-chevron-left"></i>
