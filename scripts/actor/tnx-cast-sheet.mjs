@@ -107,9 +107,10 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
      * actor.update が同時に飛んでいた。同一アクターの再計算を 1 本に合流する——実行中に来た
      * 呼び出しは「完了後にもう 1 回」へ畳む(計算は毎回の全量再計算のため、最後の 1 回が
      * 最新状態を反映する)。計算・書き込みロジック(_recalcCastExp)は不変。
+     * フックはすべての人の画面で走るので、書き込めない人(持ち主でないプレイヤー)の画面では何もしない。
      */
     static async updateCastExp(actor) {
-        if (!actor || actor.type !== 'cast') return;
+        if (actor?.type !== 'cast' || !actor.isOwner) return;
         const key = actor.uuid ?? actor.id;
         const running = this._expRecalcStates.get(key);
         if (running) {
@@ -189,8 +190,7 @@ export class TokyoNovaCastSheet extends HistoryInputStateMixin(TnxCharacterSheet
                 "system.exp.spent":  newActorSpent,
                 "system.exp.value":  newValue
             }, { calcExp: false });
-            // 書き込める権限のあるクライアントだけが出す(再計算は全クライアントで走るため)
-            if (crossedLimit && actor.isOwner) {
+            if (crossedLimit) {
                 ui.notifications.warn(`${actor.name}: 消費経験点が総経験点を ${-newValue} 点超えました。`);
             }
         }
