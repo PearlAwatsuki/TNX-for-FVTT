@@ -189,8 +189,10 @@ function damageSkillCheck(f, p, user) {
     requireThat(object(p.modChecks) && Object.keys(f.modChecks ?? {}).every(k => Object.hasOwn(p.modChecks, k)));
     const changed = Object.keys(p.modChecks).filter(k => !same(p.modChecks[k], f.modChecks?.[k]));
     requireThat(changed.length === 1);
-    const entry = p.modChecks[changed[0]];
-    return { id: changed[0], own: plain(entry?.skillName) && textData(entry.card) && owns(game.actors.get(entry.actorId), user) };
+    const entry = p.modChecks[changed[0]], before = f.modChecks?.[changed[0]];
+    // すでにある印を置き換えられる(再判定)のは、同じキャラクターの判定だけ
+    return { id: changed[0], own: plain(entry?.skillName) && textData(entry.card) && owns(game.actors.get(entry.actorId), user)
+        && (!before || before.actorId === entry.actorId) };
 }
 
 const LATE_HANDLING_KEYS = ["applyAs", "finalOverride", "noReductionSkill", "noReduction", "controlFail", "damageType", "damageTypeChange"];
@@ -215,7 +217,7 @@ function damageUpdate(f, p, user) {
     let authorized = check.own && (!late.length || !!check.id) && (!("negatedBy" in p) || ownMiracle(p.negatedBy, user))
         && late.every(k => (k === "damageType" ? "damageTypeChange" in p && plain(p[k])
             : p[k] === null ? f[k]?.checkMessageId === check.id : object(p[k]) && textData(p[k]) && p[k].checkMessageId === check.id));
-    if (p.targets) {
+    if ("targets" in p) {
         const rows = f.targets ?? [];
         requireThat(Array.isArray(p.targets) && (!rows.length || rows.length === p.targets.length));
         if (!rows.length) return "ダメージの対象選択";

@@ -110,8 +110,9 @@ describe("次の1回の判定まで", () => {
         const actor = Object.assign(actorWith([gate, shot], [{ id: "shield", type: "weapon", system: {}, effects: collection([]) },
             { id: "bullet", type: "weapon", system: { parentItemId: "gun" }, effects: collection([]) }]), { documentName: "Actor" });
         const entries = captureNextCheckEffects(actor);
-        const expired = weaponIds => matchNextCheckEffects(actor, entries, { type: "skill", skills: [{ key: "melee" }] }, { skillKeys: ["melee"], weaponIds }).map(e => e.effectId);
-        expect(expired(["shield"])).toEqual(["gate"]);
+        const expired = (weaponIds, more = {}) => matchNextCheckEffects(actor, entries, { type: "skill", skills: [{ key: "melee" }] }, { skillKeys: ["melee"], weaponIds, ...more }).map(e => e.effectId);
+        expect(expired(["shield"], { parryFlesh: false })).toEqual(["gate"]);
+        expect(expired(["shield"])).toEqual([]); // 受け値だけを変える効果は、同じ盾で攻撃しても残る
         expect(expired(["gun"])).toEqual(["shot"]);
         expect(expired([])).toEqual([]);
     });

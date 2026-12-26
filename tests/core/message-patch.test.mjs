@@ -203,6 +203,13 @@ describe("カードへの記帳依頼", () => {
         await denied(next("y", "b"));
         expect(confirm).toHaveBeenCalledOnce();
         await denied(data({ "damageRoll.targets": [{ ...t, mods: [{ label: "〈盾〉", value: 9, checkMessageId: "x" }] }] }));
+        // ほかの人の判定の印を自分のキャラクターの判定に差し替えて、その行を書き換えるものは、RLが確かめる
+        confirm.mockClear();
+        await denied(data({ "damageRoll.targets": [{ ...t, mods: [{ label: "〈鉄壁〉", value: 9, checkMessageId: "x" }] }],
+            "damageRoll.modChecks": { x: { skillName: "鉄壁", actorId: "a" } } }));
+        expect(confirm).toHaveBeenCalledOnce();
+        // 対象の一覧そのものを消すものは断る
+        await denied(data({ "damageRoll.targets": null }));
         flags.damageRoll.applied = true;
         await denied(own);
     });

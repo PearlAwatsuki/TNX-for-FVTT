@@ -102,6 +102,32 @@ describe("判定の画面", () => {
         expect(ctx.attack).toMatchObject({ ...SWORD, damageType: "S", stunCapable: true });
         expect(ctx.attack.damageBonuses.map(r => r.source)).toEqual(["sword"]);
     });
+    it("技能を外したら、攻撃を始めたときの武器に戻る。その間に持ち替えた武器・無くなった武器で、生身やほかの武器の攻撃にしない", () => {
+        const actor = setup(), ctx = contextOf(["melee", "ride"]);
+        Flow._refreshUsageModifiers(ctx, actor);
+        actor.system.weaponRefs.attackItemId = "";
+        ctx.skillIds = ["melee"];
+        Flow._refreshUsageModifiers(ctx, actor);
+        expect(ctx.attack).toMatchObject(SWORD);
+        ctx.skillIds = ["melee", "ride"];
+        Flow._refreshUsageModifiers(ctx, actor);
+        actor.items.delete("sword");
+        ctx.skillIds = ["melee"];
+        Flow._refreshUsageModifiers(ctx, actor);
+        expect(ctx.attack.attackWeaponIds).toEqual(["sword"]);
+        expect(Flow._reactionBlockReason(ctx)).toContain("参照先が見つかりません");
+    });
+    it("操縦しているほかの人のヴィークルが持つ、武器としての修正の欄は、判定の画面で計算し直しても残る", () => {
+        const actor = actorOf([skill("melee"), ride(), sword()]), car = { ...bike({ opposingDodgeBonus: "-2" }), uuid: "Actor.b.Item.bike" };
+        game.actors.contents.push({ id: "v", type: "vehicle", system: { outfitUuid: car.uuid, crew: [{ actorUuid: actor.uuid, role: "driver" }] } });
+        vi.stubGlobal("fromUuidSync", uuid => (uuid === car.uuid ? car : null));
+        const ctx = contextOf(["melee", "ride"]);
+        for (const _again of [1, 2]) {
+            Flow._refreshUsageModifiers(ctx, actor);
+            expect(ctx.attack).toMatchObject({ attackSourceName: "バイク", attackWeaponIds: [], attackVehicle: true });
+            expect(ctx.attack.opposingDodgeBonuses.map(r => r.source)).toEqual(["bike"]);
+        }
+    });
     it("用途の「ダメージ種別」は、ヴィークルのダメージ種別より優先する", () => {
         const actor = setup(), ctx = contextOf(["melee", "ride"]);
         ctx.usageSettingsInput.damageType = "X";

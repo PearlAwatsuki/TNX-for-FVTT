@@ -338,17 +338,28 @@ export class TnxCheckFlow {
     }
 
     /**
-     * この判定の使用武器。攻撃の武器は、攻撃を始めたときに決まる(再判定でも元の攻撃の武器のまま)。判定の画面で足した・外した
-     * 技能で、ヴィークルを武器にする攻撃(〈ライドファイト〉)かどうかが変わったときだけ、選び直して攻撃力などを入れ替える。
+     * この判定の使用武器。攻撃の武器は、攻撃を始めたときに決まる(再判定でも元の攻撃の武器のまま)。判定の画面で足した技能で
+     * ヴィークルを武器にする攻撃(〈ライドファイト〉)になったら、ヴィークルの攻撃力などに入れ替え、外したら始めたときの武器に戻す。
      */
     static _usageWeaponsOf(ctx, actor, input, parent) {
         const attack = ctx.attack;
         if (!attack?.isAttack || attack.category !== "physical" || !attack.attackWeaponIds) return usageWeaponItems(actor, input, parent);
+        const owned = ids => ids.map(id => actor.items.get(id)).filter(Boolean);
         const asVehicle = usesVehicleAsWeapon(actor, input, parent);
-        if (ctx.isRecheck || asVehicle === (attack.attackVehicle === true)) return attack.attackWeaponIds.map(id => actor.items.get(id)).filter(Boolean);
-        const weapons = usageWeaponItems(actor, input, parent);
-        Object.assign(attack, attackWeaponRecord(actor, weapons, asVehicle));
-        return weapons;
+        if (ctx.isRecheck || asVehicle === (attack.attackVehicle === true)) {
+            // 操縦しているほかの人のヴィークルは、持ち物から引けない(attackWeaponIds にも入らない)
+            return asVehicle && !attack.attackWeaponIds.length ? usageWeaponItems(actor, input, parent) : owned(attack.attackWeaponIds);
+        }
+        if (asVehicle) {
+            ctx.weaponIdsAtStart = attack.attackWeaponIds;
+            const vehicle = usageWeaponItems(actor, input, parent);
+            Object.assign(attack, attackWeaponRecord(actor, vehicle, true));
+            return vehicle;
+        }
+        // 無くなった武器の id も残す(カードを出すときに「参照先が見つかりません」で止まる。生身の攻撃にしない)
+        const ids = ctx.weaponIdsAtStart ?? [];
+        Object.assign(attack, attackWeaponRecord(actor, owned(ids)), { attackWeaponIds: ids });
+        return owned(ids);
     }
 
     /** 用途の固有入力から参加技能の数値だけを再解決する。消費や保存用途は変更しない。 */
