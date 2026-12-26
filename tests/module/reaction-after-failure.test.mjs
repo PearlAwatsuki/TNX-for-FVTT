@@ -33,10 +33,11 @@ function actorDoc(id, data = {}) {
 function table(attackFlags, { identity }) {
     let flags = structuredClone(attackFlags);
     const attack = { id: "atk", getFlag: (_s, key) => (key === "attackCheck" ? flags : undefined) };
-    vi.stubGlobal("game", { user: { ...player, character: identity, targets: new Set() }, users: { activeGM: null, filter: () => [] },
+    vi.stubGlobal("game", { user: { ...player, character: identity, targets: new Set() }, users: { activeGM: null },
         actors: Object.assign(new Map([[identity.id, identity]]), { find: fn => [identity].find(fn) }),
-        messages: Object.assign(new Map([[attack.id, attack]]), { find: () => undefined, filter: () => [] }),
-        system: { id: SYSTEM_ID }, tnx: {} });
+        messages: new Map([[attack.id, attack]]), system: { id: SYSTEM_ID }, tnx: {} });
+    vi.stubGlobal("ChatMessage", { getSpeaker: () => ({}), create: vi.fn(async () => ({ id: "r1" })) });
+    foundry.applications.handlebars = { renderTemplate: vi.fn(async () => "") };
     vi.stubGlobal("canvas", { tokens: { controlled: [] } });
     vi.stubGlobal("ui", { notifications: { warn: vi.fn(), info: vi.fn(), error: vi.fn() }, chat: {} });
     vi.stubGlobal("fromUuid", async uuid => (uuid === identity.uuid ? identity : null));
@@ -85,8 +86,9 @@ describe("本人のスキップ", () => {
 describe("リアクションを始める", () => {
     const start = async attackFlags => {
         const me = actorDoc("b");
-        table(attackFlags, { identity: me });
-        await Attack.startReaction({ getFlag: () => ({ attackMessageId: "atk", reactorUuid: me.uuid, targetIndex: 0 }) });
+        const { attack } = table(attackFlags, { identity: me });
+        foundry.applications.api.DialogV2 = { wait: vi.fn(async () => "act") };
+        await Attack.handleCardReactionClick(attack);
     };
     it("失敗した判定へのリアクションも、技能の一覧を開こうとする", async () => {
         await start(card({ state: "fumble", targets: [target({ state: "miss" })] }));
@@ -104,8 +106,8 @@ describe("リアクションの結果", () => {
     const complete = async (attackFlags, achievement) => {
         const me = actorDoc("b");
         const t = table(attackFlags, { identity: me });
-        await Attack.completeReactionFromCheck({ attackMessageId: "atk", targetIndex: 0, reactorUuid: me.uuid,
-            reactorName: "b", isSelf: true, mode: "dodge", reactionMessageId: "r1" },
+        await Attack.completeReactionFromCheck({ attackMessageId: "atk", targetUuid: "Actor.b", reactorUuid: me.uuid,
+            reactorName: "b", isSelf: true, mode: "dodge" },
         { achievement, fumble: false, suitMismatch: false });
         return t.flags().targets[0];
     };

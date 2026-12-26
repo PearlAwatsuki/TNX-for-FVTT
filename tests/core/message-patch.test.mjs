@@ -118,19 +118,6 @@ describe("カードへの記帳依頼", () => {
         await send(p);
         expect(message.update).toHaveBeenCalledWith(p);
     });
-    it("非公開のリアクションを公開するには本人の権限とRLの確認が要る", async () => {
-        message.whisper = [user.id, rl.id];
-        flags.attackReaction = { reactorUuid: "Actor.b", resolved: false };
-        const p = { ...data({ "attackReaction.resolved": true, "attackReaction.resolution": "dodge" }), whisper: [] };
-        await denied(p);
-        expect(confirm).not.toHaveBeenCalled();
-        flags.attackReaction.reactorUuid = actor.uuid;
-        await denied(p);
-        expect(confirm).toHaveBeenCalledOnce();
-        confirm.mockResolvedValue(true);
-        await send(p);
-        expect(message.update).toHaveBeenCalledWith(p);
-    });
     it("状態の決定は元の対象を操作できる人だけが行う", async () => {
         const p = data({ "conditionDraw.resolved": true, "conditionDraw.suit": "spade",
             "conditionDraw.value": 5, "conditionDraw.wild": false, "conditionDraw.detail": "5" });

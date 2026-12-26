@@ -127,6 +127,24 @@ export function targetStateLocked(f, t) {
     return wholeCheckFailed(f) || !!t?.evadedBy;
 }
 
+/** ダメージカードを出した後に、リアクションを受け付けない理由。 */
+export const REACTION_AFTER_DAMAGE = "ダメージカードを出した後はリアクションできません。";
+
+/**
+ * 対象へのリアクションを始めたあとに、行えなくなった理由(対象の変更で外された・同じキャラクターのリアクションが先に
+ * 記録された)。カードを使う前と、結果を記録する前に見る。
+ * @param {object} attack attackCheck フラグ
+ * @param {{targetUuid:string, reactorUuid:string, reactorName:string}} reaction リアクションの文脈
+ * @param {{recorded?:boolean}} [options] recorded=記録済みのリアクションの再判定・達成値の修正か
+ * @returns {string} 行えるなら空
+ */
+export function lapsedReactionReason(attack, { targetUuid, reactorUuid, reactorName }, { recorded = false } = {}) {
+    const target = (attack?.targets ?? []).find(t => t.uuid === targetUuid);
+    if (!target) return "このリアクションの対象は、対象の変更で攻撃から外されました。";
+    return !recorded && reactorUuid && (target.reactions ?? []).some(r => r.reactorUuid === reactorUuid)
+        ? `「${reactorName}」は既にリアクションしています。` : "";
+}
+
 /** 判定へのリアクションに負けた判定の成否欄に添える理由。 */
 export const CHECK_REACTION_FAILURE = "リアクションによる";
 

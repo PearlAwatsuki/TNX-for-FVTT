@@ -1,8 +1,7 @@
 {{!-- 対決判定カード(攻撃カード)。判定結果カードの段(check-card-row/check-calc-rows)に
      攻撃情報(攻撃力行)を足す形式(カード値・能力値等の内訳も判定結果カードと同じに出す)。
-     成否は保留のまま投稿→対象リスト・リアクション導線・
-     解決後の成否表示は .tnx-attack-status に renderChatMessageHTML(attack-flow.renderAttackCard)が
-     フラグからライブ描画する --}}
+     成否は保留のまま投稿→対象リスト・ボタン・成否は .tnx-attack-status に
+     renderChatMessageHTML(attack-flow.renderAttackCard)がフラグからライブ描画する --}}
 {{#> tnxCard cardClass="tnx-attack-card" typeLabel=typeLabel title=skillLabel}}
 
     {{> "systems/tokyo-nova-axleration/templates/chat/parts/check-card-row.hbs"}}
@@ -20,7 +19,7 @@
         </div>
     {{/unless}}
 
-    {{!-- 状態領域: renderChatMessageHTML がフラグから描画(対象リスト=リアクション入口/
-         対象のない対決判定へのリアクション/解決後=成否+差分値+ダメージ算出ボタン) --}}
+    {{!-- 状態領域: renderChatMessageHTML がフラグから描画(成否・対象リスト・
+         「リアクション」「カバーリング」「ダメージカードを出す」) --}}
     <div class="tnx-attack-status"></div>
 {{/tnxCard}}

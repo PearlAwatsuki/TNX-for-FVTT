@@ -48,8 +48,8 @@ const ACQUISITION_EXCLUDED_ENTRIES = ["purchase", "requestMessageId", "reaction"
 
 /** 攻撃のカードでカバーする対象を、判定の対象の形({uuid,name})にする。 */
 function coveringTargetRefs(cover) {
-    const t = game.messages.get(cover?.attackMessageId)?.getFlag(game.system.id, "attackCheck")?.targets?.[cover?.targetIndex];
-    return t ? [{ uuid: t.uuid, name: t.name }] : [];
+    const targets = game.messages.get(cover?.attackMessageId)?.getFlag(game.system.id, "attackCheck")?.targets ?? [];
+    return targets.filter(t => t.uuid === cover.targetUuid).map(({ uuid, name }) => ({ uuid, name }));
 }
 
 /**
@@ -414,8 +414,11 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
             if (!legality.ok) { ui.notifications.warn(legality.reason); return; }
             skillKeys = participants.map(s => s.system?.identificationKey).filter(Boolean);
         }
-        const result = await postFixedCheckResult(actor, item, selectedUsage);
-        if (reaction) await completeReactionFromCheck({ ...openExtra.reaction, skillKeys }, result);
+        // 対象のあるリアクションでは、リアクションの結果のカードが判定の結果のカードを兼ねる(カードを出す判定と同じ)
+        const result = reaction && !reaction.open ? fixedCheckResult(selectedUsage)
+            : await postFixedCheckResult(actor, item, selectedUsage);
+        if (reaction) await completeReactionFromCheck({ ...openExtra.reaction, skillKeys }, result,
+            { actorId: actor.id, render: { skillLabel: itemDisplayName(item) } });
         return;
     }
 
@@ -610,19 +613,22 @@ export async function useDeclarationUsage(actor, item, usage, { asOther = null, 
     return true; // 発動した(神業の要求カードが使用済みを記録する)
 }
 
-/**
- * 固定達成値の判定結果をチャットへ出す(Check_Rules「固定値判定」)。
- * カード・能力値・報酬点を使わないため通常の判定フロー(TnxCheckFlow)を経由しない。
- * flags は通常判定と同じ checkResult 形で持たせ、対決の読み取り等から同様に扱えるようにする。
- */
-export async function postFixedCheckResult(actor, item, usage) {
-    const achievement = Math.max(0, Number(usage.fixedResult) || 0);
-    const result = {
-        achievement,
+/** 固定達成値の判定結果(Check_Rules「固定値判定」)。カード・能力値・報酬点を使わない。 */
+function fixedCheckResult(usage) {
+    return {
+        achievement: Math.max(0, Number(usage.fixedResult) || 0),
         cardValue: 0, abilityVal: 0, bountyUsed: 0,
         targetValue: null, diff: null,
         success: null, fixed: true,
     };
+}
+
+/**
+ * 固定達成値の判定結果をチャットへ出す。通常の判定フロー(TnxCheckFlow)を経由しない。
+ * flags は通常判定と同じ checkResult 形で持たせ、対決の読み取り等から同様に扱えるようにする。
+ */
+export async function postFixedCheckResult(actor, item, usage) {
+    const result = fixedCheckResult(usage);
     // 通常の判定結果カード(check-result.hbs)の固定値分岐で描画する(レイアウト統一)。
     // カードを引かないためカード行はバッジ「固定値」のみ・計算内訳は達成値の合計行のみ
     const content = await foundry.applications.handlebars.renderTemplate(

@@ -17,7 +17,7 @@ function setup(result, { multiTarget = true } = {}) {
 }
 const context = () => ({ type: "skillCheck", actorId: "actor", sourceItemId: "skill",
     usageSettingsInput: { settingsVersion: 1, type: "reaction" },
-    reaction: { attackMessageId: "attack", targetIndex: 0, open: false } });
+    reaction: { attackMessageId: "attack", targetUuid: "self", open: false } });
 
 describe("separate pre-check dialogs", () => {
     it("does not prompt for an ordinary check", async () => {

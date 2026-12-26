@@ -271,14 +271,6 @@ function decide(message, user, p, patch) {
         || owns(actorOf(attack?.attackerUuid), user) || owns(game.actors.get(message.speaker?.actor), user);
     const keys = Object.keys(p);
     requireThat(keys.length > 0);
-    if ("whisper" in patch || has("attackReaction.resolved")) {
-        requireThat(reaction && !reaction.resolved && owns(actorOf(reaction.reactorUuid), user)
-            && same(patch.whisper, []) && p["attackReaction.resolved"] === true
-            && only(p, ["attackReaction.resolved", "attackReaction.resolution", "attackReaction.reactionAchievement",
-                "attackReaction.hit", "attackReaction.diff", "attackReaction.contentResolved", "attackReaction.reactorName",
-                "checkResult", "checkRecheck", "usageEffects"]));
-        return { review: "リアクションの確定と全体公開" };
-    }
     // 手動修正は誰でも行える(右クリックのメニュー)。21固定の判定を直せるのは RL だけ
     const manual = rc && !has("negatedBy") ? manualCheckRow(get("checkMods"), p.checkMods) : null;
     if (manual) {
@@ -400,7 +392,7 @@ export async function commitCardUpdate(message, user, patch) {
     validateKeys(patch, Object.hasOwn(patch, scope + "checkResult"));
     const p = Object.create(null);
     for (const [k, v] of Object.entries(patch)) {
-        if (k === "content" || k === "whisper") continue;
+        if (k === "content") continue;
         requireThat(k.startsWith(scope) && k.length > scope.length);
         p[k.slice(scope.length)] = v;
     }
@@ -430,5 +422,5 @@ export async function commitCardUpdate(message, user, patch) {
     if (!decision?.recheck) return;
     // 再判定の続き(対決の再解決・治療など)は、書き込んだ RL の側で1回だけ行う
     const { TnxCheckFlow } = await import("../flow/tnx-check-flow.mjs");
-    await TnxCheckFlow._finishRecheck(message, flag(message, "checkRecheck"), flag(message, "checkResult")?.result ?? {}, { oldSuccess });
+    await TnxCheckFlow._rerunContinuation(flag(message, "checkRecheck"), flag(message, "checkResult")?.result ?? {}, { oldSuccess, messageId: message.id });
 }

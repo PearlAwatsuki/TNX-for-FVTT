@@ -18,7 +18,7 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
-import { checkReactionOutcome, canAcceptCheckReaction } from "../rules/reaction.mjs";
+import { checkReactionOutcome, canAcceptCheckReaction, REACTION_AFTER_DAMAGE } from "../rules/reaction.mjs";
 import { cardField, cardResult } from "../chat/chat-card.mjs";
 import { selectReactionSkill, resolveUserIdentityActor, canShowCardReaction, handleCardReactionClick } from "./attack-flow.mjs";
 
@@ -57,7 +57,7 @@ export async function reactToCheck(message) {
         return;
     }
     if (TnxCheckFlow._damageRolledForCheck(message)) {
-        ui.notifications.info("ダメージカードを出した後はリアクションできません。");
+        ui.notifications.info(REACTION_AFTER_DAMAGE);
         return;
     }
     const identity = resolveUserIdentityActor();
@@ -80,7 +80,7 @@ export async function reactToCheck(message) {
     await activateItemCheck(identity, sel.item, {
         ...(sel.usageId ? { usageId: sel.usageId } : {}),
         reaction: {
-            reactionMessageId: null, attackMessageId: message.id, targetIndex: null,
+            attackMessageId: message.id,
             open: true, mode: "reaction", selectionMode: "check", confrontation: [], parryGuard: 0,
             ...(sel.usage ? { usage: sel.usage } : {}),
             activeUsageType: "", activeAttackCategory: "",
@@ -97,7 +97,7 @@ export async function completeCheckReaction(message, payload, result, { suitMism
     const f = message.getFlag(SYSTEM_ID, "checkReaction");
     if (!f) return;
     if (!allowResolved && TnxCheckFlow._damageRolledForCheck(message)) {
-        ui.notifications.warn("ダメージカードを出した後はリアクションできません。");
+        ui.notifications.warn(REACTION_AFTER_DAMAGE);
         return;
     }
     const ok = !result.fumble && !suitMismatch && !result.forcedFailure && !result.reactionFailed;

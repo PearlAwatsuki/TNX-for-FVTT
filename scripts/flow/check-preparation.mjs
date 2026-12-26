@@ -33,7 +33,7 @@ export async function prepareCheckContext(context) {
     const opposed = reaction && !reaction.open
         ? game.messages.get(reaction.attackMessageId)?.getFlag(game.system.id, "attackCheck") : null;
     if (opposed) {
-        const targets = (opposed.targets ?? []).filter((_target, index) => index !== reaction.targetIndex);
+        const targets = (opposed.targets ?? []).filter(target => target.uuid !== reaction.targetUuid);
         let protectedTargetUuids = [];
         if (targets.length && suppliedReactionSettings(prepared).reactionMultiTarget === true) {
             const result = await ask("複数対象", `<fieldset>${targets.map(target =>

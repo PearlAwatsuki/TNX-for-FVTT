@@ -55,16 +55,16 @@ export const CONTINUATIONS = Object.freeze({
             await completeAcquisitionFromCheck(cc, result);
         },
     },
-    // リアクション判定: 攻撃カード上で対決を解決し、リアクションカードを結果カード化する。
-    // recheckCtx をリアクションカードに保存し、再判定/修正の導線をそこに載せる
+    // リアクション判定: 攻撃カード上で対決を解決し、リアクションの結果のカードを出す。
+    // recheckCtx もそのカードに保存し、再判定/修正の導線をそこに載せる
     reaction: {
-        async apply(cc, result, { suitMismatch, recheckCtx, render } = {}) {
+        async apply(cc, result, { suitMismatch, actorId, recheckCtx, render } = {}) {
             const { completeReactionFromCheck } = await import("./attack-flow.mjs");
-            await completeReactionFromCheck(cc, result, { suitMismatch, recheckCtx, render });
+            await completeReactionFromCheck(cc, result, { suitMismatch, actorId, recheckCtx, render });
         },
-        async rerun(cc, result) {
+        async rerun(cc, result, { messageId = null } = {}) {
             const { completeReactionFromCheck } = await import("./attack-flow.mjs");
-            await completeReactionFromCheck(cc, result, { allowResolved: true });
+            await completeReactionFromCheck(cc, result, { allowResolved: true, messageId });
         },
     },
     // カバー: 成立なら攻撃カードの対象にカバーの印を付ける(ダメージカードを

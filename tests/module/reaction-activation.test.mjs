@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { JSDOM } from "jsdom";
+import { resourceDoc } from "../helpers/resource-documents.mjs";
 
 vi.mock("../../scripts/flow/usage-check-context.mjs", async original => ({ ...await original(),
     buildUsageCheckContext: vi.fn(async (actor, item, usage) => ({ actorId: actor.id, type: "skillCheck",
@@ -103,6 +104,28 @@ describe("リアクション用途の起動とダイアログ操作", () => {
         expect(create).not.toHaveBeenCalled();
         expect(ui.notifications.warn).toHaveBeenCalledWith(expect.stringContaining("組み合わせ"));
     });
+    it.each([["対象のあるリアクションは、リアクションの結果のカードだけを出す", false, ["attackReaction", "checkResult"]],
+        ["対象のない対決へのリアクションは、判定の結果のカードを出す", true, ["checkResult"]]])(
+        "固定値リアクション: %s", async (_label, open, cardFlags) => {
+            const { actor, item, reaction } = fixture([use("fixed", { fixedResult: 12 })]);
+            const target = { uuid: "Actor.t", name: "t", controlValue: 5, state: "pending", reactions: [], selfDecision: null };
+            const attack = resourceDoc({ id: "attack", isAuthor: true, flags: { "tokyo-nova-axleration": { attackCheck: { state: open ? "open" : "active", achievement: 14,
+                confrontation: [{ value: "dodge" }], ...(open ? { targets: [], openReactions: [] } : { targets: [target] }) } } } });
+            game.messages.set("attack", attack);
+            game.user = { isGM: true };
+            const create = vi.fn(async () => ({ id: "posted" }));
+            vi.stubGlobal("ChatMessage", { create, getSpeaker: () => ({}) });
+            vi.stubGlobal("fromUuid", async () => actor);
+            foundry.applications.handlebars = { renderTemplate: vi.fn(async () => "") };
+            await activate(actor, item, { reaction: { ...reaction, attackMessageId: "attack", targetUuid: open ? undefined : "Actor.t", open,
+                selectionMode: "dodge", reactorUuid: "Actor.actor", reactorName: "a" } });
+            expect(create).toHaveBeenCalledOnce();
+            const flags = create.mock.calls[0][0].flags["tokyo-nova-axleration"];
+            expect(Object.keys(flags).sort()).toEqual(cardFlags);
+            expect(flags.checkResult).toMatchObject({ actorId: "actor", result: { achievement: 12, fixed: true } });
+            const f = attack.getFlag("tokyo-nova-axleration", "attackCheck");
+            expect((open ? f.openReactions : f.targets[0].reactions).map(r => r.achievement)).toEqual([12]);
+        });
     it("旧リアクションカードのAE照合は能動側カードの分類を参照する", () => {
         const { actor, item } = fixture();
         game.messages.set("attack", { getFlag: () => ({ usageType: "mentalAttack", category: "mental",

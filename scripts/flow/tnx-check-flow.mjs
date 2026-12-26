@@ -56,7 +56,7 @@ import { isMajorActionTiming } from '../rules/combat-turn-order.mjs';
 import { TnxCombat } from '../combat/tnx-combat.mjs';
 import { loadSkillClassByKey } from "../dictionary/skill-dictionary.mjs";
 import { postMovementCard, buildMovementCardContent } from "./vehicle-move.mjs";
-import { resolveOpenReactions, checkReactionOutcome, CHECK_REACTION_FAILURE } from "../rules/reaction.mjs";
+import { resolveOpenReactions, checkReactionOutcome, lapsedReactionReason, CHECK_REACTION_FAILURE, REACTION_AFTER_DAMAGE } from "../rules/reaction.mjs";
 import { resolveOpposed, resolveNoReaction } from "../rules/attack-flow.mjs";
 import { evaluateOpposingMods, opposingDodgeSources, reactionOriginUuid } from "../rules/opposing-mods.mjs";
 import { controlTargetValue } from "../rules/control-target.mjs";
@@ -629,6 +629,11 @@ export class TnxCheckFlow {
             if (!actor) return "判定するキャストが見つかりません。";
             const attackMessage = game.messages?.get(ctx.reaction.attackMessageId);
             const active = attackMessage?.getFlag(SYSTEM_ID, "attackCheck");
+            // 判定の画面を出している間に、行えなくなることがある
+            if (!ctx.recheckMessageId && attackMessage && damageRolledForCheck(attackMessage)) return REACTION_AFTER_DAMAGE;
+            const lapsed = active && ctx.reaction.targetUuid
+                ? lapsedReactionReason(active, ctx.reaction, { recorded: !!ctx.recheckMessageId }) : "";
+            if (lapsed) return lapsed;
             const parent = actor.items.get(ctx.sourceItemId);
             // 技能の組み合わせ(アクター内用途)はアクターの側にある。リアクションの一覧で選んだ構成の
             // 保存しない用途はリアクションの文脈が持つ
@@ -1918,9 +1923,8 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         } else if (ctx.movement) {
             await postMovementCard({ payload: ctx.movement, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources: checkInfo.sources, recheckCtx });
         } else if (!ctx.reaction || ctx.reaction.open === true) {
-            // 対象ありのリアクションは通常の結果カードを出さない。書き換わった
-            // シークレットリアクションカードが結果カードそのもの。再判定/修正の導線もそこへ載せる
-            // (recheckCtx は下の completeReactionFromCheck がリアクションカードに保存する)。
+            // 対象ありのリアクションは通常の結果カードを出さない。下の completeReactionFromCheck が出す
+            // リアクションの結果のカードが兼ね、再判定/修正の導線もそこへ載る。
             // 対象のない対決判定へのリアクションは**通常の結果カード**を出す——カード値・
             // 能力値等の計算内訳を持つ個別カードがリアクターごとに公開で残る(対決の帰結は能動側の
             // 対決判定カードにライブ表示)。再判定/修正の導線もこのカードに載る
@@ -2176,29 +2180,9 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         if (await TnxSocketHandler.applyMessagePatch(message, patch) === false) return false;
         // 作者でも RL でもない人が再判定したときは、書き込んだ RL の側が続きの処理を行う(commitCardUpdate)
         if (game.user.isGM || message.isAuthor) {
-            await TnxCheckFlow._finishRecheck(message, ctx, { ...result, suitMismatch }, { oldSuccess, suit });
+            await TnxCheckFlow._rerunContinuation(ctx, { ...result, suitMismatch }, { oldSuccess, messageId: message.id });
         }
         return true;
-    }
-
-    /**
-     * 再判定をカードに書き込んだあとの処理。カードを書き込んだ側(RL か作者)で行う。
-     * @param {ChatMessage} message 再判定したカード
-     * @param {object} cc 判定の文脈(ctx か、カードに控えた checkRecheck)
-     * @param {object} result 新しい判定結果
-     * @param {{oldSuccess?:boolean, suit?:?string}} [opts] oldSuccess=再判定の前の成否
-     */
-    static async _finishRecheck(message, cc, result, { oldSuccess = false, suit = message.getFlag(SYSTEM_ID, "attackCheck")?.suit ?? null } = {}) {
-        // 攻撃の再判定: 未解決の個別リアクションカードを新しい攻撃達成値へ追従(全体失敗なら削除)
-        if (cc?.attack) {
-            const { refreshReactionCardsAfterRecheck } = await import("./attack-flow.mjs");
-            await refreshReactionCardsAfterRecheck(message, {
-                achievement: result.achievement, suit,
-                wholeFail: result.fumble === true || result.suitMismatch === true,
-            });
-        }
-        // 継続処理の再実行(リアクション対決再解決/治療等の失敗→成功のみ適用/NPC・移動は表示のみ)
-        await TnxCheckFlow._rerunContinuation(cc, result, { oldSuccess, messageId: message.id });
     }
 
     /**
@@ -2254,12 +2238,12 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
     }
 
     /**
-     * 継続処理を再判定/修正の結果で再実行する。種別と再実行ポリシーは
-     * CONTINUATIONS レジストリが正本。継続は1判定に1種のため、
-     * 最初に見つかったキーだけを扱う。
+     * 継続処理を再判定/修正の結果で再実行する(リアクション=対決の再解決/治療など=失敗→成功のみ適用/NPC・移動=表示のみ)。
+     * カードを書き込んだ側(RL か作者)で行う。種別と再実行ポリシーは CONTINUATIONS レジストリが正本。
+     * 継続は1判定に1種のため、最初に見つかったキーだけを扱う。
      * @param {object} cc 継続キーを持つオブジェクト(ctx か checkRecheck スナップショット)
      * @param {object} result 新しい判定結果(success/achievement/fumble)
-     * @param {{oldSuccess?:boolean}} [opts] 旧成否(rerunOnSuccessOnly の遷移ゲート)
+     * @param {{oldSuccess?:boolean, messageId?:?string}} [opts] 旧成否(rerunOnSuccessOnly の遷移ゲート)と、書き換えたカード
      */
     static async _rerunContinuation(cc, result, { oldSuccess = false, messageId = null } = {}) {
         if (!cc) return;
@@ -2453,18 +2437,19 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             ui.notifications.info(MSG.cancel);
             return;
         }
+        TnxCheckFlow.cancelAchievementAction(); // 別の神業のクリック待ちをやめる
         // usage=待ち受け開始時の用途そのもの(他の神業として使う神業は参照先の用途を持つ)・
         // asOther=その参照先(印に添える)
         TnxCheckFlow._clickState = {
             kind, actorId: actor.id, skillItemId: skill.id, skillName: skill.name, usageId, usage, consumeUses, asOther,
         };
-        document.body.classList.add("tnx-click-pending");
+        document.body.classList.add("tnx-click-pending", `tnx-click-pending--${kind}`);
         ui.notifications.info(MSG.start);
     }
 
     static cancelAchievementAction() {
+        document.body.classList.remove("tnx-click-pending", `tnx-click-pending--${TnxCheckFlow._clickState?.kind}`);
         TnxCheckFlow._clickState = null;
-        document.body.classList.remove("tnx-click-pending");
     }
 
     /**
@@ -2648,13 +2633,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         // 作者でも RL でもない人の依頼は、RL が元のカードから計算し直して、要求カードへの反映と続きの処理まで行う
         // (commitCardUpdate)。届かなかった・断られたときは、カードは元のままなので何もしない
         if (await TnxSocketHandler.applyMessagePatch(message, patch) === false || !(game.user.isGM || message.isAuthor)) return;
-        if (attackF) {
-            const { refreshReactionCardsAfterRecheck } = await import("./attack-flow.mjs");
-            await refreshReactionCardsAfterRecheck(message, {
-                achievement: newAch, suit: attackF.suit,
-                wholeFail: attackState === "fumble" || attackState === "miss",
-            });
-        }
 
         // 判定要求由来なら要求カードの結果表示を追随させる
         if (rc?.requestMessageId && checkF) {
@@ -2662,7 +2640,6 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         }
 
         // 継続処理の再実行(再判定と同型): rc に載る継続文脈を新達成値で再実行。
-        // リアクション=対決再解決/治療・回復・controlNegate=失敗→成功のみ適用/NPC・移動=表示のみ。
         await TnxCheckFlow._rerunContinuation(rc, updatedResult,
             { oldSuccess: checkF?.result?.success === true, messageId: message.id });
     }

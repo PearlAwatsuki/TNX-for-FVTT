@@ -7,9 +7,9 @@
  * - 起動: アイテムロール(アクターシート)と使用ボタンの両対応。
  * - 対象: Foundry のターゲット指定を優先→選択ダイアログ→「対象なし」も許容(RL 手動運用)。
  *   参照は UUID(トークンの合成アクターにも命中するように)。
- * - 攻撃カード: 成否保留で投稿し、リアクション導線を系統別に表示(物理=ドッジ/パリー/
- *   リアクションしない・精神/社会=リアクション/リアクションしない)。**解決後はボタン領域を
- *   丸ごと成否表示に置換**(フラグ+renderChatMessageHTML のライブ書き換え=checkRequest と同型)。
+ * - 攻撃カード: 成否保留で投稿し、対象の一覧・ボタン・成否をフラグから描く
+ *   (renderChatMessageHTML のライブ書き換え=checkRequest と同型)。リアクションの入口は「リアクション」だけ
+ *   (handleCardReactionClick)。結果が出たときに、リアクションの結果のカードを全体に出す(postReactionCard)。
  * - パリー: 判定成立なら敗北でも受け値をダメージ軽減へ(parryGuard)。AR−1 の専用の自動化は
  *   ない——AR 消費は用途の消費先設定(consumeTargets の
  *   type="actionRank")で行い、パリー技能の用途に「AR を消費」を設定して表す。
@@ -31,7 +31,8 @@ import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
 import { ListSelectionDialog, ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
-import { resolveTargetDefense, resolveOpenReactions, wholeCheckFailed, targetStateLocked } from "../rules/reaction.mjs";
+import { resolveTargetDefense, resolveOpenReactions, wholeCheckFailed, targetStateLocked,
+    lapsedReactionReason, REACTION_AFTER_DAMAGE } from "../rules/reaction.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
@@ -304,9 +305,6 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
 
     const content = await buildAttackCardContent({ payload, result, suit, card, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck });
 
-    // リアクションカードの事前一括投稿はしない: 入口は対象リストの名前クリック
-    // (本人/代理ダイアログ)・オープンは「リアクション」ボタン。カードはリアクションすると決めた
-    // キャラクターの分だけ、シークレット(GM＋本人)で都度作成される(createReactionCard)。
     return ChatMessage.create({
         content,
         speaker: attacker ? ChatMessage.getSpeaker({ actor: attacker }) : undefined,
@@ -324,30 +322,10 @@ export async function postAttackCard({ payload, result, suit, cardCheckValue = n
     });
 }
 
-/** 個別リアクションカード(未解決=シークレット)の本文を構築する(新規作成と再判定後のリフレッシュで共用)。 */
-async function buildReactionCardContent({ attackerName, targetName, category, suit, achievement,
-    isAttack = true, usageType = "", reactorName = "", isSelf = true }) {
-    return foundry.applications.handlebars.renderTemplate(
-        "systems/tokyo-nova-axleration/templates/chat/reaction-card.hbs",
-        {
-            resolved: false,
-            attackerName, targetName,
-            categoryLabel: isAttack
-                ? (ATTACK_CATEGORY_LABELS[category] ?? category)
-                : (USAGE_TYPE_LABELS[usageType] ?? "判定"),
-            isAttack,
-            suit, suitSymbol: suitSymbolOf(suit),
-            achievement,
-            // 代理リアクション: リアクターを明示(本人のときは自明なので出さない)
-            reactorName: isSelf ? "" : reactorName,
-        }
-    );
-}
-
 /**
- * 解決済みリアクションカード(=リアクション判定の結果カード)の本文を構築する。
+ * リアクションの結果のカードの本文を構築する。
  * 判定結果カードの基底(buildCheckCardContext=カード値・能力値・報酬点・判定ボーナス等の内訳)に
- * 対決情報(攻撃者→対象・攻撃達成値・リアクション手段)を足す。初回解決(completeReactionFromCheck)と
+ * 対決情報(攻撃者→対象・攻撃達成値・リアクション手段)を足す。新規投稿(postReactionCard)と
  * 再判定の置き換え着地(_applyRecheckReplacement)で共用。差分値・成否バナーは flags からのライブ描画。
  */
 export async function buildReactionResultContent({ reactionFlags, mode, skillLabel, card, suit, result,
@@ -356,7 +334,6 @@ export async function buildReactionResultContent({ reactionFlags, mode, skillLab
     return foundry.applications.handlebars.renderTemplate(
         "systems/tokyo-nova-axleration/templates/chat/reaction-card.hbs",
         {
-            resolved: true,
             ...buildCheckCardContext({
                 skillLabel, typeLabel: "リアクション",
                 card, suit, result, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck,
@@ -375,50 +352,28 @@ export async function buildReactionResultContent({ reactionFlags, mode, skillLab
 }
 
 /**
- * シークレットリアクションカードを作成する(対象ありの対決・新フロー)。クリックした
- * ユーザーと GM のみに whisper され、解決時に結果カード化して全体公開される。リアクター(実行
- * アクター)は作成時に固定する。対象のない対決判定へのリアクションはカードを挟まず直接起動する
- * (handleOpenReactionClick)。
- * @param {ChatMessage} attackMsg 対決判定カード
- * @param {number} targetIndex attackCheck.targets のインデックス
- * @param {Actor} reactor リアクター
- * @param {boolean} isSelf 攻撃対象本人のリアクションか
+ * リアクションの結果のカードを出す(対象のある対決判定)。対象のあるリアクションでは、通常の判定の結果のカードを
+ * 出さず、このカードが兼ねる。再判定・達成値の修正が読む記録と、用途の適用効果もここに載せる。
+ * @param {object} p
+ * @param {object} p.flags リアクションの記録(attackReaction)
+ * @param {?Actor} p.reactor リアクションしたキャラクター
+ * @param {string} p.actorId 判定したアクターの id
+ * @param {object} p.result 判定結果
+ * @param {boolean} p.suitMismatch スート不一致で不成立か
+ * @param {?object} p.recheckCtx 再判定のための控え(固定の達成値の判定には無い)
+ * @param {object} p.render カードの表示に使うもの(技能の名前・出したカードなど)
+ * @returns {Promise<ChatMessage|undefined>}
  */
-export async function createReactionCard(attackMsg, targetIndex, reactor, isSelf) {
-    const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
-    const t = f?.targets?.[targetIndex];
-    if (!t) return;
-    // 同一リアクターの未解決カードの二重作成を防ぐ(やり直しは既存カードで行う)
-    const pending = game.messages.find(m => {
-        const rf = m.getFlag(SYSTEM_ID, "attackReaction");
-        return rf && rf.attackMessageId === attackMsg.id && rf.resolved !== true
-            && rf.reactorUuid === reactor.uuid && rf.targetIndex === targetIndex;
-    });
-    if (pending) {
-        ui.notifications.info(`「${reactor.name}」のリアクション選択中のカードがあります。`);
-        return;
-    }
-    const content = await buildReactionCardContent({
-        attackerName: f.attackerName, targetName: t.name,
-        category: f.category, suit: f.suit, achievement: f.achievement,
-        isAttack: f.isAttack !== false, usageType: f.usageType ?? "",
-        reactorName: reactor.name, isSelf,
-    });
-    const gmIds = game.users.filter(u => u.isGM).map(u => u.id);
-    await ChatMessage.create({
-        content,
-        speaker: ChatMessage.getSpeaker({ actor: reactor }),
-        // シークレット(GM＋クリックしたユーザー)。解決時に whisper 解除で公開
-        whisper: [...new Set([...gmIds, game.user.id])],
-        flags: { [SYSTEM_ID]: { attackReaction: {
-            attackMessageId: attackMsg.id, targetIndex,
-            attackerName: f.attackerName ?? "",
-            targetUuid: t.uuid, targetName: t.name,
-            reactorUuid: reactor.uuid, reactorName: reactor.name, isSelf,
-            category: f.category, suit: f.suit, achievement: f.achievement,
-            isAttack: f.isAttack !== false, usageType: f.usageType ?? "",
-            resolved: false,
-        } } },
+async function postReactionCard({ flags, reactor, actorId, result, suitMismatch, recheckCtx, render }) {
+    return ChatMessage.create({
+        content: await buildReactionResultContent({ ...render, reactionFlags: flags, mode: flags.resolution, result, suitMismatch }),
+        speaker: reactor ? ChatMessage.getSpeaker({ actor: reactor }) : undefined,
+        flags: { [SYSTEM_ID]: {
+            attackReaction: flags,
+            checkResult: { actorId, result },
+            ...(recheckCtx ? { checkRecheck: recheckCtx } : {}),
+            ...(recheckCtx?.usageEffects ? { usageEffects: recheckCtx.usageEffects } : {}),
+        } },
     });
 }
 
@@ -564,36 +519,6 @@ function noReactionOutcome(achievement, controlValue, isAttack) {
     return { state: r.hit ? "hit" : "miss", resolution: "none", diff: r.diff };
 }
 
-/**
- * 再判定後、未解決(pending)の個別リアクションカードを新しい攻撃値へ追従させる。
- * 攻撃全体が失敗(ファンブル/スート不一致)へ転じたときはリアクションの余地がないため未解決カードを
- * 削除する。解決済みカードは公開済みのため触らない。攻撃カードの author(=攻撃者)か GM が呼ぶ。
- * @param {ChatMessage} attackMessage 攻撃カード
- * @param {{achievement:number, suit:string, wholeFail:boolean}} next
- */
-export async function refreshReactionCardsAfterRecheck(attackMessage, next) {
-    const af = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
-    const cards = game.messages.filter(m => {
-        const rf = m.getFlag(SYSTEM_ID, "attackReaction");
-        return rf && rf.attackMessageId === attackMessage.id && rf.resolved !== true;
-    });
-    for (const rc of cards) {
-        if (next.wholeFail) { await rc.delete(); continue; }
-        const rf = rc.getFlag(SYSTEM_ID, "attackReaction");
-        const content = await buildReactionCardContent({
-            attackerName: af?.attackerName, targetName: rf.targetName,
-            category: rf.category, suit: next.suit, achievement: next.achievement,
-            isAttack: rf.isAttack !== false, usageType: rf.usageType ?? "",
-            reactorName: rf.reactorName ?? "", isSelf: rf.isSelf !== false,
-        });
-        await rc.update({
-            content,
-            [`flags.${SYSTEM_ID}.attackReaction.achievement`]: next.achievement,
-            [`flags.${SYSTEM_ID}.attackReaction.suit`]: next.suit,
-        });
-    }
-}
-
 // ─── 攻撃カードのライブ描画(renderChatMessageHTML・tnx.mjs から登録) ─────────────
 
 /** 対決判定カード(攻撃カード)の状態領域を flags から描画する(未解決=ボタン群/解決後=成否表示に置換)。 */
@@ -660,9 +585,7 @@ export function renderAttackCard(message, html) {
     }
 
     // 目標リスト(D&D 風・複数対象一括): 各対象の防御値と解決結果を
-    // 表示する。**対象の名前クリックがリアクションの入口**(本人=決定/スキップのダイアログ・
-    // 他者=代理確認ダイアログ→シークレットリアクションカード)。複数リアクションはサブ行で列挙し、
-    // メイン行には適用(最高達成値)の1件を表示する。
+    // 表示する。複数リアクションはサブ行で列挙し、メイン行には適用(最高達成値)の1件を表示する。
     const targets = f.targets ?? [];
     if (targets.length) {
         const list = document.createElement("div");
@@ -706,13 +629,12 @@ export function renderAttackCard(message, html) {
                 + `<span class="tnx-attack-target__verdict">${verdict}</span>`);
             row.prepend(targetIncludeBox(message, f, ti));
             list.appendChild(row);
-            // 回避(神業《脱出》): 回避待ち中は対象行クリックが回避の発動点。モードの判定は同期で
-            // 行い、既存のリアクション入口(下のクリック)へ流さない。モード外は素通り
-            row.addEventListener("click", (ev) => {
+            // 回避(神業《脱出》): 回避する攻撃を選んでいる間だけ、対象の行を押すと回避する
+            row.classList.add("tnx-evade-target");
+            row.addEventListener("click", () => {
                 if (!TnxCheckFlow.peekAchievementAction("evade")) return;
-                ev.stopImmediatePropagation();
                 import("./miracle-flow.mjs").then(({ handleAttackEvadeClick }) => handleAttackEvadeClick(message, ti));
-            }, { capture: true });
+            });
 
             // 併存リアクションのサブ行: 2件以上、または代理1件のとき、各リアクションを
             // 「手段（リアクター名） 達成値N/不成立」で列挙(対象名は繰り返さない)。
@@ -736,14 +658,6 @@ export function renderAttackCard(message, html) {
                         + `<span class="tnx-attack-target-sub__val">${esc(`制御値 ${t.controlValue}`)}</span>`;
                     list.appendChild(sub);
                 }
-            }
-
-            // 対象行クリック=リアクションの入口。締切=ダメージカード。非対決(制御値即確定)は
-            // 入口なし。判定の結果では閉じない。カバーは「カバーリング」ボタン
-            // 《不可知》: 神業以外のリアクションの入口を出さない(回避の神業は上の捕捉で生きる)
-            if (!f.damageRolled && isOpposedConfrontation(f.confrontation) && !f.insensibleBy) {
-                row.classList.add("tnx-attack-clickable");
-                row.addEventListener("click", () => handleTargetRowReactionClick(message, ti));
             }
         }
         area.appendChild(list);
@@ -779,8 +693,8 @@ export function renderAttackCard(message, html) {
         }
     }
 
-    // 「リアクション」(対決判定のカード): 対象の有無・判定の結果によらず、ダメージカードを出す前まで出す
-    //。右クリックメニュー「この判定にリアクションを行う」も同じ条件・同じ処理
+    // 「リアクション」(対決判定のカード): 対象の有無・判定の結果によらず、ダメージカードを出す前まで出す。
+    // 右クリックメニュー「この判定にリアクションを行う」も同じ条件・同じ処理
     if (canShowCardReaction(f)) {
         const wrap = document.createElement("div");
         wrap.className = "tnx-reaction-actions";
@@ -848,112 +762,69 @@ function targetIncludeBox(message, f, index) {
     box.checked = targetIncludedOf(f.targets[index], { opposed: true });
     box.disabled = f.damageRolled === true;
     box.title = "効果とダメージの対象にする";
-    // 行のクリック(リアクション・カバー・回避の入口)には流さない
+    // 行のクリック(神業での回避)には流さない
     box.addEventListener("click", ev => ev.stopPropagation());
     box.addEventListener("change", () => applyAttackTargetPatch(message, index, { included: box.checked }));
     return box;
 }
 
 /**
- * シークレットリアクションカードのボタン列(「リアクション」1ボタンに統一)。
- * ドッジ・パリーを含むすべての手段は、押した後の一覧から組み合わせ(「ドッジ：〈回避〉」など)で選ぶ
- * (selectReactionSkill)。資格を持つ組み合わせが無ければ押したときに知らせる。
- * 「リアクションしない」ボタンはない(スキップは対象行クリックのダイアログが担う)。
- */
-function buildReactionButtonRow(attackFlags, { onReact }) {
-    const wrap = document.createElement("div");
-    wrap.className = "tnx-reaction-actions";
-    if (confrontationHasCannot(attackFlags.confrontation ?? [])) {
-        const note = document.createElement("div");
-        note.className = "tnx-attack-pending-note";
-        note.textContent = "対決不可";
-        wrap.appendChild(note);
-    }
-    const btnRow = document.createElement("div");
-    btnRow.className = "tnx-attack-btn-row";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "tnx-chat-btn";
-    btn.textContent = MODE_LABELS.reaction;
-    btn.addEventListener("click", onReact);
-    btnRow.appendChild(btn);
-    wrap.appendChild(btnRow);
-    return wrap;
-}
-
-/**
- * 個別リアクションカードの状態領域を flags から描画する(renderChatMessageHTML・tnx.mjs から登録)。
- * 未解決=リアクションボタン、解決後=判定結果カード様の表示(制御値/達成値・被弾/回避)。
- * カードは常に全体公開(単体対象でも他者が代行できるため)。
+ * リアクションの結果のカードの状態領域(差分値・被弾/回避)を flags から描画する(renderChatMessageHTML・tnx.mjs から登録)。
+ * 以前の版で残った、結果の出ていないカードには何も足さない。
  */
 export function renderReactionCard(message, html) {
     const f = message.getFlag(SYSTEM_ID, "attackReaction");
-    if (!f) return;
+    if (!f?.resolved) return;
     const area = html.querySelector(".tnx-reaction-status");
     if (!area) return;
     area.replaceChildren();
     const esc = foundry.utils.escapeHTML;
     const isAttack = f.isAttack !== false;
 
-    if (f.resolved) {
-        // 目標値/差分は計算セクションへ足し、成否はフルバナーで表示(check-result と同型・
-        // 余白は tnx-card__section / tnx-card__result 既定に載せる)
-        const calc = html.querySelector(".tnx-card__section") ?? area;
-        const hit = f.hit === true;
-        const without = (cls, base) => String(cls).split(/\s+/).filter(c => c && c !== base).join(" ");
-        const addRow = (label, value, rowCls = "", valCls = "") =>
-            calc.appendChild(cardField(label, esc(String(value)), {
-                modifier: without(rowCls, "tnx-card__field"), valueModifier: without(valCls, "tnx-card__field-value"),
-            }));
-        // 本文が結果カード化済み(カード値・能力値等の内訳とリアクション行は
-        // buildReactionResultContent が焼き込み済み)ならライブ描画は差分値・成否バナーのみ。
-        // 旧カード(contentResolved なし)は全行をライブで足す(表示互換)
-        if (!f.contentResolved) {
-            const modeLabel = MODE_LABELS[f.resolution] ?? "";
-            // 別人が代行したときだけ実行者名を添える(自分のリアクションは名前が自明なので繰り返さない)
-            const isCover = f.reactorName && f.reactorName !== f.targetName;
-            if (f.resolution === "none") {
-                // リアクションしない=攻撃は制御値で受けた(制御値と成否で十分)。非攻撃は制御値を持たない
-                if (isAttack) addRow("制御値", f.control ?? 0);
-            } else {
-                // カードをプレイしたリアクション: モード＋達成値。達成値の総計行を renderRecheckButton が
-                // 再判定/修正の対象として拾う(このカードが結果カードそのもの)
-                addRow("リアクション", isCover ? `${modeLabel}（${f.reactorName}）` : modeLabel);
-                addRow("達成値", f.reactionAchievement ?? 0, "tnx-card__field tnx-card__field--total", "tnx-card__field-value--total");
-            }
+    // 目標値/差分は計算セクションへ足し、成否はフルバナーで表示(check-result と同型・
+    // 余白は tnx-card__section / tnx-card__result 既定に載せる)
+    const calc = html.querySelector(".tnx-card__section") ?? area;
+    const hit = f.hit === true;
+    const without = (cls, base) => String(cls).split(/\s+/).filter(c => c && c !== base).join(" ");
+    const addRow = (label, value, rowCls = "", valCls = "") =>
+        calc.appendChild(cardField(label, esc(String(value)), {
+            modifier: without(rowCls, "tnx-card__field"), valueModifier: without(valCls, "tnx-card__field-value"),
+        }));
+    // 本文が結果カード化済み(カード値・能力値等の内訳とリアクション行は
+    // buildReactionResultContent が焼き込み済み)ならライブ描画は差分値・成否バナーのみ。
+    // 旧カード(contentResolved なし)は全行をライブで足す(表示互換)
+    if (!f.contentResolved) {
+        const modeLabel = MODE_LABELS[f.resolution] ?? "";
+        // 別人が代行したときだけ実行者名を添える(自分のリアクションは名前が自明なので繰り返さない)
+        const isCover = f.reactorName && f.reactorName !== f.targetName;
+        if (f.resolution === "none") {
+            // リアクションしない=攻撃は制御値で受けた(制御値と成否で十分)。非攻撃は制御値を持たない
+            if (isAttack) addRow("制御値", f.control ?? 0);
+        } else {
+            // カードをプレイしたリアクション: モード＋達成値。達成値の総計行を renderRecheckButton が
+            // 再判定/修正の対象として拾う(このカードが結果カードそのもの)
+            addRow("リアクション", isCover ? `${modeLabel}（${f.reactorName}）` : modeLabel);
+            addRow("達成値", f.reactionAchievement ?? 0, "tnx-card__field tnx-card__field--total", "tnx-card__field-value--total");
         }
-        if (Number.isFinite(f.diff)) addRow("差分値", f.diff >= 0 ? `+${f.diff}` : `${f.diff}`);
-        // 成否表記: ルールに無い言い換え(「受け」等)は使わない。リアクション成功=
-        // 攻撃無効。リアクションしないで被弾しなかった場合はリアクションしていないため「攻撃無効」(ルール語)。
-        // 非攻撃の対決: 被弾/攻撃無効の語は使えないため「相手の判定成立/リアクション成功」
-        const hitLabel = isAttack ? "被弾" : "相手の判定成立";
-        const notHitLabel = f.resolution === "none"
-            ? (isAttack ? "攻撃無効" : "判定不成立")
-            : "リアクション成功";
-        area.appendChild(cardResult(
-            `<i class="fas ${hit ? "fa-burst" : "fa-shield-halved"}"></i> ${hit ? hitLabel : notHitLabel}`,
-            { modifier: hit ? "tnx-card__result--failure" : "tnx-card__result--success" }));
-        return;
     }
-
-    // 未解決(シークレット): 「リアクション」ボタンを表示する。
-    // リアクターはカード作成時に固定済み(f.reactorUuid)。資格は押下時の一覧で判定する
-    const attackF = game.messages.get(f.attackMessageId)?.getFlag(SYSTEM_ID, "attackCheck");
-    const wrap = buildReactionButtonRow(attackF ?? { confrontation: [] }, {
-        onReact: () => startReaction(message),
-    });
-    const note = document.createElement("div");
-    note.className = "tnx-attack-pending-note";
-    note.textContent = `${isAttack ? "攻撃達成値" : "相手の達成値"} ${f.achievement} — リアクションを選択してください`;
-    wrap.prepend(note);
-    area.appendChild(wrap);
+    if (Number.isFinite(f.diff)) addRow("差分値", f.diff >= 0 ? `+${f.diff}` : `${f.diff}`);
+    // 成否表記: ルールに無い言い換え(「受け」等)は使わない。リアクション成功=
+    // 攻撃無効。リアクションしないで被弾しなかった場合はリアクションしていないため「攻撃無効」(ルール語)。
+    // 非攻撃の対決: 被弾/攻撃無効の語は使えないため「相手の判定成立/リアクション成功」
+    const hitLabel = isAttack ? "被弾" : "相手の判定成立";
+    const notHitLabel = f.resolution === "none"
+        ? (isAttack ? "攻撃無効" : "判定不成立")
+        : "リアクション成功";
+    area.appendChild(cardResult(
+        `<i class="fas ${hit ? "fa-burst" : "fa-shield-halved"}"></i> ${hit ? hitLabel : notHitLabel}`,
+        { modifier: hit ? "tnx-card__result--failure" : "tnx-card__result--success" }));
 }
 
 /**
  * ユーザーの「自分のアクター」を解決する。
  * **選択中トークンのアクターを所有していればそれ**(GM の包括所有を含む——GM は他ユーザーに
  * 割り当てられた PC を選択中にリアクションを押さないよう注意する運用)、**でなければ割り当て
- * キャラクター**。対象行クリックの本人/代理の判別と、リアクター(実行アクター)の決定に使う。
+ * キャラクター**。リアクションが本人のものか代わりのものかの判別と、リアクター(実行アクター)の決定に使う。
  * @param {{warn?: boolean}} [opts] warn=解決できないとき警告を出すか
  * @returns {Actor|null}
  */
@@ -970,79 +841,10 @@ export function resolveUserIdentityActor({ warn = true } = {}) {
     return null;
 }
 
-/**
- * 範囲攻撃へのリアクション/攻撃を失敗させるで攻撃が解決したとき、まだ未解決の他対象リアクションカードを
- * 閉じる(削除)。削除権限(GM か作者=攻撃者)がある場合のみ実行し、無ければ残す——その場合も
- * startReaction/handleNoReaction 側の「解決済み」ガードで誤った再解決は防がれる。
- */
-
 // ─── 命中確定(リアクションなし/対決) ─────────────────────────────────────────
 
 /**
- * 対象行クリック=リアクションの入口。
- * - 本人(クリック対象=自分のアクター): 「リアクションを行いますか？」(決定/スキップ・✖=やり直し)。
- *   スキップ=リアクションを放棄して制御値で受ける(即時確定・シークレットカードは出さない)。
- * - 他者: 「他者への攻撃に対してリアクションを行なおうとしています。よろしいですか？」(確認/キャンセル)。
- * 決定/確認でシークレットリアクションカードを作成する。締切=ダメージカード。
- */
-async function handleTargetRowReactionClick(attackMessage, targetIndex) {
-    const f = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
-    const t = f?.targets?.[targetIndex];
-    if (!t || t.coveredBy) return;
-    if (f.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
-    if (f.insensibleBy) { ui.notifications.info(`《${f.insensibleBy.name}》により、神業以外ではリアクションできません。`); return; }
-    // 判定の結果(ファンブル・スート不一致・失敗・回避済み)では閉じない
-    if (!isOpposedConfrontation(f.confrontation)) return;        // 非対決(制御値即確定)は導線なし
-    const identity = resolveUserIdentityActor();
-    if (!identity) return;
-
-    if (identity.uuid === t.uuid) {
-        // 本人フロー。旧形式(単一解決)で解決済みの対象も決断済みとして扱う
-        const legacyDecided = !Array.isArray(t.reactions)
-            && (t.state === "hit" || t.state === "miss") && !!t.resolution;
-        if (t.selfDecision || legacyDecided) { ui.notifications.info("既にリアクションを選択済みです。"); return; }
-        const isAttack = f.isAttack !== false;
-        const skipNote = isAttack
-            ? "スキップするとリアクションを放棄し、制御値で受けます。"
-            : "スキップすると相手の判定がそのまま成立します。";
-        const choice = await foundry.applications.api.DialogV2.wait({
-            window: { title: "リアクション" },
-            classes: ["tokyo-nova", "tnx-dialog", "tnx-usage-picker"],
-            position: { width: 320 },
-            content: `<p>リアクションを行いますか？</p><p>${skipNote}</p>`,
-            buttons: [
-                { action: "act",  icon: "fas fa-shield-halved", label: "決定", default: true, callback: () => "act" },
-                { action: "skip", icon: "fas fa-forward",       label: "スキップ", callback: () => "skip" },
-            ],
-            close: () => null, // ✖=やり直し(何もしない)
-        });
-        if (choice === "act") await createReactionCard(attackMessage, targetIndex, identity, true);
-        else if (choice === "skip") await applySelfSkip(attackMessage, targetIndex);
-        return;
-    }
-
-    // 代理フロー
-    if ((t.reactions ?? []).some(r => r.reactorUuid === identity.uuid)) {
-        ui.notifications.info(`「${identity.name}」は既にこの対象へリアクションしています。`);
-        return;
-    }
-    const ok = await foundry.applications.api.DialogV2.wait({
-        window: { title: "リアクション" },
-        classes: ["tokyo-nova", "tnx-dialog", "tnx-usage-picker"],
-        position: { width: 320 },
-        content: `<p>他者への攻撃に対してリアクションを行なおうとしています。よろしいですか？</p>`
-            + `<p>リアクター: ${foundry.utils.escapeHTML(identity.name)}</p>`,
-        buttons: [
-            { action: "confirm", icon: "fas fa-check", label: "確認", default: true, callback: () => true },
-            { action: "cancel",  icon: "fas fa-times", label: "キャンセル", callback: () => false },
-        ],
-        close: () => false,
-    });
-    if (ok) await createReactionCard(attackMessage, targetIndex, identity, false);
-}
-
-/**
- * 対決判定のカードに「リアクション」を出すか(10)。対決欄のあるカードで、ダメージカードを
+ * 対決判定のカードに「リアクション」を出すか。対決欄のあるカードで、ダメージカードを
  * 出す前まで。判定の結果・対象の有無では出し分けない。《不可知》の行動と旧形式(先着1件)のカードには出さない。
  * 対象のないカードは、押す人が操作しているキャラクターがリアクション済みなら出さない(キャラごとに1回)。
  * カードのボタンと右クリックメニュー「この判定にリアクションを行う」の共通の条件。
@@ -1056,10 +858,19 @@ export function canShowCardReaction(f) {
     return !(identity && (f.openReactions ?? []).some(r => r.reactorUuid === identity.uuid));
 }
 
+/** 対決判定のカードへのリアクションを受け付けていない理由(ダメージカードを出した後・《不可知》)。受け付けていれば空。 */
+function reactionClosedReason(f) {
+    if (f?.damageRolled) return REACTION_AFTER_DAMAGE;
+    return f?.insensibleBy ? `《${f.insensibleBy.name}》により、神業以外ではリアクションできません。` : "";
+}
+
 /**
- * 対決判定のカードの「リアクション」。対象のないカードは対象のない対決判定へのリアクション。
- * 対象のあるカードは、押した人が操作しているキャラクターが対象にいればその対象の行のクリックと同じ。
- * いなければ、リアクションする対象(代理)を選んでから、その対象の行のクリックと同じ流れに入る。
+ * 対決判定のカードの「リアクション」(ボタンと、右クリックメニュー「この判定にリアクションを行う」)。
+ * 対決判定へのリアクションの入口はこれだけ。対象のないカードは、対象のない対決判定へのリアクション。
+ * 対象のあるカードでは、押した人が操作しているキャラクターが
+ * - 対象で、まだ決めていなければ、行うかスキップするかを選ぶ。ほかの対象の代わりに行うことも選べる。
+ * - そうでなければ、ほかの対象の代わりに行う。代われる対象が1人ならその人、2人以上なら選ぶ。
+ * 行うと決めたら、そのまま技能の一覧を出す。
  * @param {ChatMessage} message 対決判定のカード
  */
 export async function handleCardReactionClick(message) {
@@ -1067,15 +878,104 @@ export async function handleCardReactionClick(message) {
     if (!f) return;
     const targets = f.targets ?? [];
     if (!targets.length) return handleOpenReactionClick(message);
-    if (f.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
+    const closed = reactionClosedReason(f);
+    if (closed) { ui.notifications.info(closed); return; }
     const identity = resolveUserIdentityActor();
     if (!identity) return;
-    const own = targets.findIndex(t => !t.coveredBy && t.uuid === identity.uuid);
-    if (own >= 0) return handleTargetRowReactionClick(message, own);
-    const candidates = targets.flatMap((t, i) => (t.coveredBy ? [] : [{ t, i }]));
-    if (!candidates.length) { ui.notifications.info("リアクションできる対象がありません。"); return; }
-    const index = await pickTargetIndex("リアクション: 対象の選択", candidates);
-    if (index !== null) await handleTargetRowReactionClick(message, index);
+
+    const reacted = t => (t.reactions ?? []).some(r => r.reactorUuid === identity.uuid);
+    const own = targets.find(t => !t.coveredBy && t.uuid === identity.uuid);
+    const others = targets.flatMap((t, i) => (t.coveredBy || t.uuid === identity.uuid || reacted(t) ? [] : [{ t, i }]));
+    if (own && !ownReactionDecided(own)) {
+        const choice = await promptOwnReaction(f, others.length > 0);
+        if (choice === "act") return startTargetReaction(message, own, identity);
+        if (choice === "skip") return applySelfSkip(message, own.uuid);
+        if (choice !== "others") return;
+    }
+    if (!others.length) {
+        ui.notifications.info(own ? "既にリアクションを選択済みです。"
+            : targets.some(reacted) ? `「${identity.name}」は既にリアクションしています。` : "リアクションできる対象がありません。");
+        return;
+    }
+    const index = others.length === 1 ? others[0].i : await pickTargetIndex("リアクション: 対象の選択", others);
+    if (index === null) return;
+    if (await confirmProxyReaction(f, targets[index], identity)) await startTargetReaction(message, targets[index], identity);
+}
+
+/** 対象の本人が、リアクションするかスキップするかを決めたか。旧形式(単一解決)で解決済みの対象も決めたものとして扱う。 */
+function ownReactionDecided(t) {
+    return !!t.selfDecision || (!Array.isArray(t.reactions) && (t.state === "hit" || t.state === "miss") && !!t.resolution);
+}
+
+/**
+ * 自分が対象の判定に、リアクションを行うか。スキップはリアクションを放棄して制御値で受ける。
+ * @param {object} f attackCheck フラグ
+ * @param {boolean} canProxy ほかの対象の代わりに行うことも選べるか
+ * @returns {Promise<"act"|"skip"|"others"|null>} null=画面を閉じた(決めていないまま)
+ */
+async function promptOwnReaction(f, canProxy) {
+    const skipNote = f.isAttack !== false
+        ? "スキップするとリアクションを放棄し、制御値で受けます。"
+        : "スキップすると相手の判定がそのまま成立します。";
+    return foundry.applications.api.DialogV2.wait({
+        window: { title: "リアクション" },
+        classes: ["tokyo-nova", "tnx-dialog", "tnx-usage-picker"],
+        position: { width: 320 },
+        content: `<p>リアクションを行いますか？</p><p>${skipNote}</p>`,
+        buttons: [
+            { action: "act",  icon: "fas fa-shield-halved", label: "決定", default: true, callback: () => "act" },
+            { action: "skip", icon: "fas fa-forward",       label: "スキップ", callback: () => "skip" },
+            ...(canProxy ? [{ action: "others", icon: "fas fa-people-arrows", label: "ほかの対象の代わりに行う", callback: () => "others" }] : []),
+        ],
+        close: () => null,
+    });
+}
+
+/** ほかの対象の代わりにリアクションを行うかを、対象とリアクターの名前を出して確かめる。 */
+async function confirmProxyReaction(f, target, reactor) {
+    const esc = foundry.utils.escapeHTML;
+    return foundry.applications.api.DialogV2.wait({
+        window: { title: "リアクション" },
+        classes: ["tokyo-nova", "tnx-dialog", "tnx-usage-picker"],
+        position: { width: 320 },
+        content: `<p>他者への${f.isAttack !== false ? "攻撃" : "判定"}に対してリアクションを行なおうとしています。よろしいですか？</p>`
+            + `<p>対象: ${esc(target.name || "?")}<br>リアクター: ${esc(reactor.name)}</p>`,
+        buttons: [
+            { action: "confirm", icon: "fas fa-check", label: "確認", default: true, callback: () => true },
+            { action: "cancel",  icon: "fas fa-times", label: "キャンセル", callback: () => false },
+        ],
+        close: () => false,
+    });
+}
+
+/**
+ * 対象へのリアクションを始める。技能の一覧を出し、選んだらそのまま判定へ進む。手段(ドッジ/パリー/リアクション)は、
+ * 一覧で選んだ組み合わせが決める。結果は completeReactionFromCheck が対象の行に記録し、リアクションの結果のカードを出す。
+ * @param {ChatMessage} message 対決判定のカード
+ * @param {object} target 対象の行(attackCheck.targets の1件)
+ * @param {Actor} reactor リアクションするキャラクター
+ */
+async function startTargetReaction(message, target, reactor) {
+    const f = message.getFlag(SYSTEM_ID, "attackCheck");
+    const sel = await selectReactionSkill(reactor, f.confrontation ?? [], "attack");
+    if (!sel) return;
+    // 一覧を出している間に、ダメージカードが出ることがある
+    const closed = reactionClosedReason(message.getFlag(SYSTEM_ID, "attackCheck"));
+    if (closed) { ui.notifications.info(closed); return; }
+
+    // 起動は唯一の起動関数へ集約。用途・技能の組み合わせ・消費・判定ボーナス・適用効果は
+    // シートの技能クリックと同じ処理で解決し、ここではリアクションの文脈だけを渡す
+    // (受け値は用途が決まったあとに item-activation が usage.weaponRefs だけから解決する)
+    const { activateItemCheck } = await import("./item-activation.mjs");
+    await activateItemCheck(reactor, sel.item, {
+        ...(sel.usageId ? { usageId: sel.usageId } : {}),
+        reaction: {
+            attackMessageId: message.id, targetUuid: target.uuid, open: false, mode: sel.mode, confrontation: sel.rows,
+            ...(sel.usage ? { usage: sel.usage } : {}),
+            activeUsageType: f.usageType ?? "", activeAttackCategory: f.category ?? "",
+            reactorUuid: reactor.uuid, reactorName: reactor.name, isSelf: reactor.uuid === target.uuid,
+        },
+    });
 }
 
 /**
@@ -1094,13 +994,15 @@ async function pickTargetIndex(title, candidates) {
 }
 
 /**
- * 本人スキップ=リアクションを放棄して制御値で受ける。シークレットカードは出さず、
+ * 本人スキップ=リアクションを放棄して制御値で受ける。
  * 対象行を即時に解決する(既に付いている代理リアクションとの合成は resolveTargetDefense)。
  */
-async function applySelfSkip(attackMessage, targetIndex) {
+async function applySelfSkip(attackMessage, targetUuid) {
     const f = attackMessage.getFlag(SYSTEM_ID, "attackCheck");
+    const closed = reactionClosedReason(f);
+    if (closed) { ui.notifications.info(closed); return; }
     const targets = foundry.utils.deepClone(f?.targets ?? []);
-    const t = targets[targetIndex];
+    const t = targets.find(x => x.uuid === targetUuid);
     if (!t || t.selfDecision) return;
     seedLegacyTarget(t);
     t.selfDecision = "skipped";
@@ -1221,51 +1123,7 @@ async function reactionUsageFor(reactor, item, option) {
 }
 
 /**
- * リアクションを開始する(シークレットリアクションカードの「リアクション」ボタンから)。
- * 手段(ドッジ/パリー/リアクション)は一覧で選んだ組み合わせが決める。リアクター(実行アクター)の既定は
- * カード作成時に固定したもの(attackReaction.reactorUuid)。判定は通常の技能判定フローで行い、
- * 完了時に completeReactionFromCheck が防御合成を再解決する。
- */
-export async function startReaction(reactionMsg) {
-    const r = reactionMsg.getFlag(SYSTEM_ID, "attackReaction");
-    if (!r || r.resolved) return;
-    const attackMsg = game.messages.get(r.attackMessageId);
-    const attackF = attackMsg?.getFlag(SYSTEM_ID, "attackCheck");
-    if (!attackF) { ui.notifications.warn("対決判定カードが見つかりません。"); return; }
-    if (attackF.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
-    // 判定の結果(失敗・回避済み)では止めない。対象の状態は完了時に守る
-    // 対象の変更で攻撃から外された対象へのリアクションは行わない
-    if (r.targetIndex === null) { ui.notifications.info("このリアクションの対象は、対象の変更で攻撃から外されました。"); return; }
-
-    // 誰でも押せる。カード作成時に固定したリアクターが既定の候補で、押した人が
-    // それを操作できなければ、押した人が操作しているキャラクター(選択中所有→割り当て)で行う
-    const fixedDoc = r.reactorUuid ? await fromUuid(r.reactorUuid).catch(() => null) : null;
-    const fixed = fixedDoc?.actor ?? fixedDoc;
-    const reactor = fixed && (game.user.isGM || fixed.isOwner) ? fixed : resolveUserIdentityActor();
-    if (!reactor) return;
-
-    const sel = await selectReactionSkill(reactor, attackF.confrontation ?? [], "attack");
-    if (!sel) return;
-
-    // 受け値は用途確定後に item-activation が usage.weaponRefs だけから解決する。
-    // 起動は唯一の起動関数へ集約。用途・コンボ・消費・判定ボーナス・適用効果は
-    // シートの技能クリックと全く同じ処理で解決し、ここではリアクション文脈だけを注入する
-    const { activateItemCheck } = await import("./item-activation.mjs");
-    await activateItemCheck(reactor, sel.item, {
-        ...(sel.usageId ? { usageId: sel.usageId } : {}),
-        reaction: {
-            reactionMessageId: reactionMsg.id, attackMessageId: r.attackMessageId,
-            targetIndex: r.targetIndex, open: false, mode: sel.mode, confrontation: sel.rows,
-            ...(sel.usage ? { usage: sel.usage } : {}),
-            activeUsageType: attackF.usageType ?? "", activeAttackCategory: attackF.category ?? "",
-            reactorUuid: reactor.uuid, reactorName: reactor.name, isSelf: r.isSelf === true,
-        },
-    });
-}
-
-/**
- * 対象のない対決判定へのリアクションの「リアクション」ボタン(対決判定カード上・任意・複数化)。
- * **押下で直接リアクションを起動する**(シークレットカードを挟まない)。
+ * 対象のない対決判定へのリアクション(任意・複数化)。
  * 識別アクター(選択中所有→割り当て)を解決し、組み合わせの一覧→判定へ直行する(キャラごとに1回)。
  * 結果はリアクターごとの**通常の判定結果カード**(カード値・能力値等の計算内訳つき・公開)として
  * TnxCheckFlow が投稿し、対決の帰結はこの対決判定カードにライブ表示される。
@@ -1278,8 +1136,8 @@ export async function handleOpenReactionClick(attackMsg) {
         ui.notifications.info("この判定は既に解決済みです。");
         return;
     }
-    if (f.damageRolled) { ui.notifications.info("ダメージカードを出した後はリアクションできません。"); return; }
-    if (f.insensibleBy) { ui.notifications.info(`《${f.insensibleBy.name}》により、神業以外ではリアクションできません。`); return; }
+    const closed = reactionClosedReason(f);
+    if (closed) { ui.notifications.info(closed); return; }
     const identity = resolveUserIdentityActor();
     if (!identity) return;
     if ((f.openReactions ?? []).some(r => r.reactorUuid === identity.uuid)) {
@@ -1292,7 +1150,7 @@ export async function handleOpenReactionClick(attackMsg) {
     await activateItemCheck(identity, sel.item, {
         ...(sel.usageId ? { usageId: sel.usageId } : {}),
         reaction: {
-            reactionMessageId: null, attackMessageId: attackMsg.id, targetIndex: null,
+            attackMessageId: attackMsg.id,
             // 対象の無い対決は受け値を使わない(mode は「リアクション」)。資格は選んだ手段で確かめる
             open: true, mode: "reaction", selectionMode: sel.mode, confrontation: sel.rows, parryGuard: 0,
             ...(sel.usage ? { usage: sel.usage } : {}),
@@ -1317,10 +1175,16 @@ async function evaluateReductionRows(rows, actor, result, sourceItemId, context)
  * **受動有利**: 攻撃達成値がリアクション達成値を**上回れば**命中・**同値はリアクション側勝利=攻撃回避**。
  * リアクション不成立(ファンブル/スート不一致)は達成値 0 として扱う。
  * パリーは判定成立なら敗北でも受け値をダメージ軽減へ(parryGuard)。
+ * @param {object} payload リアクションの文脈(startTargetReaction / handleOpenReactionClick が渡したもの)
+ * @param {object} result 判定結果
+ * @param {object} [env]
+ * @param {boolean} [env.allowResolved] 再判定・達成値の修正で、記録済みのリアクションを解決し直すか
+ * @param {?string} [env.messageId] 解決し直すリアクションの結果のカード
+ * @param {string} [env.actorId] 判定したアクターの id。recheckCtx・render とともに、結果のカードに載せる(postReactionCard)
  */
-export async function completeReactionFromCheck(payload, result, { suitMismatch = result.suitMismatch, allowResolved = false, recheckCtx = null, render = null } = {}) {
+export async function completeReactionFromCheck(payload, result, { suitMismatch = result.suitMismatch, allowResolved = false,
+    messageId = null, actorId = "", recheckCtx = null, render = {} } = {}) {
     const attackMsg = game.messages.get(payload.attackMessageId);
-    const reactionMsg = payload.reactionMessageId ? game.messages.get(payload.reactionMessageId) : null;
     if (!attackMsg) return;
     const f = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
     if (!f) {
@@ -1331,16 +1195,15 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         }
         return;
     }
-    // 対象の行番号はリアクションのカードの今の値を正とする(対象の変更で行が詰まるため、判定中に
-    // 持ち回った番号は古いことがある)。番号が外された(null=行が外された)ときは解決しない
-    let targetIndex = payload.targetIndex;
-    const cardFlag = payload.open !== true ? reactionMsg?.getFlag(SYSTEM_ID, "attackReaction") : null;
-    if (cardFlag && "targetIndex" in cardFlag) {
-        targetIndex = cardFlag.targetIndex;
-        if (targetIndex === null) {
-            ui.notifications.warn("このリアクションの対象は、対象の変更で攻撃から外されました。");
-            return;
-        }
+    // 対象の行は uuid で引く(対象の変更で行の番号は変わる)
+    const reactionMsg = allowResolved ? game.messages.get(messageId) : null;
+    const targetUuid = reactionMsg?.getFlag(SYSTEM_ID, "attackReaction")?.targetUuid ?? payload.targetUuid;
+    const target = (f.targets ?? []).find(t => t.uuid === targetUuid);
+    if (payload.open !== true) {
+        const lapsed = lapsedReactionReason(f, { ...payload, targetUuid }, { recorded: allowResolved });
+        if (lapsed) { ui.notifications.warn(lapsed); return; }
+        // 解決し直すのは記録のあるリアクションだけ(対象から外されて加え直されると、記録は無くなる)
+        if (allowResolved && !(target.reactions ?? []).some(r => r.messageId && r.messageId === messageId)) return;
     }
 
     // リアクションの判定がさらにリアクションを受けて失敗したときも不成立
@@ -1351,8 +1214,7 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
     let resolvedParryGuard = 0;
     let parryGuardBonusSources = [];
     const reductionRows = f.isAttack === false ? [] : filterRowsByCategory(payload.damageReductions, f.category);
-    const reactorDoc = ok && (payload.mode === "parry" || reductionRows.length) && payload.reactorUuid
-        ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
+    const reactorDoc = payload.reactorUuid ? await fromUuid(payload.reactorUuid).catch(() => null) : null;
     const reactor = reactorDoc?.actor ?? reactorDoc;
     // リアクションに組み合わせた技能(式の値に足す効果の条件 combined.*)と、パリーに使った武器
     const reactionContext = { ...attackRecordContext(f), skillKeys: payload.skillKeys ?? [], overrides: overrideBuffs(result.overrideRows, reactor),
@@ -1402,12 +1264,11 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         parryGuard: resolvedParryGuard,
         damageReductionSources,
         damageReduction,
-        messageId: payload.reactionMessageId ?? null,
+        messageId: null, // 対象のあるリアクションの、結果のカード(下で入れる)
     };
 
-
     if (payload.open === true) {
-        // 対象のない対決判定へのリアクション(任意・複数化・直接起動): キャラごとに
+        // 対象のない対決判定へのリアクション(任意・複数化): キャラごとに
         // 1回追記し、成立の最高達成値1件で成否をライブ導出(受動有利)。個別の結果カードは通常の
         // 判定結果カードとして TnxCheckFlow._execute が投稿する(計算内訳つき・公開)。
         // 再判定/修正の再解決(allowResolved)は同一リアクターの要素を置き換える
@@ -1427,82 +1288,60 @@ export async function completeReactionFromCheck(payload, result, { suitMismatch 
         await applyAttackPatch(attackMsg, { ...(keepState ? {} : { state: failed ? "failed" : "open" }), openReactions: list });
         return;
     }
-    {
-        const targets = foundry.utils.deepClone(f.targets ?? []).map(restoreReactionDefense);
-        const t = targets[targetIndex];
-        if (!t) return;
-        seedLegacyTarget(t);
-        const list = t.reactions;
-        const idx = list.findIndex(r => r.messageId && r.messageId === entry.messageId);
-        if (idx >= 0) {
-            if (!allowResolved) return;
-            list[idx] = entry;
-        } else {
-            if (allowResolved) return; // 再解決対象が見つからない
-            if (entry.reactorUuid && list.some(r => r.reactorUuid === entry.reactorUuid)) return;
-            list.push(entry);
-        }
-        if (entry.isSelf) t.selfDecision = "reacted";
-
-        // 防御合成: 制御値(本人スキップ時)＋本人・代理の各リアクション(独立対決・
-        // 受動有利)の全要素を破って命中。表示=最高達成値の適用1件・受け値=成立パリー最大1つ・
-        // 成立ゲート(社会軽減)=代理でも成立で開く。判定の失敗・神業の回避は記録だけにする
-        if (!targetStateLocked(f, t)) {
-            Object.assign(t, resolveTargetDefense(f.achievement, {
-                controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: list,
-            }));
-        }
-
-        // 複数対象: 選んだ他の対象それぞれへのリアクションとしても扱う。勝てば回避、負けても
-        // パリーの受け値・ダメージ軽減はその対象に効く(通常のリアクションと同じ防御合成)
-        for (const uuid of entry.protectedTargetUuids) {
-            const other = targets.find((x, i) => i !== targetIndex && x.uuid === uuid);
-            if (!other) continue;
-            seedLegacyTarget(other);
-            const copy = { ...entry, protectedTargetUuids: [],
-                isSelf: !!entry.reactorUuid && entry.reactorUuid === other.uuid };
-            const at = other.reactions.findIndex(r => r.messageId && r.messageId === entry.messageId);
-            if (at >= 0) other.reactions[at] = copy;
-            else if (entry.reactorUuid && other.reactions.some(r => r.reactorUuid === entry.reactorUuid)) continue;
-            else other.reactions.push(copy);
-            if (copy.isSelf) other.selfDecision = "reacted";
-            if (targetStateLocked(f, other)) continue;
-            Object.assign(other, resolveTargetDefense(f.achievement, {
-                controlValue: other.controlValue, selfDecision: other.selfDecision ?? null, reactions: other.reactions,
-            }));
-        }
-        const patch = { targets };
-        await applyAttackPatch(attackMsg, patch);
+    const outcome = { resolution: payload.mode, reactionAchievement: reactAch, hit, diff };
+    if (allowResolved) {
+        entry.messageId = messageId;
+        await TnxSocketHandler.applyMessagePatch(reactionMsg, outcome, "attackReaction");
+    } else {
+        const posted = await postReactionCard({ reactor, actorId, result, suitMismatch, recheckCtx, render, flags: {
+            attackMessageId: attackMsg.id, attackerName: f.attackerName ?? "", isAttack: f.isAttack !== false,
+            suit: f.suit, achievement: f.achievement, targetUuid, targetName: target.name,
+            reactorUuid: entry.reactorUuid, reactorName: entry.reactorName, isSelf: entry.isSelf,
+            resolved: true, contentResolved: true, ...outcome,
+        } });
+        entry.messageId = posted?.id ?? null;
     }
 
-    if (reactionMsg) {
-        // 解決時: リアクションカードを「リアクション判定の結果カード」化(本文=基底＋対決情報・
-        // カード値・能力値等の計算内訳つき)し、**whisper を解除して全体公開**する。
-        // 再判定/修正が読む checkResult/checkRecheck をリアクションカードに保存(再解決時は recheckCtx なし=触らない)
-        const extraFlags = { whisper: [] };
-        if (recheckCtx) {
-            extraFlags[`flags.${SYSTEM_ID}.checkResult`] = { actorId: recheckCtx.actorId, result };
-            extraFlags[`flags.${SYSTEM_ID}.checkRecheck`] = recheckCtx;
-            // リアクション用途の適用効果(あれば)。リアクションカードに「効果を適用」ボタンを出す
-            // (renderUsageEffectButton は usageEffects フラグで発火)
-            if (recheckCtx.usageEffects) extraFlags[`flags.${SYSTEM_ID}.usageEffects`] = recheckCtx.usageEffects;
-        }
-        if (render) {
-            extraFlags.content = await buildReactionResultContent({
-                reactionFlags: reactionMsg.getFlag(SYSTEM_ID, "attackReaction"),
-                mode: payload.mode,
-                skillLabel: render.skillLabel, card: render.card, suit: render.suit,
-                result, fromDeck: render.fromDeck, trumpUsed: render.trumpUsed,
-                suitMismatch, checkSources: render.checkSources ?? [],
-            });
-        }
-        await applyReactionPatch(reactionMsg,
-            { resolved: true, resolution: payload.mode, reactionAchievement: reactAch, hit, diff,
-                ...(render ? { contentResolved: true } : {}),
-                ...(payload.reactorName ? { reactorName: payload.reactorName } : {}) }, extraFlags);
+    // 対象の行に記録する。カードを出している間に、ほかの人のリアクションが記録されていることがあるので読み直す
+    const attack = attackMsg.getFlag(SYSTEM_ID, "attackCheck");
+    const targets = foundry.utils.deepClone(attack.targets ?? []).map(restoreReactionDefense);
+    const t = targets.find(x => x.uuid === targetUuid);
+    if (!t) return;
+    seedLegacyTarget(t);
+    const list = t.reactions;
+    const idx = list.findIndex(r => r.messageId && r.messageId === entry.messageId);
+    if (idx >= 0) list[idx] = entry;
+    else list.push(entry);
+    if (entry.isSelf) t.selfDecision = "reacted";
+
+    // 防御合成: 制御値(本人スキップ時)＋本人・代理の各リアクション(独立対決・
+    // 受動有利)の全要素を破って命中。表示=最高達成値の適用1件・受け値=成立パリー最大1つ・
+    // 成立ゲート(社会軽減)=代理でも成立で開く。判定の失敗・神業の回避は記録だけにする
+    if (!targetStateLocked(attack, t)) {
+        Object.assign(t, resolveTargetDefense(attack.achievement, {
+            controlValue: t.controlValue, selfDecision: t.selfDecision ?? null, reactions: list,
+        }));
     }
 
-    // 全対象回避の場合、まだ未解決の他対象リアクションカードは不要になるので閉じる(権限のある側のみ)
+    // 複数対象: 選んだ他の対象それぞれへのリアクションとしても扱う。勝てば回避、負けても
+    // パリーの受け値・ダメージ軽減はその対象に効く(通常のリアクションと同じ防御合成)
+    for (const uuid of entry.protectedTargetUuids) {
+        const other = targets.find(x => x !== t && x.uuid === uuid);
+        if (!other) continue;
+        seedLegacyTarget(other);
+        const copy = { ...entry, protectedTargetUuids: [],
+            isSelf: !!entry.reactorUuid && entry.reactorUuid === other.uuid };
+        const at = other.reactions.findIndex(r => r.messageId && r.messageId === entry.messageId);
+        if (at >= 0) other.reactions[at] = copy;
+        else if (entry.reactorUuid && other.reactions.some(r => r.reactorUuid === entry.reactorUuid)) continue;
+        else other.reactions.push(copy);
+        if (copy.isSelf) other.selfDecision = "reacted";
+        if (targetStateLocked(attack, other)) continue;
+        Object.assign(other, resolveTargetDefense(attack.achievement, {
+            controlValue: other.controlValue, selfDecision: other.selfDecision ?? null, reactions: other.reactions,
+        }));
+    }
+    await applyAttackPatch(attackMsg, { targets });
 }
 
 // ─── カバー(ダメージ算出の直前に、他者への予定ダメージを自身へ付け替える) ──
@@ -1513,7 +1352,7 @@ const COVER_CATEGORY_LABELS = { physical: "物理", mental: "精神", social: "�
  * 攻撃のカードの「カバーリング」。ダメージ算出の直前=ダメージカードを出す前のみ。
  * 押した人が操作しているキャラクターのカバーリング用途(技能の組み合わせを含む)を選び、カバーする対象を選んで、
  * その対象を文脈にカバーの判定(唯一の起動関数 `activateItemCheck`・covering 文脈)を起動する。
- * 選べる対象は、カバーされていない全対象から、そのキャラクター自身を除いたもの(命中かどうかは問わない)。
+ * 選べる対象は、命中していて、まだカバーされていない対象から、そのキャラクター自身を除いたもの。
  * 成功で completeCoveringFromCheck が攻撃カードへ印を付ける。
  * @param {ChatMessage} attackMessage 攻撃カード
  */
@@ -1537,11 +1376,11 @@ export async function handleCoverButtonClick(attackMessage) {
         ui.notifications.warn(`「${option.item.name}」では${COVER_CATEGORY_LABELS[category] ?? ""}攻撃をカバーできません。`);
         return;
     }
-    const targetIndex = await pickTargetIndex("カバーリング: 対象の選択", candidates);
-    if (targetIndex === null) return;
+    const index = await pickTargetIndex("カバーリング: 対象の選択", candidates);
+    if (index === null) return;
     const { activateItemCheck } = await import("./item-activation.mjs");
     await activateItemCheck(actor, option.item, {
-        covering: { attackMessageId: attackMessage.id, targetIndex, usageId: option.usage._id },
+        covering: { attackMessageId: attackMessage.id, targetUuid: f.targets[index].uuid, usageId: option.usage._id },
     });
 }
 
@@ -1606,7 +1445,7 @@ async function coverReduction(payload, result, coverer, f) {
  * (不成立でない)で成功(result.success は null=未比較のため false 以外で成立)。成功なら対象に coveredBy
  * を付ける——ダメージカードを出すとき buildDamageTargets がこれを展開し、元対象は被弾なし・カバーした側
  * (受け値なし)へ付け替える。カバーした側が元々命中対象なら自分の行(受け値あり)は別に残る。
- * @param {{attackMessageId:string, targetIndex:number}} payload
+ * @param {{attackMessageId:string, targetUuid:string}} payload
  * @param {object} result 判定結果
  * @param {{suitMismatch?:boolean, coverer:Actor|null}} [opts]
  */
@@ -1617,11 +1456,12 @@ export async function completeCoveringFromCheck(payload, result, { suitMismatch 
     if (!f) return;
     if (f.damageRolled) { ui.notifications.warn("ダメージカードを出した後はカバーできません。"); return; }
     // 命中した対象だけ(判定の間に回避などで変わっていればカバーしない)。カバー済みの対象と自分自身はカバーしない
-    const t = (f.targets ?? [])[payload.targetIndex];
+    const index = (f.targets ?? []).findIndex(x => x.uuid === payload.targetUuid);
+    const t = f.targets?.[index];
     if (!t || t.state !== "hit" || t.coveredBy || !coverer || t.uuid === coverer.uuid) { ui.notifications.warn("この対象はカバーできません。"); return; }
     const ok = !result.fumble && !suitMismatch && result.success !== false;
     if (!ok) { ui.notifications.info(`「${coverer.name}」のカバーは成立しませんでした。`); return; }
-    await applyAttackTargetPatch(attackMsg, payload.targetIndex, { coveredBy: { uuid: coverer.uuid, name: coverer.name,
+    await applyAttackTargetPatch(attackMsg, index, { coveredBy: { uuid: coverer.uuid, name: coverer.name,
         ...await coverReduction(payload, result, coverer, f) } });
     ui.notifications.info(`「${coverer.name}」が「${t.name}」をカバーしました。`);
 }
@@ -1648,28 +1488,11 @@ export function canEditAttackTargets(f) {
 }
 
 /**
- * 残す行と加える対象から、新しい対象の並びと行番号の付け替えを決める(純粋な組み立て)。
- * @param {Array<object>} targets 今の対象の行
- * @param {Set<number>} keep 残す行の番号
- * @param {Array<object>} added 加える行(作成済み)
- * @returns {{targets:Array<object>, remap:Map<number, number|null>}} remap=旧番号→新番号(外した行は null)
- */
-export function planTargetChange(targets, keep, added) {
-    const next = [];
-    const remap = new Map();
-    (targets ?? []).forEach((t, i) => {
-        if (keep.has(i)) { remap.set(i, next.length); next.push(t); }
-        else remap.set(i, null);
-    });
-    return { targets: [...next, ...added], remap };
-}
-
-/**
  * 攻撃の対象を変更する(RL の右クリックメニュー)。
  * 今の対象から外す行を選び、今ターゲットしているキャラクターを加える(〈ハイドインクラウド〉=外す、
  * 〈デコイ〉〈タイタンフォール〉〈挑発Ⅱ〉・アウトフィットのセルフゴート=外して自分を加える、〈空ろなる中心〉=攻撃者を
  * 加える)。加えた対象はリアクション待ちから始める(リアクションのやり直し)。残した行はそのまま。
- * リアクションのカードは行番号を付け替え、外した行のカードは番号を外す(そのリアクションは解決しない)。
+ * 外した行へのリアクションは、判定の途中でも解決しない(completeReactionFromCheck が対象を uuid で引く)。
  * @param {ChatMessage} message 攻撃カード
  */
 export async function editAttackTargets(message) {
@@ -1709,15 +1532,7 @@ export async function editAttackTargets(message) {
             controlMods: latest.opposingMods?.control, usageType: latest.usageType, record: latest,
         }));
     }
-    const { targets, remap } = planTargetChange(foundry.utils.deepClone(current), keep, added);
-    // リアクションのカードの行番号を付け替える(外した行は番号を外す=判定中でも解決しない)
-    for (const m of game.messages.contents) {
-        const r = m.getFlag(SYSTEM_ID, "attackReaction");
-        if (!r || r.attackMessageId !== message.id || !Number.isInteger(r.targetIndex)) continue;
-        const to = remap.get(r.targetIndex);
-        if (to === undefined || to === r.targetIndex) continue;
-        await m.update({ [`flags.${SYSTEM_ID}.attackReaction.targetIndex`]: to });
-    }
+    const targets = [...foundry.utils.deepClone(current).filter((_, i) => keep.has(i)), ...added];
     // 対象のないカード(open)に対象を加えたら、対象ごとに解決するカード(active)にする
     await applyAttackPatch(message, { targets, ...(latest.state === "open" ? { state: "active" } : {}) });
 }
@@ -1739,12 +1554,3 @@ export async function applyAttackTargetPatch(attackMsg, index, patch) {
     await applyAttackPatch(attackMsg, { targets });
 }
 
-/** リアクションカードを更新する。GM/作者は直接・非作者は GM へ委譲(applyMessagePatch)。カードは
- *  投稿時から全体公開。extraFlags は attackReaction 以外の生フラグパス(結果カード化の
- *  checkResult/checkRecheck 等)を同時に更新する。 */
-async function applyReactionPatch(reactionMsg, patch, extraFlags = {}) {
-    const data = {};
-    for (const [k, v] of Object.entries(patch)) data[`flags.${SYSTEM_ID}.attackReaction.${k}`] = v;
-    Object.assign(data, extraFlags);
-    await TnxSocketHandler.applyMessagePatch(reactionMsg, data);
-}

@@ -796,16 +796,15 @@ export async function handleNegateMiracleCardClick(message) {
  * 攻撃カードの対象行クリック(回避待ち中): その行を回避(miss・由来=神業)にする。位置は変えない。
  * @param {ChatMessage} message 攻撃カード
  * @param {number} rowIndex クリックした対象行(f.targets の添字)
- * @returns {Promise<boolean>} 回避待ち中に処理した(モード外は false=既存のリアクション入口へ)
  */
 export async function handleAttackEvadeClick(message, rowIndex) {
     const state = TnxCheckFlow.peekAchievementAction("evade");
-    if (!state) return false;
+    if (!state) return;
     const actor = game.actors.get(state.actorId);
     const skill = actor?.items.get(state.skillItemId);
-    if (!skill) { TnxCheckFlow.cancelAchievementAction(); return true; }
+    if (!skill) { TnxCheckFlow.cancelAchievementAction(); return; }
     const f = message.getFlag(SYSTEM_ID, "attackCheck");
-    if (!f) return true;
+    if (!f) return;
     const by = { ...miracleOriginOf(skill, state.asOther), actorId: actor.id };
     const resolveActorId = (uuid) => {
         try { const d = fromUuidSync(uuid); return (d?.actor ?? d)?.id ?? null; } catch { return null; }
@@ -819,7 +818,7 @@ export async function handleAttackEvadeClick(message, rowIndex) {
             notSelf:      `「${skill.name}」で回避できるのは自分（または自分の操縦するヴィークル）への攻撃だけです。`,
             alreadyMiss:  "この対象は既に回避／失敗しています。",
         }[plan.reason] ?? "回避できません。");
-        return true;
+        return;
     }
     if (state.consumeUses?.length) await applyConsumptionPlan(state.consumeUses);
     TnxCheckFlow.cancelAchievementAction();
@@ -827,7 +826,6 @@ export async function handleAttackEvadeClick(message, rowIndex) {
     await applyAttackTargetPatch(message, plan.index, {
         state: "miss", resolution: "miracleEvade", reactionAchievement: null, diff: null, parryGuard: 0, evadedBy: by,
     });
-    return true;
 }
 
 /**

@@ -67,7 +67,7 @@ describe("攻撃・対決判定のカードの対象の行", () => {
         } finally { d.window.close(); }
     });
 
-    it("付け直すと included に保存する(行のクリック=リアクションの入口には流さない)", async () => {
+    it("付け直すと included に保存する", async () => {
         const patch = table();
         const f = { state: "active", achievement: 12, confrontation: [{ value: "dodge" }], targets: [target("A", "hit"), target("B", "miss")] };
         const d = render(f);

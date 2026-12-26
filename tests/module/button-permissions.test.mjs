@@ -254,12 +254,13 @@ describe("報酬点による軽減", () => {
 });
 
 describe("リアクション", () => {
-    it("固定したリアクターを持たない PL は、自分が操作しているキャラクターでリアクションする", async () => {
-        const reactor = actorDoc("r");
+    it("対象のキャラクターを持たない PL も、自分が操作しているキャラクターで代わりにリアクションできる", async () => {
         const me = actorDoc("me", { isOwner: true });
-        const attack = { id: "atk", getFlag: () => ({ state: "active", targets: [{ state: "pending" }], confrontation: [] }) };
-        table({ actors: [reactor, me], messages: [attack], identity: me });
-        await Attack.startReaction({ getFlag: () => ({ attackMessageId: "atk", reactorUuid: reactor.uuid, targetIndex: 0 }) });
+        const attack = { id: "atk", getFlag: () => ({ state: "active", confrontation: [{ value: "dodge" }],
+            targets: [{ uuid: "Actor.r", name: "r", state: "pending", reactions: [], selfDecision: null }] }) };
+        table({ actors: [actorDoc("r"), me], messages: [attack], identity: me });
+        foundry.applications.api.DialogV2 = { wait: vi.fn(async options => options.buttons.find(b => b.label === "確認").callback()) };
+        await Attack.handleCardReactionClick(attack);
         expect(ui.notifications.warn).not.toHaveBeenCalledWith(expect.stringContaining("権限"));
         // 自分のキャラクターの技能の一覧を開こうとした(技能が無いので知らせて止まる)
         expect(ui.notifications.warn).toHaveBeenCalledWith("リアクションが可能な技能が存在しません。");

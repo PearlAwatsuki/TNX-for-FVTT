@@ -99,10 +99,11 @@ describe("対決判定では、項目とカードの「リアクション」ボ�
         return d;
     };
 
-    it("対象のある対決判定で、押した人のキャラクターが対象にいなければ、どちらもリアクションする対象を選ぶ", async () => {
+    it("対象のある対決判定で、押した人のキャラクターが対象にいなければ、どちらも代わりにリアクションする対象を選ぶ", async () => {
         const me = actorDoc("c", { isOwner: true });
-        const message = messageOf({ attackCheck: opposedCard() });
-        table({ actors: [actorDoc("b")], messages: [message], identity: me });
+        const row = id => ({ uuid: `Actor.${id}`, name: id, state: "pending", reactions: [], selfDecision: null });
+        const message = messageOf({ attackCheck: opposedCard({ targets: [row("b"), row("d")] }) });
+        table({ actors: [actorDoc("b"), actorDoc("d")], messages: [message], identity: me });
         const pick = vi.spyOn(ChoiceButtonDialog, "prompt").mockResolvedValue(null);
         await reactionMenuItem().onClick(liFor(message));
         const d = await pressButton(message);
@@ -110,10 +111,10 @@ describe("対決判定では、項目とカードの「リアクション」ボ�
             await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(2));
         } finally { d.window.close(); }
         const shown = pick.mock.calls.map(([o]) => ({ title: o.title, targets: o.groups[0].options.map(x => x.body) }));
-        expect(shown).toEqual([{ title: "リアクション: 対象の選択", targets: ["b"] }, { title: "リアクション: 対象の選択", targets: ["b"] }]);
+        expect(shown).toEqual([{ title: "リアクション: 対象の選択", targets: ["b", "d"] }, { title: "リアクション: 対象の選択", targets: ["b", "d"] }]);
     });
 
-    it("対象のある対決判定で、押した人のキャラクターが対象にいれば、どちらもその対象の行のクリックと同じ", async () => {
+    it("対象のある対決判定で、押した人のキャラクターが対象にいれば、どちらも自分の分のリアクションを行うかを選ぶ", async () => {
         const me = actorDoc("b", { isOwner: true });
         const message = messageOf({ attackCheck: opposedCard() });
         table({ messages: [message], identity: me });

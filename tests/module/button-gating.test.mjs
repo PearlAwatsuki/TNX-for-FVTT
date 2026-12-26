@@ -14,7 +14,7 @@ vi.mock("../../scripts/core/next-check-expiry.mjs", () => ({
     attackResolutionComplete: () => false, registerNextCheckExpiryHooks: () => {},
 }));
 
-let Damage, Attack, Effects, Socket, Reaction, CheckReaction, AmountInputDialog, ChoiceButtonDialog;
+let Damage, Attack, Effects, Socket, Reaction, CheckReaction, AmountInputDialog;
 beforeAll(async () => {
     foundry.utils.deepClone = structuredClone;
     foundry.utils.escapeHTML = s => String(s);
@@ -26,7 +26,7 @@ beforeAll(async () => {
     ({ TnxSocketHandler: Socket } = await import("../../scripts/core/tnx-socket-handler.mjs"));
     Reaction = await import("../../scripts/rules/reaction.mjs");
     CheckReaction = await import("../../scripts/flow/check-reaction-flow.mjs");
-    ({ AmountInputDialog, ChoiceButtonDialog } = await import("../../scripts/ui/tnx-dialog.mjs"));
+    ({ AmountInputDialog } = await import("../../scripts/ui/tnx-dialog.mjs"));
 });
 afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -100,43 +100,17 @@ describe("攻撃カードのボタン", () => {
         } finally { d.window.close(); }
     });
 
-    it.each(["ミス", "失敗", "ファンブル", "リアクション待ち", "全員が防がれた"])("%s でも対象の行をクリックでき、リアクションの入口になる", async name => {
+    it.each(["ミス", "失敗", "ファンブル", "リアクション待ち", "全員が防がれた"])("%s でも、「リアクション」を押すとリアクションを行うかを選べる", async name => {
         const me = actorDoc("b", { isOwner: true });
         table({ actors: [actorDoc("atk")], identity: me });
         const wait = vi.fn(async () => null);
         foundry.applications.api.DialogV2 = { wait };
         const { d } = renderAttack(attackFlags(name, { targets: [target(STATES[name].targets[0].state)] }));
         try {
-            const row = document.querySelector(".tnx-attack-target");
-            expect(row.classList.contains("tnx-attack-clickable")).toBe(true);
-            row.click();
-            await vi.waitFor(() => expect(wait).toHaveBeenCalled());
-        } finally { d.window.close(); }
-    });
-
-    it("対象のある対決判定の「リアクション」は、押した人のキャラクターが対象にいれば、その対象の行のクリックと同じ", async () => {
-        const me = actorDoc("b", { isOwner: true });
-        table({ actors: [actorDoc("atk")], identity: me });
-        const wait = vi.fn(async () => null);
-        foundry.applications.api.DialogV2 = { wait };
-        const { d } = renderAttack(attackFlags("ファンブル"));
-        try {
             [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "リアクション").click();
             await vi.waitFor(() => expect(wait).toHaveBeenCalled());
         } finally { d.window.close(); }
         expect(wait.mock.calls[0][0].content).toContain("リアクションを行いますか？");
-    });
-
-    it("対象のある対決判定の「リアクション」は、押した人のキャラクターが対象にいなければ、リアクションする対象を選ぶ", async () => {
-        const me = actorDoc("c", { isOwner: true });
-        table({ actors: [actorDoc("atk"), actorDoc("b")], identity: me });
-        const pick = vi.spyOn(ChoiceButtonDialog, "prompt").mockResolvedValue(null);
-        const { d } = renderAttack(attackFlags("リアクション待ち"));
-        try {
-            [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "リアクション").click();
-            await vi.waitFor(() => expect(pick).toHaveBeenCalled());
-        } finally { d.window.close(); }
-        expect(pick.mock.calls[0][0].groups[0].options.map(o => o.body)).toEqual(["b"]);
     });
 
     it("ファンブルの対象のない対決判定の「リアクション」も、リアクションの技能の一覧を開こうとする", async () => {

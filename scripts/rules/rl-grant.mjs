@@ -101,7 +101,7 @@ export function buildRlDamageRollFlag({ targets = [], category, value, damageTyp
  * 対象は全員が命中確定(`state:"hit"`・`resolution:"none"`)で、判定に属する値(達成値・差分・
  * カード値・スート)は持たず、リアクション導線(`confrontation`)も出さない。RL 由来は `rlGrant`
  * マーカーで識別し、`renderAttackCard` は対象リスト・カバー導線・「ダメージカードを出す」ボタンを
- * そのまま描画する(非カバーの対象行クリックは confrontation 空で無操作)。
+ * そのまま描画する。
  *
  * カードモード×物理は基準値を攻撃力に載せる(＝攻撃力＋カードの通常算出)。精神・社会に攻撃力の
  * 概念は無いのでカードのみ(基準値は載せない)。固定モードは攻撃力を載せない(値はダメージ算出時に

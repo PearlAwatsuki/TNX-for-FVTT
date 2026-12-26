@@ -247,10 +247,11 @@ describe("リアクションの軽減", () => {
             let flags = { isAttack: true, state: "active", achievement: 12, category: "physical", confrontation: [{ value: "dodge" }],
                 targets: [{ uuid: "Actor.a", name: "a", controlValue: 10, state: "pending", resolution: null, reactions: [], selfDecision: null }] };
             const attack = { id: "atk", getFlag: (_s, k) => (k === "attackCheck" ? flags : undefined) };
-            game(actor, { messages: Object.assign(new Map([["atk", attack]]), { find: () => undefined, filter: () => [] }),
-                user: { id: "gm", isGM: true, targets: new Set() }, users: { activeGM: null, filter: () => [] } });
+            game(actor, { messages: new Map([["atk", attack]]), user: { id: "gm", isGM: true, targets: new Set() }, users: { activeGM: null } });
+            vi.stubGlobal("ChatMessage", { getSpeaker: () => ({}), create: vi.fn(async () => ({ id: "r" })) });
+            foundry.applications.handlebars = { renderTemplate: vi.fn(async () => "") };
             vi.spyOn(Socket, "applyMessagePatch").mockImplementation(async (_m, data) => { flags = { ...flags, ...data }; return true; });
-            await Attack.completeReactionFromCheck({ attackMessageId: "atk", targetIndex: 0, reactorUuid: "Actor.a", reactorName: "a", isSelf: true, mode: "dodge", reactionMessageId: "r",
+            await Attack.completeReactionFromCheck({ attackMessageId: "atk", targetUuid: "Actor.a", reactorUuid: "Actor.a", reactorName: "a", isSelf: true, mode: "dodge",
                 damageReductions: [row("-(-(@card))", "guard")] }, { achievement: 5, fumble: false, suitMismatch: false, cardValue: 7, overrideRows });
             return flags.targets[0].reactions[0].damageReduction;
         };

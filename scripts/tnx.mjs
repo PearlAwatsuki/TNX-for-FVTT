@@ -69,9 +69,9 @@ const CHAT_CARD_RENDERERS = [
     // ホバーで辞典カードを出す。クリック挙動はコアのまま
     { render: (_message, _html, root) => { if (root) applyContentLinkCardTooltips(root); } },
     { render: (_message, _html, root) => { if (root) bindInfoLinks(root); } },
-    // 攻撃カード: 状態領域のライブ描画(未解決=系統別リアクションボタン/解決後=成否表示に置換)
+    // 攻撃カード: 状態領域(対象の一覧・ボタン・成否)のライブ描画
     { flag: "attackCheck",    render: renderAttackCard },
-    // 個別リアクションカード(12・複数対象一括): GM＋対象所有者に whisper・解決で全体公開
+    // リアクションの結果のカード: 差分値と成否をライブ描画
     { flag: "attackReaction", render: renderReactionCard },
     // 判定へのリアクション: 受け付けた判定カードにリアクションの欄とボタンをライブ描画
     { flag: "checkReaction",  render: renderCheckReactionCard },

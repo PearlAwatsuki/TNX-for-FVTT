@@ -1195,13 +1195,15 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     color: var(--tnx2-text-accent);
 }
 
-/* 対象行クリック=リアクションの入口 */
-.tnx-attack-clickable {
+/* 神業《脱出》で回避する攻撃を選んでいる間だけ、対象の行を押せると分かるようにする(見た目は .tnx-click-target と同じ) */
+.tnx-click-pending--evade .tnx-evade-target {
     cursor: pointer;
-    border-radius: 3px;
+    border-radius: 4px;
+    outline: 1px dashed rgb(127 232 172 / 70%);
+    outline-offset: 2px;
 }
-.tnx-attack-clickable:hover {
-    background: rgb(255 255 255 / 6%);
+.tnx-click-pending--evade .tnx-evade-target:hover {
+    background: rgb(80 200 130 / 25%);
 }
 
 /* 併存リアクションのサブ行: 手段（リアクター名）と達成値/不成立を対象行の下に列挙 */
@@ -1222,9 +1224,7 @@ legend .usage-override-toggle { margin-left: 6px; font-size: 0.85em; }
     flex: 0 0 auto;
 }
 
-/* ── 個別リアクションカード(複数対象一括): 状態領域の余白を他カードに合わせる。
-   解決後は目標値/差分を tnx-card__section へ足し成否は tnx-card__result フルバナー(check-result と同型)、
-   未解決の注記/ボタンはカード内側余白のラッパへ入れる ── */
+/* ── 対決判定のカードの「リアクション」と「対決不可」の注記。ほかの段と同じ余白に入れる ── */
 .tnx-reaction-actions {
     display: flex;
     flex-direction: column;

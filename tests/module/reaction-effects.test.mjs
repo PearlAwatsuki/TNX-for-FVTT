@@ -50,6 +50,25 @@ beforeAll(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Flow._context = null; });
 
+/** 攻撃のカード(flags は書き込みで変わる)と、投稿されたリアクションの結果のカード(id は r)の卓。 */
+function table(flags) {
+    const state = { flags };
+    const messages = new Map([["attack", { id: "attack", getFlag: () => state.flags }]]);
+    vi.stubGlobal("game", { messages });
+    vi.stubGlobal("fromUuid", async () => null);
+    vi.stubGlobal("ChatMessage", { getSpeaker: () => ({}), create: vi.fn(async data => {
+        const posted = { id: "r", getFlag: (scope, key) => data.flags[scope][key] };
+        messages.set(posted.id, posted);
+        return posted;
+    }) });
+    foundry.applications.handlebars = { renderTemplate: vi.fn(async () => "") };
+    vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (m, data) => {
+        if (m.id === "attack") state.flags = { ...state.flags, ...data };
+    });
+    return state;
+}
+const again = { allowResolved: true, messageId: "r" };
+
 it("records pre-roll selections without mutating a saved reroll snapshot", () => {
     const saved = { open: false, attackMessageId: "attack", protectedTargetUuids: [] };
     Flow._context = { reaction: saved };
@@ -59,25 +78,23 @@ it("records pre-roll selections without mutating a saved reroll snapshot", () =>
 });
 
 it("re-evaluates the same reaction after its achievement is corrected", async () => {
-    let flags = attack([]);
-    flags.targets[0].state = "pending";
-    const message = { id: "attack", getFlag: () => flags };
-    vi.stubGlobal("game", { messages: new Map([["attack", message]]) });
-    const patch = vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (_m, data) => { flags = { ...flags, ...data }; });
-    const payload = { attackMessageId: "attack", reactionMessageId: "r", reactorUuid: "reactor", targetIndex: 0, isSelf: true, mode: "dodge", protectedTargetUuids: ["b"], failsAttack: true };
+    const card = attack([]);
+    card.targets[0].state = "pending";
+    const t = table(card);
+    const payload = { attackMessageId: "attack", reactorUuid: "reactor", targetUuid: "a", isSelf: true, mode: "dodge", protectedTargetUuids: ["b"], failsAttack: true };
     await completeReaction(payload, { achievement: 15 });
-    expect(flags.state).toBe("failed");
-    expect(flags.targets[1].state).toBe("miss");
-    await completeReaction(payload, { achievement: 14 }, { allowResolved: true });
-    expect(flags.state).toBe("active");
-    expect(flags.targets[1].state).toBe("pending");
-    expect(flags.targets[0].state).toBe("hit");
-    expect(patch).toHaveBeenCalledTimes(2);
-    await completeReaction(payload, { achievement: 18 }, { allowResolved: true });
-    expect(flags.state).toBe("failed");
-    await completeReaction(payload, { achievement: 18, fumble: true }, { allowResolved: true });
-    expect(flags.state).toBe("active");
-    expect(flags.targets[1].state).toBe("pending");
+    expect(t.flags.state).toBe("failed");
+    expect(t.flags.targets[1].state).toBe("miss");
+    await completeReaction(payload, { achievement: 14 }, again);
+    expect(t.flags.state).toBe("active");
+    expect(t.flags.targets[1].state).toBe("pending");
+    expect(t.flags.targets[0].state).toBe("hit");
+    await completeReaction(payload, { achievement: 18 }, again);
+    expect(t.flags.state).toBe("failed");
+    await completeReaction(payload, { achievement: 18, fumble: true }, again);
+    expect(t.flags.state).toBe("active");
+    expect(t.flags.targets[1].state).toBe("pending");
+    expect(ChatMessage.create).toHaveBeenCalledOnce();
 });
 
 it("re-evaluates effects when the attack achievement is corrected", async () => {
@@ -91,42 +108,36 @@ it("re-evaluates effects when the attack achievement is corrected", async () => 
 });
 
 it("複数対象: 選んだ対象それぞれへのリアクションになり、負けてもパリーの受け値が効く", async () => {
-    let flags = attack([]);
-    flags.targets[0].state = "pending";
-    flags.category = "physical";
-    const message = { id: "attack", getFlag: () => flags };
-    vi.stubGlobal("game", { messages: new Map([["attack", message]]) });
-    vi.stubGlobal("fromUuid", async () => null);
-    vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (_m, data) => { flags = { ...flags, ...data }; });
-    const payload = { attackMessageId: "attack", reactionMessageId: "r", reactorUuid: "reactor", reactorName: "R",
-        targetIndex: 0, isSelf: false, mode: "parry", parryGuardBase: 4, protectedTargetUuids: ["b"] };
+    const card = attack([]);
+    card.targets[0].state = "pending";
+    card.category = "physical";
+    const t = table(card);
+    const payload = { attackMessageId: "attack", reactorUuid: "reactor", reactorName: "R",
+        targetUuid: "a", isSelf: false, mode: "parry", parryGuardBase: 4, protectedTargetUuids: ["b"] };
     await completeReaction(payload, { achievement: 10 });
-    for (const t of flags.targets) {
-        expect(t.state).toBe("pending");
-        expect(t.parryGuard).toBe(4);
-        expect(t.reactions).toHaveLength(1);
-        expect(t.reactions[0].isSelf).toBe(false);
+    for (const row of t.flags.targets) {
+        expect(row.state).toBe("pending");
+        expect(row.parryGuard).toBe(4);
+        expect(row.reactions).toHaveLength(1);
+        expect(row.reactions[0].isSelf).toBe(false);
     }
-    await completeReaction(payload, { achievement: 15 }, { allowResolved: true });
-    expect(flags.targets.map(t => t.state)).toEqual(["miss", "miss"]);
-    expect(flags.targets[1].reactions).toHaveLength(1);
-    expect(flags.state).toBe("active");
+    await completeReaction(payload, { achievement: 15 }, again);
+    expect(t.flags.targets.map(row => row.state)).toEqual(["miss", "miss"]);
+    expect(t.flags.targets[1].reactions).toHaveLength(1);
+    expect(t.flags.state).toBe("active");
 });
 
 it("ダメージ軽減は攻撃の系統で絞り、成立したリアクションの最大1つが効く", async () => {
-    let flags = attack([]);
-    flags.targets[0].state = "pending";
-    flags.category = "mental";
-    const message = { id: "attack", getFlag: () => flags };
-    vi.stubGlobal("game", { messages: new Map([["attack", message]]) });
-    vi.stubGlobal("fromUuid", async () => null);
-    vi.spyOn(TnxSocketHandler, "applyMessagePatch").mockImplementation(async (_m, data) => { flags = { ...flags, ...data }; });
+    const card = attack([]);
+    card.targets[0].state = "pending";
+    card.category = "mental";
+    const t = table(card);
     const row = (formula, mental) => ({ formula, source: "", label: "x", categories: { physical: true, mental, social: true } });
-    const payload = { attackMessageId: "attack", reactionMessageId: "r", reactorUuid: "reactor", targetIndex: 0, isSelf: true,
+    const payload = { attackMessageId: "attack", reactorUuid: "reactor", targetUuid: "a", isSelf: true,
         mode: "dodge", damageReductions: [row("3", true), row("7", false)] };
     await completeReaction(payload, { achievement: 10 });
-    expect(flags.targets[0].state).toBe("hit");
-    expect(flags.targets[0].damageReduction).toBe(3);
+    expect(t.flags.targets[0].state).toBe("hit");
+    expect(t.flags.targets[0].damageReduction).toBe(3);
 });
 
 it("ダメージカードの対象行へダメージ軽減を引き継ぐ(カバーした側には付けない)", async () => {

@@ -43,7 +43,7 @@ async function coveredBy(actor, payload, { category = "physical", result = {} } 
     vi.stubGlobal("game", { actors: new Map([[actor.id, actor]]), messages: new Map([["atk", message]]), tnx: {}, user, users: { activeGM: user }, system: { id: S } });
     vi.stubGlobal("ui", { notifications: { warn: vi.fn(), info: vi.fn() } });
     const patch = vi.spyOn(Socket, "applyMessagePatch").mockResolvedValue(true);
-    await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetIndex: 0, ...payload }, { success: true, cardValue: 7, ...result }, { coverer: actor });
+    await Attack.completeCoveringFromCheck({ attackMessageId: "atk", targetUuid: "Actor.b", ...payload }, { success: true, cardValue: 7, ...result }, { coverer: actor });
     const mark = patch.mock.calls[0][1].targets[0].coveredBy;
     patch.mockRestore();
     return mark;
@@ -63,7 +63,7 @@ describe("カバーの用途のダメージ修正", () => {
     it("判定の画面で足した技能の行も、カバーの記録に入れる。上書きの行も読む", () => {
         const base = skill("cover"), rock = skill("rock", { damageBonusSelf: "@override.formula.card(@card + 5)" });
         const actor = actorOf([base, compassion(), rock]);
-        const ctx = { actorId: "a", type: "skillCheck", sourceItemId: "cover", skillIds: ["cover", "compassion", "rock"], covering: { attackMessageId: "atk", targetIndex: 0 },
+        const ctx = { actorId: "a", type: "skillCheck", sourceItemId: "cover", skillIds: ["cover", "compassion", "rock"], covering: { attackMessageId: "atk", targetUuid: "Actor.b" },
             usageSettingsInput: covering() };
         Flow._refreshUsageModifiers(ctx, actor);
         expect(ctx.covering.damageReductionSourceItemId).toBe("cover");

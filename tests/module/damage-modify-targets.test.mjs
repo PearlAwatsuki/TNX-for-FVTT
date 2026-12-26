@@ -59,7 +59,7 @@ describe("ダメージのカードから使う判定の対象", () => {
             ? { targets: [{ uuid: "Actor.c", name: "丙" }, { uuid: "Actor.d", name: "丁" }] } : undefined };
         game.messages.set("atk", attack);
         item.system.actions[0].type = "covering";
-        await activate(actor, item, { usageId: "u", covering: { attackMessageId: "atk", targetIndex: 1, usageId: "u" } });
+        await activate(actor, item, { usageId: "u", covering: { attackMessageId: "atk", targetUuid: "Actor.d", usageId: "u" } });
         expect(ctxMock).toHaveBeenCalledWith(actor, item, expect.objectContaining({ _id: "u" }),
             expect.objectContaining({ presetTargetRefs: [{ uuid: "Actor.d", name: "丁" }] }));
     });
