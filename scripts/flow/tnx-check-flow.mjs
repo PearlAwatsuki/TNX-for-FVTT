@@ -945,9 +945,10 @@ export class TnxCheckFlow {
         const parent = actor.items.get(ctx.sourceItemId) ?? (ctx.sourceItemId === actor.id ? actor : null);
         const usage = ctx.reaction?.usage ?? (parent ? findUsageById(parent, ctx.sourceUsageId) : null);
         if (!usage) return null;
-        // 射程「武器」は攻撃に使う武器の射程
-        const weapons = (ctx.attack?.attackWeaponIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
-        const base = weaponUsageRange({ range: usage.range, rangeMax: usage.rangeMax ?? "none", rangeOther: usage.rangeOther ?? "" }, weapons);
+        // 物理攻撃の射程「武器」は攻撃に使う武器の射程(精神・社会攻撃は武器を使わないので、そのまま)
+        const own = { range: usage.range, rangeMax: usage.rangeMax ?? "none", rangeOther: usage.rangeOther ?? "" };
+        const base = ctx.attack?.category === "physical"
+            ? weaponUsageRange(own, (ctx.attack.attackWeaponIds ?? []).map(id => actor.items.get(id)).filter(Boolean)) : own;
         const baseText = usageRangeText(base);
         if (!baseText) return null;
         const bonuses = usageRangeBonusesOf(collectActorEffectBuffs(actor), TnxCheckFlow._checkContext(actor, ctx));

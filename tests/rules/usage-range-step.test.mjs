@@ -34,12 +34,13 @@ describe("判定・攻撃の射程を段階で延ばす(〈念動手〉〈狙撃
 
 describe("射程「武器」は、攻撃に使う武器の射程にしてから延ばす(〈狙撃体勢〉の〈射撃〉)", async () => {
     const { weaponUsageRange, shiftUsageRange: shift } = await import("../../scripts/rules/usage-range.mjs");
-    it("武器の射程(至近～なし＝至近、近～中)を使う。武器が無ければそのまま", () => {
+    it("武器の射程(至近～なし＝至近、近～中)を使う。生身と、射程の無いヴィークルは至近", () => {
         expect(weaponUsageRange({ range: "weapon", rangeMax: "none" }, [{ system: { range: { min: "short", max: "middle" } } }]))
             .toEqual({ range: "short", rangeMax: "middle", rangeOther: "" });
         expect(weaponUsageRange({ range: "weapon", rangeMax: "none" }, [{ system: { range: { min: "middle", max: "none" } } }]))
             .toEqual({ range: "middle", rangeMax: "none", rangeOther: "" });
-        expect(weaponUsageRange({ range: "weapon", rangeMax: "none" }, [])).toEqual({ range: "weapon", rangeMax: "none" });
+        expect(weaponUsageRange({ range: "weapon", rangeMax: "none" }, [])).toEqual({ range: "close", rangeMax: "none", rangeOther: "" });
+        expect(weaponUsageRange({ range: "weapon", rangeMax: "none" }, [{ type: "vehicle", system: {} }])).toMatchObject({ range: "close", rangeMax: "none" });
         expect(weaponUsageRange({ range: "middle", rangeMax: "none" }, [{ system: { range: { min: "close" } } }])).toEqual({ range: "middle", rangeMax: "none" });
         expect(shift(weaponUsageRange({ range: "weapon" }, [{ system: { range: { min: "middle", max: "none" } } }]), [{ value: 1, max: "long" }]))
             .toMatchObject({ range: "long" });

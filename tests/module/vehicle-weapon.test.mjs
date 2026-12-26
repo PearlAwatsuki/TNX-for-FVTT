@@ -146,6 +146,12 @@ describe("判定の画面", () => {
         expect(plain.attack).toMatchObject(SWORD);
         expect(plain.attack.damageBonuses.map(r => r.source)).toEqual(["sword"]);
     });
+    it("射程「武器」の物理攻撃は、使う武器の射程を出す。生身とヴィークルは至近。精神攻撃の射程「武器」はそのまま", () => {
+        const melee = skill("melee"), actor = actorOf([melee, ride(), bike(), sword()]);
+        melee.system.actions = [{ _id: "u", type: "physicalAttack", range: "weapon", rangeMax: "none" }];
+        const text = (category, attackWeaponIds) => Flow.rangeInfoOf({ actorId: actor.id, sourceItemId: "melee", sourceUsageId: "u", attack: { isAttack: true, category, attackWeaponIds } })?.text;
+        expect([text("physical", ["sword"]), text("physical", []), text("physical", ["bike"]), text("mental", [])]).toEqual(["近", "至近", "至近", "武器"]);
+    });
     it("ヴィークルを準備していなければ、技能を足すときに理由を出して止める", () => {
         setup(bike({ isPrepared: false }));
         expect(Flow._activationBlockReason(contextOf(["melee", "ride"]))).toBe(NO_VEHICLE);
