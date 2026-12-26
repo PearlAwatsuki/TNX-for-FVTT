@@ -13,7 +13,8 @@
  * - 一般技能: 横幅広めのカードを縦積みで直接表示(リスト+ツールチップではない)・正規ソート順
  * - スタイル/神業/オーガニゼーション: 均一高さのカードグリッド・登録順(style/miracle)
  * - ライフパス: 種別ごとの表形式 / NPC: リスト(キャストは載せない)
- * - カードは大きさ固定・入りきらない内容は文字を縮めずカード内をスクロールする
+ * - カードは大きさ固定・スクロールはしない。パラメータの値は横に縮めて1行に、はみ出す効果文は
+ *   文字を小さくして枠に収める(ui/dictionary-card-fit.mjs)
  *
  * データはすべて getIndex 由来・カードは dictionary-cards.mjs の共用ビルダー。
  */
@@ -26,6 +27,7 @@ import { getPartSlotPreset } from "./part-slot-preset-app.mjs";
 import { resolveItemNameByKey } from "../core/identification.mjs";
 import { readFlag } from "../data/item/helpers.mjs";
 import { applyTriggerDisable } from "../ui/ui-trigger-disable.mjs";
+import { observeDictionaryCards } from "../ui/dictionary-card-fit.mjs";
 import { purchaseUnavailableReason, preActUnavailableReason } from "../rules/purchase.mjs";
 import { getSessionState } from "../session/session-state.mjs";
 import { startPurchaseWithUsage, startPurchaseFromBrowser } from "../flow/purchase-flow.mjs";
@@ -63,6 +65,8 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     _maps = null;
     /** 選択モード(技能起点の購入): 起動元 {actorId, itemId, usageId}。null=通常起動 */
     _purchaseOrigin = null;
+    /** カードの文字を枠に収める監視をやめる関数 */
+    _stopCardFit = null;
 
     constructor(options = {}) {
         super(options);
@@ -246,6 +250,10 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
         this._applyFilter();
 
+        // 描き直すとカードも一覧も新しい要素になるので、監視を付け直す
+        this._stopCardFit?.();
+        this._stopCardFit = observeDictionaryCards(this.element.querySelector(".tnx-dict__results"));
+
         // 絞り込みチェックボックス: クリックのたびに 未選択 → 含む(✓) → 除く(✕) → 未選択。
         // 除くはチェック済みの見た目に data-filter-state="exclude" を付けて ✕ で示す(CSS)
         for (const box of this.element.querySelectorAll("[data-dict-filter]")) {
@@ -328,8 +336,15 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
     }
 
+    /** @override */
+    _onClose(options) {
+        super._onClose(options);
+        this._stopCardFit?.();
+        this._stopCardFit = null;
+    }
+
     /**
-     * 絞り込みを当てる: 描画済みの項目(data-uuid)を、絞り込みに残るものだけ表示し、
+     * 絞り込みを当てる: 描画済みの項目(data-dict-drag)を、絞り込みに残るものだけ表示し、
      * 中身が全部隠れた見出しも隠す。件数と「該当なし」も合わせる。描き直しはしない。
      */
     _applyFilter() {
@@ -337,9 +352,10 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         const entries = this._entryCache[this._activeTab];
         if (!root || !entries) return;
         const visible = new Set(filterEntries(this._activeTab, entries, this._stateFor(this._activeTab)).map((e) => e.uuid));
-        for (const el of root.querySelectorAll("[data-uuid]")) el.hidden = !visible.has(el.dataset.uuid);
+        // 項目だけを対象にする(カードの文中のリンクも data-uuid を持つので、それは隠さない)
+        for (const el of root.querySelectorAll("[data-dict-drag]")) el.hidden = !visible.has(el.dataset.uuid);
         for (const sel of [".tnx-dict__subgroup", ".tnx-dict__group"]) {
-            for (const group of root.querySelectorAll(sel)) group.hidden = !group.querySelector("[data-uuid]:not([hidden])");
+            for (const group of root.querySelectorAll(sel)) group.hidden = !group.querySelector("[data-dict-drag]:not([hidden])");
         }
         const count = root.querySelector("[data-dict-count]");
         if (count) count.textContent = String(visible.size);

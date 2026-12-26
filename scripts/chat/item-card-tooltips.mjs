@@ -31,7 +31,8 @@ const TOOLTIP_CARD_SIZES = Object.freeze({
 });
 
 /**
- * カード HTML を固定サイズスロットに入れる。長文は CSS でカード内をスクロールする。
+ * カード HTML を固定サイズスロットに入れる。長文は表示されたときに文字を小さくして収める
+ * (ui/dictionary-card-fit.mjs)。
  * @param {string} cardHtml dictionary-card.hbs の描画結果
  * @param {{w: number, h: number}} size
  * @returns {string} スロットの outerHTML
@@ -101,7 +102,7 @@ async function buildCardTooltipHtml(item, { maps, actor = null, sizes = TOOLTIP_
     if (!card) return null;
     const html = await renderTemplate(DICTIONARY_CARD_TEMPLATE, { card });
     // 固定サイズ化(辞典ブラウザと同じ大きさ)。tall=ヴィークル/
-    // 全身義体/式神装備。長文のスクロールは共通 CSS に任せる
+    // 全身義体/式神装備
     const tall = item.type === "vehicle" || item.type === "cyborg" || readFlag(item.system, "isShiki");
     const size = kind === "outfit" ? (tall ? sizes?.outfitTall : sizes?.outfit) : sizes?.[kind];
     return size ? buildSizedTooltipHtml(html, size) : html;

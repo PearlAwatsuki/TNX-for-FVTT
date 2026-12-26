@@ -17,6 +17,7 @@ import { autoSendFocusChecks } from './focus-system/request.mjs';
 import { bindConditionChatButtons, renderConditionDrawCard } from "./flow/condition-resolution.mjs";
 import { injectDictionaryBrowserButton } from './app/tnx-dictionary-browser.mjs';
 import { applyContentLinkCardTooltips } from './chat/item-card-tooltips.mjs';
+import { registerDictionaryCardTooltipFit } from './ui/dictionary-card-fit.mjs';
 import { registerEffectConfigInjection } from "./core/effect-config-inject.mjs";
 import { registerItemTransferHooks } from "./core/item-transfer.mjs";
 import { registerNextCheckExpiryHooks } from "./core/next-check-expiry.mjs";
@@ -40,6 +41,8 @@ registerItemTransferHooks();
 registerNextCheckExpiryHooks();
 registerAEMigrationHooks();
 registerTroopNameSync();
+
+Hooks.once("ready", registerDictionaryCardTooltipFit);
 
 Hooks.on("renderCompendiumDirectory", (_app, html) => injectDictionaryBrowserButton(html));
 
