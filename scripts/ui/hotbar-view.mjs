@@ -43,7 +43,7 @@ function itemSlot(actor, item, favorites) {
     if (!usages.length && item.type !== "miracle") return null;
     const perUsage = usages.map(usage => usageValidSuits(item, usage, actor));
     const shown = slotSuits(perUsage);
-    // 技能は習得スート。用途によって実際に出せるスートが変わるときは、内訳に出す
+    // 技能は習得スート。用途によって実際に出せるスートが変わるので、用途ごとの内訳も出す
     const acquired = ["generalSkill", "styleSkill"].includes(item.type) ? getComboSuits([item.system]) : [];
     const differs = acquired.length > 0 && perUsage.some(suits => suits && suits.join() !== acquired.join());
     const { suits, note } = acquired.length ? { suits: acquired, note: "" } : shown;
@@ -53,8 +53,9 @@ function itemSlot(actor, item, favorites) {
         blocked: isBlocked(actor, item, usages),
         favorite: favorites.includes(item.id),
         prepared: isOutfit && item.system.isPreparedEffective === true,
-        // 用途が複数あるときと、習得スートと違うときに、カーソルを合わせたら内訳を出す
-        breakdown: usages.length < 2 && !differs ? [] : usages.map((usage, i) => ({
+        // カーソルを合わせたときの内訳。ほかの技能と組み合わせて使うスタイル技能では必ず、
+        // それ以外は用途が複数あるときと習得スートと違うときに出す
+        breakdown: usages.length < 2 && !differs && item.type !== "styleSkill" ? [] : usages.map((usage, i) => ({
             name: usageDisplayName(usage, item.name),
             suits: perUsage[i] ? suitMarks(perUsage[i]).map(s => s.mark).join("") || "使えるスートなし" : "判定なし",
         })),
@@ -108,6 +109,12 @@ export async function buildHotbarSlots(actor, tab, favorites) {
     return slotsOf(rows.map(row => actor.items.get(row._id)));
 }
 
+/** 報酬点(初期値＋修正)と、これ以上減らせないか。 */
+function bountyOf(actor) {
+    const value = (actor.system.bountyBase ?? 0) + (actor.system.bounty ?? 0);
+    return { value, atMin: value <= 0 };
+}
+
 /** 「操作」タブの中身。無い項目は null(エキストラの武器・CS・AR など)。 */
 export function buildHotbarOperations(actor) {
     const system = actor.system;
@@ -127,6 +134,8 @@ export function buildHotbarOperations(actor) {
             counter("system.combatSpeed.current", "カレント", system.combatSpeed.currentTotal ?? system.combatSpeed.current),
             counter("system.actionRank.value", "AR", system.actionRank.value),
         ] : null,
+        // 報酬点を持つのはキャストとゲストだけ(シートと同じ)
+        bounty: ["cast", "guest"].includes(actor.type) ? bountyOf(actor) : null,
         conditions: [...kinds].map(kind => ({ kind, name: conditionDisplayName(kind) })),
         boarding: context.boarding ?? null,
     };

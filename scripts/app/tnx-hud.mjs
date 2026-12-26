@@ -347,7 +347,10 @@ export class TnxHud extends HandlebarsApplicationMixin(ApplicationV2) {
             document.documentElement.style.setProperty(
                 "--tnx-right-offset", `${Math.max(minOffset, isPip ? fromRight + 10 : fromRight)}px`
             );
-            game.tnx?.hud?.hotbar.layout();
+            // ホットバーの長さは、サイドバーを開いたときの幅で決める(開閉で変えない)
+            const tabs = document.querySelector("#sidebar-tabs")?.offsetWidth ?? 48;
+            const sidebar = parseFloat(getComputedStyle(content).getPropertyValue("--sidebar-width")) || 300;
+            game.tnx?.hud?.hotbar.setSidebarOffset(Math.max(minOffset, tabs + sidebar + (isPip ? 10 : 0)));
         };
 
         TnxHud._applyRightOffset = apply;

@@ -4,15 +4,25 @@
     <span class="hotbar-actor" title="{{actorName}}">{{actorName}}</span>
     {{#if hasPages}}
     <span class="hotbar-pager">
-        <a data-hotbar-action="page" data-step="-1" title="前のページ"><i class="fas fa-chevron-left"></i></a>
+        <a {{#if isFirst}}class="is-disabled"{{else}}data-hotbar-action="page" data-step="-1"{{/if}} title="前のページ"><i class="fas fa-chevron-left"></i></a>
         <span>{{pageNumber}}/{{pages}}</span>
-        <a data-hotbar-action="page" data-step="1" title="次のページ"><i class="fas fa-chevron-right"></i></a>
+        <a {{#if isLast}}class="is-disabled"{{else}}data-hotbar-action="page" data-step="1"{{/if}} title="次のページ"><i class="fas fa-chevron-right"></i></a>
     </span>
     {{/if}}
 </div>
 
 {{#if operations}}
 <div class="hotbar-operations" style="--columns: {{columns}}">
+    {{!-- 報酬点は戦闘の数値と分け、線で区切って先頭に置く --}}
+    {{#if operations.bounty}}
+    <div class="hotbar-bounty">
+        <span class="hotbar-op"><span><i class="fas fa-coins"></i> 報酬点</span>
+            <a class="hotbar-step{{#if operations.bounty.atMin}} is-disabled{{/if}}" {{#unless operations.bounty.atMin}}data-hotbar-action="bounty" data-step="-1"{{/unless}} title="報酬点を1減らす">−</a>
+            <b>{{operations.bounty.value}}</b>
+            <a class="hotbar-step" data-hotbar-action="bounty" data-step="1" title="報酬点を1増やす">＋</a>
+        </span>
+    </div>
+    {{/if}}
     {{#each operations.weapons as |w|}}
     <label class="hotbar-op"><span>{{w.label}}</span>
         <select data-weapon-ref="{{w.key}}" {{#if w.locked}}disabled{{/if}}>{{selectOptions w.choices selected=w.selected}}</select>

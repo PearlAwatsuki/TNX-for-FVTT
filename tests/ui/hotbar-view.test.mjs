@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildHotbarSlots, buildMiracleSlots, hotbarActor } from "../../scripts/ui/hotbar-view.mjs";
+import { buildHotbarOperations, buildHotbarSlots, buildMiracleSlots, hotbarActor } from "../../scripts/ui/hotbar-view.mjs";
 
 const { blockReason } = vi.hoisted(() => ({ blockReason: vi.fn() }));
 vi.mock("../../scripts/flow/tnx-check-flow.mjs", () => ({ TnxCheckFlow: { _conditionBlockReason: blockReason } }));
@@ -81,11 +81,20 @@ describe("神業のパネル", () => {
     });
 });
 
+describe("操作の報酬点", () => {
+    it("初期値と修正の合計。0なら減らせず、キャストとゲスト以外には出さない", () => {
+        const actor = { ...actorOf([], { bountyBase: 3, bounty: -1 }) };
+        expect(buildHotbarOperations(actor).bounty).toEqual({ value: 2, atMin: false });
+        expect(buildHotbarOperations({ ...actor, system: { bountyBase: 3, bounty: -3 } }).bounty).toEqual({ value: 0, atMin: true });
+        expect(buildHotbarOperations({ ...actor, type: "troop" }).bounty).toBeNull();
+    });
+});
+
 describe("スタイル技能のスート", () => {
     const style = suits => item("静音", "styleSkill", { suits: { spade: true, heart: true }, actions: [check(suits)] });
-    it("習得スートを出す。ベース技能との組み合わせで出せるスートが違えば、内訳に出す", async () => {
+    it("マスには習得スート、内訳にはベース技能との組み合わせで実際に出せるスートを必ず出す", async () => {
         const [same] = await buildHotbarSlots(actorOf([style(["spade", "heart"])]), "style", []);
-        expect([same.suits.map(s => s.mark).join(""), same.breakdown]).toEqual(["♠♥", []]);
+        expect([same.suits.map(s => s.mark).join(""), same.breakdown[0].suits]).toEqual(["♠♥", "♠♥"]);
         const [narrowed] = await buildHotbarSlots(actorOf([style(["heart"])]), "style", []);
         expect([narrowed.suits.map(s => s.mark).join(""), narrowed.breakdown[0].suits]).toEqual(["♠♥", "♥"]);
     });
