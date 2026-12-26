@@ -11,7 +11,7 @@
  * 未所持でも自動で代用へ落とさず、代用はプレイヤーが明示的に選ぶ。
  */
 
-import { idKeyPrefix } from "../dictionary/skill-dictionary.mjs";
+import { idKeyPrefix, SOCIETY_CLASSES } from "../dictionary/skill-dictionary.mjs";
 
 /** 指定充足宣言の判定種別(拡張可能・まず情報収集と登場の2種)。 */
 export const STAND_IN_KINDS = {
@@ -20,8 +20,21 @@ export const STAND_IN_KINDS = {
 };
 
 /**
+ * 指定充足宣言の条件(どの指定技能の代わりに使えるか)。スタイル技能のシートの選択肢の順。
+ * 「日本を除く」は〈隠れバディ〉「〈社会：日本〉を除くあらゆる〈社会〉技能として」。
+ */
+export const STAND_IN_CONDITIONS = {
+    any:                "指定を問わない",
+    society:            "あらゆる社会",
+    societyExceptJapan: "あらゆる社会（日本を除く）",
+    ...SOCIETY_CLASSES,
+    contact:            "あらゆるコネ",
+};
+
+/**
  * 指定充足の条件照合。指定キーが宣言の条件を満たすか。
- * - "society"(あらゆる社会)=区分が社会なら合致。辞典に無いキーはプレフィックスで導出する。
+ * - "any"(指定を問わない)=何が指定されていても合致(〈ヴィジョナリー〉「〈ヴィジョナリー〉の判定で登場判定を行なう」)。
+ * - "society"(あらゆる社会)・"contact"(あらゆるコネ)=区分が同じなら合致。辞典に無いキーはプレフィックスで導出する。
  * - 下位区分(SOCIETY_CLASSES のキー)=辞典の societyClass が一致するキーのみ(未分類は拾わない)。
  * @param {string} condition 宣言の条件
  * @param {string} key 指定キー
@@ -29,10 +42,13 @@ export const STAND_IN_KINDS = {
  * @returns {boolean}
  */
 export function standInMatchesKey(condition, key, classByKey) {
+    if (condition === "any") return true;
     const cls = classByKey?.get?.(key) ?? null;
     const type = cls?.type || (idKeyPrefix(key) || "");
+    if (condition === "contact") return type === "contact";
     if (type !== "society") return false;
     if (condition === "society") return true;
+    if (condition === "societyExceptJapan") return key !== "society_japan";
     return (cls?.societyClass ?? "") === condition;
 }
 

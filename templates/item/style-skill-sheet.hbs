@@ -561,16 +561,18 @@
 
                     {{!-- 指定技能の充足宣言: 特定種別の判定で、条件を満たす指定技能
                          として扱える(代用技能とは別系統=組み合わせ資格を与えない)。保存するスイッチを
-                         持たないので、行が空でも1行(空の行)を出し、「＋」で行を足す --}}
+                         持たないので、行が空でも1行(空の行)を出し、「＋」で行を足す。
+                         欄は name を持たせず、変えたときに行ごと保存する(_onStandInChange)。フォームで条件だけを
+                         送ると、行が置き換わってチェックが消えるため --}}
                     <div class="skill-switch">
-                        <div class="skill-switch__title">指定技能</div>
+                        <div class="skill-switch__title">指定技能として扱う</div>
                         <div class="tnx-form-field">
                             {{#each standInRows as |row idx|}}
                             <div class="array-row standin-row">
                                 {{#each row.kinds as |k|}}
                                 <label class="standin-kind"><input type="checkbox" data-standin-index="{{idx}}" data-standin-kind="{{k.key}}" {{checked k.checked}}>{{k.label}}</label>
                                 {{/each}}
-                                <select name="system.designationStandIn.{{idx}}.condition">
+                                <select data-standin-index="{{idx}}">
                                     {{selectOptions ../standInConditions selected=row.condition}}
                                 </select>
                                 <div class="row-controls">

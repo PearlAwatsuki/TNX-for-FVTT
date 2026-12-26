@@ -1,9 +1,9 @@
 import { TokyoNovaItemSheet } from "./tnx-item-sheet.mjs";
 import { copyItemSystem } from "./sheet-system.mjs";
 import { TnxSkillUtils } from "../core/tnx-skill-utils.mjs";
-import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK, SOCIETY_CLASSES } from "../dictionary/skill-dictionary.mjs";
+import { loadSkillChoices, loadCascadeData, buildSkillCascadeSteps, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
 import { MIRACLE_PACK } from "../dictionary/dictionary-browser-data.mjs";
-import { STAND_IN_KINDS } from "../rules/designation-response.mjs";
+import { STAND_IN_KINDS, STAND_IN_CONDITIONS } from "../rules/designation-response.mjs";
 import { hiddenStyleSkillFields } from "../rules/skill-hidden-fields.mjs";
 import { isSkillConfrontation } from "../rules/confrontation.mjs";
 
@@ -54,9 +54,8 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
 
         // 代用対象の選択肢: 一般技能辞典(compendium)を identificationKey→名前 で読み込む(辞典内/直下でも選択可)
         context.substituteSkillChoices = await loadSkillChoices([SKILL_PACKS.general]);
-        // 指定充足宣言: 条件=あらゆる社会+社会下位区分。行ビューはチェック状態を展開
-        context.standInConditions = { society: "あらゆる社会", ...SOCIETY_CLASSES };
-        // 判定種別の正本は STAND_IN_KINDS(拡張可能)。行ごとにチェック状態へ展開する
+        // 指定充足宣言: 条件と判定種別の正本は rules/designation-response.mjs。行ごとにチェック状態へ展開する
+        context.standInConditions = STAND_IN_CONDITIONS;
         context.standInRows = system.designationStandIn.map(row => ({
             condition: row.condition,
             kinds: Object.entries(STAND_IN_KINDS).map(([key, label]) => ({
@@ -292,11 +291,11 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
             });
         }
 
-        // 指定充足の判定種別チェックボックス: 行の kinds 配列を組み直して保存
+        // 指定充足の判定種別チェックボックス(条件のセレクトは _onSelectChange から同じ処理へ)
         for (const input of this.element.querySelectorAll("[data-standin-kind]")) {
             input.addEventListener("change", (event) => {
                 event.stopPropagation();
-                this._onStandInKindChange(event);
+                this._onStandInChange(event);
             });
         }
 
@@ -528,18 +527,19 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
     // ─── 配列操作ハンドラ ──────────────────────────────────────────────────────
 
     /**
-     * 指定充足宣言の判定種別チェック。行の kinds 配列を組み直して配列ごと保存する
-     * (チェックボックスはフォーム経路で配列にならないため明示 update)。
+     * 指定充足宣言の行のチェック(判定種別)と条件。変えた行を書き換えて、行の配列ごと保存する
+     * (フォームの送信に任せると、送られた欄だけの行に置き換わって、ほかの項目が消える)。
      */
-    async _onStandInKindChange(event) {
+    async _onStandInChange(event) {
         const input = event.currentTarget;
         const index = Number(input.dataset.standinIndex);
         const kind = input.dataset.standinKind;
         const rows = TokyoNovaStyleSkillSheet._normalizeSystem(this.item).designationStandIn;
-        if (!(index >= 0 && index < rows.length) || !kind) return;
+        if (!rows[index]) return;
         const kinds = new Set(rows[index].kinds);
-        if (input.checked) kinds.add(kind); else kinds.delete(kind);
-        rows[index] = { ...rows[index], kinds: [...kinds] };
+        if (kind && input.checked) kinds.add(kind);
+        else if (kind) kinds.delete(kind);
+        rows[index] = { kinds: [...kinds], condition: kind ? rows[index].condition : input.value };
         await this._update({ "system.designationStandIn": rows });
     }
 
@@ -611,6 +611,7 @@ export class TokyoNovaStyleSkillSheet extends TokyoNovaItemSheet {
         const select = event.currentTarget;
         const fieldName = select.name;
         const value = select.value;
+        if (select.dataset?.standinIndex !== undefined) return this._onStandInChange(event);
 
         // NPC取得の取得類型を変えたら、取得するアクター(種別が類型と一致するもの)と召喚数を戻す
         if (fieldName === "system.npcAcquisition.mode") {

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildDesignationOptions,
   standInMatchesKey,
+  STAND_IN_CONDITIONS,
 } from "../../scripts/rules/designation-response.mjs";
 
 // 辞典由来の区分マップ(識別キー→{type: 区分, societyClass: 社会下位区分})
@@ -44,6 +45,20 @@ describe("standInMatchesKey()（指定充足の条件照合）", () => {
   it("辞典に無いキーはプレフィックス導出＝「あらゆる社会」のみ拾い、下位区分は拾わない", () => {
     expect(standInMatchesKey("society", "society_unknown", classByKey)).toBe(true);
     expect(standInMatchesKey("industry", "society_unknown", classByKey)).toBe(false);
+  });
+
+  it("「指定を問わない」は何が指定されていても、「あらゆるコネ」は〈コネ〉、「日本を除く」は〈社会：日本〉以外の〈社会〉に合致", () => {
+    const match = (condition) => ["society_street", "society_japan", "contact_someone", "cybertech"]
+      .filter(key => standInMatchesKey(condition, key, classByKey));
+    expect(match("any")).toEqual(["society_street", "society_japan", "contact_someone", "cybertech"]);
+    expect(match("contact")).toEqual(["contact_someone"]);
+    expect(match("societyExceptJapan")).toEqual(["society_street"]);
+    expect(match("society")).toEqual(["society_street", "society_japan"]);
+  });
+
+  it("シートの選択肢は、照合できる条件だけ", () => {
+    expect(Object.keys(STAND_IN_CONDITIONS)).toEqual(
+      ["any", "society", "societyExceptJapan", "nation", "city", "industry", "organization", "contact"]);
   });
 });
 

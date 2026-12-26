@@ -141,7 +141,7 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // **代用技能(substituteTarget)とは別系統**——同一性は与えず、組み合わせ機構からは一切
       // 参照されない。消費点は判定の応答選択肢ビルダー(rules/designation-response.mjs)のみ。
       // kinds: 判定種別(infoGathering/appearance・拡張可能)
-      // condition: 条件(society=あらゆる社会 / SOCIETY_CLASSES のキー=下位区分)
+      // condition: どの指定技能の代わりに使えるか(rules/designation-response.mjs の STAND_IN_CONDITIONS)
       designationStandIn: new fields.ArrayField(new fields.SchemaField({
         kinds:     new fields.ArrayField(new fields.StringField()),
         condition: new fields.StringField({ initial: "society" }),
