@@ -166,14 +166,22 @@ export function normalizeSkillItemDoc(it) {
  * インポート(作成)直後に一括適用**する。辞典/ワールドで用途を設定してからインポートしても、
  * 用途シートを開かずにベース技能の自動設定が効くようにする。
  * あわせて、辞典/ワールドの別コレクションの ID のまま残った解決不能な参照(ベース・コンボの itemId)を掃除する。
+ * 先に取得していた技能の用途で、ベース技能が見つからないままのものも決め直す(〈千里眼〉「技能：〈社会：アストラル〉」を
+ * 取得したあとで〈社会：アストラル〉を取得した)。選んであるベース技能と、わざと外したベース技能は変えない。
  * @param {Item} item アクター直下の generalSkill / styleSkill
  */
 export async function enforceUsageChainDefaultsOnImport(item) {
     const actor = item?.actor;
-    if (!actor || !(item.system.actions ?? []).length) return;
-    // 直列キューの中で**その時点の最新の用途**から計算する。作成直後に写し取った
-    // 用途を書き戻すと、その間に入った用途の更新(作成直後に用途を書き換えるコード等)を上書きして消していた
-    await updateUsageActions(item, current => (applyChainDefaults(item, actor, current) ? current : null));
+    if (!actor) return;
+    const lacksBase = usage => executionFormOf(usage) === "check" && !usage.baseSkillCleared && !actor.items.has(usage.baseSkillRef?.itemId ?? "");
+    const waiting = CHAIN_SKILL_TYPES.includes(item.type) ? actor.items.filter(other => other.id !== item.id
+        && CHAIN_SKILL_TYPES.includes(other.type) && (other.system.actions ?? []).some(lacksBase)) : [];
+    for (const target of [item, ...waiting]) {
+        if (!(target.system.actions ?? []).length) continue;
+        // 直列キューの中で**その時点の最新の用途**から計算する。作成直後に写し取った
+        // 用途を書き戻すと、その間に入った用途の更新(作成直後に用途を書き換えるコード等)を上書きして消していた
+        await updateUsageActions(target, current => (applyChainDefaults(target, actor, current) ? current : null));
+    }
 }
 
 /**

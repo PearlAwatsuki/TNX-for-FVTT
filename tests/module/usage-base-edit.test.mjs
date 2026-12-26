@@ -109,3 +109,32 @@ describe("editing an action base", () => {
         expect(sheet.usage.baseSkillRef.itemId).toBe("parent");
     });
 });
+
+describe("元になる技能を、あとから取得したとき", () => {
+    // 〈千里眼〉「技能：〈社会：アストラル〉」を先に取得し、〈社会：アストラル〉をあとから取得する
+    function cast(usage) {
+        const eye = { id: "eye", type: "styleSkill", name: "千里眼", system: { identificationKey: "clairvoyance", level: 1,
+            comboSkill: [{ value: "skillName", name: "society_astral" }], actions: [{ _id: "u", type: "check", skillRefs: [], ...usage }] } };
+        const astral = skill("society_astral"), stealth = skill("stealth");
+        const items = [eye, stealth, astral];
+        items.get = id => items.find(i => i.id === id);
+        items.has = id => !!items.get(id);
+        for (const item of items) item.actor = { items };
+        eye.update = vi.fn(async patch => { eye.system.actions = patch["system.actions"]; });
+        return { eye, astral, base: () => eye.system.actions[0].baseSkillRef.itemId };
+    }
+    it.each([["空のまま", ""], ["消した技能を指したまま", "gone"]])("元の技能が%sの用途は、取得した技能を元の技能にする", async (_label, itemId) => {
+        const { astral, base } = cast({ baseSkillRef: { itemId } });
+        await enforceUsageChainDefaultsOnImport(astral);
+        expect(base()).toBe("society_astral");
+    });
+    it("選んである元の技能と、わざと外した元の技能は変えない", async () => {
+        const chosen = cast({ baseSkillRef: { itemId: "stealth" } });
+        await enforceUsageChainDefaultsOnImport(chosen.astral);
+        expect(chosen.base()).toBe("stealth");
+        const cleared = cast({ baseSkillRef: { itemId: "" }, baseSkillCleared: true });
+        await enforceUsageChainDefaultsOnImport(cleared.astral);
+        expect(cleared.base()).toBe("");
+        expect(cleared.eye.update).not.toHaveBeenCalled();
+    });
+});
