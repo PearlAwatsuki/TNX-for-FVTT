@@ -31,7 +31,7 @@ import { preparedVehicle, getActingActor } from "../session/vehicle-state.mjs";
 import { ListSelectionDialog, ChoiceButtonDialog } from "../ui/tnx-dialog.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { resolveNoReaction, resolveOpposed, formatAttackLabel, combineWeaponAttack, resolveAttackRecheckState } from "../rules/attack-flow.mjs";
-import { resolveTargetDefense, resolveOpenReactions } from "../rules/reaction.mjs";
+import { resolveTargetDefense, resolveOpenReactions, wholeCheckFailed, targetStateLocked } from "../rules/reaction.mjs";
 import { evaluateBonusRows, evaluateSelfBonus, createEffectBonusEvaluator } from "../rules/tnx-formula.mjs";
 import { selectFormulaContributions } from "../rules/formula-duplicates.mjs";
 import { buildCheckCardContext, suitSymbolOf } from "../chat/check-card-context.mjs";
@@ -1139,26 +1139,6 @@ async function applySelfSkip(attackMessage, targetIndex) {
         }));
     }
     await applyAttackPatch(attackMessage, { targets });
-}
-
-/**
- * 判定そのものの失敗(ファンブル・スート不一致・移動失敗・打ち消し)。リアクションやスキップで覆さない。
- * @param {object} f attackCheck フラグ
- * @returns {boolean}
- */
-function wholeCheckFailed(f) {
-    return ["fumble", "miss"].includes(f?.state) || (f?.state === "failed" && !!f.failedReason);
-}
-
-/**
- * 対象の状態をリアクション・スキップで書き換えないか。判定そのものの失敗と、神業で回避した対象は、
- * 決断やリアクションを記録するだけにする(入口は結果で閉じない)。
- * @param {object} f attackCheck フラグ
- * @param {object} t 対象の行
- * @returns {boolean}
- */
-function targetStateLocked(f, t) {
-    return wholeCheckFailed(f) || !!t?.evadedBy;
 }
 
 /**

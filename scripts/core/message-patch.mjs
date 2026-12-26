@@ -2,7 +2,8 @@
 import { SYSTEM_ID } from "../constants.mjs";
 import { isBountyReceived, markBountyReceived } from "../rules/bounty-grant.mjs";
 import { reactionEffectPatch } from "../rules/reaction-effects.mjs";
-import { resolveTargetDefense, resolveOpenReactions } from "../rules/reaction.mjs";
+import { resolveTargetDefense, resolveOpenReactions, wholeCheckFailed, targetStateLocked } from "../rules/reaction.mjs";
+import { negatedCheckMods } from "../rules/miracle.mjs";
 
 const scope = `flags.${SYSTEM_ID}.`;
 const deny = () => { throw new Error("このカードへの指定された変更は許可されていません。"); };
@@ -19,6 +20,10 @@ const plain = s => typeof s === "string" && !/[<>]/.test(s);
 const textData = v => typeof v === "string" ? plain(v) : !v || typeof v !== "object" || Object.values(v).every(textData);
 const flag = (m, key) => m.getFlag(SYSTEM_ID, key);
 const owns = (actor, user) => actor?.testUserPermission?.(user, "OWNER") === true;
+/** 神業の印(打ち消し・回避)が、依頼した人の操作できるキャラクターのものか。 */
+const ownMiracle = (by, user) => object(by) && owns(game.actors.get(by.actorId), user) && textData(by);
+/** 依頼の中身は JSON を通っているので、比べる側も同じ形にそろえる。 */
+const plainData = v => JSON.parse(JSON.stringify(v));
 function actorOf(uuid) {
     if (typeof uuid !== "string") return null;
     if (/^Actor\.[\w-]+$/.test(uuid)) return game.actors.get(uuid.slice(6));
@@ -71,8 +76,8 @@ function attackUpdate(f, p, user) {
         requireThat(!f.damageRolled && !f.targets?.length);
         reactionChange(f.openReactions ?? [], p.openReactions, user);
         change.openReactions = p.openReactions;
-        change.state = resolveOpenReactions(f.achievement, p.openReactions).failed ? "failed" : "open";
-        requireThat(["open", "failed"].includes(f.state) && !f.failedReason);
+        // 判定そのものの失敗は、リアクションで変えずに記録だけする(画面の側と同じ)
+        if (!wholeCheckFailed(f)) change.state = resolveOpenReactions(f.achievement, p.openReactions).failed ? "failed" : "open";
     } else {
         requireThat(Array.isArray(p.targets) && p.targets.length === f.targets?.length);
         let clicks = 0, reactions = 0, reactor = null;
@@ -81,7 +86,7 @@ function attackUpdate(f, p, user) {
             if (same(t, next)) return t;
             clicks++;
             if (includedOnly(t, next)) return next;
-            requireThat(!f.damageRolled && !f.failedReason && !t.evadedBy && !["miss", "fumble"].includes(f.state));
+            requireThat(!f.damageRolled);
             if (next.coveredBy && !t.coveredBy) {
                 const cover = next.coveredBy, actor = actorOf(cover.uuid);
                 requireThat(t.state === "hit" && t.uuid !== cover.uuid && owns(actor, user)
@@ -100,7 +105,8 @@ function attackUpdate(f, p, user) {
                 row.reactions = next.reactions;
                 if (r.isSelf) row.selfDecision = "reacted";
             }
-            return { ...row, ...resolveTargetDefense(f.achievement, row) };
+            // 失敗した判定・神業で回避した対象は、決断とリアクションの記録だけを足す(画面の側と同じ)
+            return targetStateLocked(f, t) ? row : { ...row, ...resolveTargetDefense(f.achievement, row) };
         });
         requireThat(clicks === 1 || (clicks > 1 && reactions === clicks));
     }
@@ -111,7 +117,18 @@ function attackUpdate(f, p, user) {
         delete row.manualState;
         return row;
     });
-    requireThat(same(p, JSON.parse(JSON.stringify(expected))));
+    requireThat(same(p, plainData(expected)));
+}
+
+/** 自分のキャラクターの神業で、攻撃を打ち消した・1つの対象だけ回避した変更か(ほかの変更が混ざっていないか)。 */
+function ownMiracleOnAttack(f, a, user) {
+    const evaded = (a.targets ?? []).findIndex((t, i) => t?.evadedBy && !same(t.evadedBy, f.targets?.[i]?.evadedBy));
+    const by = a.negatedBy ?? a.targets?.[evaded]?.evadedBy;
+    if (!ownMiracle(by, user)) return false;
+    const change = a.negatedBy ? { state: "failed", failedReason: "negated", negatedBy: by }
+        : { targets: f.targets.map((t, i) => (i !== evaded ? t : { ...t, state: "miss", resolution: "miracleEvade",
+            reactionAchievement: null, diff: null, parryGuard: 0, evadedBy: by })) };
+    return same(a, plainData(reactionEffectPatch(f, change)));
 }
 
 // 対象や額を差し替えず、アクターに記録された受け取りだけを反映する。
@@ -143,7 +160,43 @@ async function review(message, user, label, patch) {
         && JSON.stringify(message.toObject()) === before);
 }
 
+const MANUAL_LABEL = "手動修正";
+/** 修正の行を後ろへ足しただけか。checkId を渡すと、その判定が前に積んだ行の置き換えも含む。 */
+function modsAdded(before, after, checkId = null) {
+    const kept = (before ?? []).filter(r => !checkId || r.checkMessageId !== checkId);
+    return Array.isArray(after) && same(after.slice(0, kept.length), kept) && after.slice(kept.length).every(r =>
+        object(r) && only(r, ["label", "value", "checkMessageId", "inCalc", "overrideTo"]) && plain(r.label) && Number.isFinite(r.value)
+        && (r.checkMessageId ?? null) === checkId && (r.overrideTo === undefined || Number.isFinite(r.overrideTo)));
+}
+const manualRowAdded = (before, after) => modsAdded(before, after) && after.length === (before?.length ?? 0) + 1
+    && after.at(-1).label === MANUAL_LABEL;
+
+/** 「ダメージを修正（手動）」は誰でも、適用した後でも行える(卓の最終裁定)。足せるのは手動修正の行1つ。 */
+function manualDamageEdit(f, p) {
+    if (only(p, ["mods"])) return manualRowAdded(f.mods, p.mods);
+    if (!only(p, ["targets"]) || !Array.isArray(p.targets) || p.targets.length !== f.targets?.length) return false;
+    const i = p.targets.findIndex((n, at) => !same(n, f.targets[at]));
+    return i >= 0 && object(p.targets[i]) && manualRowAdded(f.targets[i].mods, p.targets[i].mods)
+        && p.targets.every((n, at) => same(n, at === i ? { ...f.targets[i], mods: n.mods } : f.targets[at]));
+}
+
+/**
+ * ダメージを修正する技能・アイテムの使用が積んだ、その判定の印。自分のキャラクターの判定なら own=true。
+ * 判定をしない使用(宣言)は modChecks を伴わないので、印は null。
+ */
+function damageSkillCheck(f, p, user) {
+    if (!("modChecks" in p)) return { id: null, own: true };
+    requireThat(object(p.modChecks) && Object.keys(f.modChecks ?? {}).every(k => Object.hasOwn(p.modChecks, k)));
+    const changed = Object.keys(p.modChecks).filter(k => !same(p.modChecks[k], f.modChecks?.[k]));
+    requireThat(changed.length === 1);
+    const entry = p.modChecks[changed[0]];
+    return { id: changed[0], own: plain(entry?.skillName) && textData(entry.card) && owns(game.actors.get(entry.actorId), user) };
+}
+
+const LATE_HANDLING_KEYS = ["applyAs", "finalOverride", "noReductionSkill", "noReduction", "controlFail", "damageType", "damageTypeChange"];
+
 function damageUpdate(f, p, user) {
+    if (manualDamageEdit(f, p)) return null;
     requireThat(!f.applied);
     if (only(p, ["cards"])) {
         const cards = f.cards ?? [], next = p.cards;
@@ -155,13 +208,17 @@ function damageUpdate(f, p, user) {
             && Number.isFinite(c.value));
         return null;
     }
-    requireThat(only(p, ["targets", "modChecks", "applyAs", "finalOverride", "noReductionSkill",
-        "noReduction", "controlFail", "damageType", "damageTypeChange", "negatedBy"]));
+    requireThat(only(p, ["targets", "modChecks", ...LATE_HANDLING_KEYS, "negatedBy"]));
+    const check = damageSkillCheck(f, p, user);
+    // カード全体の扱い(〈戦女神Ⅱ〉〈腐敗の指先〉)は、自分のキャラクターの判定が付けたものだけ
+    const late = LATE_HANDLING_KEYS.filter(k => k in p);
+    let authorized = check.own && (!late.length || !!check.id) && (!("negatedBy" in p) || ownMiracle(p.negatedBy, user))
+        && late.every(k => (k === "damageType" ? "damageTypeChange" in p && plain(p[k])
+            : p[k] === null ? f[k]?.checkMessageId === check.id : object(p[k]) && textData(p[k]) && p[k].checkMessageId === check.id));
     if (p.targets) {
         const rows = f.targets ?? [];
         requireThat(Array.isArray(p.targets) && (!rows.length || rows.length === p.targets.length));
         if (!rows.length) return "ダメージの対象選択";
-        let authorized = only(p, ["targets"]);
         for (const [i, t] of rows.entries()) {
             const n = p.targets[i];
             if (same(n, t)) continue;
@@ -170,21 +227,37 @@ function damageUpdate(f, p, user) {
                 && owns(actorOf(n.redirectTo.uuid), user) && textData(n.redirectTo)) continue;
             if (!t.protectedBy && n.protectedBy && same(n, { ...t, protectedBy: n.protectedBy })
                 && owns(game.actors.get(n.protectedBy.actorId), user) && textData(n.protectedBy)) continue;
+            // ダメージを修正する技能・アイテム: 行を足す(再判定では、その判定の行を置き換える)
+            if (same(n, { ...t, mods: n.mods }) && modsAdded(t.mods, n.mods, check.id)) continue;
             requireThat(same(n, { ...t, ...Object.fromEntries(["mods", "protectedBy", "redirectTo", "negatedBy"]
                 .filter(k => Object.hasOwn(n, k)).map(k => [k, n[k]])) }) || same({ ...n, protectedBy: t.protectedBy }, t));
             authorized = false;
         }
-        if (authorized) return null;
     }
-    return "ダメージ修正・神業の処理";
+    return authorized ? null : "ダメージ修正・神業の処理";
 }
 
 const attackFields = ["state", "targets", "failedReason", "negatedBy", "reactionEffectFailed", "reactionEffectBaseState", "manualFailure"];
 const resultFields = ["checkResult", "checkMods", "checkReaction", "checkRecheck.rechecked", "checkRecheck.playedCard",
-    "checkRecheck.reaction", "attackReaction.contentResolved", ...[...attackFields, "openReactions", "achievement",
+    "checkRecheck.reaction", "checkRecheck.covering", "checkRecheck.damageModify", "attackReaction.contentResolved", ...[...attackFields, "openReactions", "achievement",
         "cardValue", "suit", "damageBonuses", "damageBonusSelf", "damageBonusSelfStackable", "damageBonusSelfCondition",
         "damageType", "damageTypeOptions", "opposingMods", "nextCheckExpiry"].map(k => "attackCheck." + k)];
 
+/** 「達成値を修正（手動）」が足した行。手動修正の行を1つ足しただけのときに返す。 */
+function manualCheckRow(before, after) {
+    const rows = before?.rows ?? [];
+    if (!Array.isArray(after?.rows) || after.rows.length !== rows.length + 1 || !same(after.rows.slice(0, -1), rows)) return null;
+    const row = after.rows.at(-1);
+    return object(row) && only(row, ["label", "value", "overrideTo"]) && row.label === MANUAL_LABEL && Number.isFinite(row.value)
+        && (row.overrideTo === undefined || Number.isFinite(row.overrideTo)) ? row : null;
+}
+
+/**
+ * 依頼された変更をどう扱うか。
+ * - null: そのまま書き込む
+ * - {recompute}: 送られた結果・本文は使わず、RL の側で元の判定から計算し直して書き込む
+ * - {review, recheck?}: RL に確かめてから書き込む(recheck=再判定。書き込んだ RL の側で続きの処理も行う)
+ */
 function decide(message, user, p, patch) {
     const get = k => flag(message, k);
     const has = k => Object.hasOwn(p, k);
@@ -202,19 +275,27 @@ function decide(message, user, p, patch) {
             && only(p, ["attackReaction.resolved", "attackReaction.resolution", "attackReaction.reactionAchievement",
                 "attackReaction.hit", "attackReaction.diff", "attackReaction.contentResolved", "attackReaction.reactorName",
                 "checkResult", "checkRecheck", "usageEffects"]));
-        return "リアクションの確定と全体公開";
+        return { review: "リアクションの確定と全体公開" };
+    }
+    // 手動修正は誰でも行える(右クリックのメニュー)。21固定の判定を直せるのは RL だけ
+    const manual = rc && !has("negatedBy") ? manualCheckRow(get("checkMods"), p.checkMods) : null;
+    if (manual) {
+        requireThat((check || attack) && check?.result?.fixedAt21 !== true && !has("checkResult"));
+        const { label, value: mod, overrideTo } = manual;
+        return { recompute: { manual: { label, mod, ...(overrideTo !== undefined ? { overrideTo } : {}) } } };
     }
     if (has("checkResult")) {
-        requireThat(check && rc && checkOwner && p.checkResult?.actorId === actorId && object(p.checkResult.result)
+        // 再判定は、判定した人でなくても始められる。出したカードと結果は RL が確かめる
+        requireThat(check && rc && p.checkResult?.actorId === actorId && object(p.checkResult.result)
             && only(p.checkResult, ["actorId", "result"]) && only(p, resultFields)
             && (!keys.some(k => k.startsWith("attackCheck.")) || attack)
             && (!has("attackReaction.contentResolved") || reaction)
             && same(p.checkMods, { "__$OPERATOR$__": "ForcedDeletion" }) && typeof patch.content === "string");
-        return "再判定の結果と本文の差し替え";
+        return { review: "再判定の結果と本文の差し替え", recheck: true };
     }
     if (has("checkResult.infoDisclosed")) {
         requireThat(check && checkOwner && only(p, ["checkResult.infoDisclosed"]) && p["checkResult.infoDisclosed"] === true);
-        return "情報開示の記録";
+        return { review: "情報開示の記録" };
     }
     if (has("checkReaction") && check && !attack) {
         const old = get("checkReaction");
@@ -229,7 +310,7 @@ function decide(message, user, p, patch) {
         const r = reactionChange(old.reactions ?? [], p.checkReaction?.reactions, user);
         requireThat(only(r, ["reactorUuid", "reactorName", "mode", "achievement", "established", "suitMismatch"]));
         // 受け取った判定結果・本文は使わず、元の判定に対するリアクション一覧だけを計算へ渡す。
-        return { reactions: p.checkReaction.reactions };
+        return { recompute: { checkReactions: p.checkReaction.reactions } };
     }
     requireThat(!("content" in patch));
     if (has("bountyGrant.received") && only(p, ["bountyGrant.received"]) && get("bountyGrant")) {
@@ -262,7 +343,9 @@ function decide(message, user, p, patch) {
         return null;
     }
     if (only(p, ["cardOutcome.icon", "cardOutcome.text"])) {
-        requireThat((check || attack || usage || get("miracle") || rc) && sourceOwner && /^(fa-[a-z0-9-]+)$/.test(p["cardOutcome.icon"]) && plain(p["cardOutcome.text"]));
+        // 文は組み立て済みの HTML(決まった飾りを含む)。書き込む前に commitCardUpdate が安全な形にする
+        requireThat((check || attack || usage || get("miracle") || rc) && sourceOwner && /^(fa-[a-z0-9-]+)$/.test(p["cardOutcome.icon"])
+            && typeof p["cardOutcome.text"] === "string");
         return null;
     }
     const under = prefix => Object.fromEntries(keys.map(k => [k.slice(prefix.length), p[k]]));
@@ -270,17 +353,25 @@ function decide(message, user, p, patch) {
         const a = under("attackCheck.");
         if (has("attackCheck.negatedBy") || a.targets?.some?.((t, i) => !same(t.evadedBy, attack.targets?.[i]?.evadedBy))) {
             requireThat(only(a, attackFields));
-            return "攻撃への神業の適用または取消";
+            return ownMiracleOnAttack(attack, a, user) ? null : { review: "攻撃への神業の適用または取消" };
         }
         attackUpdate(attack, a, user);
         return null;
     }
-    if (damage && keys.every(k => k.startsWith("damageRoll."))) return damageUpdate(damage, under("damageRoll."), user);
-    if (check && has("negatedBy") && only(p, ["checkMods", "checkResult.result.success", "checkResult.result.diff", "negatedBy"]))
-        return "判定の打ち消しまたは取消";
+    if (damage && keys.every(k => k.startsWith("damageRoll."))) {
+        const label = damageUpdate(damage, under("damageRoll."), user);
+        return label && { review: label };
+    }
+    if (check && has("negatedBy") && only(p, ["checkMods", "checkResult.result.success", "checkResult.result.diff", "negatedBy"])) {
+        const by = p.negatedBy, mods = get("checkMods");
+        return ownMiracle(by, user) && same({ ...p }, plainData({ "checkResult.result.success": false, "checkResult.result.diff": null,
+            negatedBy: by, checkMods: negatedCheckMods(mods, { achievement: mods?.achievement ?? check.result?.achievement ?? 0,
+                targetValue: rc?.targetValue ?? null, by }) })) ? null : { review: "判定の打ち消しまたは取消" };
+    }
     if (keys.length === 1) {
         const k = keys[0], mf = get("miracle");
-        if ((k === "usageEffects.negatedBy" && usage) || (k === "miracle.negatedBy" && mf)) return "効果の打ち消しまたは取消";
+        if ((k === "usageEffects.negatedBy" && usage) || (k === "miracle.negatedBy" && mf))
+            return ownMiracle(p[k], user) ? null : { review: "効果の打ち消しまたは取消" };
         if (mf && ((k === "miracle.destroy.applied" && mf.destroy && !mf.destroy.applied)
             || (k === "miracle.addUse.applied" && mf.addUse && !mf.addUse.applied))) {
             const detail = k === "miracle.destroy.applied" ? mf.destroy : mf.addUse;
@@ -317,19 +408,25 @@ export async function commitCardUpdate(message, user, patch) {
     }
     requireThat(!message.blind && (!message.whisper?.length || message.whisper.includes(user.id)));
     const decision = decide(message, user, p, patch);
-    if (decision?.reactions) {
+    if (decision?.recompute) {
         const { TnxCheckFlow } = await import("../flow/tnx-check-flow.mjs");
-        requireThat(!TnxCheckFlow._damageRolledForCheck(message));
-        const fresh = decide(message, user, p, patch);
-        requireThat(Array.isArray(fresh?.reactions));
-        return TnxCheckFlow._applyCheckModify(message, { checkReactions: fresh.reactions });
+        // 読み込みを待つ間にカードが変わっていないか、もう一度確かめる
+        const { recompute } = decide(message, user, p, patch) ?? {};
+        requireThat(recompute && (recompute.manual ? !TnxCheckFlow.suitMismatchLocked(message) : !TnxCheckFlow._damageRolledForCheck(message)));
+        await TnxCheckFlow._applyCheckModify(message, recompute);
+        return;
     }
-    if (decision) {
-        if (Object.hasOwn(patch, "content")) {
-            requireThat(typeof patch.content === "string");
-            patch = { ...patch, content: foundry.utils.cleanHTML(patch.content) };
-        }
-        await review(message, user, decision, patch);
+    // 本文と結果の文は、危ないものを除いてから書き込む
+    for (const key of ["content", scope + "cardOutcome.text"]) {
+        if (!Object.hasOwn(patch, key)) continue;
+        requireThat(typeof patch[key] === "string");
+        patch = { ...patch, [key]: foundry.utils.cleanHTML(patch[key]) };
     }
+    if (decision) await review(message, user, decision.review, patch);
+    const oldSuccess = flag(message, "checkResult")?.result?.success === true;
     await message.update(patch);
+    if (!decision?.recheck) return;
+    // 再判定の続き(対決の再解決・治療など)は、書き込んだ RL の側で1回だけ行う
+    const { TnxCheckFlow } = await import("../flow/tnx-check-flow.mjs");
+    await TnxCheckFlow._finishRecheck(message, flag(message, "checkRecheck"), flag(message, "checkResult")?.result ?? {}, { oldSuccess });
 }

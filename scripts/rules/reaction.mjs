@@ -107,6 +107,26 @@ export function resolveOpenReactions(execAchievement, reactions = []) {
     return { failed: !hit, effective };
 }
 
+/**
+ * 判定そのものの失敗(ファンブル・スート不一致・移動失敗・打ち消し)。リアクションやスキップで覆さない。
+ * @param {object} f attackCheck フラグ
+ * @returns {boolean}
+ */
+export function wholeCheckFailed(f) {
+    return ["fumble", "miss"].includes(f?.state) || (f?.state === "failed" && !!f.failedReason);
+}
+
+/**
+ * 対象の状態をリアクション・スキップで書き換えないか。判定そのものの失敗と、神業で回避した対象は、
+ * 決断やリアクションを記録するだけにする(入口は結果で閉じない)。
+ * @param {object} f attackCheck フラグ
+ * @param {object} t 対象の行
+ * @returns {boolean}
+ */
+export function targetStateLocked(f, t) {
+    return wholeCheckFailed(f) || !!t?.evadedBy;
+}
+
 /** 判定へのリアクションに負けた判定の成否欄に添える理由。 */
 export const CHECK_REACTION_FAILURE = "リアクションによる";
 

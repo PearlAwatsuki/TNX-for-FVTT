@@ -2043,7 +2043,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
             [`flags.${SYSTEM_ID}.checkMods`]: forcedDeletion(),
             [`flags.${SYSTEM_ID}.checkResult`]: { actorId: ctx.actorId, result: replacement },
         };
-        if (ctx.reaction) patch[`flags.${SYSTEM_ID}.checkRecheck.reaction`] = structuredClone(ctx.reaction);
+        // 組み合わせを変えて出し直せるので、続きの処理が読む文脈も新しい判定のものにする
+        for (const key of ["reaction", "covering", "damageModify"]) {
+            if (ctx[key]) patch[`flags.${SYSTEM_ID}.checkRecheck.${key}`] = structuredClone(ctx[key]);
+        }
         if (checkReactionPatch) patch[`flags.${SYSTEM_ID}.checkReaction`] = checkReactionPatch;
 
         if (ctx.attack) {
@@ -2129,21 +2132,33 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
 
         // フラグ・本文の更新(非作者・非GM は GM へ委譲=applyMessagePatch)
         await TnxCheckFlow._resolveReactionEffects(message, patch);
-        await TnxSocketHandler.applyMessagePatch(message, patch);
-        // 攻撃の再判定: 未解決の個別リアクションカードを新しい攻撃達成値へ追従(全体失敗なら削除)。
-        // 攻撃カードの author=攻撃者か GM の場合のみ(リアクションカードの更新権限がある)
-        if (ctx.attack && (game.user.isGM || message.isAuthor)) {
+        // RL が許可しなかった・依頼が届かなかったときは、カードは元のまま。続きの処理もしない
+        if (await TnxSocketHandler.applyMessagePatch(message, patch) === false) return false;
+        // 作者でも RL でもない人が再判定したときは、書き込んだ RL の側が続きの処理を行う(commitCardUpdate)
+        if (game.user.isGM || message.isAuthor) {
+            await TnxCheckFlow._finishRecheck(message, ctx, { ...result, suitMismatch }, { oldSuccess, suit });
+        }
+        return true;
+    }
+
+    /**
+     * 再判定をカードに書き込んだあとの処理。カードを書き込んだ側(RL か作者)で行う。
+     * @param {ChatMessage} message 再判定したカード
+     * @param {object} cc 判定の文脈(ctx か、カードに控えた checkRecheck)
+     * @param {object} result 新しい判定結果
+     * @param {{oldSuccess?:boolean, suit?:?string}} [opts] oldSuccess=再判定の前の成否
+     */
+    static async _finishRecheck(message, cc, result, { oldSuccess = false, suit = message.getFlag(SYSTEM_ID, "attackCheck")?.suit ?? null } = {}) {
+        // 攻撃の再判定: 未解決の個別リアクションカードを新しい攻撃達成値へ追従(全体失敗なら削除)
+        if (cc?.attack) {
             const { refreshReactionCardsAfterRecheck } = await import("./attack-flow.mjs");
             await refreshReactionCardsAfterRecheck(message, {
                 achievement: result.achievement, suit,
-                wholeFail: result.fumble === true || suitMismatch === true,
+                wholeFail: result.fumble === true || result.suitMismatch === true,
             });
         }
-
-        // 継続処理の再実行(リアクション対決再解決/治療等の失敗→成功のみ適用/NPC・移動は表示のみ)。
-        // 各ハンドラが所有権に応じて GM 委譲するため、再判定者クライアントでそのまま呼ぶ。
-        await TnxCheckFlow._rerunContinuation(ctx, result, { oldSuccess, messageId: message.id });
-        return true;
+        // 継続処理の再実行(リアクション対決再解決/治療等の失敗→成功のみ適用/NPC・移動は表示のみ)
+        await TnxCheckFlow._rerunContinuation(cc, result, { oldSuccess, messageId: message.id });
     }
 
     /**
@@ -2590,8 +2605,10 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
         });
         // フラグと本文を同時に更新する。
         await TnxCheckFlow._resolveReactionEffects(message, patch);
-        await TnxSocketHandler.applyMessagePatch(message, patch);
-        if (attackF && (game.user.isGM || message.isAuthor)) {
+        // 作者でも RL でもない人の依頼は、RL が元のカードから計算し直して、要求カードへの反映と続きの処理まで行う
+        // (commitCardUpdate)。届かなかった・断られたときは、カードは元のままなので何もしない
+        if (await TnxSocketHandler.applyMessagePatch(message, patch) === false || !(game.user.isGM || message.isAuthor)) return;
+        if (attackF) {
             const { refreshReactionCardsAfterRecheck } = await import("./attack-flow.mjs");
             await refreshReactionCardsAfterRecheck(message, {
                 achievement: newAch, suit: attackF.suit,

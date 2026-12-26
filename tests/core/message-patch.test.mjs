@@ -3,6 +3,7 @@ import { SYSTEM_ID } from "../../scripts/constants.mjs";
 import { TnxSocketHandler } from "../../scripts/core/tnx-socket-handler.mjs";
 import { reactionEffectPatch } from "../../scripts/rules/reaction-effects.mjs";
 import { resolveTargetDefense } from "../../scripts/rules/reaction.mjs";
+import { negatedCheckMods } from "../../scripts/rules/miracle.mjs";
 import * as dialogs from "../../scripts/ui/tnx-dialog.mjs";
 
 const prefix = "flags." + SYSTEM_ID + ".";
@@ -138,6 +139,118 @@ describe("カードへの記帳依頼", () => {
         flags.conditionDraw.actorUuid = actor.uuid;
         await send(p);
         expect(message.update).toHaveBeenCalledOnce();
+    });
+    // ファンブル・スート不一致・移動失敗・打ち消しの判定と、神業で回避した対象は、決断とリアクションの記録だけを足す
+    it.each([["fumble", {}, {}], ["miss", {}, {}], ["failed", { failedReason: "movement" }, {}], ["active", {}, { evadedBy: { name: "脱出" } }]])(
+        "失敗した判定・回避した対象へのリアクションとスキップは記録だけする (%s)", async (state, attack, row) => {
+            const t = { ...target, state: "miss", reactions: [], selfDecision: null, controlValue: 4, ...row };
+            const f = flags.attackCheck = { state, achievement: 0, targets: [t], ...attack };
+            const patchOf = next => data(Object.fromEntries(Object.entries(reactionEffectPatch(f, { targets: [next] }))
+                .map(([k, v]) => ["attackCheck." + k, v])));
+            const reaction = { reactorUuid: actor.uuid, reactorName: "A", isSelf: true, mode: "dodge", established: true, achievement: 12 };
+            const skip = patchOf({ ...t, selfDecision: "skipped" });
+            await send(skip);
+            expect(message.update).toHaveBeenLastCalledWith(skip);
+            const reacted = patchOf({ ...t, selfDecision: "reacted", reactions: [reaction] });
+            await send(reacted);
+            expect(message.update).toHaveBeenLastCalledWith(reacted);
+            message.update.mockClear();
+            await denied(patchOf({ ...t, selfDecision: "reacted", reactions: [reaction], state: "hit" }));
+        });
+    it("対象のない対決も、判定そのものの失敗はリアクションで変えずに記録する", async () => {
+        const f = flags.attackCheck = { state: "fumble", achievement: 0, targets: [], openReactions: [] };
+        const list = [{ reactorUuid: actor.uuid, reactorName: "A", isSelf: false, mode: "reaction", established: true, achievement: 12 }];
+        const p = data(Object.fromEntries(Object.entries(reactionEffectPatch(f, { openReactions: list })).map(([k, v]) => ["attackCheck." + k, v])));
+        await send(p);
+        expect(message.update).toHaveBeenCalledWith(p);
+    });
+    it("ダメージの手動修正は、誰でも・適用した後でも、行を1つ足すことだけできる", async () => {
+        const old = { label: "手動修正", value: 1 }, row = { label: "手動修正", value: -3 };
+        const t = { uuid: "Actor.b", name: "B", mods: [old] };
+        flags.damageRoll = { cards: [], mods: [old], targets: [t, { uuid: "Actor.c", name: "C" }], applied: true,
+            applicationRows: { 0: { status: "done" } } };
+        const shared = data({ "damageRoll.mods": [old, row] });
+        await send(shared);
+        expect(message.update).toHaveBeenLastCalledWith(shared);
+        const one = data({ "damageRoll.targets": [{ ...t, mods: [old, { ...row, overrideTo: 4 }] }, flags.damageRoll.targets[1]] });
+        await send(one);
+        expect(message.update).toHaveBeenLastCalledWith(one);
+        expect(confirm).not.toHaveBeenCalled();
+        message.update.mockClear();
+        await denied(data({ "damageRoll.mods": [row] }));
+        await denied(data({ "damageRoll.mods": [old, { ...row, label: "<b>x</b>" }] }));
+        await denied(data({ "damageRoll.targets": [{ ...t, name: "X", mods: [old, row] }, flags.damageRoll.targets[1]] }));
+    });
+    it("自分のキャラクターが使ったダメージを修正する技能・アイテムは、RLに尋ねずに積む", async () => {
+        const t = { uuid: "Actor.b", name: "B", mods: [{ label: "〈盾〉", value: -2, checkMessageId: "x" }] };
+        flags.damageRoll = { targets: [t], modChecks: { x: { actorId: "b" } } };
+        const next = (id, actorId, extra = {}) => data({ "damageRoll.targets": [{ ...t, mods: [...t.mods, { label: "〈鉄壁〉", value: -5, checkMessageId: id }] }],
+            "damageRoll.modChecks": { ...flags.damageRoll.modChecks, [id]: { skillName: "鉄壁", actorId, cc: { rows: [{ formula: "@level", condition: "target.x>=1" }] } } }, ...extra });
+        const own = next("y", "a");
+        await send(own);
+        expect(message.update).toHaveBeenLastCalledWith(own);
+        // 判定をしない使用(宣言)は、行だけを足す
+        const declared = data({ "damageRoll.targets": [{ ...t, mods: [...t.mods, { label: "鎧皮", value: -4, checkMessageId: null }] }] });
+        await send(declared);
+        expect(message.update).toHaveBeenLastCalledWith(declared);
+        // カード全体の扱いを変えるもの(〈戦女神Ⅱ〉)も、その判定の印があるものだけ
+        const late = next("y", "a", { "damageRoll.noReductionSkill": { by: "戦女神Ⅱ", checkMessageId: "y" } });
+        await send(late);
+        expect(message.update).toHaveBeenLastCalledWith(late);
+        expect(confirm).not.toHaveBeenCalled();
+        message.update.mockClear();
+        // ほかの人のキャラクターの名前で積むもの・ほかの判定の行を書き換えるもの・適用した後は通さない
+        await denied(next("y", "b"));
+        expect(confirm).toHaveBeenCalledOnce();
+        await denied(data({ "damageRoll.targets": [{ ...t, mods: [{ label: "〈盾〉", value: 9, checkMessageId: "x" }] }] }));
+        flags.damageRoll.applied = true;
+        await denied(own);
+    });
+    it("自分のキャラクターの神業による打ち消し・回避は、RLに尋ねない", async () => {
+        const by = { itemId: "i", name: "脱出", uuid: "Actor.a.Item.i", actorId: "a" };
+        const t = { ...target, state: "hit", reactions: [], selfDecision: "skipped" };
+        const f = flags.attackCheck = { state: "active", achievement: 10, targets: [t] };
+        const patchOf = change => data(Object.fromEntries(Object.entries(reactionEffectPatch(f, change)).map(([k, v]) => ["attackCheck." + k, v])));
+        const evade = who => patchOf({ targets: [{ ...t, state: "miss", resolution: "miracleEvade", reactionAchievement: null, diff: null,
+            parryGuard: 0, evadedBy: { ...by, actorId: who } }] });
+        const negate = who => patchOf({ state: "failed", failedReason: "negated", negatedBy: { ...by, actorId: who } });
+        for (const p of [evade("a"), negate("a")]) {
+            await send(p);
+            expect(message.update).toHaveBeenLastCalledWith(p);
+        }
+        flags.miracle = { itemId: "z" };
+        const effect = data({ "usageEffects.negatedBy": by }), miracle = data({ "miracle.negatedBy": by });
+        for (const p of [effect, miracle]) {
+            await send(p);
+            expect(message.update).toHaveBeenLastCalledWith(p);
+        }
+        expect(confirm).not.toHaveBeenCalled();
+        message.update.mockClear();
+        await denied(evade("b"));
+        await denied(negate("b"));
+        // 打ち消しと一緒に別の変更を混ぜたものは、RLが確かめる
+        await denied(patchOf({ state: "failed", failedReason: "negated", negatedBy: by, targets: [{ ...t, state: "miss" }] }));
+        expect(confirm).toHaveBeenCalledTimes(3);
+    });
+    it("判定の打ち消しは、元の判定から作り直した内容と同じときだけ、RLに尋ねない", async () => {
+        const by = { itemId: "i", name: "奇跡", uuid: "Actor.a.Item.i", actorId: "a" };
+        flags.checkResult = { actorId: "b", result: { achievement: 12, success: true, diff: 2 } };
+        flags.checkRecheck = { actorId: "b", targetValue: 10 };
+        const p = data({ checkMods: negatedCheckMods(undefined, { achievement: 12, targetValue: 10, by }),
+            "checkResult.result.success": false, "checkResult.result.diff": null, negatedBy: by });
+        await send(p);
+        expect(message.update).toHaveBeenCalledWith(p);
+        expect(confirm).not.toHaveBeenCalled();
+        message.update.mockClear();
+        await denied({ ...p, ...data({ "checkResult.result.success": true }) });
+        expect(confirm).toHaveBeenCalledOnce();
+    });
+    it("修理・治療の結果の文は、決まった飾りを残して安全にしてから書き込む", async () => {
+        flags.checkResult = { actorId: "a", result: {} };
+        vi.stubGlobal("foundry", { ...foundry, utils: { ...foundry.utils, cleanHTML: html => html.replace(/ onclick="[^"]*"/g, "") } });
+        await send(data({ "cardOutcome.icon": "fa-wrench", "cardOutcome.text": '「銃」<span class="tnx-nobr" onclick="x()">の故障を修理した</span>' }));
+        expect(message.update).toHaveBeenCalledWith(data({ "cardOutcome.icon": "fa-wrench",
+            "cardOutcome.text": '「銃」<span class="tnx-nobr">の故障を修理した</span>' }));
     });
     it("自分の投稿は通常の更新を許可し、他スコープは委譲しない", async () => {
         message.author = user;
