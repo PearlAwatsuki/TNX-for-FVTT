@@ -63,6 +63,21 @@ export function resolveUsageSkillSet(item, usage, actor) {
     return { baseSkillId, baseSkill, comboSkillIds, allSkillIds, allSkillSystems, validSuits };
 }
 
+const SUIT_MARKS = Object.freeze({
+    spade: { mark: "♠" }, club: { mark: "♣" }, heart: { mark: "♥", red: true }, diamond: { mark: "♦", red: true },
+});
+
+/** スートの記号(red=赤で出すもの)。 */
+export function suitMarks(suits) {
+    return suits.map(suit => SUIT_MARKS[suit]).filter(Boolean);
+}
+
+/** その用途の使用可能スート。判定をしない用途(宣言・固定達成値)は null。 */
+export function usageValidSuits(item, usage, actor) {
+    if (executionFormOf(usage) !== "check" || Number.isFinite(usage.fixedResult)) return null;
+    return resolveUsageSkillSet(item, usage, actor).validSuits;
+}
+
 /**
  * 判定要求(checkRequest)への応答として起動できる用途か。
  * **「判定」タイプの用途に限定**(リアクション・移動等の行動種別タイプは各自のフローから起動する

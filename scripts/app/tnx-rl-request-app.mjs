@@ -12,6 +12,7 @@
  *   5. 判定結果がチャットに追記される
  */
 
+import { suitMarks, usageValidSuits } from "../flow/usage-check-context.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { ALL_SUITS } from '../rules/tnx-check-engine.mjs';
 import { TnxCheckFlow } from '../flow/tnx-check-flow.mjs';
@@ -475,7 +476,11 @@ export class TnxRlRequestApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static async _promptUsageChoice(requestedLabel, choices) {
         const esc = foundry.utils.escapeHTML;
         const options = choices
-            .map((c, i) => `<option value="${i}">${esc(c.label)}</option>`).join("");
+            .map((c, i) => {
+                // 使用可能スートは、長い用途名で隠れないよう先に出す
+                const suits = suitMarks(usageValidSuits(c.item, c.usage, c.item.actor) ?? []).map(s => s.mark).join("");
+                return `<option value="${i}">${suits ? `${suits}\u3000` : ""}${esc(c.label)}</option>`;
+            }).join("");
         const res = await foundry.applications.api.DialogV2.wait({
             window: { title: `${requestedLabel}で判定` },
             classes: ["tokyo-nova", "tnx-dialog"],

@@ -23,7 +23,7 @@ import { resolveConsumeRowsForActor, promptConsumption, applyConsumptionPlan } f
 import { useNpcAcquire } from "./npc-acquisition.mjs";
 import { useRecovery } from "./recovery-flow.mjs";
 import { useRepair } from "./repair-flow.mjs";
-import { buildUsageCheckContext, resolveUsageSkillSet, consumeCheckContext } from "./usage-check-context.mjs";
+import { buildUsageCheckContext, resolveUsageSkillSet, consumeCheckContext, suitMarks, usageValidSuits } from "./usage-check-context.mjs";
 import { buildParryGuardSnapshot } from "../rules/parry-weapons.mjs";
 import { useAttack, useOpposedCheck, completeReactionFromCheck } from "./attack-flow.mjs";
 import { prepareUsageEffectPayload } from "./usage-effects.mjs";
@@ -213,7 +213,7 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         } else if (selectableUsages.length === 1) {
             selectedUsage = selectableUsages[0];
         } else {
-            selectedUsage = await promptCheckUsage(selectableUsages, item.name);
+            selectedUsage = await promptCheckUsage(selectableUsages, item, actor);
             if (!selectedUsage) return;
         }
     }
@@ -635,7 +635,9 @@ export async function postFixedCheckResult(actor, item, usage) {
 }
 
 /** 複数の用途を D&D スタイルの縦ボタンダイアログで選択させる */
-export async function promptCheckUsage(usages, skillName) {
+export async function promptCheckUsage(usages, item, actor) {
+    const skillName = item.name;
+    const usageSuits = usages.map(usage => usageValidSuits(item, usage, actor));
     // 宣言(判定を行わない用途)は判定と並ぶため別アイコンで区別する(に候補へ復帰)
     const iconFor = (u) => u.type === "npcAcquire" ? "fas fa-users"
         : isAttackUsage(u) ? "fas fa-burst"
@@ -660,6 +662,20 @@ export async function promptCheckUsage(usages, skillName) {
         position: { width: 320 },
         content:  "",
         buttons,
+        // 用途ごとの使用可能スートを、名前の下に出す(ボタンのラベルは文字だけのため、描いたあとに足す)
+        // 判定をする用途が1つも無い(神業など)なら、「判定なし」が並ぶだけなので出さない
+        render: (_event, dialog) => usageSuits.some(Boolean) && usageSuits.forEach((suits, i) => {
+            const line = document.createElement("small");
+            line.className = "tnx-usage-suits";
+            if (!suits) line.textContent = "判定なし";
+            for (const { mark, red } of suitMarks(suits ?? [])) {
+                const span = document.createElement("span");
+                span.textContent = mark;
+                if (red) span.className = "is-red";
+                line.append(span);
+            }
+            dialog.element.querySelector(`button[data-action="${i}"] > span`)?.append(line);
+        }),
         close:    () => null,
     });
 
