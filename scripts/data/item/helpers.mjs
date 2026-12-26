@@ -1675,13 +1675,14 @@ export function gatherContextCharacterDefence(buffs, context, evaluate) {
  * @param {Array<{path:string, op:string, value:number}>} conditions 行の条件
  * @param {?object} owner 効果の持ち主(キャラクターかアイテム)
  * @param {?object} [context] この判定の文脈(TnxCheckFlow._checkContext)
+ * @param {string} [grantedFrom] 用途で付けた効果の元(条件 weapon.origin＝熾天門・weapon.parent＝Death13 が、元のアイテムを引く)
  * @returns {boolean}
  */
-export function nextCheckConditionsMet(conditions, owner, context = null) {
+export function nextCheckConditionsMet(conditions, owner, context = null, grantedFrom = "") {
   const list = conditions ?? [];
   const rest = list.filter(c => !CHECK_CONTEXT_PATH.test(c.path));
   if (!evalEffectConditions(owner?.system ?? {}, rest)) return false;
-  const eff = { bearer: owner };
+  const eff = { bearer: owner, grantedFrom };
   const actorConds = list.filter(c => CHECK_CONTEXT_PATH.test(c.path) && ACTOR_STATE_PATH.test(c.path));
   if (actorConds.length && !contextConditionsMet(actorConds, eff, null)) return false;
   const checkConds = list.filter(c => CHECK_CONTEXT_PATH.test(c.path) && !ACTOR_STATE_PATH.test(c.path));

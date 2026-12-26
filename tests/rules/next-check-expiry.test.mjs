@@ -103,6 +103,18 @@ describe("次の1回の判定まで", () => {
         expect(matchNextCheckEffects(actor, entries, criteria, drug).map(e => e.effectId)).toEqual([]);
         expect(matchNextCheckEffects(actor, entries, { type: "skill", skills: [{ key: "stealth" }] }, { skillKeys: ["stealth"] }).map(e => e.effectId)).toEqual(["stealth"]);
     });
+    it("「この武器」「準備した武器」を使ったときだけの効果(熾天門・Death13・インドラ)は、効果を付けた元のアイテムで確かめ、その武器を使った判定で消える", () => {
+        const gate = effect("gate", "system.guard.parry[weapon.origin==1]"), shot = effect("shot", "system.damage.dealt.physical[weapon.parent==1]");
+        gate.flags[SYSTEM_ID].grantedFrom = "Actor.a.Item.shield.ActiveEffect.e";
+        shot.flags[SYSTEM_ID].grantedFrom = "Actor.a.Item.bullet.ActiveEffect.e";
+        const actor = Object.assign(actorWith([gate, shot], [{ id: "shield", type: "weapon", system: {}, effects: collection([]) },
+            { id: "bullet", type: "weapon", system: { parentItemId: "gun" }, effects: collection([]) }]), { documentName: "Actor" });
+        const entries = captureNextCheckEffects(actor);
+        const expired = weaponIds => matchNextCheckEffects(actor, entries, { type: "skill", skills: [{ key: "melee" }] }, { skillKeys: ["melee"], weaponIds }).map(e => e.effectId);
+        expect(expired(["shield"])).toEqual(["gate"]);
+        expect(expired(["gun"])).toEqual(["shot"]);
+        expect(expired([])).toEqual([]);
+    });
     it("開始後の新規付与・同じIDへの再付与を消費しない", async () => {
         const original = effect("e");
         original.flags[SYSTEM_ID].grantInstanceId = "first";

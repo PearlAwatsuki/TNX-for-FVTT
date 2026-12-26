@@ -88,7 +88,7 @@ export function matchNextCheckEffects(actor, entries, criteria, context = null) 
         const rows = checkRows.length ? checkRows : parsed;
         if (!rows.length) return true;
         return rows.some(({ change, parsed: target }) => target
-            && nextCheckConditionsMet(target.conditions, current.owner, context)
+            && nextCheckConditionsMet(target.conditions, current.owner, context, flagsOf(current.effect).grantedFrom)
             && (!checkRows.length || (target.scope === "suitChange"
                 // 制御判定用(check.suitChange.control＝奇跡の生還)は制御判定で、ふつうのものはそれ以外の判定で消える
                 ? !!target.control === (criteria.type === "control")
