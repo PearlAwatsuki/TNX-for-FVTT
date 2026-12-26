@@ -125,14 +125,17 @@ export function buildHotbarOperations(actor) {
         key, label, choices, selected: system.weaponRefs[key] ?? "", locked: Object.keys(choices).length < 2,
     };
     const counter = (field, label, value) => ({ field, label, value });
+    // CSカレントと AR は、カット進行中にだけある値(シートの AR と同じ「—」で示し、増減もさせない)
+    const inCut = system.actionRank?.inCombat === true;
+    const cutCounter = (field, label, value) => (inCut ? counter(field, label, value) : { field, label, value: "—", none: true });
     const kinds = new Set(getEffectiveConditions(actor).map(c => c.kind).filter(kind => CONDITION_KINDS[kind]?.payment));
     return {
         weapons: [weapon("attackItemId", "攻撃", context.combatAttackWeaponChoices),
             weapon("parryItemId", "パリー", context.combatParryWeaponChoices)].filter(Boolean),
         counters: system.combatSpeed ? [
             counter("system.combatSpeed.value", "CS", system.combatSpeed.valueTotal ?? system.combatSpeed.value),
-            counter("system.combatSpeed.current", "カレント", system.combatSpeed.currentTotal ?? system.combatSpeed.current),
-            counter("system.actionRank.value", "AR", system.actionRank.value),
+            cutCounter("system.combatSpeed.current", "CSカレント", system.combatSpeed.currentTotal ?? system.combatSpeed.current),
+            cutCounter("system.actionRank.value", "AR", system.actionRank.value),
         ] : null,
         // 報酬点を持つのはキャストとゲストだけ(シートと同じ)
         bounty: ["cast", "guest"].includes(actor.type) ? bountyOf(actor) : null,

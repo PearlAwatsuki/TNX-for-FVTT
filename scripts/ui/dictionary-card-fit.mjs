@@ -97,6 +97,13 @@ export function observeDictionaryCards(scroller) {
     return () => { visible.disconnect(); resized.disconnect(); };
 }
 
+/** ホットバーのツールチップの用途名を、カードの幅に入るよう横に縮める。 */
+function fitUsageNames(tooltip) {
+    const names = [...tooltip.querySelectorAll(".hotbar-tip__name > span")];
+    const ratios = names.map(name => squeezeRatio(name.offsetWidth, name.parentElement.clientWidth));
+    names.forEach((name, i) => { if (ratios[i] < 1) name.style.transform = `scaleX(${ratios[i].toFixed(4)})`; });
+}
+
 /**
  * ツールチップに出た辞典カードを枠に収める(ready で1回呼ぶ)。
  * ツールチップの中身は出すたびに差し替わるので、差し替わったところで測る(画面に描かれる前に済む)。
@@ -106,5 +113,6 @@ export function registerDictionaryCardTooltipFit() {
     if (!tooltip) return;
     new MutationObserver(() => {
         for (const card of tooltip.querySelectorAll(".tnx-dict-card")) fitDictionaryCard(card);
+        fitUsageNames(tooltip);
     }).observe(tooltip, { childList: true });
 }

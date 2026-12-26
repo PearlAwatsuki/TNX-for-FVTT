@@ -2078,7 +2078,13 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 .tnx-hotbar .hotbar-op > span { color: var(--tnx2-text-accent); }
-.tnx-hotbar .hotbar-op > b { min-width: 2ch; margin-left: auto; text-align: center; }
+/* 数字は − と ＋ の真ん中 */
+.tnx-hotbar .hotbar-op > b { flex: 1 1 2ch; text-align: center; }
+
+/* 変更できる武器が無い・カット進行中でないので値が無い */
+.tnx-hotbar .hotbar-op.is-locked { background: transparent; border-color: var(--tnx2-border-subtle); }
+.tnx-hotbar .hotbar-op.is-locked > span,
+.tnx-hotbar .hotbar-op.is-locked > b { color: var(--tnx2-text-muted); }
 .tnx-hotbar label.hotbar-op { flex-basis: 45%; min-width: 0; }
 
 .tnx-hotbar .hotbar-op select {
@@ -2088,6 +2094,16 @@ body.tnx-bottom-hud-expanded #hotbar {
     padding: 0 4px;
     font-size: 11px;
     line-height: 20px;
+}
+
+/* 開けない欄なので、矢印も出さない */
+.tnx-hotbar .hotbar-op.is-locked select {
+    appearance: none;
+    color: var(--tnx2-text-muted);
+    background: transparent;
+    border-color: transparent;
+    opacity: 1;
+    cursor: default;
 }
 
 .tnx-hotbar .hotbar-step { padding: 0 4px; font-weight: bold; }
@@ -2130,4 +2146,9 @@ body.tnx-bottom-hud-expanded #hotbar {
 }
 
 .hotbar-tip { padding: 4px 8px; text-align: left; color: var(--tnx2-text-primary); background: var(--tnx2-bg-1); }
-.hotbar-tip > div { display: flex; justify-content: space-between; gap: 16px; }
+.hotbar-tip > div { display: flex; justify-content: space-between; gap: 12px; white-space: nowrap; }
+
+/* 下にカードが付くときは、カードの幅に揃える。入りきらない用途名は横に縮める(ui/dictionary-card-fit.mjs) */
+.hotbar-tip:not(:last-child) { box-sizing: border-box; width: 0; min-width: 100%; }
+.hotbar-tip__name { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.hotbar-tip__name > span { display: inline-block; transform-origin: left center; }

@@ -24,15 +24,15 @@
     </div>
     {{/if}}
     {{#each operations.weapons as |w|}}
-    <label class="hotbar-op"><span>{{w.label}}</span>
+    <label class="hotbar-op{{#if w.locked}} is-locked{{/if}}"{{#if w.locked}} title="変更できる武器がありません"{{/if}}><span>{{w.label}}</span>
         <select data-weapon-ref="{{w.key}}" {{#if w.locked}}disabled{{/if}}>{{selectOptions w.choices selected=w.selected}}</select>
     </label>
     {{/each}}
     {{#each operations.counters as |c|}}
-    <span class="hotbar-op"><span>{{c.label}}</span>
-        <a class="hotbar-step" data-hotbar-action="count" data-field="{{c.field}}" data-step="-1" title="{{c.label}}を1減らす">−</a>
+    <span class="hotbar-op{{#if c.none}} is-locked{{/if}}"{{#if c.none}} title="カット進行中だけの値です"{{/if}}><span>{{c.label}}</span>
+        <a class="hotbar-step{{#if c.none}} is-disabled{{/if}}" {{#unless c.none}}data-hotbar-action="count" data-field="{{c.field}}" data-step="-1" title="{{c.label}}を1減らす"{{/unless}}>−</a>
         <b>{{c.value}}</b>
-        <a class="hotbar-step" data-hotbar-action="count" data-field="{{c.field}}" data-step="1" title="{{c.label}}を1増やす">＋</a>
+        <a class="hotbar-step{{#if c.none}} is-disabled{{/if}}" {{#unless c.none}}data-hotbar-action="count" data-field="{{c.field}}" data-step="1" title="{{c.label}}を1増やす"{{/unless}}>＋</a>
     </span>
     {{/each}}
     {{#if operations.counters}}

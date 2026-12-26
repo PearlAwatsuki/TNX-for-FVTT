@@ -148,7 +148,7 @@ export class TnxHotbar {
         const esc = foundry.utils.escapeHTML;
         slots.forEach((slot, i) => {
             if (!slot?.breakdown?.length) return;
-            const rows = slot.breakdown.map(row => `<div><span>${esc(row.name)}</span><b>${esc(row.suits)}</b></div>`).join("");
+            const rows = slot.breakdown.map(row => `<div><span class="hotbar-tip__name"><span>${esc(row.name)}</span></span><b>${esc(row.suits)}</b></div>`).join("");
             const title = slot.combo ? `<strong>${esc(slot.name)}</strong>` : "";
             const button = buttons[i];
             button.dataset.tooltipHtml = `<div class="hotbar-tip">${title}${rows}</div>${button.dataset.tooltipHtml ?? ""}`;

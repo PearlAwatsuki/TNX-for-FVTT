@@ -90,6 +90,16 @@ describe("操作の報酬点", () => {
     });
 });
 
+describe("操作の CSカレントと AR", () => {
+    const values = inCombat => buildHotbarOperations(actorOf([], {
+        combatSpeed: { value: 8, current: 5 }, actionRank: { value: 2, inCombat },
+    })).counters.map(c => [c.label, c.value, !!c.none]);
+    it("カット進行中でなければ、値が無いものとして出す", () => {
+        expect(values(true)).toEqual([["CS", 8, false], ["CSカレント", 5, false], ["AR", 2, false]]);
+        expect(values(false)).toEqual([["CS", 8, false], ["CSカレント", "—", true], ["AR", "—", true]]);
+    });
+});
+
 describe("スタイル技能のスート", () => {
     const style = suits => item("静音", "styleSkill", { suits: { spade: true, heart: true }, actions: [check(suits)] });
     it("マスには習得スート、内訳にはベース技能との組み合わせで実際に出せるスートを必ず出す", async () => {
