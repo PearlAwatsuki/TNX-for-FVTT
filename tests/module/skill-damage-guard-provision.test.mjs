@@ -189,6 +189,14 @@ describe("リアクションの効果(判定失敗・複数対象・ダメージ
         }
         expect(StyleSkillDataModel.defineSchema().targetAbsent.options.initial).toBe(false);
     });
+    it("選べる人数の上限: シーンにいないキャラクターも選べる技能の式。いくつもあれば小さいほう", () => {
+        const max = (...skills) => { const list = skills.map((s, i) => Object.assign(s, { id: `m${i}` }));
+            return resolveUsageSettings(usage({ skillRefs: list.map(s => ({ itemId: s.id })) }), base, id => list.find(s => s.id === id) ?? null).effective.targetAbsentMax; };
+        expect(max(skill({ targetAbsent: true, targetAbsentMax: "@skill.a.level" }))).toBe("@skill.a.level");
+        expect(max(skill({ targetAbsent: true, targetAbsentMax: "3" }), skill({ targetAbsent: true, targetAbsentMax: "2" }), skill({ targetAbsent: true }))).toBe("min(3, 2)");
+        expect(max(skill({ targetAbsentMax: "3" }))).toBe("");
+        expect(StyleSkillDataModel.defineSchema().targetAbsentMax.options.initial).toBe("");
+    });
     it("カバーできる系統: 参加した技能すべてで可の系統だけ(技能の初期値は3系統とも可)", () => {
         const mentalOnly = skill({ coverCategories: categories(["mental"]) });
         expect(resolveUsageSettings(usage({ type: "covering" }), base, () => mentalOnly).effective.coverCategories)

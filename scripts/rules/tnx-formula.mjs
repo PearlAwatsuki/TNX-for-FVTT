@@ -19,6 +19,7 @@ import { OUTFIT_TYPES } from "../data/item/outfit-categories.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
 import { bracketAttackGain, targetStyleWorksKeys, targetStateFacts, conditionTextMet, countPreparedOutfits, countMatchingOutfits, countSkills, partSlotCount, actorUnderEffectFrom,
     countOthersInCut, checkEffectBuffs, gatherFormulaValueSources } from "../data/item/helpers.mjs";
+import { isActorInStartedCombat } from "../data/helpers.mjs";
 import { CONDITION_KINDS, getEffectiveConditions, isWetActor } from "./conditions.mjs";
 import { targetConditionApplies, targetConditionNote } from "./target-condition.mjs";
 import { loadSkillChoices, STYLE_PACK, ORGANIZATION_PACK } from "../dictionary/skill-dictionary.mjs";
@@ -181,10 +182,13 @@ export function buildFormulaData(actor, result = null, bearer = null, target = n
     data.weapons = countReference(() => 0);
     // @combined.<絞り込み>(組み合わせた技能。〈竜の御子〉「他のハイランダーのスタイル技能と組み合わせている場合」)も、同じく文脈から
     data.combined = countReference(() => 0);
+    // @kind.<判定の種類>(この判定がその種類なら 1。rules/check-kinds.mjs)。種類も判定の文脈にあるので、ここでは 0
+    data.kind = countReference(() => 0);
     // @effect.<識別キー>: その技能・アイテムの効果を受けていれば 1(〈隠された殺意〉＝@effect.trance)。条件の effect.* と同じ見方
     data.effect = countReference(segs => (actorUnderEffectFrom(actor, segs.join(".")) ? 1 : 0));
     data.partSlot = countReference(segs => partSlotCount(actor, segs.join(".")));
-    data.cut = { others: { prepared: countReference(segs => countOthersInCut(actor, segs)) } };
+    // @cut.active: カット進行に参加していれば 1(〈曲芸式〉「情報収集判定とカット進行中は効果がない」)。条件の cut.active と同じ見方
+    data.cut = { active: isActorInStartedCombat(actor) ? 1 : 0, others: { prepared: countReference(segs => countOthersInCut(actor, segs)) } };
     if (target) data.target = buildTargetData(target);
     if (target) data.target.abilities = publicAbilityData(target.system);
     return data;
@@ -214,12 +218,14 @@ function countReference(count, segs = []) {
 }
 
 /**
- * 判定・攻撃に使った武器(@weapons.<絞り込み>)と組み合わせた技能(@combined.<絞り込み>)の数を、文脈で読めるようにした評価データ。
+ * 判定・攻撃に使った武器(@weapons.<絞り込み>)と組み合わせた技能(@combined.<絞り込み>)の数・判定の種類(@kind.<種類>)を、
+ * 文脈で読めるようにした評価データ。
  * この攻撃だけ括弧内の値になっている攻撃力(元力剣)は、@weapon.attack.value(〈絶刀〉〈盾打ち〉)にも入れる
  */
 const withUsedThings = (data, actor, context) => ({ ...withAttackGain(data, actor, context),
     ...(context?.weaponIds?.length ? { weapons: countReference(segs => countMatchingOutfits(context.weaponIds.map(id => actor?.items?.get?.(id)), segs)) } : {}),
-    ...(context?.skillKeys?.length ? { combined: countReference(segs => countSkills(actor, segs, context.skillKeys)) } : {}) });
+    ...(context?.skillKeys?.length ? { combined: countReference(segs => countSkills(actor, segs, context.skillKeys)) } : {}),
+    ...(context?.checkKind ? { kind: countReference(segs => (segs.join(".") === context.checkKind ? 1 : 0)) } : {}) });
 
 function withAttackGain(data, actor, context) {
     const id = actor?.system?.weaponRefs?.attackItemId;

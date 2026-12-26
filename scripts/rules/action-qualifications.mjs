@@ -85,6 +85,28 @@ export function operateSkillKeysOf(vehicle) {
         ...others.map(minor => OPERATE_SKILL_BY_MINOR[minor])].filter(Boolean))];
 }
 
+/** 代用技能が代わりになる技能の識別キー(代用技能でなければ空) */
+const substituteKeysOf = skill => (skill?.system?.isSubstitute === true ? skill.system.substituteTarget ?? [] : []);
+
+/**
+ * 組み合わせた技能のうち代用技能が、代わりになる技能の識別キー。この判定の〈操縦〉は、ほかの種類のヴィークルの〈操縦〉としても
+ * 扱う(〈マルチドライバー〉「組み合わせた判定はあらゆる〈操縦〉として使用できる」)。usableInVehicleState の combinedAs に渡す。
+ * @param {Array<{system?: object}>} skills 組み合わせた技能
+ * @returns {string[]}
+ */
+export const combinedAsKeys = skills => [...new Set((skills ?? []).flatMap(substituteKeysOf))];
+
+/**
+ * 持っている技能のうち、〈操縦〉に組み合わせれば今のヴィークルを動かせるようになるもの(〈マルチドライバー〉)。
+ * 技能欄が「単独」の技能は組み合わせられない。
+ * @param {Array<{type?: string, system?: object}>} skills
+ * @param {{prepared?: boolean, operateSkillKeys?: string[]}} vehicle
+ * @returns {Array<object>}
+ */
+export const operateStandIns = (skills, vehicle) => (vehicle.prepared ? skills ?? [] : []).filter(s => s?.type === "styleSkill"
+    && s.system?.isAction !== true && !(s.system?.comboSkill ?? []).some(r => r?.value === "single")
+    && substituteKeysOf(s).some(key => vehicle.operateSkillKeys?.includes(key)));
+
 /**
  * 技能を、今のヴィークルの状態でその行動に使えるか。切り替わる行動の一般技能だけを絞る。
  * 印のある行動はヴィークルを準備しているときだけ、印の無い行動は準備していないときだけ使える。
@@ -92,7 +114,8 @@ export function operateSkillKeysOf(vehicle) {
  * 効果が印を付けた技能は〈操縦〉でなくてよい(グライド「〈操縦〉ではなく〈回避〉でドッジを行なう」)。
  * @param {{type?: string, system?: object}} skill
  * @param {string} action 行動(移動・離脱)かリアクションの手段
- * @param {{prepared?: boolean, operateSkillKeys?: string[]}} [vehicle]
+ * @param {{prepared?: boolean, operateSkillKeys?: string[], combinedAs?: string[]}} [vehicle] combinedAs=この組み合わせの
+ *   〈操縦〉を、代わりとして扱う技能の識別キー({@link combinedAsKeys})
  * @returns {boolean}
  */
 export function usableInVehicleState(skill, action, vehicle = {}) {
@@ -101,7 +124,7 @@ export function usableInVehicleState(skill, action, vehicle = {}) {
     if (!vehicle.prepared) return !marked;
     if (!(skill.system?.[VEHICLE_ACTION_FLAG_ROOT]?.[`${action}Total`] ?? marked)) return false;
     return !marked || !vehicle.operateSkillKeys?.length
-        || vehicle.operateSkillKeys.includes(skill.system?.identificationKey);
+        || [skill.system?.identificationKey, ...(vehicle.combinedAs ?? [])].some(key => vehicle.operateSkillKeys.includes(key));
 }
 
 /**
@@ -117,7 +140,8 @@ export function vehicleActionBlockReason(action, skills, vehicle = {}) {
     const flag = { move: "moves", escape: "escapes" }[action];
     if (!flag) return null;
     const qualified = (skills ?? []).filter(s => s?.system?.[flag] === true);
-    if (!qualified.length || qualified.some(s => usableInVehicleState(s, action, vehicle))) return null;
+    const state = { ...vehicle, combinedAs: combinedAsKeys(skills) };
+    if (!qualified.length || qualified.some(s => usableInVehicleState(s, action, state))) return null;
     const label = action === "move" ? "移動" : "離脱";
     return vehicle.prepared
         ? `ヴィークルを準備しているため、この技能では${label}できません。`

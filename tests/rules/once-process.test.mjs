@@ -25,12 +25,16 @@ describe("処理の名前", () => {
         [{ kind: "suit" }, "直前の判定のカードのスートを変える"],
         [{ kind: "uses" }, "対象の技能ひとつの使用回数を1回分回復する"],
         [{ kind: "uses", target: "self" }, "自分の技能ひとつの使用回数を1回分回復する"],
+        [{ kind: "appearanceTarget", formula: "3" }, "今のシーンの登場目標値を＋3する"],
+        [{ kind: "appearanceTarget", formula: "-@skill.inviting_door.level" }, "今のシーンの登場目標値を［-@skill.inviting_door.level］増減する"],
         [{ name: "メインプロセス終了時に［故障］" }, "メインプロセス終了時に［故障］"],
     ])("%o → %s", (extra, label) => expect(processLabel(p(extra))).toBe(label));
 
     it("種類ごとに要る項目だけを出す", () => {
         expect(processFields(p({ kind: "suit" }))).toEqual([]);
         expect(processFields(p({ kind: "damageModify" }))).toEqual(["categories", "formula", "condition"]);
+        // シーンのことなので、処理の相手は無い
+        expect(processFields(p({ kind: "appearanceTarget" }))).toEqual(["formula"]);
         for (const kind of Object.keys(ONCE_PROCESS_KINDS)) expect(Array.isArray(processFields(p({ kind })))).toBe(true);
     });
 

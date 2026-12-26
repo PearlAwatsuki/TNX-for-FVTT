@@ -76,6 +76,42 @@ describe("使用不可にする技能を、絞り込みで書く", () => {
         expect(Flow._activationBlockReason(context("弓"))).toBe("「弓」により、使おうとした武器は使用できません。");
         vi.unstubAllGlobals();
     });
+    it("ほかの種類のヴィークルでの移動は、足せば動かせる技能(〈マルチドライバー〉)を持っていれば画面を開き、足さずにカードを出すと止める", () => {
+        const car = skill("operate_ground", "general", { moves: true, vehicleActions: ["move"] });
+        const multi = skill("multi_driver", "kaze", { isSubstitute: true, substituteTarget: ["operate_aircraft"], comboSkill: [{ value: "skillName", name: "@operate" }], timing: timing("blank") });
+        const plane = { id: "plane", name: "飛行機", type: "vehicle", effects: [], system: { majorCategory: "vehicle", minorCategory: "aircraft", additionalCategories: [], isPrepared: true } };
+        const actor = actorOf([car, multi, plane]), REASON = "ヴィークルを準備しているため、この技能では移動できません。";
+        const context = (...skillIds) => ({ actorId: "a", type: "skillCheck", usageType: "move", skillIds });
+        const use = who => vi.stubGlobal("game", { actors: Object.assign(new Map([["a", who]]), { contents: [], filter: () => [], find: () => undefined }), tnx: {}, messages: new Map() });
+        use(actor);
+        expect(Flow._activationBlockReason(context("operate_ground"))).toBeNull();
+        expect(Flow._conditionBlockReason(context("operate_ground"), actor)).toBe(`${REASON}〈multi_driver〉を組み合わせると行えます。`);
+        expect(Flow._activationBlockReason(context("operate_ground", "multi_driver"))).toBeNull();
+        expect(Flow._conditionBlockReason(context("operate_ground", "multi_driver"), actor)).toBeNull();
+        const without = actorOf([car, plane]);
+        use(without);
+        expect(Flow._activationBlockReason(context("operate_ground"))).toBe(REASON);
+        vi.unstubAllGlobals();
+    });
+    it("組み合わせれば使える技能の「使えない条件」(〈天災〉「舞台裏にいる間しか使用できず」と〈帝王の庭〉「組み合わせることで…登場していても使用できる」)", () => {
+        const disaster = () => { const s = skill("natural_disaster", "kuromaku"); s.effects = [{ name: "天災", active: true, disabled: false, transfer: true, changes: [], flags: { [SYS]: { unusableWhen: "self.appearing==1;combined.emperors_garden==0" } } }]; return s; };
+        const make = (appearing, ...others) => { const a = actorOf([disaster(), skill("melee", "general"), ...others]); a.getFlag = (_s, key) => (key === "appearing" ? appearing : undefined);
+            vi.stubGlobal("game", { actors: Object.assign(new Map([["a", a]]), { contents: [], filter: () => [], find: () => undefined }), tnx: {}, messages: new Map() }); return a; };
+        const context = (...skillIds) => ({ actorId: "a", type: "skillCheck", skillIds }), REASON = "「天災」により、使おうとした技能は使用できません。";
+        // 持っていれば、画面を開いて足せる。足さずにカードを出すと止める
+        const owner = make(true, skill("emperors_garden", "kuromaku"));
+        expect(blocked(owner)).toEqual([]);
+        expect(Flow._activationBlockReason(context("natural_disaster"))).toBeNull();
+        expect(Flow._conditionBlockReason(context("natural_disaster"), owner)).toBe(REASON);
+        expect(Flow._conditionBlockReason(context("natural_disaster", "emperors_garden"), owner)).toBeNull();
+        // 持っていなければ、はじめから止める
+        const without = make(true);
+        expect(blocked(without)).toEqual(["natural_disaster"]);
+        expect(Flow._activationBlockReason(context("natural_disaster"))).toBe(REASON);
+        // 舞台裏では、組み合わせなくても使える
+        expect(Flow._conditionBlockReason(context("natural_disaster"), make(false))).toBeNull();
+        vi.unstubAllGlobals();
+    });
     it("神業を使うときの書き換えでも、使えない［神業変更技能］は使えない(〈遂行者〉「あなたのペルソナがイブキの間のみ使用できる」)。使用回数も減らさない", async () => {
         const change = (id, unusableWhen) => { const s = skill(id, "ibuki", { unique: "miracleChange", miracleRewrite: { targetKey: "ascend_life", effect: "own" }, uses: { isLimit: true, max: "1", maxTotal: 1, spent: 0, type: "act" } });
             s.effects = unusableWhen ? [{ name: id, active: true, disabled: false, transfer: true, changes: [], flags: { [SYS]: { unusableWhen } } }] : []; s.uuid = `Actor.a.Item.${id}`; s.update = vi.fn(async () => s); return s; };

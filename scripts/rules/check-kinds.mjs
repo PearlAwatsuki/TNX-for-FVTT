@@ -48,7 +48,8 @@ export function checkKindOf(ctx) {
     if (ctx?.checkKind && CHECK_KINDS[ctx.checkKind]) return ctx.checkKind;
     if (ctx?.appearance) return "appearance";
     if (ctx?.infoGathering) return "information";
-    if (ctx?.purchase || ctx?.usageType === "purchase") return "purchase";
+    // 選んだアウトフィットを判定で得る・作り出すもの(acquire。〈サバイバルサーチ〉)は、購入判定ではない
+    if (ctx?.purchase ? !ctx.purchase.acquire : ctx?.usageType === "purchase") return "purchase";
     return "";
 }
 

@@ -14,10 +14,11 @@
         </div>
     {{/if}}
 
-    {{!-- 購入判定の固有情報: 何を購入しようとしたか(＋改造して入手の内容) --}}
+    {{!-- 購入判定の固有情報: 何を購入しようとしたか(＋改造して入手の内容)。acquire=判定で得る・作り出すもの(〈サバイバルサーチ〉) --}}
     {{#if purchase}}
         <div class="tnx-card__section">
-            {{> tnxCardField label="購入" value=purchase.itemName}}
+            {{#if purchase.acquire}}{{> tnxCardField label="入手" value=purchase.itemName}}{{else}}{{> tnxCardField label="購入" value=purchase.itemName}}{{/if}}
+            {{#if purchase.recipients}}{{> tnxCardField label="渡す相手" value=purchase.recipients}}{{/if}}
             {{#if purchase.modText}}{{> tnxCardField label="改造" value=purchase.modText}}{{/if}}
         </div>
     {{/if}}
@@ -99,7 +100,7 @@
     {{!-- 購入の帰結: 成功で自動付与された入手を卓に残る形で示す --}}
     {{#if purchase.granted}}
         <div class="tnx-card__outcome">
-            <i class="fas fa-cart-shopping"></i> {{purchase.itemName}}を入手した
+            <i class="fas {{#if purchase.acquire}}fa-box-open{{else}}fa-cart-shopping{{/if}}"></i> {{#if purchase.recipients}}{{purchase.recipients}}が、{{/if}}{{purchase.itemName}}を入手した
         </div>
     {{/if}}
 

@@ -369,6 +369,12 @@
                                 <label class="usage-toggle-inline"><input type="checkbox" name="system.isFixedTarget" {{checked system.isFixedTarget}}>固定</label>
                                 <label class="usage-toggle-inline"><input type="checkbox" name="system.cannotTargetSelf" {{checked system.cannotTargetSelf}}>自身に適用できない</label>
                                 <label class="usage-toggle-inline"><input type="checkbox" name="system.targetAbsent" {{checked system.targetAbsent}}>シーンにいないキャラクターも対象に選べる（使うときに一覧から選ぶ）</label>
+                                {{#if system.targetAbsent}}
+                                    <div class="form-fields split-fields">
+                                        <span>選べる人数の上限（式）</span>
+                                        <input type="text" name="system.targetAbsentMax" value="{{system.targetAbsentMax}}" placeholder="空なら何人でも。例: @skill.care_package.level">
+                                    </div>
+                                {{/if}}
                             </div>
                         </div>
                         <div class="form-group align-start">

@@ -9,7 +9,7 @@
  * 判定の起動は唯一の起動関数 `activateItemCheck` に集約(extraOpen で TN・危険値行・完了継続を
  * 注入)。成功の帰結は完了継続 `appearance`(tnx-check-flow の CONTINUATIONS)が適用する。
  * 使用技能の既定候補は社会/コネ分類だが、**他の技能も選択できる**(可否の裁定は卓・システムは
- * 制限しない)。失敗しても登場しないだけで再試行は自由(手札入れ替えとしての登場判定)。
+ * 制限しない)。登場判定は1シーンに1回で、成功でも失敗でも、結果が出たときに1回と数える。
  *
  * **判定そのものはブロックしない**: どの参加者にも平等に「判定を
  * 失敗する権利」がある(それによって手札を入れ替えていく)。「登場：不可」やサンクチュアリの
@@ -64,6 +64,7 @@ export async function startAppearanceCheck() {
         area:       scene.area,
         mode:       scene.mode,
         fixedValue: scene.fixedValue,
+        mod:        scene.mod,
         appearanceModifier: currentAppearanceModifier(actor),
         hasNegativeDangerItem: hasNegativeDangerOutfit(
             actor.items.map(i => ({ type: i.type, system: i.system }))),
@@ -85,12 +86,11 @@ export async function startAppearanceCheck() {
     if (!skill) return;
 
     const areaLabel = SCENE_AREA_OPTIONS.find(o => o.value === scene.area && o.value !== "")?.label ?? "";
-    requestAppearanceCheckUsed(actor.id, st.sceneId);
     const { activateItemCheck } = await import("./item-activation.mjs");
     await activateItemCheck(actor, skill, {
         targetValue: params.targetValue,
-        // areaLabel は専用チャットカードの表示用(未設定は ""=行を出さない)
-        appearance: { actorId: actor.id, ghost: choice.ghost, areaLabel, area: scene.area || null },
+        // areaLabel は専用チャットカードの表示用(未設定は ""=行を出さない)。sceneId は、結果が出たときにそのシーンの1回と数えるため
+        appearance: { actorId: actor.id, sceneId: st.sceneId, ghost: choice.ghost, areaLabel, area: scene.area || null },
         ...(forcedFailure ? { forcedFailure } : {}),
         ...(params.modifier !== 0
             ? { extraCheckBonuses: [{ formula: String(params.modifier), label: `危険値（${areaLabel}）` }] }
@@ -175,6 +175,15 @@ async function promptAppearanceOptions(actor, sceneSkillKeys = []) {
         ],
         close: () => null,
     });
+}
+
+/**
+ * 登場判定を、そのシーンの1回と数える。成功でも失敗でも、結果が出たときに数える。判定の画面を閉じた・始められなかったときは
+ * 数えないので、もう一度始められる。再判定は同じ1回なので数えない(完了継続の初回だけが呼ぶ)。
+ * @param {{actorId: string, sceneId?: string}} cc 継続文脈
+ */
+export function recordAppearanceCheckUsed(cc) {
+    if (cc?.sceneId) requestAppearanceCheckUsed(cc.actorId, cc.sceneId);
 }
 
 /**

@@ -1,7 +1,8 @@
 /**
  * @fileoverview 「1回だけ行う処理」(rules/once-process.mjs)を、カードのボタンから行う。
  *
- * 書き換えるのは行った結果だけ(アウトフィットの［故障］［破壊］・【AR】・報酬点・技能の使用回数)で、付け先に効果は残さない。
+ * 書き換えるのは行った結果だけ(アウトフィットの［故障］［破壊］・【AR】・報酬点・技能の使用回数・今のシーンの登場目標値)で、
+ * 付け先に効果は残さない。
  * ダメージは、だれが与えるダメージとも同じカードを出して、受ける人が適用する。
  * 相手を書き換える権限が無ければ、神業の破壊と同じく RL に代行させる。
  */
@@ -80,6 +81,16 @@ export async function applyDelegatedUses(data, _user) {
 }
 
 /**
+ * 今のシーンの登場目標値を増減した記録(RL の代行の受け口を兼ねる)。シーンが変われば消える(session/session-state.mjs)。
+ * @param {{key:string, name:string, value:number}} data key=処理を持つ技能・アイテムの識別キー
+ */
+export async function applyDelegatedAppearanceTarget(data, _user) {
+    const { addSceneAppearanceMod } = await import("../session/session-state.mjs");
+    const mod = { key: String(data?.key ?? ""), name: String(data?.name ?? ""), value: Math.trunc(Number(data?.value) || 0) };
+    if (!(await addSceneAppearanceMod(mod))) throw new Error("シーンが始まっていません");
+}
+
+/**
  * 処理を行う。選ぶこと・値はすべて決めてから書き換える(途中でやめたら何も書き換えない)。
  * @param {{name:string, process:object}} entry カードの行(name＝技能・アウトフィットの名前)
  * @param {object} context
@@ -109,6 +120,7 @@ export async function runOnceProcess({ name, process }, { refs, sourceActor, res
         return false;
     }
     if (process.kind === "resource") return changeResource(process, targets, amounts);
+    if (process.kind === "appearanceTarget") return changeAppearanceTarget({ key: host?.system?.identificationKey || name, name, value: amounts[0] });
     return dealDamage(name, process, { targets, amounts, sourceActor });
 }
 
@@ -164,6 +176,18 @@ async function changeResource(process, targets, amounts) {
         done = true;
     }
     return done;
+}
+
+/** シーンの状態を書けるのは RL だけなので、プレイヤーが押したら RL に頼む。 */
+async function changeAppearanceTarget(data) {
+    try {
+        if (game.user.isGM) await applyDelegatedAppearanceTarget(data);
+        else await requestAuthority("appearanceTarget", data, applyDelegatedAppearanceTarget);
+        return true;
+    } catch (error) {
+        ui.notifications.warn(`「${data.name}」で登場目標値を変えられませんでした（${error?.message ?? error}）。`);
+        return false;
+    }
 }
 
 /** 山札から引くカードは、対象が何人いても同じカードを使う。値が同じ対象は1枚のカードにまとめる。 */

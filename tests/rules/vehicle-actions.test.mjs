@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { vehicleSwitchableActions, usableInVehicleState, vehicleActionBlockReason, operateSkillKeysOf } from "../../scripts/rules/action-qualifications.mjs";
+import { vehicleSwitchableActions, usableInVehicleState, vehicleActionBlockReason, operateSkillKeysOf, operateStandIns } from "../../scripts/rules/action-qualifications.mjs";
 
 // ヴィークル準備時で、行う技能が切り替わる行動
 const general = (id, system = {}) => ({ id, type: "generalSkill", system: { identificationKey: id, ...system } });
@@ -81,6 +81,28 @@ describe("移動・離脱を行えない理由", () => {
     });
     it("参加した技能のどれかが使えればよい(資格を持つスタイル技能を組み合わせた判定)", () => {
         expect(vehicleActionBlockReason("move", [run, style("s", { moves: true })], { prepared: true })).toBeNull();
+    });
+    it("組み合わせれば、ほかの種類の〈操縦〉でも動かせる代用技能(〈マルチドライバー〉「組み合わせた判定はあらゆる〈操縦〉として使用できる」)", () => {
+        const multi = style("multi_driver", { isSubstitute: true, substituteTarget: ["operate_ground", "operate_air"] });
+        const plane = { prepared: true, operateSkillKeys: ["operate_air"] };
+        expect(vehicleActionBlockReason("move", [pilot, multi], plane)).toBeNull();
+        expect(vehicleActionBlockReason("escape", [pilot, multi], plane)).toBeNull();
+        // 代わりになるのは〈操縦〉。〈運動〉で動かせるようにはならず、ヴィークルが無ければ動かせない
+        expect(vehicleActionBlockReason("move", [run, multi], plane)).not.toBeNull();
+        expect(vehicleActionBlockReason("move", [pilot, multi], { prepared: false })).not.toBeNull();
+        // そのヴィークルの〈操縦〉の代わりにならない代用技能・代用でない技能では動かせない
+        expect(vehicleActionBlockReason("move", [pilot, multi], { prepared: true, operateSkillKeys: ["operate_ship"] })).not.toBeNull();
+        expect(vehicleActionBlockReason("move", [pilot, style("x", { substituteTarget: ["operate_air"] })], plane)).not.toBeNull();
+    });
+    it("持っている技能のうち、組み合わせれば今のヴィークルを動かせるようになるもの", () => {
+        const multi = style("multi_driver", { isSubstitute: true, substituteTarget: ["operate_air"] }), owned = [pilot, multi, style("drone", { isSubstitute: true, substituteTarget: ["cybertech"] })];
+        const ids = vehicle => operateStandIns(owned, vehicle).map(s => s.id);
+        expect(ids({ prepared: true, operateSkillKeys: ["operate_air"] })).toEqual(["multi_driver"]);
+        expect(ids({ prepared: true, operateSkillKeys: ["operate_ship"] })).toEqual([]);
+        expect(ids({ prepared: false, operateSkillKeys: ["operate_air"] })).toEqual([]);
+        // 技能欄が「単独」の技能(〈イレギュラーズ〉)は組み合わせられない
+        multi.system.comboSkill = [{ value: "single" }];
+        expect(ids({ prepared: true, operateSkillKeys: ["operate_air"] })).toEqual([]);
     });
     it("資格を持つ技能が一つも無ければ止めない。移動・離脱のほかは見ない", () => {
         expect(vehicleActionBlockReason("move", [general("x")], { prepared: true })).toBeNull();

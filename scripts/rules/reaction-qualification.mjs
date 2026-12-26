@@ -1,5 +1,5 @@
 import { getComboSuits } from "./tnx-check-engine.mjs";
-import { qualifiesForReaction, effectiveReactionQualifications, usableInVehicleState, REACTION_METHOD_LABELS } from "./action-qualifications.mjs";
+import { qualifiesForReaction, effectiveReactionQualifications, usableInVehicleState, combinedAsKeys, operateStandIns, REACTION_METHOD_LABELS } from "./action-qualifications.mjs";
 import { resolveUsageSkills, comboIgnoreKeys, mandatoryComboNames, matchesComboEntry, unmetCategoryCombo, missingComboSkill } from "./skill-chain-resolution.mjs";
 import { resolveComboSkillName } from "../dictionary/skill-dictionary.mjs";
 import { timingConflict, timingConflictMessage, comboRefusal } from "./usage-parameters.mjs";
@@ -145,7 +145,7 @@ export function resolveReactionQualification({ base, participants = [], usage, m
     // ※は指定技能による入口。統合ボタンの無印技能も独立の対決条件。
     // 資格はベースの技能(アクションかどうかを問わない)と、組み合わせた非アクションのスタイル技能から得る。
     // 一般技能は、ヴィークルの状態でその手段に使えるものだけ
-    const vehicle = { prepared: hasVehicle, operateSkillKeys };
+    const vehicle = { prepared: hasVehicle, operateSkillKeys, combinedAs: combinedAsKeys(skills) };
     const qualifies = (skill, method) => qualifiesForReaction(skill.system, method) && usableInVehicleState(skill, method, vehicle)
         && !needsMethod(skill, method, skills);
     const qualifiedMethods = methods.filter(method => qualifies(base, method)
@@ -212,6 +212,16 @@ function searchCombinations({ base, owned, usage, mode, rows, hasVehicle, operat
     return found;
 }
 
+/**
+ * ベースの〈操縦〉が、今のヴィークルではその手段に使えないときに、組み合わせれば使えるようになる技能(〈マルチドライバー〉)。
+ * ベースだけで使えるときは空(要らない組み合わせを並べない)。
+ */
+function vehicleStandIns({ base, owned, mode, rows, hasVehicle, operateSkillKeys }) {
+    const vehicle = { prepared: hasVehicle, operateSkillKeys };
+    const stuck = reactionMethodsFor(mode, rows).some(m => qualifiesForReaction(base.system, m) && !usableInVehicleState(base, m, vehicle));
+    return stuck ? operateStandIns(owned, vehicle) : [];
+}
+
 /** 起点の構成: 用途の構成と、対決不可の判定ではそれに対決不可へのリアクションを許す技能を足したもの。 */
 function startingSets({ initial, owned, usage, rows, allowsUnopposable }) {
     const unopposable = confrontationHasCannot(rows) && !usage.ignoresUnopposable && !allowsUnopposable
@@ -229,7 +239,7 @@ export function findReactionCombination({ base, skills, usage, mode, rows = [], 
     // 対決不可の判定では、対決不可へのリアクションを許す技能を足した構成も探す(資格を与える技能と併せて)
     const initial = [base.id, ...(usage.skillRefs ?? []).map(r => r.itemId)].filter(Boolean);
     const starts = startingSets({ initial, owned, usage, rows, allowsUnopposable })
-        .flatMap(start => [start, ...providers.map(s => [...start, s.id])]);
+        .flatMap(start => [start, ...[...providers, ...vehicleStandIns({ base, owned, mode, rows, hasVehicle, operateSkillKeys })].map(s => [...start, s.id])]);
     return searchCombinations({ base, owned, usage, mode, rows, hasVehicle, operateSkillKeys, allowsUnopposable,
         starts, all: false })[0] ?? null;
 }
@@ -274,7 +284,8 @@ export const SYNTHETIC_REACTION_USAGE = Object.freeze({ _id: null, type: "reacti
  * - 技能の用途: リアクション用途(判定)があればそれ、無ければ保存しない用途(用途を持たない技能でもよい)。
  *   用途のベースは effectiveBaseSkillId(非アクション技能の用途はベースに別の技能を指せる)。
  * - 組み合わせ: ベースと用途の構成、必須・選択の組み合わせ技能を補ったもの、そこへ1つ技能を足したもの。
- *   足す技能は非アクションのスタイル技能で、資格を与えるもの・対決欄の技能名・タイミングがリアクションのもの。
+ *   足す技能は非アクションのスタイル技能で、資格を与えるもの・対決欄の技能名・タイミングがリアクションのもの。ベースの〈操縦〉が
+ *   準備しているヴィークルのものでなければ、代わりになる技能(〈マルチドライバー〉)も足す。
  *   技能欄が「ドッジ」「パリー」の技能は、その手段の組み合わせにだけ足す。技能欄が「単独」の技能は足さない。
  *   リアクション用途をすべて一覧から隠した技能は、その技能だけでは並ばない。
  * - 検証は resolveReactionQualification(最終検証と同じ関数)。同じ手段・同じ技能の構成は1件にまとめる。
@@ -304,8 +315,9 @@ export function enumerateReactionOptions({ skills, combos = [], scope, rows = []
                 const base = owned.find(s => s.id === (usage._id ? effectiveBaseSkillId(usage, owner) : owner.id));
                 if (!base) continue;
                 const initial = [...new Set([base.id, owner.id, ...(usage.skillRefs ?? []).map(r => r.itemId)])].filter(Boolean);
+                const added = [...new Set([...extras, ...vehicleStandIns({ base, mode, ...common })])];
                 const starts = startingSets({ initial, owned, usage, rows, allowsUnopposable })
-                    .flatMap(start => [start, ...extras.filter(s => !start.includes(s.id)).map(s => [...start, s.id])]);
+                    .flatMap(start => [start, ...added.filter(s => !start.includes(s.id)).map(s => [...start, s.id])]);
                 for (const skillIds of searchCombinations({ ...common, base, usage, mode, starts, all: true })) {
                     const key = `${mode}:${stored.length > 1 ? usage._id : ""}:${[...skillIds].sort().join("|")}`;
                     if (seen.has(key)) continue;

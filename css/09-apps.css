@@ -147,7 +147,7 @@
    項目間は広めに離し、値はラベルよりやや大きく明るく */
 .tnx-scenario-panel .scp-scene-meta {
     display: flex;
-    gap: 18px;
+    gap: 4px 18px;
     flex-wrap: wrap;
     align-items: baseline;
     font-size: 0.9em;
@@ -331,6 +331,9 @@
 }
 
 .tnx-scenario-panel .scp-chip.is-appearing { border-color: var(--tnx2-accent); }
+
+/* 登場目標値を増減した技能・アイテム(「登場：」の値のあとに並ぶ)。折り返しても上下の枠を離す */
+.tnx-scenario-panel .scp-meta-item .scp-chip { margin-block: 2px; }
 
 /* 名前を伏せて登場しているキャラクター。RL の画面には実名が出るため印で区別する */
 .tnx-scenario-panel .scp-chip.is-name-hidden { border-style: dashed; }

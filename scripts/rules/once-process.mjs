@@ -24,6 +24,7 @@ export const ONCE_PROCESS_KINDS = Object.freeze({
     uses:         "技能の使用回数を1回分回復する",
     suit:         "直前の判定のカードのスートを変える",
     damageModify: "そのダメージだけを増減する",
+    appearanceTarget: "今のシーンの登場目標値を増減する",
 });
 
 /** 画面のプルダウンの選択肢(項目ごと)。 */
@@ -44,6 +45,7 @@ const PROCESS_FIELDS = Object.freeze({
     uses:         Object.freeze(["target", "skills", "condition"]),
     suit:         Object.freeze([]),
     damageModify: Object.freeze(["categories", "formula", "condition"]),
+    appearanceTarget: Object.freeze(["formula"]),
 });
 
 /**
@@ -61,6 +63,9 @@ export const processFields = process =>
  */
 export const reduceProcess = process => Object.fromEntries(["_id", "name", "kind", ...processFields(process)]
     .filter(key => process[key] !== undefined).map(key => [key, process[key]]));
+
+/** 処理を受ける人をカードで選ばない処理か(自分への処理と、シーンへの処理)。 */
+export const processNeedsNoTarget = process => process?.target === "self" || process?.kind === "appearanceTarget";
 
 /** 式の表示。数字はそのまま(符号つきなら ＋/−)、式は［ ］で囲む。 */
 function amountText(formula, { signed = false } = {}) {
@@ -101,6 +106,10 @@ export function processLabel(process) {
             const text = amountText(process.formula, { signed: true });
             return `このダメージを${text}${text.startsWith("［") ? "増減" : ""}する`
                 + (on.length < Object.keys(O.category).length ? `（${on.map(c => O.category[c]).join("・")}）` : "");
+        }
+        case "appearanceTarget": {
+            const text = amountText(process.formula, { signed: true });
+            return `今のシーンの登場目標値を${text}${text.startsWith("［") ? "増減" : ""}する`;
         }
         default: return ONCE_PROCESS_KINDS[process?.kind] ?? "";
     }

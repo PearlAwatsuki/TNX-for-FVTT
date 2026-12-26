@@ -34,7 +34,8 @@ function isBlocked(actor, item, usages) {
     if (OUTFIT_ITEM_TYPES.has(item.type)) {
         return isOutfitUnusable(item.system) || weaponUseBlockNames(actor, [item.id]).length > 0;
     }
-    return item.type !== "miracle" && !!TnxCheckFlow._conditionBlockReason({ skillIds: [item.id] }, actor);
+    // 判定の画面で技能を足せば使えるもの(〈帝王の庭〉と組み合わせる〈天災〉)は、押したときには止めないので暗くしない
+    return item.type !== "miracle" && !!TnxCheckFlow._conditionBlockReason({ skillIds: [item.id] }, actor, { skillsCanChange: true });
 }
 
 /** アイテム1つのマス。選べる用途が無いもの(常時の効果だけのもの)は null。神業は用途が無くても使える。 */
@@ -73,7 +74,7 @@ function comboSlots(actor) {
         const ids = base ? resolveUsageSkillSet(base, usage, actor).allSkillIds : [];
         return {
             comboId: entry.usageId, baseId: base?.id ?? "", name: entry.name, img: base?.img ?? "", suits: suitMarks(suits), note,
-            blocked: !base || !!detectUsageDefect(base, usage, actor) || !!TnxCheckFlow._conditionBlockReason({ skillIds: ids }, actor),
+            blocked: !base || !!detectUsageDefect(base, usage, actor) || !!TnxCheckFlow._conditionBlockReason({ skillIds: ids }, actor, { skillsCanChange: true }),
             combo: true,
             breakdown: [{ name: ids.map(id => actor.items.get(id)?.name).filter(Boolean).join("＋") || "ベース技能なし",
                 suits: suitMarks(suits).map(s => s.mark).join("") }, { name: "タイミング", suits: group.label }],

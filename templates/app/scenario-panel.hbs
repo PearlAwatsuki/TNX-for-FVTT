@@ -26,7 +26,12 @@
                         <span class="scp-meta-item">シーンプレイヤー：<span class="scp-meta-value">{{scene.playerLabel}}</span></span>
                     {{/if}}
                     {{#if scene.appearanceLabel}}
-                        <span class="scp-meta-item">登場：<span class="scp-meta-value">{{scene.appearanceLabel}}</span></span>
+                        <span class="scp-meta-item">登場：<span class="scp-meta-value">{{scene.appearanceLabel}}</span>
+                            {{!-- 目標値を増減した技能・アイテム(結界石・〈誘いの扉〉)。目標値はこの分を含む --}}
+                            {{#each scene.appearanceMods as |mod|}}
+                                <span class="scp-chip">{{mod.label}}{{#if @root.isGM}}<a class="scp-chip-remove" data-action="removeAppearanceMod" data-key="{{mod.key}}" title="この増減を取り消す"><i class="fas fa-times"></i></a>{{/if}}</span>
+                            {{/each}}
+                        </span>
                     {{/if}}
                 </div>
             {{/if}}

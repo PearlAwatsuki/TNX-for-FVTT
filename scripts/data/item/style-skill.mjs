@@ -109,6 +109,8 @@ export class StyleSkillDataModel extends SystemDataModel.mixin(BaseTemplate, Usa
       // キャラクターを対象にできる」): 使うときにキャラクターの一覧から選ぶ(flow/target-resolution.mjs)。
       // 参加した技能のどれかが持っていれば有効(usage-skill-sync.mjs)
       targetAbsent: new fields.BooleanField({ initial: false }),
+      // その一覧から選べる人数の上限(式。空なら何人でも。〈差し入れ〉「［レベル］以下の…キャラクターを対象として選択する」)
+      targetAbsentMax: new fields.StringField({ initial: "" }),
       // 無視する指定技能(識別キー): 用途の同名の欄と同じ意味(〈ガンフー〉「この〈射撃〉判定には
       // 「技能：〈白兵〉」のスタイル技能を組み合わせ可能」など)。用途の一覧と参加した技能の一覧を合わせて効く
       // (skill-chain-resolution.mjs の comboIgnoreKeys)

@@ -86,6 +86,7 @@ const STYLE_SKILL_RULES = [
     { hidden: s => s.maxLevel !== "number", fields: ["maxLevelNumber"] },
     { hidden: s => s.maxLevel !== "other", fields: ["maxLevelOther"] },
     { hidden: s => s.target !== "other", fields: ["targetOther"] },
+    { hidden: s => s.targetAbsent !== true, fields: ["targetAbsentMax"] },
     { hidden: s => s.range !== "other", fields: ["rangeOther"] },
     { hidden: s => s.targetValue !== "number", fields: ["targetValueNumber"] },
     // 目標値の自由入力(式)は「解説参照」でも書ける(記載は「解説参照」のまま、判定の目標値だけを式で決める)

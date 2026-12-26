@@ -233,7 +233,11 @@ export function resolveUsageSettings(usage, parent, getItem = () => null, { weap
     // 自身に適用できない: 対象の制限なので、タイプによらず用途か参加した技能のどれかが持っていれば有効
     effective.cannotTargetSelf = local.cannotTargetSelf === true || skills.some(item => item.system?.cannotTargetSelf === true);
     // シーンにいないキャラクターも対象に選べる: 技能だけが持つ設定。参加した技能のどれかが持っていれば有効
-    effective.targetAbsent = skills.some(item => item.system?.targetAbsent === true);
+    const absent = skills.filter(item => item.system?.targetAbsent === true);
+    effective.targetAbsent = absent.length > 0;
+    // その一覧から選べる人数の上限(式)。いくつもあれば小さいほう
+    const limits = absent.map(item => String(item.system.targetAbsentMax ?? "").trim()).filter(Boolean);
+    effective.targetAbsentMax = limits.length > 1 ? `min(${limits.join(", ")})` : limits[0] ?? "";
     // カバーできる系統: 参加技能すべてで可の系統だけ(技能の初期値は3系統とも可)
     effective.coverCategories = Object.fromEntries(COVER_CATEGORIES.map(key =>
         [key, skills.every(item => item.system?.coverCategories?.[key] !== false)]));

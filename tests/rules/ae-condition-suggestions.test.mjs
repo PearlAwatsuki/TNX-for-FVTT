@@ -302,6 +302,14 @@ describe("本文にあるのに辞典に入っていなかった効果を書く�
   });
 });
 
+describe("だれがシーンにいるかの条件の候補", () => {
+  it("自分が登場している・自分のトループが登場している・自分の効果を受けている人が登場している", () => {
+    const check = values("system.check.all.appearance[");
+    for (const text of ["self.appearing==1", "self.appearing==0", "self.troops>=1", "self.troops==0", "scene.others.effectBySelf."])
+      expect(check).toContain(`system.check.all.appearance[${text}${text.endsWith(".") ? "" : "]"}`);
+  });
+});
+
 describe("辞典の無効の効果を入れるために足した条件の候補", () => {
   it("武器の絞り込み・相手の判定・シーン・受けている効果の分類", () => {
     const check = values("system.check.reaction[");

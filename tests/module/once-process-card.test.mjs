@@ -4,6 +4,8 @@ import { JSDOM } from "jsdom";
 import { ArithmeticRoll } from "../helpers/arithmetic-roll.mjs";
 
 const SYSTEM_ID = "tokyo-nova-axleration";
+const session = vi.hoisted(() => ({ add: vi.fn(async () => true) }));
+vi.mock("../../scripts/session/session-state.mjs", async (original) => ({ ...(await original()), addSceneAppearanceMod: session.add }));
 foundry.applications.api.HandlebarsApplicationMixin ??= Base => Base;
 foundry.applications.api.ApplicationV2 ??= class {};
 const { renderUsageEffectButton, resolveUsageEffectData } = await import("../../scripts/flow/usage-effects.mjs");
@@ -139,6 +141,29 @@ describe("カードから「1回だけ行う処理」を行う", () => {
             rows: [row("グッドネイバー", { kind: "uses", skills: "style" })] });
         expect(foe.updateEmbeddedDocuments).toHaveBeenCalledWith("Item", [{ _id: "a", "system.uses.spent": 0,
             "system.uses.extraLimits": [{ type: "act", max: "3", spent: 2 }] }]);
+    });
+
+    it("今のシーンの登場目標値を増減する(結界石・〈誘いの扉〉)。相手は決めない。プレイヤーが押したら RL に頼む", async () => {
+        const stone = { ...outfit("stone", "結界石", { identificationKey: "barrier_stone" }), effects: new Map() };
+        stone.system.processes = [process({ _id: "a", kind: "appearanceTarget", formula: "3" })];
+        const [entry] = resolveUsageEffectData(null, stone, { effects: [{ itemId: "", effectId: "a" }] });
+        expect(entry.grantTarget).toBe("self");
+        const source = makeActor("me", { items: [stone] });
+        const rows = [row("結界石", { kind: "appearanceTarget", formula: "3", hostUuid: "Item.stone" }, { self: true })];
+        const r = await press({ source, rows });
+        expect(session.add.mock.calls).toEqual([[{ key: "barrier_stone", name: "結界石", value: 3 }]]);
+        expect(r.message.update).toHaveBeenCalledWith({ [`flags.${SYSTEM_ID}.processRuns.stone_p`]: true });
+        const player = await press({ source, rows, isGM: false });
+        expect(session.add).toHaveBeenCalledTimes(1);
+        const request = Object.values(player.requests[0])[0];
+        expect([request.kind, JSON.parse(request.payload)]).toEqual(["appearanceTarget", { key: "barrier_stone", name: "結界石", value: 3 }]);
+    });
+
+    it("シーンが始まっていなければ、登場目標値を変えられないと知らせて、行ったことにしない", async () => {
+        session.add.mockResolvedValueOnce(false);
+        const r = await press({ source: makeActor("me"), rows: [row("結界石", { kind: "appearanceTarget", formula: "3" }, { self: true })] });
+        expect(r.warn).toHaveBeenCalledTimes(1);
+        expect(r.message.update).not.toHaveBeenCalled();
     });
 
     it("カット進行中でない相手の【AR】は変えられないと知らせる", async () => {

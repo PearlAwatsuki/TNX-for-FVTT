@@ -669,8 +669,17 @@ export function registerEffectConfigInjection() {
             };
             const blockGroups = [];
             if (onItem) blockGroups.push(checkboxGroup("tnx-pick-blocked-skills-field", "使用不可の技能を選ぶ", "pickBlockedSkills"));
-            // 「そのシーンに登場している他のキャラクターにも適用する」(〈秘密基地〉・トロフィー。collectActorEffectBuffs が読む)
-            if (onItem) blockGroups.push(checkboxGroup("tnx-shared-to-scene-field", "シーンに登場している他のキャラクターにも適用する", "sharedToScene"));
+            // 「そのシーンに登場している他のキャラクターにも適用する」(〈秘密基地〉・トロフィー。チームに限るのはスタジアム。
+            // collectActorEffectBuffs が読む)。前のデータの印(true)は、登場している全員
+            if (onItem) {
+                const now = flagsNow.sharedToScene === true ? "all" : (flagsNow.sharedToScene || "");
+                const g = document.createElement("div");
+                g.classList.add("form-group", "tnx-use-block-field", "tnx-shared-to-scene-field");
+                g.innerHTML = `<label>シーンに登場している他のキャラクターにも適用する</label><div class="form-fields">
+                    <select name="flags.${SYSTEM_ID}.sharedToScene">${[["", "適用しない"], ["all", "登場している全員"], ["team", "チームを組んでいるキャラクター"]]
+                        .map(([value, label]) => `<option value="${value}"${value === now ? " selected" : ""}>${label}</option>`).join("")}</select></div>`;
+                blockGroups.push(g);
+            }
             if (onActor) {
                 const ordered = orderSkills((app.document.parent.items?.contents ?? [])
                     .filter(i => (i.type === "generalSkill" || i.type === "styleSkill") && i.system?.identificationKey));

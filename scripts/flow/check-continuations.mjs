@@ -7,7 +7,7 @@
  */
 
 import { resolveControlNegateFromCheck } from "./condition-resolution.mjs";
-import { resolveAppearanceFromCheck } from "./appearance-check.mjs";
+import { recordAppearanceCheckUsed, resolveAppearanceFromCheck } from "./appearance-check.mjs";
 
 /**
  * 完了継続(判定完了後の後処理)のレジストリ。
@@ -131,10 +131,11 @@ export const CONTINUATIONS = Object.freeze({
             await resolveModificationFromCheck(cc, result, { messageId });
         },
     },
-    // 登場: 成功で登場状態を付与する(ゴースト選択時は isGhost も)
+    // 登場: 成功で登場状態を付与する(ゴースト選択時は isGhost も)。結果が出た時点で、そのシーンの1回と数える
     appearance: {
         rerunOnSuccessOnly: true,
         async apply(cc, result) {
+            recordAppearanceCheckUsed(cc);
             await resolveAppearanceFromCheck(cc, result);
         },
         async rerun(cc, result) {
@@ -145,13 +146,13 @@ export const CONTINUATIONS = Object.freeze({
     // 再判定は失敗→成功の遷移でのみ(成功→失敗の付与済み複製の除去は手動)
     purchase: {
         rerunOnSuccessOnly: true,
-        async apply(cc, result) {
+        async apply(cc, result, { messageId = null } = {}) {
             const { resolvePurchaseFromCheck } = await import("./purchase-flow.mjs");
-            await resolvePurchaseFromCheck(cc, result);
+            await resolvePurchaseFromCheck(cc, result, { messageId });
         },
-        async rerun(cc, result) {
+        async rerun(cc, result, { messageId = null } = {}) {
             const { resolvePurchaseFromCheck } = await import("./purchase-flow.mjs");
-            await resolvePurchaseFromCheck(cc, result);
+            await resolvePurchaseFromCheck(cc, result, { messageId });
         },
     },
     // 情報収集: 成功で自動開示(達成値以下の目標値まで一括)。

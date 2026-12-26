@@ -93,11 +93,16 @@
 </div>
 
 <div class="skill-switch">
-    <div class="skill-switch__title">購入</div>
+    <div class="skill-switch__title">購入・入手</div>
     <div class="skill-switch__body">
         <div class="form-group">
             <label>改造値（式）</label>
             <input type="text" name="system.acquisitionModification" value="{{system.acquisitionModification}}">
+        </div>
+        <div class="form-group">
+            <label>判定で得られるアウトフィット</label>
+            <input type="text" name="system.acquisitionFilter" value="{{system.acquisitionFilter}}" placeholder="例: cat.drug|food"
+                   title="書くと、この技能を使ったときに、当てはまるアウトフィットを辞典から選び、購入値を目標値に判定して得る（購入判定ではないので、購入値が外界以下でも判定する）。cat.<分類>・part.<部位> など。craft と書くと、組み合わせた〈製作〉の対応分類">
         </div>
     </div>
 </div>

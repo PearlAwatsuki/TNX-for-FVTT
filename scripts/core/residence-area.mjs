@@ -9,6 +9,8 @@
  * そもそも持っているので、舞台にしたシーンはその2つをそのまま読み取って適用する)。
  */
 
+import { sceneFacts } from "../rules/scene-facts.mjs";
+
 /**
  * 住宅施設が参照する住宅エリア(修正値の集合)を解決する。
  * `housingArea` は辞典選択・ドロップのいずれも UUID を格納する(useHousingAreaDrop は入力 UI の
@@ -56,6 +58,22 @@ export async function residenceEffectiveValues(sys) {
         area:             mods?.area ?? "none",
         hasArea:          !!mods,
     };
+}
+
+/**
+ * 目標値の式の `@scene.stage.*`: 今のシーンの舞台に選んだ住宅施設のセキュリティの実効値(〈誘いの扉〉「目標値はその場所の
+ * セキュリティレートとなる」)。舞台に住宅施設を選んでいない・「なし」「解説参照」の値は 0。
+ * noSecurity=電脳・アナログのどちらも設定されていなければ 1(「特に設定されてない場所では「目標値：10」」＝ + 10 * @scene.stage.noSecurity)。
+ * 住宅エリアの修正は辞典から引くため非同期。いつも読める式の言葉ではなく、用途の目標値にだけ渡す。
+ * @returns {Promise<{cyberSecurity:number, analogSecurity:number, noSecurity:number}>}
+ */
+export async function stageSecurityData() {
+    const { stage = "", stageOwner = null } = sceneFacts();
+    const residence = stageOwner?.items?.get(stage.split(":")[1]) ?? null;
+    const values = residence ? await residenceEffectiveValues(residence.system) : {};
+    const set = [values.cyberSecurity, values.analogSecurity].map(Number.isFinite);
+    return { cyberSecurity: set[0] ? values.cyberSecurity : 0, analogSecurity: set[1] ? values.analogSecurity : 0,
+        noSecurity: set.some(Boolean) ? 0 : 1 };
 }
 
 /**

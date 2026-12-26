@@ -17,8 +17,9 @@ import { settleDamageRow } from "../flow/damage-application.mjs";
 import { postMitigationLedger } from "../flow/bounty-spending.mjs";
 import { applyDelegatedDamageRow } from "../flow/damage-flow.mjs";
 import { applyDelegatedMiracleCard } from "../flow/miracle-flow.mjs";
-import { applyDelegatedOutfitStatus, applyDelegatedResource, applyDelegatedUses } from "../flow/once-process.mjs";
+import { applyDelegatedOutfitStatus, applyDelegatedResource, applyDelegatedUses, applyDelegatedAppearanceTarget } from "../flow/once-process.mjs";
 import { settleBountyGrant } from "../flow/bounty-grant.mjs";
+import { settleAcquiredOutfit } from "../flow/purchase-flow.mjs";
 import { TnxCheckFlow } from "../flow/tnx-check-flow.mjs";
 import { TnxCheckDialog } from "../app/tnx-check-dialog.mjs";
 import { sweepEffectScratchItems } from "./effect-authoring.mjs";
@@ -76,7 +77,8 @@ export async function onSystemReady() {
     const handlers = { damageRow: settleDamageRow, bountyLedger: postMitigationLedger,
         messagePatch: TnxSocketHandler.commitMessagePatch, damageApply: applyDelegatedDamageRow,
         miracleCard: applyDelegatedMiracleCard, bountyGrant: settleBountyGrant, outfitStatus: applyDelegatedOutfitStatus,
-        processResource: applyDelegatedResource, processUses: applyDelegatedUses };
+        processResource: applyDelegatedResource, processUses: applyDelegatedUses, appearanceTarget: applyDelegatedAppearanceTarget,
+        acquiredOutfit: settleAcquiredOutfit };
     registerAuthorityRequests(Object.fromEntries(Object.entries(handlers).map(([name, handler]) =>
         [name, async (data, user) => {
             if (!authorityReady) throw new Error("RLの初期化中です。完了後に再試行してください。");

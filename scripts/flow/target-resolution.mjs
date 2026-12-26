@@ -15,6 +15,7 @@
 import { planUsageTargets, absentTargetOptions } from "../rules/usage-target-plan.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { TargetSelectionDialog, ListSelectionDialog } from "../ui/tnx-dialog.mjs";
+import { buildFormulaData, evaluateFormula } from "../rules/tnx-formula.mjs";
 import { crewTarget, selectedCrew, vehicleOutfit, ghostCanInteract, crewVehicle, vehicleToken, droneTarget, dronePilot } from "../session/vehicle-state.mjs";
 import { isDrone } from "../rules/vehicle.mjs";
 
@@ -93,7 +94,7 @@ export function resolveTargetedOrSelf(actor) {
 /**
  * 用途の対象解決(決定表駆動)。判定起動の全経路がここを通る。
  * @param {Actor} actor 使用者
- * @param {object} usage 実効設定を求めたあとの用途(target / cannotTargetSelf / targetAbsent / confrontation を読む)
+ * @param {object} usage 実効設定を求めたあとの用途(target / cannotTargetSelf / targetAbsent / targetAbsentMax / confrontation を読む)
  * @param {{allowGhostWithoutDrone?:boolean}} [options]
  * @returns {Promise<Array<{uuid:string,name:string}>|null>} null=中止(通知済み)。[]=対象なし
  */
@@ -116,7 +117,7 @@ export async function resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDr
         case "none":
             return [];
         case "pickActors":
-            return promptAbsentTargets(actor, targeted.map(a => a.uuid));
+            return promptAbsentTargets(actor, targeted.map(a => a.uuid), await absentTargetLimit(actor, usage?.targetAbsentMax));
         case "targets": {
             const refs = [];
             for (const token of game.user.targets ?? []) {
@@ -149,15 +150,22 @@ export async function resolveUsageTargetRefs(actor, usage, { allowGhostWithoutDr
     }
 }
 
+/** 選べる人数の上限の式(技能の targetAbsentMax。〈差し入れ〉＝［レベル］)の値。式が無い・計算できないときは 0(何人でも) */
+async function absentTargetLimit(actor, formula) {
+    const value = formula ? await evaluateFormula(formula, buildFormulaData(actor)) : null;
+    return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 0;
+}
+
 /**
  * シーンにいないキャラクターも対象に選べる技能(targetAbsent・〈非合法セクション〉)の対象選択。
- * ワールドのキャラクター(自分・ヴィークルを除く)から何人でも選ぶ。ターゲット中の人は選んだ状態で出す。
+ * ワールドのキャラクター(自分・ヴィークルを除く)から選ぶ。ターゲット中の人は選んだ状態で出す。
  * 誰のアドレスを知っているかはシステムでは分からないので、使う人が選ぶ。
  * @param {Actor} actor 使う人
  * @param {string[]} targetedUuids ターゲット中のキャラクター
+ * @param {number} [max] 選べる人数の上限(0=何人でも)
  * @returns {Promise<Array<{uuid:string,name:string}>|null>} null=キャンセル(中止)
  */
-export async function promptAbsentTargets(actor, targetedUuids = []) {
+export async function promptAbsentTargets(actor, targetedUuids = [], max = 0) {
     const options = absentTargetOptions([...(game.actors ?? [])], actor.uuid, targetedUuids);
     if (!options.length) {
         ui.notifications.warn("対象にできるキャラクターがいません。");
@@ -165,8 +173,8 @@ export async function promptAbsentTargets(actor, targetedUuids = []) {
     }
     const picked = await ListSelectionDialog.prompt({
         title: "対象の選択",
-        note: "対象にするキャラクターを選んでください（シーンにいないキャラクターも選べます）。",
-        options, multi: true, min: 1, minMessage: "対象を1人以上選んでください。", width: 360,
+        note: `対象にするキャラクターを選んでください（シーンにいないキャラクターも選べます${max ? `。${max}人まで` : ""}）。`,
+        options, multi: true, min: 1, max, minMessage: "対象を1人以上選んでください。", maxMessage: `対象に選べるのは${max}人までです。`, width: 360,
     });
     if (!Array.isArray(picked)) return null;
     return options.filter(o => picked.includes(o.value)).map(o => ({ uuid: o.value, name: o.label }));

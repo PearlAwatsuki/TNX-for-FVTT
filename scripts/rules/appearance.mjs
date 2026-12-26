@@ -117,6 +117,25 @@ export function appearanceCheckParams({
 }
 
 /**
+ * 「今のシーンの登場目標値を増減する」処理(rules/once-process.mjs。結界石・〈誘いの扉〉)で変わった分の一覧に、1回分を加える。
+ * 同じ技能・アイテムの分は重ならず、大きいほうが残る。
+ * @param {?Array<{key:string, name:string, value:number}>} mods key=処理を持つ技能・アイテムの識別キー
+ * @param {{key:string, name:string, value:number}} mod
+ * @returns {Array<{key:string, name:string, value:number}>}
+ */
+export function addAppearanceTargetMod(mods, mod) {
+    const same = (mods ?? []).find(m => m.key === mod.key);
+    if (same && Math.abs(same.value) >= Math.abs(mod.value)) return mods;
+    return [...(mods ?? []).filter(m => m !== same), mod];
+}
+
+/** 登場目標値の増減の表示(「結界石＋3」。シナリオコントロールパネルの「登場：」の行) */
+export const appearanceTargetModLabel = ({ name, value }) => `${name}${value < 0 ? "−" : "＋"}${Math.abs(value)}`;
+
+/** 登場目標値の増減の合計 */
+export const appearanceTargetModTotal = mods => (mods ?? []).reduce((sum, m) => sum + (Number(m.value) || 0), 0);
+
+/**
  * 登場判定の専用チャットカードに載せる表示情報を組み立てる。
  * 登場判定は用途を持たない(指定技能がシーンごとに変わるため)ので、カードの専用化は
  * 判定文脈(ctx.appearance)をキーにした描画の分岐で行う(攻撃カード・移動カードと同型)。

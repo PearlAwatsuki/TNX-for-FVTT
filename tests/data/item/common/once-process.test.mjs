@@ -13,7 +13,7 @@ describe("system.processes", () => {
         expect(Object.keys(field.element.fields).sort()).toEqual(["_id", "categories", "category", "condition", "draws", "formula",
             "irreducible", "kind", "name", "outfits", "resource", "skills", "status", "target"]);
         expect(field.element.fields.kind.options).toMatchObject({ initial: "outfitStatus",
-            choices: ["outfitStatus", "resource", "damage", "uses", "suit", "damageModify"] });
+            choices: ["outfitStatus", "resource", "damage", "uses", "suit", "damageModify", "appearanceTarget"] });
     });
     it("用途には置かない(用途は、どれを行うかを選ぶだけ)", () => {
         const schema = UsageTemplate.defineSchema();

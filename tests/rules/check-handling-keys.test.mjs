@@ -6,7 +6,7 @@ import { controlAutoFailSources } from "../../scripts/rules/control-auto-success
 import { damageRollHandling } from "../../scripts/rules/damage-handling.mjs";
 import { deriveTarget, deriveRange } from "../../scripts/rules/usage-parameters.mjs";
 import { buildFormulaData } from "../../scripts/rules/tnx-formula.mjs";
-import { appearanceCheckParams } from "../../scripts/rules/appearance.mjs";
+import { appearanceCheckParams, addAppearanceTargetMod, appearanceTargetModTotal, appearanceTargetModLabel } from "../../scripts/rules/appearance.mjs";
 
 const effect = (changes, more = {}) => ({ name: "効果", active: true, flags: {}, changes: changes.map(([key, value = "1"]) => ({ key, value, type: "add" })), ...more });
 const SKILL_ROW = { value: "skillName", name: "evasion", skillDict: "general", skillGroup: "initialSkill", skillSub: "" };
@@ -140,5 +140,13 @@ describe("シーンの登場目標値の増減", () => {
         expect(appearanceCheckParams({ area: "", mode: "fixed", fixedValue: 10, mod: -20 }).targetValue).toBe(0);
         // 目標値が決まっていなければ足さない
         expect(appearanceCheckParams({ area: "", mod: 3 }).targetValue).toBeNull();
+    });
+    it("同じ技能・アイテムの分は重ならず、大きいほうが残る。違うものは足し合わせる", () => {
+        const stone = { key: "barrier_stone", name: "結界石", value: 3 }, door = value => ({ key: "inviting_door", name: "誘いの扉", value });
+        const mods = [stone, door(-2), stone, door(-4), door(-1)].reduce(addAppearanceTargetMod, []);
+        expect(mods).toEqual([stone, door(-4)]);
+        expect(appearanceTargetModTotal(mods)).toBe(-1);
+        expect(appearanceTargetModTotal(undefined)).toBe(0);
+        expect(mods.map(appearanceTargetModLabel)).toEqual(["結界石＋3", "誘いの扉−4"]);
     });
 });

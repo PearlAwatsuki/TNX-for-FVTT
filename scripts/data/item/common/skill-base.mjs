@@ -115,6 +115,9 @@ export class SkillBaseTemplate extends SystemDataModel {
       targetDefenceBonus: new fields.StringField({ initial: "" }),
       // 購入の修正: 参加した購入でアウトフィットを改造して入手するときの改造値
       acquisitionModification: new fields.StringField({ initial: "" }),
+      // 参加した判定で、選んだアウトフィットを得る・作り出す(〈サバイバルサーチ〉): 選べるアウトフィットの絞り込み
+      // (rules/acquisition-modification.mjs の acquisitionFilterOf)。購入判定ではない
+      acquisitionFilter: new fields.StringField({ initial: "" }),
     };
   }
 

@@ -26,6 +26,28 @@ describe("シーンにいないキャラクターも対象に選べる技能(tar
     });
 });
 
+describe("選べる人数の上限(技能の targetAbsentMax。〈差し入れ〉「［レベル］以下のあなたが〈コネ〉またはアドレスを取得しているキャラクターを対象として選択する」)", () => {
+    it("上限の式を計算して一覧の画面に渡し、何人まで選べるかを書く。上限が無ければ何人でも", async () => {
+        const { ArithmeticRoll } = await import("../helpers/arithmetic-roll.mjs");
+        const { resolveUsageTargetRefs } = await import("../../scripts/flow/target-resolution.mjs");
+        const { ListSelectionDialog } = await import("../../scripts/ui/tnx-dialog.mjs");
+        const skill = { id: "s", type: "styleSkill", system: { identificationKey: "care_package", level: 1, levelTotal: 3 } };
+        const actor = { id: "me", uuid: "Actor.me", type: "cast", name: "自分", items: Object.assign([skill], { get: () => null }), effects: [], system: {}, getFlag: () => undefined };
+        vi.stubGlobal("Roll", ArithmeticRoll);
+        vi.stubGlobal("game", { user: { targets: new Set() }, actors: [actor, { uuid: "Actor.b", name: "ビル", type: "guest" }] });
+        const prompt = vi.spyOn(ListSelectionDialog, "prompt").mockResolvedValue(["Actor.b"]);
+        const pick = async max => { await resolveUsageTargetRefs(actor, { target: "other", targetAbsent: true, targetAbsentMax: max }); return prompt.mock.lastCall[0]; };
+        expect(await pick("@skill.care_package.level")).toMatchObject({ multi: true, min: 1, max: 3, note: expect.stringContaining("3人まで") });
+        const free = await pick("");
+        expect(free.max).toBe(0);
+        expect(free.note).not.toContain("人まで");
+        // 計算できない式で、だれも選べなくしない
+        expect((await pick("@skill.nothing.level")).max).toBe(0);
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+});
+
 describe("消費の式で対象の数を読む(@targets)", () => {
     it("対象の数×5", async () => {
         // 式の計算(Foundry の Roll の代わり。@ の値を入れて掛け算・足し算だけ)

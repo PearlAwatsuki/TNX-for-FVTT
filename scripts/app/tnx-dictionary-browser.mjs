@@ -25,10 +25,10 @@ import { loadSkillChoices, SKILL_PACKS, STYLE_PACK, ORGANIZATION_PACK } from "..
 import { loadOutfitDictNames } from "../dictionary/outfit-dictionary.mjs";
 import { getPartSlotPreset } from "./part-slot-preset-app.mjs";
 import { resolveItemNameByKey } from "../core/identification.mjs";
-import { readFlag } from "../data/item/helpers.mjs";
+import { readFlag, outfitMatchesFilterText } from "../data/item/helpers.mjs";
 import { applyTriggerDisable } from "../ui/ui-trigger-disable.mjs";
 import { observeDictionaryCards } from "../ui/dictionary-card-fit.mjs";
-import { purchaseUnavailableReason, preActUnavailableReason } from "../rules/purchase.mjs";
+import { purchaseUnavailableReason, preActUnavailableReason, acquisitionUnavailableReason } from "../rules/purchase.mjs";
 import { getSessionState } from "../session/session-state.mjs";
 import { startPurchaseWithUsage, startPurchaseFromBrowser } from "../flow/purchase-flow.mjs";
 import { getActingActor } from "../session/vehicle-state.mjs";
@@ -63,7 +63,10 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     _cardCache = new Map();
     /** 名前解決マップのキャッシュ */
     _maps = null;
-    /** 選択モード(技能起点の購入): 起動元 {actorId, itemId, usageId}。null=通常起動 */
+    /**
+     * 選択モード(技能起点の購入): 起動元 {actorId, itemId, usageId}。null=通常起動。
+     * 判定で得る・作り出す技能(〈サバイバルサーチ〉)では、選べるアウトフィットの絞り込み filter と技能の名前 itemName も持つ
+     */
     _purchaseOrigin = null;
     /** カードの文字を枠に収める監視をやめる関数 */
     _stopCardFit = null;
@@ -92,7 +95,7 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
         if (existing) existing.close();
         return new TnxDictionaryBrowser({
             id: "tnx-dictionary-purchase-picker",
-            window: { title: purchaseOrigin?.miracle ? "神業: アウトフィットの選択" : "購入判定: アウトフィットの選択", resizable: true },
+            window: { title: `${purchaseOrigin?.miracle ? "神業" : purchaseOrigin?.filter ? `〈${purchaseOrigin.itemName}〉` : "購入判定"}: アウトフィットの選択`, resizable: true },
             purchaseOrigin,
         }).render({ force: true });
     }
@@ -120,7 +123,11 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
     }
 
     async _entriesFor(tab) {
-        if (!this._entryCache[tab.key]) this._entryCache[tab.key] = await loadTabEntries(tab);
+        if (!this._entryCache[tab.key]) {
+            const entries = await loadTabEntries(tab);
+            const filter = this._purchaseOrigin?.filter;
+            this._entryCache[tab.key] = filter ? entries.filter(e => outfitMatchesFilterText(e, filter)) : entries;
+        }
         return this._entryCache[tab.key];
     }
 
@@ -136,6 +143,8 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
 
         context.tabs = BROWSER_TABS.map((t) => ({ ...t, active: t.key === tab.key }));
         context.pickerMode = !!this._purchaseOrigin;
+        // 購入でない入手(神業・〈サバイバルサーチ〉)では、ボタンを「購入」としない
+        context.choosesOutfit = !!(this._purchaseOrigin?.miracle || this._purchaseOrigin?.filter);
         context.kind = tab.key;
         context.isOutfit = tab.key === "outfit";
         context.state = { search: state.search, buyMin: state.buyMin ?? "", buyMax: state.buyMax ?? "" };
@@ -320,7 +329,8 @@ export class TnxDictionaryBrowser extends HandlebarsApplicationMixin(Application
             if (this._purchaseOrigin?.miracle) return null;
             const mode = el.dataset.buyMode;
             if (mode !== "value") {
-                return { reason: purchaseUnavailableReason(mode === "reference" ? "reference" : "none") };
+                return { reason: this._purchaseOrigin?.filter ? acquisitionUnavailableReason(mode)
+                    : purchaseUnavailableReason(mode === "reference" ? "reference" : "none") };
             }
             if (preActMode && el.dataset.preserveMode !== "value") {
                 return { reason: preActUnavailableReason("preserveNone") };

@@ -45,7 +45,7 @@ import { TnxCheckFlow } from "./tnx-check-flow.mjs";
 import { TnxSocketHandler } from "../core/tnx-socket-handler.mjs";
 import { targetIncludedOf } from "../rules/target-inclusion.mjs";
 import { hasWeaponCondition, captureWeaponChoices, captureGrantDataList } from "../rules/outfit-status-grant.mjs";
-import { findProcess, processConditionMet, processLabel } from "../rules/once-process.mjs";
+import { findProcess, processConditionMet, processLabel, processNeedsNoTarget } from "../rules/once-process.mjs";
 import { attackContextOf, runOnceProcess } from "./once-process.mjs";
 import { ChoiceButtonDialog, confirmDialog } from "../ui/tnx-dialog.mjs";
 import { drawsOnGrant, applyDrawnCard } from "../rules/drawn-card.mjs";
@@ -163,7 +163,7 @@ export function resolveUsageEffectData(actor, parentItem, usage) {
                 const process = findProcess(host, ref.effectId);
                 if (!process || process.kind === "suit" || process.kind === "damageModify") continue;
                 out.push({ name: host.name, process: { ...process, hostUuid: host.uuid },
-                    grantTarget: process.target === "self" ? "self" : "target", timing, ...vsWet });
+                    grantTarget: processNeedsNoTarget(process) ? "self" : "target", timing, ...vsWet });
                 continue;
             }
             if (!deepeningEffectAllowed(eff, host)) continue;

@@ -12,11 +12,12 @@ import { skillMatchesFilter } from "./item-choices.mjs";
 
 /**
  * @param {?Actor} actor
+ * @param {{skillKeys?:?string[], skillsCanChange?:boolean}} [options] 判定の組み合わせ(gatherConditionalUseBlocks)
  * @returns {Array<{name:string, skills:string[], bounty:boolean}>} skills は識別キー(gatherSkillUseWarnings に渡す形)
  */
-export function skillUseBlocks(actor) {
+export function skillUseBlocks(actor, options = {}) {
     const keysOf = entry => (!entry.includes(".") ? [entry]
         : [...(actor?.items ?? [])].filter(i => skillMatchesFilter(i, entry)).map(i => i.system?.identificationKey).filter(Boolean));
-    return [...gatherEffectUseBlocks(actor?.effects), ...gatherConditionalUseBlocks(actor)]
+    return [...gatherEffectUseBlocks(actor?.effects), ...gatherConditionalUseBlocks(actor, options)]
         .map(b => ({ ...b, skills: b.skills.flatMap(keysOf) }));
 }

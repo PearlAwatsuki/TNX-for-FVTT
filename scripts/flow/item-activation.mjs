@@ -35,12 +35,16 @@ import { executionFormOf, usageDisplayName, isReactionType, isMiracleType, effec
 import { itemDisplayName } from "../core/identification.mjs";
 import { isOpposedConfrontation } from "../rules/confrontation.mjs";
 import { startPurchasePicker } from "./purchase-flow.mjs";
+import { acquisitionFilterOf, acquisitionRecipients } from "../rules/acquisition-modification.mjs";
 import { useModification } from "./modification-flow.mjs";
 import { resolveUsageTargetRefs } from "./target-resolution.mjs";
 import { ghostCanInteract, preparedVehicle } from "../session/vehicle-state.mjs";
 import { getEffectiveConditions, moveActionBlockedBy } from "../rules/conditions.mjs";
 import { effectiveUsageTiming } from "../data/item/modification-params.mjs";
 import { ensureUseChoices } from "./item-choices-flow.mjs";
+
+/** 選んだアウトフィットを得る判定にしない入口(選んだあとの合流と、何の判定かが入口で決まっているもの)。 */
+const ACQUISITION_EXCLUDED_ENTRIES = ["purchase", "requestMessageId", "reaction", "appearance", "infoGathering", "damageModify"];
 
 /** 攻撃のカードでカバーする対象を、判定の対象の形({uuid,name})にする。 */
 function coveringTargetRefs(cover) {
@@ -72,7 +76,8 @@ function damageModifyTargetRefs(cc) {
  */
 async function noticeSkillUseBlock(actor, itemIds, ctx = {}) {
     const skillIds = [...new Set(itemIds)].filter(id => ["generalSkill", "styleSkill"].includes(actor.items.get(id)?.type));
-    const reason = skillIds.length ? TnxCheckFlow._conditionBlockReason({ ...ctx, skillIds }, actor) : null;
+    // 判定では、このあと画面で技能を足せる(足せば行えるようになるものは、カードを出すときに見る)
+    const reason = skillIds.length ? TnxCheckFlow._conditionBlockReason({ ...ctx, skillIds }, actor, { skillsCanChange: true }) : null;
     if (!reason) return false;
     await TnxCheckFlow.noticeBlocked(reason);
     return true;
@@ -191,6 +196,11 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
         const { usage, ...rest } = openExtra.damageModify;
         selectedUsage = usage;
         openExtra.damageModify = rest;
+    } else if (openExtra.purchase?.usage) {
+        // 辞典の画面で選んだアウトフィットに合わせて〈製作〉を組み合わせた、保存しない用途(〈レプリカ〉)
+        const { usage, ...rest } = openExtra.purchase;
+        selectedUsage = usage;
+        openExtra.purchase = rest;
     } else if (directUsageId) {
         selectedUsage = reactionUsages.find(a => a._id === directUsageId) ?? comboUsage(directUsageId);
         if (!selectedUsage) return;
@@ -270,6 +280,13 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // 辞典ブラウザ(選択モード)を開いて対象を選ばせる(D&D のドロップエリア起動と同型)。対象の
     // 購入ボタンで購入文脈(openExtra.purchase)つきで本関数へ合流し、通常判定へ流れる
     if (selectedUsage.type === "purchase" && !openExtra.purchase) {
+        await startPurchasePicker(actor, item, selectedUsage);
+        return;
+    }
+    // 判定で、選んだアウトフィットを得る・作り出す技能(〈サバイバルサーチ〉〈レプリカ〉〈瞬間適応〉): 辞典の画面で選ぶと、
+    // その購入値を目標値にした判定として、本関数へ合流する。判定要求への応答など、入口が決まっている判定はふつうの判定
+    if (selectedUsage.type === "check" && !ACQUISITION_EXCLUDED_ENTRIES.some(key => openExtra[key])
+        && acquisitionFilterOf(item, selectedUsage) !== null) {
         await startPurchasePicker(actor, item, selectedUsage);
         return;
     }
@@ -525,6 +542,9 @@ export async function activateItemCheck(actor, item, extraOpen = {}) {
     // extraCheckBonuses: 入口が供給する追加の判定ボーナス行(固定ラベル可)。上書きでなく
     // 共通前段の checkBonuses へ**追記**する(例=登場判定の危険値ペナルティ)
     const { extraCheckBonuses, ...restOpen } = openExtra;
+    // 判定で得る・作り出したアウトフィット: 用途の対象にほかのキャラクターがいれば、その対象が手に入れる(〈差し入れ〉)
+    const recipients = restOpen.purchase?.acquire ? acquisitionRecipients(base.usageEffectTargets, actor.uuid) : null;
+    if (recipients) restOpen.purchase = { ...restOpen.purchase, recipients };
     await TnxCheckFlow.open({
         ...base,
         // 各入口が注入する追加文脈(reaction/treatment/movement/requestMessageId・目標値上書き等)を

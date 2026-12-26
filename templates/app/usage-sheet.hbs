@@ -16,7 +16,7 @@
             <p>スート変更：{{#if effectiveSettings.allowSuitChange}}可{{else}}なし{{/if}}</p>
             <p>ヴィークル準備：{{#if effectiveSettings.requiresVehicle}}必要{{else}}不要{{/if}}</p>
             <p>自身への適用：{{#if effectiveSettings.cannotTargetSelf}}できない{{else}}できる{{/if}}</p>
-            {{#if effectiveSettings.targetAbsent}}<p>対象：シーンにいないキャラクターも選べる（使うときに一覧から選ぶ）</p>{{/if}}
+            {{#if effectiveSettings.targetAbsent}}<p>対象：シーンにいないキャラクターも選べる（使うときに一覧から選ぶ{{#if effectiveSettings.targetAbsentMax}}。上限：{{effectiveSettings.targetAbsentMax}}{{/if}}）</p>{{/if}}
             {{#if isCoveringUsage}}<p>カバーできる系統：{{coverCategoryLabel}}</p>{{/if}}
             {{#if npcAcquireLabel}}<p>NPC取得：{{npcAcquireLabel}}</p>{{/if}}
             {{#if isReactionUsage}}<p>対決不可へのリアクション：{{#if effectiveSettings.ignoresUnopposable}}可{{else}}なし{{/if}}</p>{{/if}}

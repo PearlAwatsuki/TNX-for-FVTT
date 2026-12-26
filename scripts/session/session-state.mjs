@@ -32,7 +32,7 @@ import {
 } from "./appearance-state.mjs";
 import { setSceneFactsProvider } from "../rules/scene-facts.mjs";
 import {
-    sceneEntryAppearances, resolveSceneAppearance,
+    sceneEntryAppearances, resolveSceneAppearance, addAppearanceTargetMod, appearanceTargetModTotal,
 } from "../rules/appearance.mjs";
 import { listStageCandidates } from "../core/residence-area.mjs";
 import { hasIncapable } from "../rules/time-boundary.mjs";
@@ -81,21 +81,26 @@ const DEFAULTS = Object.freeze({
     // 現在シーンで登場判定を消費済みの Actor id。シーンプレイヤーはシーン開始時に
     // 自動成功したものとして最初から含む。判定の成功/失敗にかかわらず1シーン1回。
     appearanceCheckActorIds: [],
+    // 今のシーンの登場目標値の増減(「1回だけ行う処理」の結果。結界石・〈誘いの扉〉)。[{key, name, value}]。シーン単位でリセット
+    appearanceTargetMods: [],
     // アクト内の神業使用ログ(《突然変異》の候補): 神業カード/神業版ダメージカードの投稿を
     // アクティブ RL のクライアントで拾って記帳する。行=rules/miracle.mjs の buildMiracleUseLogEntry。
     // アクトの読み込み・終了で初期化に乗って消える
     miracleUseLog:     [],
 });
 
-// 効果の条件 scene.*(フェイズ・エリア・舞台・舞台裏・登場しているキャラクター)の読み方。判定のたびに読む
+// 効果の条件 scene.*(フェイズ・エリア・舞台・舞台裏・登場しているキャラクター・チーム)の読み方。判定のたびに読む
 setSceneFactsProvider(() => {
     const st = getSessionState();
+    const stage = st.sceneOverride?.stage ?? "";
     return {
         phase: st.phase ?? "",
         area: getCurrentSceneAppearance().area ?? "",
-        stage: st.sceneOverride?.stage ?? "",
+        stage,
+        stageOwner: game.actors?.get(stage.split(":")[0]) ?? null,
         backstage: st.backstage ?? {},
         appearing: listAppearingActors(),
+        teams: st.teams ?? [],
     };
 });
 
@@ -125,32 +130,24 @@ export function getSessionState() {
 
 // ─── シーン登場の記帳(経験点配布の自動入力の元) ────────────
 
-// 連続する登場(台本の事前設定の一括登場等)で読み書きが交錯して増分が失われないよう、
-// 記帳の書き込みは1本に直列化する
-let _appearanceRecordQueue = Promise.resolve();
-
 /**
  * 登場フラグの false→true 遷移を拾って登場シーン数を記帳する(init で呼ぶ)。
  * 登場の書き込み元(登場判定・RL の登場操作・台本の事前設定・トークン配置)がどの
  * クライアントであっても updateActor の一点で拾え、ワールド設定への書き込みも
- * アクティブ GM 側で完結する。数えるのはキャストだけ(経験点配布が読むのは
- * ユーザーの割当キャスト=cast 型のみ)。
+ * アクティブ GM 側で完結する。連続する登場(台本の事前設定の一括登場等)の増分は、
+ * 書く順番になってから数えるので失われない(setState)。数えるのはキャストだけ
+ * (経験点配布が読むのはユーザーの割当キャスト=cast 型のみ)。
  */
 export function registerAppearanceExpTracking() {
     Hooks.on("updateActor", (actor, changes) => {
         if (game.users.activeGM?.isSelf !== true) return;
         if (changes.flags?.[SYSTEM_ID]?.appearing !== true) return;
         if (actor?.type !== "cast") return;
-        _appearanceRecordQueue = _appearanceRecordQueue.then(async () => {
-            const st = getSessionState();
-            if (!st.actStarted) return;
-            const next = recordSceneAppearance({
-                appearanceCounts:  st.appearanceCounts,
-                appearedThisScene: st.appearedThisScene,
-                actorId: actor.id,
-            });
-            if (next) await setState(next);
-        }).catch(err => console.error("TNX | 登場シーン数の記帳に失敗しました", err));
+        setState(st => (!st.actStarted ? null : recordSceneAppearance({
+            appearanceCounts:  st.appearanceCounts,
+            appearedThisScene: st.appearedThisScene,
+            actorId: actor.id,
+        }))).catch(err => console.error("TNX | 登場シーン数の記帳に失敗しました", err));
     });
 }
 
@@ -244,11 +241,30 @@ export function isRulerScene(row, userId = undefined) {
 
 /**
  * 現在シーンの登場設定(行＋実行時の上書きの合成)。表示(パネルの「登場：」行)と
- * 登場判定がこの1本を通ることで、値の出所を一致させる。
- * @returns {{area:string, mode:string, fixedValue:?number, skills:Array<string>}}
+ * 登場判定がこの1本を通ることで、値の出所を一致させる。mod=登場目標値の増減の合計(結界石・〈誘いの扉〉)。
+ * @returns {{area:string, mode:string, fixedValue:?number, skills:Array<string>, mod:number}}
  */
 export function getCurrentSceneAppearance() {
-    return resolveSceneAppearance(getCurrentSceneRow()?.row ?? null, getSessionState().sceneOverride, getSessionState().phase);
+    const st = getSessionState();
+    return { ...resolveSceneAppearance(getCurrentSceneRow()?.row ?? null, st.sceneOverride, st.phase),
+        mod: appearanceTargetModTotal(st.appearanceTargetMods) };
+}
+
+/**
+ * 今のシーンの登場目標値の増減を記録する(GM。「1回だけ行う処理」から)。
+ * @param {{key:string, name:string, value:number}} mod key=処理を持つ技能・アイテムの識別キー
+ * @returns {Promise<boolean>} 記録したか(シーンが始まっていなければ false)
+ */
+export async function addSceneAppearanceMod(mod) {
+    if (!game.user.isGM) return false;
+    return setState(st => (!st.actStarted || !st.sceneId ? null
+        : { appearanceTargetMods: addAppearanceTargetMod(st.appearanceTargetMods, mod) }));
+}
+
+/** 登場目標値の増減をひとつ取り消す(パネルから。押し間違えたとき)。 */
+export async function removeSceneAppearanceMod(key) {
+    if (!assertGM()) return;
+    await setState(st => ({ appearanceTargetMods: (st.appearanceTargetMods ?? []).filter(m => m.key !== key) }));
 }
 
 /**
@@ -316,8 +332,25 @@ function assertGM() {
     return true;
 }
 
-async function setState(patch) {
-    await game.settings.set(SYSTEM_ID, SETTING, { ...getSessionState(), ...patch });
+let _stateQueue = Promise.resolve();
+
+/**
+ * 実行状態を書く(GM)。状態は1つの設定にまとめて書くので、書き込みが重なると、あとの書き込みが前の変更を消す
+ * (プレイヤーの登場判定が成功すると、判定を済ませた記録と登場シーン数の記帳が続けて届く)。1本に直列化し、
+ * 前の書き込みが終わった状態に重ねる。
+ * @param {object|((st:object) => ?object)} patch 変える項目。今の値から作るもの(一覧に足す・数を増やす)は関数で渡し、
+ *   書く順番になってから作る。null を返せば書かない
+ * @returns {Promise<boolean>} 書いたか
+ */
+function setState(patch) {
+    const write = _stateQueue.then(async () => {
+        const st = getSessionState();
+        const next = typeof patch === "function" ? patch(st) : patch;
+        if (next) await game.settings.set(SYSTEM_ID, SETTING, { ...st, ...next });
+        return !!next;
+    });
+    _stateQueue = write.catch(() => {});
+    return write;
 }
 
 // ─── アクトのライフサイクル ─────────────────────────────────────────────────
@@ -756,6 +789,7 @@ async function _applySceneEntry({ phase, row }, entry = null) {
         // 自動登場(下記ループ)が新しいシーンの分として数えられる
         appearedThisScene: [],
         appearanceCheckActorIds: scenePlayerActorId ? [scenePlayerActorId] : [],
+        appearanceTargetMods: [],
     });
     await _setScenePlayerFlags(playerUserId);
     // シーンプレイヤーのキャラクターは判定なしで登場する(仕様確認ポイント2・承認済み)。
@@ -898,15 +932,12 @@ export async function removeBackstageActor(actorId) {
 
 /** 現在シーンの登場判定を消費済みにする。 */
 export async function markAppearanceCheckUsed(actorId, sceneId = getSessionState().sceneId) {
-    if (!game.user.isGM || !actorId) return false;
-    const st = getSessionState();
-    if (!st.actStarted || !st.sceneId || sceneId !== st.sceneId) return false;
-    if (!game.actors.get(actorId)) return false;
-    const used = [...new Set(st.appearanceCheckActorIds ?? [])];
-    if (used.includes(actorId)) return false;
-    used.push(actorId);
-    await setState({ appearanceCheckActorIds: used });
-    return true;
+    if (!game.user.isGM || !actorId || !game.actors.get(actorId)) return false;
+    return setState(st => {
+        const used = [...new Set(st.appearanceCheckActorIds ?? [])];
+        if (!st.actStarted || !st.sceneId || sceneId !== st.sceneId || used.includes(actorId)) return null;
+        return { appearanceCheckActorIds: [...used, actorId] };
+    });
 }
 
 /** PLから登場判定の消費記録をactiveGMへ委譲する。 */

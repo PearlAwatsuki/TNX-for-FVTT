@@ -50,6 +50,14 @@ describe("ホットバーに並べるもの", () => {
         expect((await buildHotbarSlots(actor, "outfit", []))[0]).toMatchObject({ name: "壊れた装備", note: "判定なし" });
     });
 
+    it("判定の画面で技能を足せば使えるもの(〈帝王の庭〉と組み合わせる〈天災〉)は、押せば画面が開くので暗くしない", async () => {
+        const disaster = item("天災", "generalSkill", { actions: [check(["spade"])] });
+        const actor = actorOf([disaster], { actions: [{ ...check(["spade"]), _id: "c", name: "組み合わせ", baseSkillRef: { itemId: "天災" }, skillRefs: [], timing: { value: "blank" } }] });
+        blockReason.mockImplementation((_context, _actor, options) => (options?.skillsCanChange ? null : "登場している間は使用できません"));
+        expect((await buildHotbarSlots(actor, "general", [])).map(s => s.blocked)).toEqual([false]);
+        expect((await buildHotbarSlots(actor, "favorites", [])).map(s => s.blocked)).toEqual([false]);
+    });
+
     it("用途ごとにスートが違っても習得スートを出し、内訳はカーソルを合わせたときに出す", async () => {
         const actor = actorOf([item("心理", "generalSkill", { suits: { spade: true, heart: true },
             actions: [check(["spade"], { name: "判定" }), check(["heart"], { name: "精神攻撃" })] })]);

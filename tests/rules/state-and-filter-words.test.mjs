@@ -150,4 +150,15 @@ describe("式の参照", () => {
         expect(await total("@combined.key.iai", me, { skillKeys: ["dragon_child", "iai"] })).toBe(1);
         expect(await total(`2 + ${formula}`, me)).toBe(2);
     });
+    it("@kind.<判定の種類>・@cut.active: 情報収集判定とカット進行中は乗らない(〈曲芸式〉)", async () => {
+        const me = makeActor({ items: [skill("acrobat_shiki", { level: 3 })] });
+        const formula = "@skill.acrobat_shiki.level * (1 - @kind.information) * (1 - @cut.active)";
+        expect(await total(formula, me, { checkKind: "" })).toBe(3);
+        expect(await total(formula, me, { checkKind: "appearance" })).toBe(3);
+        expect(await total(formula, me, { checkKind: "information" })).toBe(0);
+        vi.stubGlobal("game", { combat: { started: true, getCombatantsByActor: a => (a === me ? [{}] : []) } });
+        expect(await total(formula, me, { checkKind: "" })).toBe(0);
+        // 判定の種類の分からないところ(ダメージなど)では0
+        expect(await total("5 * (1 - @kind.information)", me)).toBe(5);
+    });
 });

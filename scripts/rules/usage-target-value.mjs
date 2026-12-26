@@ -5,7 +5,8 @@
  * データから拾える目標値を無視して良いわけでもない——選択肢ごとに扱いを固定する:
  * - number(数字): 特定の目標値が必ず入る → **そのまま判定の目標値として扱う**
  * - explanation(解説参照)/other(その他): 自由記入欄(targetValueOther)に**式を入力して
- *   任意に目標値を設定できる**(@system.*・@item.self 等。回復は @condition.* を注入)。
+ *   任意に目標値を設定できる**(@system.*・@item.self 等。回復は @condition.* を注入。舞台の住宅施設の
+ *   セキュリティは @scene.stage.*＝〈誘いの扉〉)。
  *   空・評価不能は目標値なし(記入内容は表示のみ=卓裁定)
  * - control(制御値)/total(達成値): 別メカニクス(制御値目標・対決)で実現済み → 具体値は引かない
  * - enterDifficulty(登場目標値): 登場判定のメカニクス側で目標値が明示される想定 → 同上
@@ -16,6 +17,7 @@
  */
 
 import { buildFormulaData, evaluateFormula } from "./tnx-formula.mjs";
+import { stageSecurityData } from "../core/residence-area.mjs";
 
 /**
  * 用途の目標値を判定用の数値へ解決する。
@@ -38,6 +40,7 @@ export async function resolveUsageTargetValue(usage, actor, bearerItem, extra = 
             const data = buildFormulaData(actor, null, bearerItem);
             if (extra.condition) data.condition = extra.condition;
             if (extra.outfit) data.outfit = extra.outfit;
+            if (formula.includes("@scene.stage.")) data.scene = { stage: await stageSecurityData() };
             return await evaluateFormula(formula, data);
         }
         default:

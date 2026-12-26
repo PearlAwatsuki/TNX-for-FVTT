@@ -58,6 +58,23 @@ describe("キーの候補", () => {
     });
 });
 
+describe("シーンに登場している他のキャラクターにも適用する", () => {
+    it("だれに適用するかを選ぶ。前のデータの印(true)は、登場している全員", () => {
+        const field = sharedToScene => {
+            const root = document.createElement("form");
+            root.innerHTML = '<div class="tab" data-tab="details"><div class="form-group"><input name="transfer" type="checkbox" checked></div></div>';
+            document.body.appendChild(root);
+            const flags = { sharedToScene };
+            render({ document: { type: "base", transfer: true, statuses: [], parent: { documentName: "Item" }, flags: { [SYSTEM_ID]: flags }, getFlag: (_s, key) => flags[key] } }, root);
+            const select = root.querySelector(`select[name="flags.${SYSTEM_ID}.sharedToScene"]`);
+            root.remove();
+            return select;
+        };
+        expect([...field(undefined).options].map(o => `${o.value}:${o.textContent}`)).toEqual([":適用しない", "all:登場している全員", "team:チームを組んでいるキャラクター"]);
+        expect([undefined, false, true, "all", "team"].map(v => field(v).value)).toEqual(["", "", "all", "all", "team"]);
+    });
+});
+
 describe("付与先チェックのフォーム制御", () => {
     it("手入力した小分類キーもプルダウンと上書きになり、副分類では加算を選べる", () => {
         const s = sheet("enchantment", true, { applyToSelf: true });

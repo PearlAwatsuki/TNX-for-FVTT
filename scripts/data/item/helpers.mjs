@@ -581,6 +581,8 @@ export function checkChangeMatches(key, criteria) {
  * - bs.self.<状態の種類>: この効果を持つキャラクターが、その状態を受けている(灼鬼＝panic、〈血脈⑬：神族（魔性）〉＝erased)
  * - self.wet: この効果を持つキャラクターがウェット
  * - self.troop: この効果を持つキャラクターがトループ(種類がトループのもの)
+ * - self.appearing: この効果を持つキャラクターが、今のシーンに登場している(〈天災〉＝登場している間は使えない)
+ * - self.troops: この効果を持つキャラクターのトループのうち、今のシーンに登場しているグループの数(〈北風と太陽〉)
  * - control.fromDamage: 肉体・精神ダメージで受けた状態を消すための制御判定(ギガントバトル)
  * - self.damage.<系統>: この効果を持つキャラクターが受けているダメージ(physical / mental / social。| で区切ると合計。
  *   降魔刀・浄土＝self.damage.physical|mental>=1)
@@ -708,6 +710,9 @@ function actorStateValue(path, actor) {
   if (path === "bs.self") return Number(actor.system?.badStatusCount ?? 0);
   // その状態を受けている(〈血脈⑬：神族（魔性）〉「［抹殺］を受けている間」＝bs.self.erased)
   if (path.startsWith("bs.self.")) return yes(!!actor.statuses?.has?.(path.slice("bs.self.".length)));
+  // 今のシーンに登場している(〈天災〉「あなたが舞台裏にいる間しか使用できず」・エルヴィス「あなたが登場してるシーン」)
+  if (path === "self.appearing") return yes(isAppearingActor(actor));
+  if (path === "self.troops") return countAppearingTroops(actor);
   // ゴーストで登場している(ギーク・カットプロセス・北斎)。ゴーストでも登場していなければ当たらない
   if (path === "self.ghost") return yes(actor.system?.isGhost === true && actor.getFlag?.(SYSTEM_ID, "appearing") === true);
   const segs = path.split(".");
@@ -735,8 +740,9 @@ const styleKeysOf = (actor) => [...(actor?.items ?? [])].filter(i => i?.type ===
  * - phase.<フェイズ>・area.<エリア>(| で区切るとどれか): 今のフェイズ・エリア
  * - stage.own: 舞台に選んだ住宅施設が、この効果を持つキャラクターのもの
  * - backstage: 舞台裏で、この効果を持つキャラクターにスポットが当たっている
- * - others: 登場している、ほかのキャラクターの人数。others.prepared.<絞り込み>・others.style.<スタイル>: そのうち、
- *   絞り込みに合うアイテムを準備している人数・そのスタイルを持つ人数
+ * - others: 登場している、ほかのキャラクターの人数。others.prepared.<絞り込み>・others.style.<スタイル>・
+ *   others.effectBySelf.<識別キー>: そのうち、絞り込みに合うアイテムを準備している人数・そのスタイルを持つ人数・
+ *   この効果を持つキャラクターが、その識別キーの技能・アイテムで付けた効果を受けている人数(〈契約〉「対象が登場しているシーン」)
  * @param {string[]} segs scene. より後
  * @param {?Actor} actor この効果を持つキャラクター
  * @returns {number}
@@ -765,8 +771,27 @@ function sceneStateValue(segs, actor) {
       const pattern = rest.slice(1).join(".");
       return others.filter(a => styleKeysOf(a).some(k => anyKeyMatches(pattern, k))).length;
     }
+    if (rest[0] === "effectBySelf" && rest.length > 1) {
+      const pattern = rest.slice(1).join(".");
+      return others.filter(a => effectKeysGrantedBy(a, actor).some(k => anyKeyMatches(pattern, k))).length;
+    }
   }
   return NaN;
+}
+
+/**
+ * 自分のトループ(種類がトループのもの)のうち、今のシーンに登場しているグループの数。壊滅したもの(人数0)は数えない
+ * (〈北風と太陽〉「トループを所持し登場させている必要がある」)。自分のトループは、自分が所有者のものと、自分のトループ取得技能・
+ * 用途で呼び出すアクター(所有者を決めていなくてもよい)。
+ * @param {?Actor} actor
+ * @returns {number}
+ */
+function countAppearingTroops(actor) {
+  if (!actor?.uuid) return 0;
+  const summoned = new Set([...(actor.items ?? [])].flatMap(i => [i?.system?.npcAcquisition?.actorRef?.uuid,
+    ...(Array.isArray(i?.system?.actions) ? i.system.actions : []).map(u => u?.acquireActorRef?.uuid)]).filter(Boolean));
+  return (sceneFacts().appearing ?? []).filter(a => a?.type === "troop" && (a.system?.troopMode ?? "troop") === "troop"
+    && (a.system?.ownerActorRef?.uuid === actor.uuid || summoned.has(a.uuid)) && Number(a.system?.heads?.value) > 0).length;
 }
 
 /**
@@ -1524,10 +1549,21 @@ export function blockedSkillKeys(raw) {
  * 技能の効果に持たせた「この条件のとき、この技能を使えない」(flags.unusableWhen。〈八卦〉＝self.wet==0、
  * 〈信念の剣〉＝bs.self>=1)のうち、今当てはまるもの。使えなくなるのは、その効果を持つ技能そのもの。
  * 結果は gatherEffectUseBlocks と同じ形(使用不可の技能の照合にそのまま足せる)。
+ * 組み合わせた技能の条件(combined.*)は、その判定の組み合わせで読む(〈天災〉＝self.appearing==1;combined.emperors_garden==0。
+ * 〈帝王の庭〉を組み合わせれば、登場していても使える)。
  * @param {?Actor} actor
+ * @param {{skillKeys?:?string[], skillsCanChange?:boolean}} [options] skillKeys=判定に組み合わせた技能の識別キー(渡さなければ、その技能
+ *   だけ)。skillsCanChange=技能をまだ足せるとき(判定の画面を開く・シートの表示)。持っている技能を足せば外れる条件では止めない
  * @returns {Array<{name:string, skills:string[], bounty:boolean}>}
  */
-export function gatherConditionalUseBlocks(actor) {
+export function gatherConditionalUseBlocks(actor, { skillKeys = null, skillsCanChange = !skillKeys } = {}) {
+  const met = (text, item) => {
+    const eff = { bearer: item };
+    if (!String(text).includes("combined.")) return conditionTextMet(text, eff, null);
+    const keys = skillKeys ?? [item.system.identificationKey];
+    const owned = [...(actor?.items ?? [])].filter(i => SKILL_TYPES.includes(i?.type)).map(i => i.system?.identificationKey).filter(Boolean);
+    return conditionTextMet(text, eff, { skillKeys: keys }) && (!skillsCanChange || conditionTextMet(text, eff, { skillKeys: [...keys, ...owned] }));
+  };
   const out = [];
   for (const item of (actor?.items ?? [])) {
     const key = item?.system?.identificationKey;
@@ -1545,13 +1581,13 @@ export function gatherConditionalUseBlocks(actor) {
         const fl = e.flags?.[SYSTEM_ID] ?? {};
         if (e.transfer === false && fl.grantedFrom === undefined && fl.transferredFrom === undefined && !fl.grantInstanceId) continue;
         if (!normalEffectSourceIsAvailable(e, item)) continue;
-        if (!hasText || conditionTextMet(text, { bearer: item }, null)) out.push({ name: e.name || item.name || "(無名効果)", skills: blocked, bounty: false });
+        if (!hasText || met(text, item)) out.push({ name: e.name || item.name || "(無名効果)", skills: blocked, bounty: false });
         continue;
       }
       if (!hasText) continue;
       // ほかのアイテム・技能を使えなくする効果の条件は、この技能・アイテム自身には効かない
       if (blocksOthers(e)) continue;
-      if (conditionTextMet(text, { bearer: item }, null)) out.push({ name: e.name || item.name || "(無名効果)", skills: [key], bounty: false });
+      if (met(text, item)) out.push({ name: e.name || item.name || "(無名効果)", skills: [key], bounty: false });
     }
   }
   return out;
@@ -2847,19 +2883,22 @@ export function gatherSkillStandIns(actor, scope = SYSTEM_ID) {
 
 export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
   const out = [];
-  const push = (e, bearer) => out.push({
+  const push = (e, bearer, changes = e.changes) => out.push({
     // 重複しない群(flags.stackGroup)は、群をひとつの効果として扱う(クロームアイとノクトナチュラルは重複しない)
     identity:  e.flags?.[scope]?.stackGroup ? `group:${e.flags[scope].stackGroup}` : (e.flags?.[scope]?.effectId || e.id),
     instance: e.uuid ?? `${bearer?.uuid ?? bearer?.id ?? "actor"}:${e.id}`,
     name:      e.name,
     stackable: e.flags?.[scope]?.stackable === true,
     active:    e.active,
-    changes:   e.changes,
+    changes,
     bearer, // 式の @item.self / @item.parent は実際に効果を持つドキュメントを参照する
     grantedFrom: e.flags?.[scope]?.grantedFrom ?? "", // 用途で付けたコピーの元の効果(条件 weapon.origin)
     flags: e.flags, // 効果の印(制御判定の自動成功のたびに受ける BS＝autoSuccessStatus など)
     stackMax: e.flags?.[scope]?.stackMax ?? "", // 重ねたときの上限(同じ効果の合計の大きさ)
   });
+  const { appearing = [], teams = [], stageOwner = null } = actor ? sceneFacts() : {};
+  const isIn = (who) => appearing.some(a => a === who || (a?.id && a.id === who?.id));
+  const present = isIn(actor);
   for (const e of (actor?.effects ?? [])) if (!isEnchantment(e) && normalEffectSourceIsAvailable(e, actor, scope)) push(e, actor);
   for (const item of (actor?.items ?? [])) {
     for (const e of (item.effects ?? [])) {
@@ -2868,27 +2907,53 @@ export function collectActorEffectBuffs(actor, scope = SYSTEM_ID) {
       if (e.flags?.[scope]?.applyToParent === true) continue;
       if (!effectAutoApplies(e, scope)) continue; // ペイロードは自動収集しない
       if (!normalEffectSourceIsAvailable(e, item, scope)) continue;
-      push(e, item);
+      // 舞台の住宅施設の「登場しているキャラクターが行なう…」(ライブラリ)は、持ち主にも、登場している間だけ働く
+      const placeRows = !present && e.flags?.[scope]?.sharedToScene;
+      push(e, item, placeRows ? (e.changes ?? []).filter(c => !requiresStage(c, ["self", "parent"])) : e.changes);
     }
   }
   // 「そのシーンに登場している他のキャラクターにも適用する」効果(flags.sharedToScene。〈秘密基地〉・トロフィー):
-  // 自分が登場していれば、同じシーンに登場している他のキャラクターのアイテムの効果も集める。
-  // 条件と式は持ち主のもの(bearer＝持ち主のアイテム)で読む
-  const appearing = actor ? (sceneFacts().appearing ?? []) : [];
-  if (appearing.some(a => a === actor || (a?.id && a.id === actor?.id))) {
-    for (const other of appearing) {
-      if (!other || other === actor || (other.id && other.id === actor?.id)) continue;
-      for (const item of (other.items ?? [])) {
-        for (const e of (item.effects ?? [])) {
-          if (e.flags?.[scope]?.sharedToScene !== true || isEnchantment(e)) continue;
-          if (e.flags?.[scope]?.applyToParent === true || !effectAutoApplies(e, scope)) continue;
-          if (!normalEffectSourceIsAvailable(e, item, scope)) continue;
-          push(e, item);
-        }
+  // 自分が登場していれば、同じシーンに登場している他のキャラクターのアイテムの効果も集める("team"＝チームを組んでいる
+  // キャラクターだけ。スタジアム)。登場していなければ、これから行なう登場判定に働く行だけを集める(エルヴィス
+  // 「あなたが登場してるシーンへの他のキャラクターの登場判定」)。条件と式は持ち主のもの(bearer＝持ち主のアイテム)で読む。
+  // 舞台の住宅施設の持ち主は、登場していなくても、舞台の条件(scene.stage.*)の行だけを集める(ライブラリ「準備した住宅施設が
+  // 舞台の場合、登場しているキャラクターが行なう情報収集判定」は、持ち主が登場しているかを問わない)
+  for (const other of (stageOwner && !isIn(stageOwner) ? [...appearing, stageOwner] : appearing)) {
+    if (!other || other === actor || (other.id && other.id === actor?.id)) continue;
+    const otherIn = isIn(other), whole = present && otherIn;
+    const teamed = teams.some(t => [actor.id, other.id].every(id => t?.memberActorIds?.includes(id)));
+    for (const item of (other.items ?? [])) {
+      for (const e of (item.effects ?? [])) {
+        const shared = e.flags?.[scope]?.sharedToScene;
+        if (!shared || (shared === "team" && !teamed) || isEnchantment(e)) continue;
+        if (e.flags?.[scope]?.applyToParent === true || !effectAutoApplies(e, scope)) continue;
+        if (!normalEffectSourceIsAvailable(e, item, scope)) continue;
+        const changes = whole ? e.changes
+          : (e.changes ?? []).filter(c => (present || appliesToAppearanceCheck(c)) && (otherIn || requiresStage(c)));
+        if (whole || changes.length) push(e, item, changes);
       }
     }
   }
   return out;
+}
+
+/** 解析済みのキーの条件が、test に合うことを「そうである」(==1・>=1)と求めているか */
+function requiresFact(parsed, test) {
+  return !!parsed?.conditions?.some(({ path, op, value }) => test(path) && ["==", ">="].includes(op) && value === 1);
+}
+
+/** 登場判定だけに働く行か(登場判定の修正のキー check.<技能>.appearance か、条件 kind.appearance==1) */
+function appliesToAppearanceCheck(change) {
+  const p = parseEffectTargetKey(change?.key);
+  return p?.scope === "specialCheck" && p.kind === "appearance" || requiresFact(p, path => path === "kind.appearance");
+}
+
+/** シーンの舞台が決まった住宅施設であることを求める行か(条件 scene.stage.<見方>==1。views を渡すと、その見方だけ) */
+function requiresStage(change, views = null) {
+  return requiresFact(parseEffectTargetKey(change?.key), path => {
+    const [head, name, view] = path.split(".");
+    return head === "scene" && name === "stage" && (!views || views.includes(view));
+  });
 }
 
 /**

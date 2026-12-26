@@ -16,7 +16,7 @@
  */
 
 import { resolveReactionQualification, effectsAllowUnopposable, reactionRowsFor, confrontationWithEffects } from "../rules/reaction-qualification.mjs";
-import { vehicleActionBlockReason, operateSkillKeysOf } from "../rules/action-qualifications.mjs";
+import { vehicleActionBlockReason, operateSkillKeysOf, operateStandIns } from "../rules/action-qualifications.mjs";
 import { weaponUnavailableReason, usageWeaponSettingsInput, usageWeaponItems, usesVehicleAsWeapon, attackWeaponRecord, NO_VEHICLE_REASON } from "../rules/attack-weapons.mjs";
 import { isFleshParry } from "../rules/parry-weapons.mjs";
 import { SYSTEM_ID } from "../constants.mjs";
@@ -221,15 +221,23 @@ export class TnxCheckFlow {
         const damage = TnxCheckFlow._damageRecordOf(context);
         const reductionReason = damage && damageModifyBlockReason(damage, actor, skills, context.damageModify.rows, attackContextOf(damage));
         if (reductionReason) return reductionReason;
-        // 移動・離脱は、一般技能の「ヴィークル準備時」の印で行える技能が切り替わる
-        if (["move", "escape"].includes(context.usageType)) {
-            const vehicle = preparedVehicle(actor);
-            const reason = vehicleActionBlockReason(context.usageType,
-                (context.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean),
-                { prepared: !!vehicle, operateSkillKeys: operateSkillKeysOf(vehicle) });
-            if (reason) return reason;
-        }
         return TnxCheckFlow._conditionBlockReason(context, actor, { skillsCanChange: true });
+    }
+
+    /**
+     * 移動・離脱を、参加した技能と今のヴィークルで行えない理由。行えれば null。一般技能の「ヴィークル準備時」の印で行える技能が
+     * 切り替わる。判定の画面で技能をまだ足せるとき(skillsCanChange)は、足せば行えるようになる技能を持っていれば止めない
+     * (〈マルチドライバー〉。足さずにカードを出したら、そこで止める)
+     */
+    static _vehicleBlockReason(context, actor, skillsCanChange) {
+        if (!["move", "escape"].includes(context?.usageType)) return null;
+        const vehicle = preparedVehicle(actor);
+        const state = { prepared: !!vehicle, operateSkillKeys: operateSkillKeysOf(vehicle) };
+        const skills = (context.skillIds ?? []).map(id => actor.items.get(id)).filter(Boolean);
+        const reason = vehicleActionBlockReason(context.usageType, skills, state);
+        const standIns = reason ? operateStandIns([...actor.items], state).filter(s => !vehicleActionBlockReason(context.usageType, [...skills, s], state)) : [];
+        if (!standIns.length) return reason;
+        return skillsCanChange ? null : `${reason}${standIns.map(s => formatSkillName(s.name)).join("か")}を組み合わせると行えます。`;
     }
 
     /**
@@ -250,11 +258,13 @@ export class TnxCheckFlow {
      * @param {CheckContext} context
      * @param {Actor} actor
      * @param {{skillsCanChange?:boolean}} [options] skillsCanChange=判定の画面で技能をまだ足せるとき。組み合わせた技能を条件にした
-     *   武器(天魔刀)は、カードを出すときに見る
+     *   武器(天魔刀)・技能(〈帝王の庭〉と組み合わせる〈天災〉)と、足せば動かせるヴィークル(〈マルチドライバー〉)は、カードを出すときに見る
      * @returns {?string}
      */
     static _conditionBlockReason(context, actor, { skillsCanChange = false } = {}) {
         if (!actor) return null;
+        const vehicleReason = TnxCheckFlow._vehicleBlockReason(context, actor, skillsCanChange);
+        if (vehicleReason) return vehicleReason;
         const conds = TnxCheckFlow._gatherConditions(actor, context);
         // ムーブアクションを止めるBS(狼狽)
         const moveBy = moveActionBlockedBy(conds, context?.usageTiming);
@@ -264,7 +274,7 @@ export class TnxCheckFlow {
                 .map(id => actor.items.get(id)?.system?.identificationKey)
                 .filter(Boolean);
             // 効果に持たせた使用不可と、技能の効果の「この条件のとき使えない」(〈八卦〉〈信念の剣〉)
-            const warns = gatherSkillUseWarnings(conds, skillKeys, skillUseBlocks(actor));
+            const warns = gatherSkillUseWarnings(conds, skillKeys, skillUseBlocks(actor, { skillKeys, skillsCanChange }));
             if (warns.length) return `「${warns.join("」「")}」により、使おうとした技能は使用できません。`;
         }
         // 武器の効果の「この条件のとき使えない」(タイガーハウル・天魔刀)。攻撃の武器と受けの武器
@@ -317,6 +327,10 @@ export class TnxCheckFlow {
                 && p.itemId === row.itemId && p.kind === row.kind && p.amount >= row.amount));
         const plan = rows.length ? await promptConsumption(actor, rows, { name: skill.name }) : [];
         if (plan === null || TnxCheckFlow._context !== ctx) return false;
+        // 判定で、選んだアウトフィットを得る技能(〈サバイバルサーチ〉)。ここで足しても、得るものを選ぶ画面は出ない
+        if (String(skill.system.acquisitionFilter ?? "").trim() && !ctx.purchase) {
+            ui.notifications.info(`アウトフィットを選んで得るときは、${formatSkillName(skill.name)}の用途から始めてください。`);
+        }
         (ctx.dialogSkillConsumption ??= {})[skillId] = plan;
         ctx.dialogAddedSkillIds = [...addedIds, skillId];
         await TnxCheckFlow._rebuildDialogSkillContext();
@@ -2000,7 +2014,7 @@ ${ctx.allowSuitChange ? `<div class="form-group"><label>変更後のスート</l
                 ...buildCheckCardContext({
                     skillLabel: ctx.skillLabel,
                     typeLabel:  appearance ? "登場判定"
-                        : (purchase ? "購入判定"
+                        : (purchase && !purchase.acquire ? "購入判定"
                         : (infoCheck ? "情報収集判定" : (CHECK_KINDS[ctx.checkKind] ?? TYPE_LABEL[ctx.type] ?? ctx.type))),
                     card, suit, result, fromDeck, trumpUsed, suitMismatch, checkSources, isRecheck,
                 }),

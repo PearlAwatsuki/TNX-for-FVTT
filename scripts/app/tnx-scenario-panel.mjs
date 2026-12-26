@@ -25,7 +25,7 @@ import {
     getBackstage, buildBackstageQueue, currentSceneHasBackstage, canAdvanceScene,
     closeSceneToBackstage, advanceBackstageSpot, addBackstageActor, removeBackstageActor,
     appearActor, setActorNameHidden, setActorGhost,
-    getCurrentSceneAppearance, getRotationStatus, markEventSceneDone, promptActLimitedCleanup,
+    getCurrentSceneAppearance, removeSceneAppearanceMod, getRotationStatus, markEventSceneDone, promptActLimitedCleanup,
 } from "../session/session-state.mjs";
 import {
     isAppearing, isNameHidden, displayActorName, listAppearingActors,
@@ -48,7 +48,7 @@ import {
     loadGeneralSkillNameByKey, loadSkillChoices, formatGroupedSkillNames, STYLE_PACK,
 } from "../dictionary/skill-dictionary.mjs";
 import {
-    appearanceCheckParams, formatAppearanceSummary, groupCharacterChoices, canStartAppearanceCheck,
+    appearanceCheckParams, formatAppearanceSummary, groupCharacterChoices, canStartAppearanceCheck, appearanceTargetModLabel,
 } from "../rules/appearance.mjs";
 import { presetLabel } from "../session/request-presets.mjs";
 
@@ -134,6 +134,7 @@ export class TnxScenarioPanel extends HandlebarsApplicationMixin(ApplicationV2) 
             toggleInfoPublic:    TnxScenarioPanel._onToggleInfoPublic,
             toggleInfoDisclosed: TnxScenarioPanel._onToggleInfoDisclosed,
             appearanceCheck:     TnxScenarioPanel._onAppearanceCheck,
+            removeAppearanceMod: TnxScenarioPanel._onRemoveAppearanceMod,
             freeAppearance:      startFreeAppearance,
             appearActor:         TnxScenarioPanel._onAppearActor,
             exitActor:           TnxScenarioPanel._onExitActor,
@@ -245,7 +246,7 @@ export class TnxScenarioPanel extends HandlebarsApplicationMixin(ApplicationV2) 
             const sceneAppearance = getCurrentSceneAppearance();
             const appearance = appearanceCheckParams({
                 area: sceneAppearance.area, mode: sceneAppearance.mode,
-                fixedValue: sceneAppearance.fixedValue,
+                fixedValue: sceneAppearance.fixedValue, mod: sceneAppearance.mod,
             });
             context.scene = {
                 // 上演中のシーン番号＝実行時のカウンタ(巡回シーンで同じ行に何度も入るため)
@@ -260,6 +261,8 @@ export class TnxScenarioPanel extends HandlebarsApplicationMixin(ApplicationV2) 
                     targetValue: appearance.targetValue,
                     skillNames: formatGroupedSkillNames(sceneAppearance.skills, skillNameByKey),
                 }),
+                // 目標値を増減した技能・アイテム(結界石・〈誘いの扉〉)。目標値はこの分を含む。RL は取り消せる
+                appearanceMods: (st.appearanceTargetMods ?? []).map(m => ({ key: m.key, label: appearanceTargetModLabel(m) })),
             };
         }
 
@@ -783,6 +786,11 @@ export class TnxScenarioPanel extends HandlebarsApplicationMixin(ApplicationV2) 
 
     static async _onAppearanceCheck(_event, _target) {
         await startAppearanceCheck();
+    }
+
+    /** 登場目標値の増減をひとつ取り消す(押し間違えたとき。RL)。 */
+    static async _onRemoveAppearanceMod(_event, target) {
+        await removeSceneAppearanceMod(target.dataset.key);
     }
 
     // ─── RL による登場・退場(登場判定なし) ─────────────────────────────

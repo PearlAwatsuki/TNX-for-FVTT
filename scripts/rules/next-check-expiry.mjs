@@ -65,6 +65,10 @@ export function resolveNextCheckEntry(actor, entry) {
     return { owner, effect };
 }
 
+/** 判定に働く行のキーの種類 */
+const CHECK_ROW_SCOPES = ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "skillCheck",
+    "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange", "extraSuit", "checkTargetValue", "unopposable"];
+
 /** 途中で新規付与・再付与・変更された効果は、この判定では消費しない。 */
 /**
  * 開始時に固定した「次の判定まで」の効果のうち、この判定で消えるもの。
@@ -72,9 +76,10 @@ export function resolveNextCheckEntry(actor, entry) {
  * @param {Array<object>} entries captureNextCheckEffects の結果
  * @param {object} criteria この判定の照合条件(checkCriteria)
  * @param {?object} [context] この判定の文脈。行の条件のうち判定の文脈の条件(判定の種類・組み合わせた技能など)を確かめる
+ * @param {?string} [onlyScope] この種類の行だけで決める(カードを出さない購入＝目標値への修正の行だけが働く)
  * @returns {Array<object>}
  */
-export function matchNextCheckEffects(actor, entries, criteria, context = null) {
+export function matchNextCheckEffects(actor, entries, criteria, context = null, onlyScope = null) {
     return (entries ?? []).filter(entry => {
         const current = resolveNextCheckEntry(actor, entry);
         if (!current) return false;
@@ -84,7 +89,8 @@ export function matchNextCheckEffects(actor, entries, criteria, context = null) 
         }
         const changes = current.effect.system?.changes ?? current.effect.changes ?? [];
         const parsed = changes.map(change => ({ change, parsed: parseEffectTargetKey(change.key) }));
-        const checkRows = parsed.filter(row => ["anyCheck", "withAbilityCheck", "abilityCheck", "controlCheck", "controlAutoSuccess", "controlAutoFail", "skillCheck", "usageCheck", "timingCheck", "specialCheck", "cardValue", "suitChange", "extraSuit", "checkTargetValue", "unopposable"].includes(row.parsed?.scope));
+        const checkRows = parsed.filter(row => (onlyScope ? row.parsed?.scope === onlyScope : CHECK_ROW_SCOPES.includes(row.parsed?.scope)));
+        if (onlyScope && !checkRows.length) return false;
         const rows = checkRows.length ? checkRows : parsed;
         if (!rows.length) return true;
         return rows.some(({ change, parsed: target }) => target

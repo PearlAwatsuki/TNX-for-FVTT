@@ -3,11 +3,12 @@
 {{#> tnxCard typeLabel="購入判定" title=itemName}}
 
     <div class="cr-card-row">
-        <span class="cr-card-name">{{#if isAlways}}常時入手（購入値が外界点以下）{{else}}カードを出さずに購入（外界＋報酬点）{{/if}}</span>
+        <span class="cr-card-name">{{#if isAlways}}常時入手（{{#if targetMods.length}}目標値{{else}}購入値{{/if}}が外界点以下）{{else}}カードを出さずに購入（外界＋報酬点）{{/if}}</span>
     </div>
 
     <div class="tnx-card__section">
-        {{> tnxCardField label="購入値" value=targetValue}}
+        {{> tnxCardField label="購入値" value=buyValue}}
+        {{#each targetMods}}{{> tnxCardField label=(concat "目標値の修正：" name) value=text fieldClass="tnx-card__field--wrap"}}{{/each}}
         {{> tnxCardField label="外界" value=mundane}}
         {{#unless isAlways}}
             {{> tnxCardField label="消費報酬点" value=bountySpent}}

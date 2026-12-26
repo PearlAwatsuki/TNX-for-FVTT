@@ -10,7 +10,7 @@ const base = (patch = {}) => ({
     styleSkillCategory: "special", unique: "none", dealsDamage: true, reacts: true, covers: true, purchases: true, attackMethod: "physical",
     damageBonusSelfCondition: { kind: "style", mode: "exclude", key: "k" },
     isSubstitute: true, levelRef: { enabled: true }, autoAcquireItems: [{ uuid: "u", name: "n" }],
-    special: { works: { value: true } }, maxLevel: "number", target: "other", range: "other", targetValue: "number",
+    special: { works: { value: true } }, maxLevel: "number", target: "other", range: "other", targetValue: "number", targetAbsent: true,
     ...patch,
 });
 const paths = system => hiddenStyleSkillFields(system).map(e => e.path);
@@ -18,6 +18,10 @@ const paths = system => hiddenStyleSkillFields(system).map(e => e.path);
 describe("非表示になる項目の表", () => {
     it("全部のスイッチがオンなら、選択で出し分ける欄のほかは何も隠れない", () => {
         expect(paths(base())).toEqual(["miracleRewrite", "npcAcquisition", "maxLevelOther", "targetValueOther", "excludeFromCount"]);
+    });
+    it("シーンにいないキャラクターを選べなくすると、選べる人数の上限も隠れて初期値へ戻る", () => {
+        expect(paths(base({ targetAbsent: false }))).toContain("targetAbsentMax");
+        expect(paths(base())).not.toContain("targetAbsentMax");
     });
     it("攻撃の資格を切ると攻撃方法だけが隠れ、判定のダメージ修正は残る", () => {
         const hidden = paths(base({ dealsDamage: false }));

@@ -247,3 +247,13 @@ describe("スタイルシートの登録", () => {
     expect(styles.every(p => /^css\/\d\d-[a-z-]+\.css$/.test(p))).toBe(true);
   });
 });
+
+describe("規約: RL に代行を頼む種類は、ready で受け口を登録する", () => {
+  // 登録を忘れると、プレイヤーが頼んでも RL が応答せず、時間切れまで待って失敗する
+  it("requestAuthority と writeOrRequest に書いた種類が、すべて登録されている", () => {
+    const kinds = new Set(SRC.flatMap(p => [...text.get(p).matchAll(/(?:requestAuthority\(|writeOrRequest\(\w+, )"(\w+)"/g)].map(m => m[1])));
+    const registered = /const handlers = \{([\s\S]*?)\};/.exec(text.get("scripts/core/register-ready.mjs"))[1];
+    expect(kinds.size).toBeGreaterThan(5);
+    expect([...kinds].filter(kind => !new RegExp(`\\b${kind}:`).test(registered))).toEqual([]);
+  });
+});

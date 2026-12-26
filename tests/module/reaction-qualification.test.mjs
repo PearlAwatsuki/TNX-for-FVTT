@@ -239,6 +239,19 @@ describe("選択済みの手段と技能構成の資格", () => {
         expect(resolve(pilot, [], { hasVehicle: true, operateSkillKeys: ["other"] }).ok).toBe(false);
         expect(resolve(pilot, [], { hasVehicle: true }).ok).toBe(true);
     });
+    it("組み合わせれば、ほかの種類の〈操縦〉でもドッジできる代用技能(〈マルチドライバー〉)。要るときだけ一覧に出す", () => {
+        const car = skill("operate_ground", ["dodge"], { vehicleActions: ["dodge"] });
+        const multi = skill("multi", [], { isAction: false, isSubstitute: true, substituteTarget: ["operate_ground", "operate_air"], actions: [] }, "styleSkill");
+        const plane = { hasVehicle: true, operateSkillKeys: ["operate_air"] }, own = { hasVehicle: true, operateSkillKeys: ["operate_ground"] };
+        expect(resolve(car, [], plane)).toEqual({ ok: false, reason: "ヴィークルを準備しているため、この技能ではリアクションできません。" });
+        expect(resolve(car, [multi], plane).ok).toBe(true);
+        // 用途から始めるとき: 画面で〈マルチドライバー〉を足せば行えるので、行えない用途として外さない
+        expect(find(car, [car], plane)).toBeNull();
+        expect(find(car, [car, multi], plane)).toEqual(["operate_ground", "multi"]);
+        const listed = vehicle => enumerateReactionOptions({ skills: [car, multi], scope: "attack", rows: [row("dodge")], ...vehicle }).map(o => `${o.mode}:${o.skillIds.join("+")}`);
+        expect(listed(plane)).toEqual(["dodge:operate_ground+multi"]);
+        expect(listed(own)).toEqual(["dodge:operate_ground"]);
+    });
     it("スタイル技能と、切り替わらない手段(パリーなど)はヴィークルの状態によらない", () => {
         const style = skill("style", ["dodge"], {}, "styleSkill");
         expect(resolve(style, [], { hasVehicle: true }).ok).toBe(true);
